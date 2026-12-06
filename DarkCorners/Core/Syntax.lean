@@ -1,0 +1,71 @@
+import Mathlib.Data.Fintype.Basic
+import Mathlib.Data.Finset.Basic
+
+/-! # Syntax: signatures, phenomena, scopes, statements and formulas. -/
+
+structure Designation where
+  description: String
+
+structure Signature where
+  Phenomenon : Type
+  phenomenonName : Phenomenon -> String
+  denotation : Phenomenon -> Type
+  designation : Phenomenon -> Designation
+  [phen_fin : Fintype Phenomenon]
+  [phen_deceq : DecidableEq Phenomenon]
+
+attribute [instance] Signature.phen_fin Signature.phen_deceq
+
+abbrev PhenSet (Sig : Signature) := Finset Sig.Phenomenon
+
+structure Informal Sig where
+  name : String
+  designation : Designation
+  scope : PhenSet Sig
+
+class Scope (Sig : Signature) (A : Type) where
+  scope : A -> PhenSet Sig
+
+instance [Scope S A] : Scope S (List A) where
+  scope := List.foldr (fun a s => Scope.scope a ∪ s) {}
+
+/-- The scope of two lists together is the union of their scopes. -/
+theorem Scope.scope_append {X : Type} [Scope Sig X] (l₁ l₂ : List X) :
+    (Scope.scope (l₁ ++ l₂) : PhenSet Sig) = Scope.scope l₁ ∪ Scope.scope l₂ := by
+  induction l₁ with
+  | nil => simp [Scope.scope]
+  | cons a l ih =>
+    simp only [Scope.scope, List.cons_append, List.foldr_cons] at ih ⊢
+    rw [ih, Finset.union_assoc]
+
+inductive Statement Sig A where
+  | informal (i : Informal Sig)
+  | formal (f : A)
+
+inductive Formula (A : Type) where
+  | atom (a : A)
+  | tt
+  | not (p: Formula A)
+  | implies (a b : Formula A)
+  | and (a b : Formula A)
+  | or (a b : Formula A)
+
+def Statement.scope (S : Signature) (A : Type) [Scope S A] (s : Statement S A) :=
+  match s with
+  | .informal i => i.scope
+  | .formal f => Scope.scope f
+
+instance {S : Signature} {A: Type} [Scope S A] : Scope S (Statement S A) where
+  scope := Statement.scope S A
+
+def Formula.scope (S : Signature) {A : Type} [Scope S A] (f : Formula A) : PhenSet S :=
+  match f with
+  | .tt => ∅
+  | .atom a => Scope.scope a
+  | .not p => (p.scope S)
+  | .implies p q => (p.scope S) ∪ (q.scope S)
+  | .and p q => (p.scope S) ∪ (q.scope S)
+  | .or p q => (p.scope S) ∪ (q.scope S)
+
+instance {S : Signature} {A : Type} [Scope S A] : Scope S (Formula A) where
+  scope := Formula.scope S

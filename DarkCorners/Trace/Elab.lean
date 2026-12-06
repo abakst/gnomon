@@ -1,0 +1,181 @@
+import DarkCorners.Trace.Basic
+import Lean
+
+/-!
+# `action%` and `atom%`
+
+`action% fun s s' => …` makes an `Action` from a Lean relation between a
+state `s` and the next state `s'`. A read of a phenomenon is written
+`s .name` (the value now) or `s' .name` (the value at the next instant).
+
+`atom% fun s => …` is the short form for an action that reads one state.
+
+The elaborator calculates two fields:
+
+- `scope`: the phenomena that the body reads.
+- `depends`: the proof that the body reads only those phenomena.
+
+# `#export`
+
+`#export a` shows the action `a` as text, for tools. It reads the Lean term
+of `a.holds`. It fails if the term uses an operator that the translation does
+not know. The action itself does not contain the text, and nothing proves
+that the text and `holds` have the same meaning.
+-/
+
+open Lean Meta Elab Term Command
+
+namespace DarkCorners.Trace
+
+/-- The exported form of a term. -/
+inductive IR where
+  | var (name : String)
+  | lit (text : String)
+  | app (op : String) (args : List IR)
+
+partial def IR.render : IR → String
+  | .var n => n
+  | .lit t => t
+  | .app op [] => op
+  | .app op args => "(" ++ " ".intercalate (op :: args.map IR.render) ++ ")"
+
+/-- `e` is a read of a phenomenon: `s c` or `s' c`. The result is the head
+variable and the argument. -/
+def read? (s s' : FVarId) (e : Expr) : Option (FVarId × Expr) :=
+  if e.isApp && e.appFn!.isFVarOf s then some (s, e.appArg!.consumeMData)
+  else if e.isApp && e.appFn!.isFVarOf s' then some (s', e.appArg!.consumeMData)
+  else none
+
+/-- Unfold each definition that takes a state as an argument. After this
+step, each read of a phenomenon is visible in the term. -/
+def expandHelpers (s s' : FVarId) (e : Expr) : MetaM Expr :=
+  Meta.transform e (pre := fun e => do
+    let e := e.headBeta
+    if (read? s s' e).isSome then
+      return .done e
+    if e.getAppFn.isConst && e.getAppArgs.any (fun a => a.isFVarOf s || a.isFVarOf s') then
+      match ← unfoldDefinition? e with
+      | some e' => return .visit e'.headBeta
+      | none => throwError "action%: cannot find the phenomena that{indentExpr e}\nreads"
+    return .continue e)
+
+/-- The phenomena that the body reads, as constructor names. -/
+def collectReads (s s' : FVarId) (e : Expr) : MetaM (Array Name) := do
+  let reads ← IO.mkRef (#[] : Array Name)
+  e.forEach fun sub => do
+    if let some (_, p) := read? s s' sub then
+      match p with
+      | .const c _ => reads.modify fun cs => if cs.contains c then cs else cs.push c
+      | _ => throwError "action%: the phenomenon in a read must be a constant, not{indentExpr p}"
+  reads.get
+
+/-- Translate the body. Fail if the body uses an operator that is not known. -/
+partial def toIR (s s' : FVarId) (e : Expr) : MetaM IR := do
+  let e := e.consumeMData.headBeta
+  match_expr e with
+  | And a b => return .app "and" [← toIR s s' a, ← toIR s s' b]
+  | Or a b => return .app "or" [← toIR s s' a, ← toIR s s' b]
+  | Not a => return .app "not" [← toIR s s' a]
+  | Iff a b => return .app "iff" [← toIR s s' a, ← toIR s s' b]
+  | Eq _ a b => return .app "=" [← toIR s s' a, ← toIR s s' b]
+  | Ne _ a b => return .app "not" [.app "=" [← toIR s s' a, ← toIR s s' b]]
+  | True => return .lit "true"
+  | False => return .lit "false"
+  | HAppend.hAppend _ _ _ _ a b => return .app "++" [← toIR s s' a, ← toIR s s' b]
+  | Char.ofNat n =>
+    match n.nat? <|> n.rawNatLit? with
+    | some k => return .lit s!"'{Char.ofNat k}'"
+    | none => throwError "cannot export {e}"
+  | _ =>
+    if e.isArrow then
+      return .app "=>" [← toIR s s' e.bindingDomain!, ← toIR s s' e.bindingBody!]
+    if let some k := e.nat? then
+      return .lit (toString k)
+    if let .lit (.strVal str) := e then
+      return .lit (repr str).pretty
+    -- a read of a phenomenon; a read of the next state has a prime
+    if let some (x, .const c _) := read? s s' e then
+      return .var (if x == s' then c.getString! ++ "'" else c.getString!)
+    -- a constructor of an inductive type, without its type parameters
+    if let .const c _ := e.getAppFn then
+      if let some (.ctorInfo cv) := (← getEnv).find? c then
+        let args := e.getAppArgs
+        let fields := args.extract cv.numParams args.size
+        return .app c.getString! (← fields.toList.mapM (toIR s s'))
+    throwError "cannot export {e}"
+
+/-- The common part of `action%` and `atom%`. `arity` is the number of
+states that the user's function takes: 2 for `action%`, 1 for `atom%`. -/
+def elabAction (t : Syntax) (expectedType : Expr) (arity : Nat) : TermElabM Expr := do
+  let ty ← whnfR expectedType
+  let sig ← match_expr ty with
+    | Action sig => pure sig
+    | _ => throwError "the expected type must be `Action Sig`, not{indentExpr ty}"
+  -- The type of a state, with the phenomenon type of `sig` calculated.
+  -- Then `s .name` finds the constructor `name`.
+  let phen ← whnf (← mkAppM ``Signature.Phenomenon #[sig])
+  let den ← mkAppM ``Signature.denotation #[sig]
+  let snap ← withLocalDeclD `p phen fun p => mkForallFVars #[p] (mkApp den p)
+  let prop := mkSort Level.zero
+  let relTy ← if arity == 2 then mkArrow snap (← mkArrow snap prop) else mkArrow snap prop
+  let rel ← elabTermEnsuringType t relTy
+  synthesizeSyntheticMVarsNoPostponing
+  let rel ← instantiateMVars rel
+  -- For `atom%`, add the next state as a second argument that is not used.
+  let rel ← if arity == 2 then pure rel else
+    withLocalDeclD `s snap fun s => withLocalDeclD `s' snap fun s' =>
+      mkLambdaFVars #[s, s'] (mkApp rel s).headBeta
+  let (holds, reads) ← lambdaTelescope rel fun xs body => do
+    unless xs.size = 2 do
+      throwError "expected a function of the form `fun s s' => …` or `fun s => …`"
+    let s := xs[0]!.fvarId!
+    let s' := xs[1]!.fvarId!
+    let body ← expandHelpers s s' body
+    let reads ← collectReads s s' body
+    return (← mkLambdaFVars xs body, reads)
+  let holdsStx ← exprToSyntax holds
+  let mut scopeStx ← `((∅ : PhenSet _))
+  for c in reads.reverse do
+    scopeStx ← `(insert $(mkCIdent c) $scopeStx)
+  -- The proof of `depends`. The hypotheses `h` and `h'` say that the states
+  -- agree on the scope. For each phenomenon that the body reads, they give one
+  -- equation, and `simp` rewrites the reads with these equations.
+  let mut eqs : Array (TSyntax `Lean.Parser.Tactic.simpLemma) := #[]
+  for c in reads do
+    eqs := eqs.push (← `(Lean.Parser.Tactic.simpLemma| h $(mkCIdent c) (by decide)))
+    eqs := eqs.push (← `(Lean.Parser.Tactic.simpLemma| h' $(mkCIdent c) (by decide)))
+  let dependsStx ← `(by
+    intro s₁ s₁' s₂ s₂' h h'
+    first
+      | exact Iff.rfl
+      | simp only [$eqs,*])
+  let stx ← `(Action.mk $holdsStx $scopeStx $dependsStx)
+  elabTermEnsuringType stx expectedType
+
+/-- `action% fun s s' => …`: see the module documentation. -/
+elab "action% " t:term : term <= expectedType =>
+  elabAction t expectedType 2
+
+/-- `atom% fun s => …`: an action that reads one state. -/
+elab "atom% " t:term : term <= expectedType =>
+  elabAction t expectedType 1
+
+/-- The exported form of an action, from the Lean term of its `holds`. -/
+def exportAction (action : Expr) : MetaM String := do
+  let e ← whnf action
+  match_expr e with
+  | Action.mk _ holds _ _ =>
+    lambdaTelescope holds fun xs body => do
+      unless xs.size = 2 do
+        throwError "cannot export: `holds` is not a function of two states"
+      return (← toIR xs[0]!.fvarId! xs[1]!.fvarId! body).render
+  | _ => throwError "cannot export: not an action made with `action%` or `atom%`"
+
+/-- `#export a`: show the action `a` as text. -/
+elab "#export " t:term : command =>
+  liftTermElabM do
+    let e ← elabTerm t none
+    synthesizeSyntheticMVarsNoPostponing
+    logInfo (← exportAction (← instantiateMVars e))
+
+end DarkCorners.Trace
