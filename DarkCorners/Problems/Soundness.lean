@@ -1,11 +1,11 @@
 import DarkCorners.Core
 import DarkCorners.Problems.Basic
 
-section variable {Sig : Signature} {A B : Type} [Scope Sig A] [Behavior Sig B] [Models B A]
+section variable {Sig : Signature} {A B : Type} (J : Justification (Statement Sig A)) [Scope Sig A] [Behavior Sig B] [Models B A]
 
 /-- A development of `P` is a proof of the entailment of `P`. -/
-theorem Development.sound {P : Problem Sig A} (D : Development Sig A P) :
-    Problem.Adequate (B := B) Sig A P := by
+theorem Development.sound {P : Problem Sig A J} (D : Development Sig A J P) :
+    Problem.Adequate (B := B) Sig A J P := by
   induction D with
   | claim P _ _ adequate => exact adequate
   | expand HigherP LowerP Cut subproblem D₁ D₂ ih₁ ih₂ =>

@@ -52,9 +52,11 @@ abbrev Sig : Signature where
     | .req => ⟨"the character that the program gives to putchar at this instant, if there is a call"⟩
     | .pc => ⟨"the program counter"⟩
 
+abbrev Justification  := fun (_ : Formula (Statement Sig (Ltl Sig))) => String
+
 /-- An entry of a problem that is a formula. -/
 def stmt (name : String) (φ : Ltl Sig) (text : String) : Stmt Sig (Ltl Sig) :=
-  ⟨name, text, .formal φ⟩
+  ⟨name, text, .atom (.formal φ)⟩
 
 /-! # Level 1: the system -/
 
@@ -130,7 +132,7 @@ def thenStopsStmt : Stmt Sig (Ltl Sig) :=
 /-- The second requirement has a condition: if the output works, the terminal
 shows "hi". Without the condition the requirement is false, because a call of
 `putchar` can fail. -/
-def system : Problem Sig (Ltl Sig) where
+def system : Problem Sig (Ltl Sig) Justification where
   W := [
     ⟨stmt "stdout" stdout
        "The terminal starts empty. A call of putchar(c) adds c to the terminal and succeeds, or it fails and the terminal does not change. Without a call, the terminal does not change.",
@@ -191,7 +193,7 @@ def programClass : Phen → Class
   | .pc => .ev
 
 /-- The requirements of this problem are the specifications of `system`. -/
-def program : Problem Sig (Ltl Sig) where
+def program : Problem Sig (Ltl Sig) Justification where
   W := [
     ⟨stmt "platform" platform
        "The program counter starts at 0 and increases by 1 at each instant.",

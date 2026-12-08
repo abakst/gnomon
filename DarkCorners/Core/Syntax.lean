@@ -50,6 +50,13 @@ inductive Formula (A : Type) where
   | and (a b : Formula A)
   | or (a b : Formula A)
 
+def Formula.conj (Φ : List (Formula A)): Formula A :=
+  match Φ with
+  | [] => tt
+  | [φ] => φ
+  | φ :: Φ' => List.foldl .and φ Φ'
+
+
 def Statement.scope (S : Signature) (A : Type) [Scope S A] (s : Statement S A) :=
   match s with
   | .informal i => i.scope

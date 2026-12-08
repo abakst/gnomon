@@ -82,6 +82,9 @@ partial def toIR (s s' : FVarId) (e : Expr) : MetaM IR := do
   | True => return .lit "true"
   | False => return .lit "false"
   | HAppend.hAppend _ _ _ _ a b => return .app "++" [← toIR s s' a, ← toIR s s' b]
+  | HAdd.hAdd _ _ _ _ a b => return .app "+" [← toIR s s' a, ← toIR s s' b]
+  | LE.le _ _ a b => return .app "<=" [← toIR s s' a, ← toIR s s' b]
+  | LT.lt _ _ a b => return .app "<" [← toIR s s' a, ← toIR s s' b]
   | Char.ofNat n =>
     match n.nat? <|> n.rawNatLit? with
     | some k => return .lit s!"'{Char.ofNat k}'"

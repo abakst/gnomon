@@ -19,6 +19,10 @@ roots = ["DarkCorners.Problems"]
 name = "DarkCorners-Trace"
 roots = ["DarkCorners.Trace"]
 
+[[lean_lib]]
+name = "DarkCorners-Evidence"
+roots = ["DarkCorners.Evidence"]
+
 # [[lean_exe]]
 # name = "dark-corners"
 # root = "Main"
