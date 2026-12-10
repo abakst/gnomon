@@ -12,9 +12,9 @@ variable {Jᵣ : Justification (RealizabilityClaim Sig A)}
 theorem Development.sound
 
   {P : Problem Sig A}
-  (D : Development Sig A (B := B) Jₚ Jᵣ P)
+  (D : Development B Jₚ Jᵣ P)
   (m : Structure Sig B)
-  (trust : List.Forall (Models.satisfies m) (D.trusted (B := B))):
+  (trust : List.Forall (Models.satisfies m) (D.trusted)):
   -- ---------------------------
   Models.satisfies m P
 
@@ -25,7 +25,7 @@ theorem Development.sound
         -- Each trusted statement holds, so both `HigherP` and `LowerP` hold in `m`.
         -- Then `H.W, L.W, L.S` give `L.R = H.S` by `LowerP`, and `H.W, H.S` give
         -- `H.R` by `HigherP`.
-        change List.Forall (Models.satisfies m) (D₁.trusted (B := B) ++ D₂.trusted (B := B)) at trust
+        change List.Forall (Models.satisfies m) (D₁.trusted ++ D₂.trusted) at trust
         rw [List.forall_iff_forall_mem] at trust
         have hH := ih₁ (List.forall_iff_forall_mem.mpr fun x hx => trust x (List.mem_append_left _ hx))
         have hL := ih₂ (List.forall_iff_forall_mem.mpr fun x hx => trust x (List.mem_append_right _ hx))
@@ -58,8 +58,8 @@ theorem Problem.adequate_of_valid
 theorem Development.no_trust_is_adequacy
 
   (P : Problem Sig A)
-  (D : Development Sig A (B := B) Jₚ Jᵣ P)
-  (h : D.trusted (B := B) = []):
+  (D : Development B Jₚ Jᵣ P)
+  (h : D.trusted = []):
   -- ----------------------------
   P.Adequate (B := B)
 
@@ -74,8 +74,8 @@ problem is adequate. -/
 theorem Development.discharge_trust
 
   (P : Problem Sig A)
-  (D : Development Sig A (B := B) Jₚ Jᵣ P)
-  (h : ∀ t ∈ D.trusted (B := B), Valid (Structure Sig B) t):
+  (D : Development B Jₚ Jᵣ P)
+  (h : ∀ t ∈ D.trusted, Valid (Structure Sig B) t):
   -- ----------------------------------------------
   P.Adequate (B := B)
 
@@ -104,11 +104,11 @@ each leaf of a development is realizable. -/
 theorem Development.leaves_realizable
 
   {P : Problem Sig A}
-  (D : Development Sig A (B := B) Jₚ Jᵣ P)
+  (D : Development B Jₚ Jᵣ P)
   (i : Interpretation Sig B)
   (trust : List.Forall (Models.satisfies i) D.trustedRealizable):
   -- ---------------------------
-  ∀ L ∈ D.leaves, Problem.RealizableAt Sig A L i
+  ∀ L ∈ D.leaves, L.RealizableAt i
 
 := by induction D with
       | claim P _ _ realizable _ =>
@@ -131,10 +131,10 @@ theorem Development.leaves_realizable
 theorem Development.no_trust_is_realizability
 
   {P : Problem Sig A}
-  (D : Development Sig A (B := B) Jₚ Jᵣ P)
+  (D : Development B Jₚ Jᵣ P)
   (h : D.trustedRealizable = []):
   -- ----------------------------
-  ∀ i : Interpretation Sig B, ∀ L ∈ D.leaves, Problem.RealizableAt Sig A L i
+  ∀ i : Interpretation Sig B, ∀ L ∈ D.leaves, L.RealizableAt i
 
 := by intro i
       apply D.leaves_realizable
@@ -151,13 +151,13 @@ alone does not say that the two can be true together. -/
 theorem Development.spec_feasible
 
   {P : Problem Sig A}
-  (D : Development Sig A (B := B) Jₚ Jᵣ P)
+  (D : Development B Jₚ Jᵣ P)
   (i : Interpretation Sig B)
   (trust : List.Forall (Models.satisfies i) D.trustedRealizable)
   (b : B)
   (hW : List.Forall (Models.satisfies (⟨i, b⟩ : Structure Sig B)) P.W):
   -- ---------------------------
-  Problem.SpecFeasibleAt Sig A P i b
+  P.SpecFeasibleAt i b
 
 := by induction D with
       | claim P _ _ realizable _ =>

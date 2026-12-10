@@ -48,11 +48,15 @@ structure Problem where
     forall (p : Sig.Phenomenon),
       p ∈ Scope.scope S -> phenomenonClass p ∈ envReads ∩ machineReads
 
+/-! From here on, the signature and the formalism are implicit: a problem, a
+statement or a development gives them. -/
+variable {Sig} {A}
+
 def Structure.satisfies_problem [Behavior Sig B] [Models B A] (m : Structure Sig B) (P : Problem Sig A): Prop :=
   List.Forall (Models.satisfies m) (P.W ++ P.S) -> List.Forall (Models.satisfies m) P.R
 
 instance [Behavior Sig B] [Models B A] : Models (Structure Sig B) (Problem Sig A) where
-  satisfies := Structure.satisfies_problem Sig A
+  satisfies := Structure.satisfies_problem
 section variable {B : Type} [Behavior Sig B] [Models B A]
 
 local notation:25 ps:26 " ⊢ " q:26 => Entails (Structure Sig B) ps q
@@ -104,15 +108,16 @@ environment is selected again, because it can react to the machine. -/
 def Problem.RealizableAt (P : Problem Sig A) (i : Interpretation Sig B) : Prop :=
   ∀ b : B,
     List.Forall (Models.satisfies (⟨ i, b ⟩ : Structure Sig B)) P.W ->
-      Problem.SpecFeasibleAt Sig A P i b ∧ Problem.EnvFeasibleAt Sig A P i b
+      P.SpecFeasibleAt i b ∧ P.EnvFeasibleAt i b
 
+variable (Sig) (A) in
 /-- The claim that a problem is realizable. It is true or false at an
 interpretation of the informal statements. -/
 structure RealizabilityClaim where
   problem : Problem Sig A
 
 instance : Models (Interpretation Sig B) (RealizabilityClaim Sig A) where
-  satisfies := fun i c => Problem.RealizableAt Sig A c.problem i
+  satisfies := fun i c => c.problem.RealizableAt i
 
 def Problem.Subproblem (P P' : Problem Sig A) :=
     ∀ p,
@@ -129,7 +134,7 @@ def Problem.Subproblem (P P' : Problem Sig A) :=
 It is stated at the boundary of the lower problem, because its specification
 is the specification of the lower machine. The scope proofs need only that
 what the environment reads at `H`, it still reads at `L`. -/
-def Problem.cut (H L : Problem Sig A) (inward : Problem.Subproblem Sig A H L) : Problem Sig A where
+def Problem.cut (H L : Problem Sig A) (inward : H.Subproblem L) : Problem Sig A where
   W := H.W ++ L.W
   R := H.R
   S := L.S
@@ -145,6 +150,8 @@ def Problem.cut (H L : Problem Sig A) (inward : Problem.Subproblem Sig A H L) : 
     exact ((inward p).2.1 (H.R_scope p hp))
   S_scope := L.S_scope
 
+variable (B) in
+/-- A development of a problem, over behaviors of the type `B`. -/
 inductive Development (Jₚ : Justification (Problem Sig A)) (Jᵣ : Justification (RealizabilityClaim Sig A)) : Problem Sig A -> Type where
   | claim
     (P : Problem Sig A)
@@ -157,15 +164,15 @@ inductive Development (Jₚ : Justification (Problem Sig A)) (Jᵣ : Justificati
     -- P₁.W, Δ ⊢ P₁.R
     -- P₂.W, P₂.S ⊢ Δ
     (Cut : P₁.S = P₂.R)
-    (subproblem : Problem.Subproblem Sig A P₁ P₂)
+    (subproblem : P₁.Subproblem P₂)
     (D₁ : Development Jₚ Jᵣ P₁)
-    (D₂ : Development Jₚ Jᵣ P₂): Development Jₚ Jᵣ (Problem.cut Sig A P₁ P₂ subproblem)
+    (D₂ : Development Jₚ Jᵣ P₂): Development Jₚ Jᵣ (P₁.cut P₂ subproblem)
 
 section
 variable {Jₚ : Justification (Problem Sig A)} {Jᵣ : Justification (RealizabilityClaim Sig A)}
 
 /-- The problems at the leaves of a development: those that have a claim. -/
-def Development.leaves {P : Problem Sig A} (d : Development Sig A (B := B) Jₚ Jᵣ P) : List (Problem Sig A) :=
+def Development.leaves {P : Problem Sig A} (d : Development B Jₚ Jᵣ P) : List (Problem Sig A) :=
   match d with
   | Development.claim P _ _ _ _ => [P]
   | Development.expand _ _ _ _ d₁ d₂ => d₁.leaves ++ d₂.leaves
@@ -173,7 +180,7 @@ def Development.leaves {P : Problem Sig A} (d : Development Sig A (B := B) Jₚ 
 /-- The statements that the evidence for adequacy trusts. With proofs in Lean
 only, the list is empty. -/
 def Development.trusted {P : Problem Sig A} [Justifies (B := Structure Sig B) (Stmt Sig A) Jₚ]
-    (d : Development Sig A (B := B) Jₚ Jᵣ P) : List (Stmt Sig A) :=
+    (d : Development B Jₚ Jᵣ P) : List (Stmt Sig A) :=
   match d with
   | Development.claim _ _ _ _ adequate =>
     Justifies.trusted (B := Structure Sig B) (T := Stmt Sig A) adequate
@@ -183,7 +190,7 @@ def Development.trusted {P : Problem Sig A} [Justifies (B := Structure Sig B) (S
 proofs in Lean only, the list is empty. -/
 def Development.trustedRealizable {P : Problem Sig A}
     [Justifies (B := Interpretation Sig B) (RealizabilityClaim Sig A) Jᵣ]
-    (d : Development Sig A (B := B) Jₚ Jᵣ P) : List (RealizabilityClaim Sig A) :=
+    (d : Development B Jₚ Jᵣ P) : List (RealizabilityClaim Sig A) :=
   match d with
   | Development.claim _ _ _ realizable _ =>
     Justifies.trusted (B := Interpretation Sig B) (T := RealizabilityClaim Sig A) realizable

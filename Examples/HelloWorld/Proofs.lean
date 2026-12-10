@@ -308,7 +308,7 @@ def withTerminal (t : Trace Sig) : Trace Sig := fun n p =>
 /-- `system` is realizable at each interpretation. The terminal is hidden from
 the machine, so it is selected again: it shows what the machine wrote. -/
 theorem system_realizable (i : Interpretation Sig (Trace Sig)) :
-    Problem.RealizableAt Sig (Ltl Sig) system i := by
+    system.RealizableAt i := by
   intro b _
   constructor
   · refine ⟨sayHi b, ?_, ?_⟩
@@ -340,7 +340,7 @@ def obey (t : Trace Sig) : Trace Sig := fun n p =>
 /-- `program` is realizable at each interpretation. `W` is about the program
 counter only, and the machine sees the program counter, so `W` stays true. -/
 theorem program_realizable (i : Interpretation Sig (Trace Sig)) :
-    Problem.RealizableAt Sig (Ltl Sig) program i := by
+    program.RealizableAt i := by
   intro b hW
   constructor
   · refine ⟨obey b, ?_, ?_⟩
@@ -372,7 +372,7 @@ def noHello : Interpretation Sig (Trace Sig) :=
 the code. Thus the claim for `code` has no proof in Lean. A person accepts it
 for the real interpretation. -/
 theorem code_not_realizable_everywhere :
-    ¬ ∀ i : Interpretation Sig (Trace Sig), Problem.RealizableAt Sig (Ltl Sig) code i := by
+    ¬ ∀ i : Interpretation Sig (Trace Sig), code.RealizableAt i := by
   intro h
   obtain ⟨⟨b', _, hS⟩, _⟩ := h noHello happy (by
     unfold_hello

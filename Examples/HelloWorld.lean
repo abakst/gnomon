@@ -22,29 +22,29 @@ namespace HelloWorld
 /-- From `system` to `program`, the environment keeps what it controls and
 what it reads, and the machine reads nothing new. The program counter moves
 from the machine to the environment: the platform controls it. -/
-theorem inward : Problem.Subproblem Sig (Ltl Sig) system program := by
+theorem inward : system.Subproblem program := by
   intro p
   cases p <;> decide
 
 /-- The first two levels together: the terminal, `putchar` and the platform
 (W), the statements of the program (S), what the terminal shows (R). -/
 abbrev design : Problem Sig (Ltl Sig) :=
-  Problem.cut Sig (Ltl Sig) system program inward
+  system.cut program inward
 
 /-- From `program` to `code`, the phenomena have the same classes. -/
-theorem toCode : Problem.Subproblem Sig (Ltl Sig) design code := by
+theorem toCode : design.Subproblem code := by
   intro p
   cases p <;> decide
 
 /-- The end-to-end problem: the terminal, `putchar`, the platform and what the
 tool assumed (W), the code (S), what the terminal shows (R). -/
 abbrev endToEnd : Problem Sig (Ltl Sig) :=
-  Problem.cut Sig (Ltl Sig) design code toCode
+  design.cut code toCode
 
 /-- The development has three levels. The first two have proofs in Lean, for
 adequacy and for realizability. The third has the certificate of the verifier
 for adequacy, and a text for realizability. -/
-def development : Development Sig (Ltl Sig) (B := Trace Sig) J JR endToEnd :=
+def development : Development (Trace Sig) J JR endToEnd :=
   .expand design code rfl toCode
     (.expand system program rfl inward
       (.claim system system_nonVacuous system_consistent
@@ -124,10 +124,10 @@ theorem trustedRealizable : development.trustedRealizable = [⟨code⟩] :=
 /-- At each interpretation at which `code` is realizable, each level is
 realizable. -/
 theorem levels_realizable (i : Interpretation Sig (Trace Sig))
-    (codeRealizable : Problem.RealizableAt Sig (Ltl Sig) code i) :
-    Problem.RealizableAt Sig (Ltl Sig) system i ∧
-    Problem.RealizableAt Sig (Ltl Sig) program i ∧
-    Problem.RealizableAt Sig (Ltl Sig) code i := by
+    (codeRealizable : code.RealizableAt i) :
+    system.RealizableAt i ∧
+    program.RealizableAt i ∧
+    code.RealizableAt i := by
   have h := development.leaves_realizable i (by rw [trustedRealizable]; exact codeRealizable)
   exact ⟨h system (by simp [development, Development.leaves]),
     h program (by simp [development, Development.leaves]),
@@ -137,9 +137,9 @@ theorem levels_realizable (i : Interpretation Sig (Trace Sig))
 that satisfies `W` of the end-to-end problem, the machine can satisfy its
 specification with the same visible behavior of the environment. -/
 theorem final_spec_feasible (i : Interpretation Sig (Trace Sig))
-    (codeRealizable : Problem.RealizableAt Sig (Ltl Sig) code i) (b : Trace Sig)
+    (codeRealizable : code.RealizableAt i) (b : Trace Sig)
     (hW : List.Forall (Models.satisfies (⟨i, b⟩ : Structure Sig (Trace Sig))) endToEnd.W) :
-    Problem.SpecFeasibleAt Sig (Ltl Sig) endToEnd i b :=
+    endToEnd.SpecFeasibleAt i b :=
   development.spec_feasible i (by rw [trustedRealizable]; exact codeRealizable) b hW
 
 /-- info: 'HelloWorld.levels_realizable' depends on axioms: [propext, Classical.choice, Quot.sound] -/
