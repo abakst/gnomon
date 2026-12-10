@@ -1,7 +1,10 @@
 import DarkCorners.Problems.Justification
 
-def ByText {A : Type} (_ : Formula A) : Type := String
+/-- Evidence that is only a text. It trusts the claim itself. -/
+def ByText {A : Type} (_ : A) : Type := String
 
-instance [Models B A]: Justifies (B := B) (A := A) ByText where
-  trusted := fun {φ} _ => φ
-  sound := by intros φ txt bx hyp ; exact hyp
+instance {B A : Type} [Models B A] : Justifies (B := B) A (ByText (A := A)) where
+  trusted := fun {φ} _ => [φ]
+  sound := by
+    intro φ txt b hyp
+    exact (List.forall_iff_forall_mem.mp hyp) φ (List.mem_singleton.mpr rfl)

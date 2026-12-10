@@ -1,5 +1,6 @@
 import DarkCorners.Problems
 import DarkCorners.Trace
+import DarkCorners.ContractVerifier
 
 /-!
 # hello_world: the model
@@ -8,16 +9,20 @@ A C program calls `putchar('h')`, then `putchar('i')`, then stops. The
 requirement is about the terminal. The program cannot read the terminal: it
 sees only the result of each call.
 
-The development has two levels:
+The development has three levels:
 
 - `system`: the terminal and `putchar` (W), the calls that the program makes
   (S), and what the terminal shows (R).
 - `program`: the platform that runs the program (W), the statements of the
   program (S), and the calls that the program makes (R). Its R is the S of
   `system`.
+- `code`: what the verifier assumed (W), the file `hello.c` (S), and the
+  statements of the program (R). Its R is the S of `program`. The evidence for
+  this level is the certificate of the verifier, not a proof in Lean.
 
 This file has the definitions that a reviewer must read: the phenomena, the
-statements of each level, and the two problems. It has no proofs.
+statements of each level, the three problems, and the certificate. It has no
+proofs.
 -/
 
 namespace HelloWorld
@@ -52,8 +57,14 @@ abbrev Sig : Signature where
     | .req => ⟨"the character that the program gives to putchar at this instant, if there is a call"⟩
     | .pc => ⟨"the program counter"⟩
 
-/-- The justification of each entry of this example is a text. -/
-abbrev J : _root_.Justification (Statement Sig (Ltl Sig)) := fun _ => String
+/-- The certificates of this example come from a verifier of function
+contracts. -/
+abbrev Cert : Type := VerifierCertificate Sig (Ltl Sig)
+
+/-- The evidence for a problem of this example is a proof in Lean, or a
+certificate of the verifier. -/
+abbrev J : Justification (Problem Sig (Ltl Sig)) :=
+  fun P => ByProof (Structure Sig (Trace Sig)) P ⊕ ByCertificate Cert P
 
 /-- An entry of a problem that is a formula. -/
 def stmt (name : String) (φ : Ltl Sig) (text : String) : Stmt Sig (Ltl Sig) :=
@@ -133,22 +144,18 @@ def thenStopsStmt : Stmt Sig (Ltl Sig) :=
 /-- The second requirement has a condition: if the output works, the terminal
 shows "hi". Without the condition the requirement is false, because a call of
 `putchar` can fail. -/
-def system : Problem Sig (Ltl Sig) J where
-  W := [
-    ⟨stmt "stdout" stdout
-       "The terminal starts empty. A call of putchar(c) adds c to the terminal and succeeds, or it fails and the terminal does not change. Without a call, the terminal does not change.",
-     "The contract of putchar (C99 7.19.7.9), for a terminal that only this program writes to."⟩]
+def system : Problem Sig (Ltl Sig) where
+  W := [stmt "stdout" stdout
+       "The terminal starts empty. A call of putchar(c) adds c to the terminal and succeeds, or it fails and the terminal does not change. Without a call, the terminal does not change."
+     ]
   S := [
-    ⟨writesHStmt, "The message starts with 'h'."⟩,
-    ⟨thenIStmt, "The message continues with 'i'."⟩,
-    ⟨thenStopsStmt, "The message has no more characters."⟩]
+    writesHStmt,
+    thenIStmt,
+    thenStopsStmt]
   R := [
-    ⟨stmt "subseq_of_hi" subseqOfHi
-       "The terminal always shows a part of \"hi\".",
-     "The program must not show a character that is not in the message."⟩,
-    ⟨stmt "shows_hi" (.implies outputWorks showsHi)
-       "If each call of putchar succeeds, then from some instant the terminal shows \"hi\".",
-     "The purpose of the program. The condition is necessary because the program cannot make a call succeed."⟩]
+    stmt "subseq_of_hi" subseqOfHi "The terminal always shows a part of \"hi\".",
+    stmt "shows_hi" (.implies outputWorks showsHi) "If each call of putchar succeeds, then from some instant the terminal shows \"hi\"."
+  ]
   phenomenonClass := systemClass
   W_scope := by decide
   R_scope := by decide
@@ -193,23 +200,120 @@ def programClass : Phen → Class
   | .req => .sv
   | .pc => .ev
 
-/-- The requirements of this problem are the specifications of `system`. -/
-def program : Problem Sig (Ltl Sig) J where
+/-! ## The statements -/
+
+def startsAtZeroStmt : Stmt Sig (Ltl Sig) :=
+  stmt "starts_at_zero" (.action startsAtZero) "The program counter starts at 0."
+
+def advancesStmt : Stmt Sig (Ltl Sig) :=
+  stmt "advances" (.always (.action advances))
+    "The program counter increases by 1 at each instant."
+
+/-- An informal statement: it connects the model to the input of the tool. -/
+def harnessStmt : Stmt Sig (Ltl Sig) :=
+  ⟨"harness",
+   "One instant is one call of putchar. The ghost predicate world holds the program counter of the current instant. After hello returns, the program makes no call.",
+   .atom (.informal ⟨"harness", ⟨"harness.h and stop.gh"⟩, {.pc, .req}⟩)⟩
+
+/-- An informal statement: the tool has the correct model of the language. -/
+def cSemanticsStmt : Stmt Sig (Ltl Sig) :=
+  ⟨"c_semantics", "The platform runs C as VeriFast models it.",
+   .atom (.informal ⟨"c_semantics", ⟨"VeriFast 26.10, symbolic execution of C"⟩, {.req}⟩)⟩
+
+def statement0Stmt : Stmt Sig (Ltl Sig) :=
+  stmt "statement_0" statement0 "When the program counter is 0, the program calls putchar('h')."
+
+def statement1Stmt : Stmt Sig (Ltl Sig) :=
+  stmt "statement_1" statement1 "When the program counter is 1, the program calls putchar('i')."
+
+def noMoreCallsStmt : Stmt Sig (Ltl Sig) :=
+  stmt "no_more_calls" noMoreCalls "When the program counter is 2 or more, the program makes no call."
+
+/-! ## The certificate -/
+
+/-- The certificate of the verifier for `hello.c`. A person writes the
+readings: what each contract means for a behavior.
+
+- `hello` is the entry point. The tool assumed its precondition.
+- `putchar` has no body. The tool proved its precondition at each call, and
+  assumed its postcondition. -/
+def vfHello : Cert where
+  entry_proved := [
+    -- The precondition: the program counter is at the start.
+    ⟨"hello", [startsAtZeroStmt], []⟩]
+  extern_assumed := [
+    -- The precondition: the call is one that the specification permits.
+    -- The postcondition: the program counter moves by one.
+    ⟨"putchar", [statement0Stmt, statement1Stmt, noMoreCallsStmt], [advancesStmt]⟩]
+  other := []
+  context := [harnessStmt, cSemanticsStmt]
+  description := "VeriFast 26.10 on hello.c, with harness.h, stop.gh and spec.gh"
+
+/-- What the tool assumed. These statements are `W` of `code`. -/
+theorem vfHello_assumed : Certificate.assumed vfHello =
+    [harnessStmt.statement, cSemanticsStmt.statement, startsAtZeroStmt.statement,
+      advancesStmt.statement] :=
+  rfl
+
+/-- What the tool proved. These statements are `R` of `code`. -/
+theorem vfHello_proved : Certificate.proved vfHello =
+    [statement0Stmt.statement, statement1Stmt.statement, noMoreCallsStmt.statement] :=
+  rfl
+
+/-! ## The problem -/
+
+/-- The requirements of this problem are the specifications of `system`. Its
+evidence is a proof in Lean. -/
+def program : Problem Sig (Ltl Sig) where
   W := [
-    ⟨stmt "platform" platform
-       "The program counter starts at 0 and increases by 1 at each instant.",
-     "The program has no branch and no loop, and each statement takes one instant."⟩]
+    startsAtZeroStmt,
+    advancesStmt
+  ]
   S := [
-    ⟨stmt "statement_0" statement0 "When the program counter is 0, the program calls putchar('h').",
-     "main, line 1: putchar('h');"⟩,
-    ⟨stmt "statement_1" statement1 "When the program counter is 1, the program calls putchar('i').",
-     "main, line 2: putchar('i');"⟩,
-    ⟨stmt "no_more_calls" noMoreCalls "When the program counter is 2 or more, the program makes no call.",
-     "main, line 3: return 0;"⟩]
+    statement0Stmt,
+    statement1Stmt,
+    noMoreCallsStmt
+  ]
   R := [
-    ⟨writesHStmt, "Specification of the system."⟩,
-    ⟨thenIStmt, "Specification of the system."⟩,
-    ⟨thenStopsStmt, "Specification of the system."⟩]
+    writesHStmt,
+    thenIStmt,
+    thenStopsStmt
+  ]
+  phenomenonClass := programClass
+  W_scope := by decide
+  R_scope := by decide
+  S_scope := by decide
+
+/-! # Level 3: the code -/
+
+/-- The specification of the last level is the file itself. The model has no
+semantics of C, so this statement is informal. -/
+def helloStmt : Stmt Sig (Ltl Sig) :=
+  ⟨"hello_c", "The machine runs the function hello of hello.c.",
+   .atom (.informal ⟨"hello_c", ⟨"hello.c"⟩, {.pc, .req}⟩)⟩
+
+/-- The requirements of this problem are the specifications of `program`.
+
+- `W` has each statement that the tool assumed.
+- `S` is the code.
+- `R` has the statements that the tool proved.
+
+The evidence is the certificate `vfHello`. -/
+def code : Problem Sig (Ltl Sig) where
+  W := [
+    startsAtZeroStmt,
+    advancesStmt,
+    harnessStmt,
+    cSemanticsStmt
+  ]
+  S := [
+    helloStmt
+  ]
+  R := [
+    statement0Stmt,
+    statement1Stmt,
+    noMoreCallsStmt
+  ]
   phenomenonClass := programClass
   W_scope := by decide
   R_scope := by decide

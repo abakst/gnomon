@@ -3,10 +3,10 @@ import Examples.HelloWorld.Model
 /-!
 # hello_world: the proofs
 
-The proofs of the three claims of each level: consistent, not vacuous, and
-adequate. A reviewer does not need to read this file. Lean checks it, and
-`Examples.HelloWorld` uses only the six theorems with the names
-`system_…` and `program_…`.
+The proofs of the claims of each level: consistent, not vacuous, and the
+evidence. A reviewer does not need to read this file. Lean checks it, and
+`Examples.HelloWorld` uses only the theorems with the names `system_…`,
+`program_…` and `code_…`.
 
 Each level has a structure (`Run`, `Exec`) that says what its `W` and `S`
 mean for a trace in ordinary Lean. A theorem (`run_iff`, `exec_iff`) proves
@@ -17,10 +17,12 @@ namespace HelloWorld
 
 /-- Unfold the formulas of this file. -/
 local macro "unfold_hello" : tactic => `(tactic|
-  unfold_ltl [system, program, stmt, writesHStmt, thenIStmt, thenStopsStmt,
+  unfold_ltl [system, program, code, helloStmt, stmt, writesHStmt, thenIStmt, thenStopsStmt,
     stdout, startsEmpty, idleKeeps, putchar, writesH, thenI, thenStops,
     subseqOfHi, outputWorks, showsHi,
     platform, startsAtZero, advances, statement0, statement1, noMoreCalls,
+    startsAtZeroStmt, advancesStmt, harnessStmt, cSemanticsStmt,
+    statement0Stmt, statement1Stmt, noMoreCallsStmt,
     Nat.add_comm 2] at *)
 
 /-! ## Level 1: `W` and `S` in ordinary Lean -/
@@ -149,7 +151,7 @@ theorem system_nonVacuous : system.NonVacuous (B := Trace Sig) := by
   · unfold_hello
     simp [silent]
 
-theorem system_adequate : Problem.Adequate (B := Trace Sig) Sig (Ltl Sig) J system := by
+theorem system_adequate : system.Adequate (B := Trace Sig) := by
   intro q hq m hm
   have r := (run_iff m).mp hm
   simp only [system, List.mem_cons, List.not_mem_nil, or_false] at hq
@@ -174,10 +176,10 @@ theorem exec_iff (m : Structure Sig (Trace Sig)) :
     List.Forall (Models.satisfies m) (program.W ++ program.S) ↔ Exec m.behavior := by
   unfold_hello
   constructor
-  · rintro ⟨⟨starts, advances⟩, s0, s1, s2⟩
+  · rintro ⟨starts, advances, s0, s1, s2⟩
     exact ⟨starts, advances, s0, s1, s2⟩
   · rintro ⟨starts, advances, s0, s1, s2⟩
-    exact ⟨⟨starts, advances⟩, s0, s1, s2⟩
+    exact ⟨starts, advances, s0, s1, s2⟩
 
 /-- At instant `n`, the program counter is `n`. -/
 theorem Exec.pc_eq {t : Trace Sig} (e : Exec t) (n : Nat) : t n .pc = n := by
@@ -215,7 +217,7 @@ theorem program_nonVacuous : program.NonVacuous (B := Trace Sig) := by
   · unfold_hello
     simp [silent]
 
-theorem program_adequate : Problem.Adequate (B := Trace Sig) Sig (Ltl Sig) J program := by
+theorem program_adequate : program.Adequate (B := Trace Sig) := by
   intro q hq m hm
   have e := (exec_iff m).mp hm
   simp only [program, List.mem_cons, List.not_mem_nil, or_false] at hq
@@ -227,5 +229,45 @@ theorem program_adequate : Problem.Adequate (B := Trace Sig) Sig (Ltl Sig) J pro
   · unfold_hello
     intro n
     exact e.noMoreCalls (n + 2) (by rw [e.pc_eq]; exact Nat.le_add_left 2 n)
+
+/-! ## Level 3: the claim
+
+This level has no proof of adequacy in Lean. Its evidence is the certificate.
+Lean checks only that the problem agrees with the certificate. -/
+
+/-- The happy run satisfies what the tool assumed, and the informal statement
+for the code. -/
+theorem code_consistent_happy :
+    List.Forall (Models.satisfies (⟨noInformal, happy⟩ : Structure Sig (Trace Sig)))
+      (code.W ++ code.S) := by
+  unfold_hello
+  simp [happy, noInformal]
+
+theorem code_consistent : code.Consistent (B := Trace Sig) :=
+  ⟨⟨noInformal, happy⟩, code_consistent_happy⟩
+
+/-- `W` alone does not give `R`: in `silent` each assumption of the tool is
+true, but the program makes no call. The model does not know the code. -/
+theorem code_nonVacuous : code.NonVacuous (B := Trace Sig) := by
+  refine ⟨⟨noInformal, silent⟩, ?_, ?_⟩
+  · unfold_hello
+    simp [silent, noInformal]
+  · unfold_hello
+    simp [silent]
+
+/-- Each statement that the tool assumed is in `W` of `code`. -/
+theorem code_assumed :
+    ∀ a ∈ Certificate.assumed vfHello, a ∈ code.W.map (·.statement) := by
+  intro a h
+  rw [vfHello_assumed] at h
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with rfl | rfl | rfl | rfl <;> simp [code]
+
+/-- The tool proved each statement of `R` of `code`. -/
+theorem code_proved : ∀ r ∈ code.R, r.statement ∈ Certificate.proved vfHello := by
+  intro r h
+  rw [vfHello_proved]
+  simp only [code, List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with rfl | rfl | rfl <;> simp
 
 end HelloWorld

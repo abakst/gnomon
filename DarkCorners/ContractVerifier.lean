@@ -24,7 +24,7 @@ def VerifierCertificate.proved (c : VerifierCertificate Sig A) : List (Stmt Sig 
   c.entry_proved.flatMap (·.afterCall) ++
   c.extern_assumed.flatMap (·.atCall)
 
-instance {Sig : Signature} {A : Type}: Certificate (Statement Sig A) (VerifierCertificate Sig A) where
+instance {Sig : Signature} {A : Type}: Certificate (Formula (Statement Sig A)) (VerifierCertificate Sig A) where
   assumed := fun c => (VerifierCertificate.assumed c).map (·.statement)
   proved := fun c => (VerifierCertificate.proved c).map (·.statement)
   complete := fun _ => true
