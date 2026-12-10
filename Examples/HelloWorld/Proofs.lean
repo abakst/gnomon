@@ -270,4 +270,114 @@ theorem code_proved : ∀ r ∈ code.R, r.statement ∈ Certificate.proved vfHel
   simp only [code, List.mem_cons, List.not_mem_nil, or_false] at h
   rcases h with rfl | rfl | rfl <;> simp
 
+/-! ## Realizability
+
+Each proof gives the behaviors that the definition asks for:
+
+1. a behavior of the machine that satisfies `S`, with the same visible
+   behavior of the environment;
+2. for each such behavior of the machine, a hidden behavior of the
+   environment that satisfies `W`. -/
+
+/-- `t`, in which the machine makes the calls of the specification of
+`system`. -/
+def sayHi (t : Trace Sig) : Trace Sig := fun n p =>
+  match p with
+  | .terminal => t n .terminal
+  | .ok => t n .ok
+  | .req => if n = 0 then some 'h' else if n = 1 then some 'i' else none
+  | .pc => t n .pc
+
+/-- What the terminal shows at each instant, if it obeys `stdout` for the
+calls and the results in `t`. -/
+def shown (t : Trace Sig) : Nat → List Char
+  | 0 => []
+  | n + 1 =>
+    match t n .req with
+    | none => shown t n
+    | some c => if t (n + 1) .ok = true then shown t n ++ [c] else shown t n
+
+/-- `t`, in which the terminal reacts to the calls of the machine. -/
+def withTerminal (t : Trace Sig) : Trace Sig := fun n p =>
+  match p with
+  | .terminal => shown t n
+  | .ok => t n .ok
+  | .req => t n .req
+  | .pc => t n .pc
+
+/-- `system` is realizable at each interpretation. The terminal is hidden from
+the machine, so it is selected again: it shows what the machine wrote. -/
+theorem system_realizable (i : Interpretation Sig (Trace Sig)) :
+    Problem.RealizableAt Sig (Ltl Sig) system i := by
+  intro b _
+  constructor
+  · refine ⟨sayHi b, ?_, ?_⟩
+    · intro n p hp
+      cases p <;> first | rfl | exact absurd (Finset.mem_filter.mp hp).2 (by decide)
+    · unfold_hello
+      simp [sayHi]
+  · intro b' _ _
+    refine ⟨withTerminal b', ?_, ?_⟩
+    · intro n p hp
+      cases p <;> first | rfl | exact absurd rfl (Finset.mem_filter.mp hp).2
+    · unfold_hello
+      refine ⟨rfl, fun n => ⟨?_, ?_⟩⟩
+      · intro h
+        have h' : b' n .req = none := h
+        simp [withTerminal, shown, h']
+      · intro c h
+        have h' : b' n .req = some c := h
+        by_cases hok : b' (n + 1) .ok = true <;> simp [withTerminal, shown, h', hok]
+
+/-- `t`, in which the machine executes the statements of the program. -/
+def obey (t : Trace Sig) : Trace Sig := fun n p =>
+  match p with
+  | .terminal => t n .terminal
+  | .ok => t n .ok
+  | .req => if t n .pc = 0 then some 'h' else if t n .pc = 1 then some 'i' else none
+  | .pc => t n .pc
+
+/-- `program` is realizable at each interpretation. `W` is about the program
+counter only, and the machine sees the program counter, so `W` stays true. -/
+theorem program_realizable (i : Interpretation Sig (Trace Sig)) :
+    Problem.RealizableAt Sig (Ltl Sig) program i := by
+  intro b hW
+  constructor
+  · refine ⟨obey b, ?_, ?_⟩
+    · intro n p hp
+      cases p <;> first | rfl | exact absurd (Finset.mem_filter.mp hp).2 (by decide)
+    · unfold_hello
+      refine ⟨fun n h => ?_, fun n h => ?_, fun n h => ?_⟩
+      · have h' : b n .pc = 0 := h
+        simp [obey, h']
+      · have h' : b n .pc = 1 := h
+        simp [obey, h']
+      · have h' : 2 ≤ b n .pc := h
+        have h0 : b n .pc ≠ 0 := fun e => absurd (e ▸ h' : 2 ≤ 0) (by decide)
+        have h1 : b n .pc ≠ 1 := fun e => absurd (e ▸ h' : 2 ≤ 1) (by decide)
+        simp [obey, h0, h1]
+  · intro b' hagree _
+    refine ⟨b', (Behavior.equiv _).refl _, ?_⟩
+    have hpc : ∀ n, b n .pc = b' n .pc := fun n =>
+      hagree n .pc (Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩)
+    unfold_hello
+    simpa [hpc] using hW
+
+/-- An interpretation in which the informal statement for the code is false,
+and each other informal statement is true. -/
+def noHello : Interpretation Sig (Trace Sig) :=
+  fun i => ⟨fun _ => i.name ≠ "hello_c", fun _ _ _ => Iff.rfl⟩
+
+/-- `code` is not realizable at each interpretation: the model does not know
+the code. Thus the claim for `code` has no proof in Lean. A person accepts it
+for the real interpretation. -/
+theorem code_not_realizable_everywhere :
+    ¬ ∀ i : Interpretation Sig (Trace Sig), Problem.RealizableAt Sig (Ltl Sig) code i := by
+  intro h
+  obtain ⟨⟨b', _, hS⟩, _⟩ := h noHello happy (by
+    unfold_hello
+    simp [happy, noHello])
+  unfold_hello
+  simp [noHello] at hS
+
 end HelloWorld

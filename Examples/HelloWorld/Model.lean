@@ -66,6 +66,12 @@ certificate of the verifier. -/
 abbrev J : Justification (Problem Sig (Ltl Sig)) :=
   fun P => ByProof (Structure Sig (Trace Sig)) P ⊕ ByCertificate Cert P
 
+/-- The evidence that a problem of this example is realizable is a proof in
+Lean for each interpretation of the informal statements, or a text. A text
+trusts the claim itself. -/
+abbrev JR : Justification (RealizabilityClaim Sig (Ltl Sig)) :=
+  fun c => ByProof (Interpretation Sig (Trace Sig)) c ⊕ ByText c
+
 /-- An entry of a problem that is a formula. -/
 def stmt (name : String) (φ : Ltl Sig) (text : String) : Stmt Sig (Ltl Sig) :=
   ⟨name, text, .atom (.formal φ)⟩

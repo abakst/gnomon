@@ -68,6 +68,52 @@ def Problem.Consistent (P : Problem Sig A) : Prop :=
 def Problem.NonVacuous (P : Problem Sig A) : Prop :=
   ∃ m : Structure Sig B, List.Forall (Models.satisfies m) P.W ∧ ¬ List.Forall (Models.satisfies m) P.R
 
+def Problem.envControlled (P : Problem Sig A) : PhenSet Sig :=
+  Finset.univ.filter (fun p => P.phenomenonClass p ∈ envControls)
+
+/-- The phenomena that the environment controls and the machine sees. -/
+def Problem.envVisible (P : Problem Sig A) : PhenSet Sig :=
+  Finset.univ.filter (fun p => P.phenomenonClass p = .ev)
+
+/-- All phenomena but those that the environment controls and hides. -/
+def Problem.notEnvHidden (P : Problem Sig A) : PhenSet Sig :=
+  Finset.univ.filter (fun p => P.phenomenonClass p ≠ .eh)
+
+/-- The machine can satisfy `S`: for the visible behavior of the environment
+in `b`, some behavior of the machine satisfies `S`. -/
+def Problem.SpecFeasibleAt (P : Problem Sig A) (i : Interpretation Sig B) (b : B) : Prop :=
+  ∃ b', Behavior.agree P.envVisible b b'
+      ∧ List.Forall (Models.satisfies (⟨ i, b' ⟩ : Structure Sig B)) P.S
+
+/-- The machine cannot make `W` false: for each behavior of the machine that
+satisfies `S` with the visible behavior of the environment in `b`, the hidden
+part of the environment can satisfy `W`. -/
+def Problem.EnvFeasibleAt (P : Problem Sig A) (i : Interpretation Sig B) (b : B) : Prop :=
+  ∀ b', Behavior.agree P.envVisible b b' ->
+    List.Forall (Models.satisfies (⟨ i, b' ⟩ : Structure Sig B)) P.S ->
+      ∃ b'', Behavior.agree P.notEnvHidden b' b''
+           ∧ List.Forall (Models.satisfies (⟨ i, b'' ⟩ : Structure Sig B)) P.W
+
+/-- Relative consistency of the reference model (Gunter, Gunter, Jackson,
+Zave), at one interpretation of the informal statements:
+
+    ∀ e_v. (∃ e_h s. W) ⇒ (∃ s. S) ∧ (∀ s. S ⇒ ∃ e_h. W)
+
+The visible behavior of the environment stays. The hidden part of the
+environment is selected again, because it can react to the machine. -/
+def Problem.RealizableAt (P : Problem Sig A) (i : Interpretation Sig B) : Prop :=
+  ∀ b : B,
+    List.Forall (Models.satisfies (⟨ i, b ⟩ : Structure Sig B)) P.W ->
+      Problem.SpecFeasibleAt Sig A P i b ∧ Problem.EnvFeasibleAt Sig A P i b
+
+/-- The claim that a problem is realizable. It is true or false at an
+interpretation of the informal statements. -/
+structure RealizabilityClaim where
+  problem : Problem Sig A
+
+instance : Models (Interpretation Sig B) (RealizabilityClaim Sig A) where
+  satisfies := fun i c => Problem.RealizableAt Sig A c.problem i
+
 def Problem.Subproblem (P P' : Problem Sig A) :=
     ∀ p,
       (P.phenomenonClass p ∈ envControls -> P'.phenomenonClass p ∈ envControls)
@@ -99,28 +145,48 @@ def Problem.cut (H L : Problem Sig A) (inward : Problem.Subproblem Sig A H L) : 
     exact ((inward p).2.1 (H.R_scope p hp))
   S_scope := L.S_scope
 
-inductive Development (J : Justification (Problem Sig A)) : Problem Sig A -> Type where
+inductive Development (Jₚ : Justification (Problem Sig A)) (Jᵣ : Justification (RealizabilityClaim Sig A)) : Problem Sig A -> Type where
   | claim
     (P : Problem Sig A)
-    (nonvacuous : P.NonVacuous)
-    (consistent : P.Consistent)
-    -- M,   P |- S
-    (adequate : J P) : Development J P
+    (nonvacuous : P.NonVacuous (B := B))
+    (consistent : P.Consistent (B := B))
+    (realizable : Jᵣ ⟨P⟩)
+    (adequate : Jₚ P) : Development Jₚ Jᵣ P
   | expand
     (P₁ P₂ : Problem Sig A)
     -- P₁.W, Δ ⊢ P₁.R
     -- P₂.W, P₂.S ⊢ Δ
     (Cut : P₁.S = P₂.R)
     (subproblem : Problem.Subproblem Sig A P₁ P₂)
-    (D₁ : Development J P₁)
-    (D₂ : Development J P₂): Development J (Problem.cut Sig A P₁ P₂ subproblem)
+    (D₁ : Development Jₚ Jᵣ P₁)
+    (D₂ : Development Jₚ Jᵣ P₂): Development Jₚ Jᵣ (Problem.cut Sig A P₁ P₂ subproblem)
 
-/-- The statements that the evidence of a development trusts. With proofs in
-Lean only, the list is empty. -/
-def Development.trusted {J : Justification (Problem Sig A)} {P : Problem Sig A}
-    [Justifies (B := Structure Sig B) (Stmt Sig A) J] (d : Development Sig A J P) :
-    List (Stmt Sig A) :=
+section
+variable {Jₚ : Justification (Problem Sig A)} {Jᵣ : Justification (RealizabilityClaim Sig A)}
+
+/-- The problems at the leaves of a development: those that have a claim. -/
+def Development.leaves {P : Problem Sig A} (d : Development Sig A (B := B) Jₚ Jᵣ P) : List (Problem Sig A) :=
   match d with
-  | Development.claim _ _ _ adequate =>
+  | Development.claim P _ _ _ _ => [P]
+  | Development.expand _ _ _ _ d₁ d₂ => d₁.leaves ++ d₂.leaves
+
+/-- The statements that the evidence for adequacy trusts. With proofs in Lean
+only, the list is empty. -/
+def Development.trusted {P : Problem Sig A} [Justifies (B := Structure Sig B) (Stmt Sig A) Jₚ]
+    (d : Development Sig A (B := B) Jₚ Jᵣ P) : List (Stmt Sig A) :=
+  match d with
+  | Development.claim _ _ _ _ adequate =>
     Justifies.trusted (B := Structure Sig B) (T := Stmt Sig A) adequate
   | Development.expand _ _ _ _ d₁ d₂ => d₁.trusted ++ d₂.trusted
+
+/-- The realizability claims that the evidence for realizability trusts. With
+proofs in Lean only, the list is empty. -/
+def Development.trustedRealizable {P : Problem Sig A}
+    [Justifies (B := Interpretation Sig B) (RealizabilityClaim Sig A) Jᵣ]
+    (d : Development Sig A (B := B) Jₚ Jᵣ P) : List (RealizabilityClaim Sig A) :=
+  match d with
+  | Development.claim _ _ _ realizable _ =>
+    Justifies.trusted (B := Interpretation Sig B) (T := RealizabilityClaim Sig A) realizable
+  | Development.expand _ _ _ _ d₁ d₂ => d₁.trustedRealizable ++ d₂.trustedRealizable
+
+end

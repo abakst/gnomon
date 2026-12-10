@@ -13,6 +13,9 @@ def Depends Sig Bx [Behavior Sig Bx] (X : PhenSet Sig) (P : Bx -> Prop) :=
 class Models (B : outParam Type) (A : Type) where
   satisfies : B -> A -> Prop
 
+instance { A : Type } : Models A (A -> Prop) where
+  satisfies := fun a p => p a
+
 -- The interpretation of an informal statement is a set of behaviors that depend only on its scope
 def Interpretation S B [Behavior S B] :=
   (i : Informal S) -> { p // Depends S B (i.scope) p }
