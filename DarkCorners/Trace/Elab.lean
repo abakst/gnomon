@@ -10,17 +10,19 @@ state `s` and the next state `s'`. A read of a phenomenon is written
 
 `atom% fun s => …` is the short form for an action that reads one state.
 
-The elaborator calculates two fields:
+The elaborator calculates three fields:
 
 - `scope`: the phenomena that the body reads.
 - `depends`: the proof that the body reads only those phenomena.
+- `text`: the body as text, for reports. It is the exported form (see
+  `#export`). If the body uses an operator that the translation does not
+  know, it is the Lean term as Lean prints it.
 
 # `#export`
 
 `#export a` shows the action `a` as text, for tools. It reads the Lean term
 of `a.holds`. It fails if the term uses an operator that the translation does
-not know. The action itself does not contain the text, and nothing proves
-that the text and `holds` have the same meaning.
+not know. Nothing proves that the text and `holds` have the same meaning.
 -/
 
 open Lean Meta Elab Term Command
@@ -92,6 +94,13 @@ partial def toIR (s s' : FVarId) (e : Expr) : MetaM IR := do
   | _ =>
     if e.isArrow then
       return .app "=>" [← toIR s s' e.bindingDomain!, ← toIR s s' e.bindingBody!]
+    -- a quantifier over a value: the bound variable keeps its name
+    if e.isForall then
+      return ← withLocalDeclD e.bindingName! e.bindingDomain! fun x => do
+        let body ← toIR s s' (e.bindingBody!.instantiate1 x)
+        return .app "forall" [.var (toString e.bindingName!), body]
+    if e.isFVar then
+      return .var (toString (← e.fvarId!.getUserName))
     if let some k := e.nat? then
       return .lit (toString k)
     if let .lit (.strVal str) := e then
@@ -128,14 +137,22 @@ def elabAction (t : Syntax) (expectedType : Expr) (arity : Nat) : TermElabM Expr
   let rel ← if arity == 2 then pure rel else
     withLocalDeclD `s snap fun s => withLocalDeclD `s' snap fun s' =>
       mkLambdaFVars #[s, s'] (mkApp rel s).headBeta
-  let (holds, reads) ← lambdaTelescope rel fun xs body => do
+  let (holds, reads, text) ← lambdaTelescope rel fun xs body => do
     unless xs.size = 2 do
       throwError "expected a function of the form `fun s s' => …` or `fun s => …`"
     let s := xs[0]!.fvarId!
     let s' := xs[1]!.fvarId!
     let body ← expandHelpers s s' body
     let reads ← collectReads s s' body
-    return (← mkLambdaFVars xs body, reads)
+    let text ← try
+        pure (← toIR s s' body).render
+      catch _ =>
+        -- on one line
+        let chars := (toString (← ppExpr body)).toList.foldl (fun acc c =>
+          if c.isWhitespace then (if acc.head? == some ' ' then acc else ' ' :: acc)
+          else c :: acc) []
+        pure (String.ofList chars.reverse)
+    return (← mkLambdaFVars xs body, reads, text)
   let holdsStx ← exprToSyntax holds
   let mut scopeStx ← `((∅ : PhenSet _))
   for c in reads.reverse do
@@ -152,7 +169,7 @@ def elabAction (t : Syntax) (expectedType : Expr) (arity : Nat) : TermElabM Expr
     first
       | exact Iff.rfl
       | simp only [$eqs,*])
-  let stx ← `(Action.mk $holdsStx $scopeStx $dependsStx)
+  let stx ← `(Action.mk $holdsStx $scopeStx $dependsStx $(quote text))
   elabTermEnsuringType stx expectedType
 
 /-- `action% fun s s' => …`: see the module documentation. -/
@@ -167,7 +184,7 @@ elab "atom% " t:term : term <= expectedType =>
 def exportAction (action : Expr) : MetaM String := do
   let e ← whnf action
   match_expr e with
-  | Action.mk _ holds _ _ =>
+  | Action.mk _ holds _ _ _ =>
     lambdaTelescope holds fun xs body => do
       unless xs.size = 2 do
         throwError "cannot export: `holds` is not a function of two states"

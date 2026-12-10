@@ -33,6 +33,8 @@ def machineControls: Finset Class := { .sh, .sv }
 def machineReads: Finset Class := { .ev, .sh, .sv }
 
 structure Problem where
+  /-- The name of the problem, for reports. -/
+  name : String
   W : List (Stmt Sig A)
   R : List (Stmt Sig A)
   S : List (Stmt Sig A)
@@ -134,7 +136,9 @@ def Problem.Subproblem (P P' : Problem Sig A) :=
 It is stated at the boundary of the lower problem, because its specification
 is the specification of the lower machine. The scope proofs need only that
 what the environment reads at `H`, it still reads at `L`. -/
-def Problem.cut (H L : Problem Sig A) (inward : H.Subproblem L) : Problem Sig A where
+def Problem.cut (name : String) (H L : Problem Sig A) (inward : H.Subproblem L) :
+    Problem Sig A where
+  name := name
   W := H.W ++ L.W
   R := H.R
   S := L.S
@@ -160,13 +164,14 @@ inductive Development (Jₚ : Justification (Problem Sig A)) (Jᵣ : Justificati
     (realizable : Jᵣ ⟨P⟩)
     (adequate : Jₚ P) : Development Jₚ Jᵣ P
   | expand
+    (name : String)
     (P₁ P₂ : Problem Sig A)
     -- P₁.W, Δ ⊢ P₁.R
     -- P₂.W, P₂.S ⊢ Δ
     (Cut : P₁.S = P₂.R)
     (subproblem : P₁.Subproblem P₂)
     (D₁ : Development Jₚ Jᵣ P₁)
-    (D₂ : Development Jₚ Jᵣ P₂): Development Jₚ Jᵣ (P₁.cut P₂ subproblem)
+    (D₂ : Development Jₚ Jᵣ P₂): Development Jₚ Jᵣ (Problem.cut name P₁ P₂ subproblem)
 
 section
 variable {Jₚ : Justification (Problem Sig A)} {Jᵣ : Justification (RealizabilityClaim Sig A)}
@@ -175,7 +180,7 @@ variable {Jₚ : Justification (Problem Sig A)} {Jᵣ : Justification (Realizabi
 def Development.leaves {P : Problem Sig A} (d : Development B Jₚ Jᵣ P) : List (Problem Sig A) :=
   match d with
   | Development.claim P _ _ _ _ => [P]
-  | Development.expand _ _ _ _ d₁ d₂ => d₁.leaves ++ d₂.leaves
+  | Development.expand _ _ _ _ _ d₁ d₂ => d₁.leaves ++ d₂.leaves
 
 /-- The statements that the evidence for adequacy trusts. With proofs in Lean
 only, the list is empty. -/
@@ -184,7 +189,7 @@ def Development.trusted {P : Problem Sig A} [Justifies (B := Structure Sig B) (S
   match d with
   | Development.claim _ _ _ _ adequate =>
     Justifies.trusted (B := Structure Sig B) (T := Stmt Sig A) adequate
-  | Development.expand _ _ _ _ d₁ d₂ => d₁.trusted ++ d₂.trusted
+  | Development.expand _ _ _ _ _ d₁ d₂ => d₁.trusted ++ d₂.trusted
 
 /-- The realizability claims that the evidence for realizability trusts. With
 proofs in Lean only, the list is empty. -/
@@ -194,6 +199,6 @@ def Development.trustedRealizable {P : Problem Sig A}
   match d with
   | Development.claim _ _ _ realizable _ =>
     Justifies.trusted (B := Interpretation Sig B) (T := RealizabilityClaim Sig A) realizable
-  | Development.expand _ _ _ _ d₁ d₂ => d₁.trustedRealizable ++ d₂.trustedRealizable
+  | Development.expand _ _ _ _ _ d₁ d₂ => d₁.trustedRealizable ++ d₂.trustedRealizable
 
 end

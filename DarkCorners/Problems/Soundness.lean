@@ -21,7 +21,7 @@ theorem Development.sound
 := by induction D with
       | claim P _ _ _ adequate => exact Justifies.sound (T := Stmt Sig A) adequate m trust
 
-      | expand HigherP LowerP Cut subproblem D₁ D₂ ih₁ ih₂ =>
+      | expand name HigherP LowerP Cut subproblem D₁ D₂ ih₁ ih₂ =>
         -- Each trusted statement holds, so both `HigherP` and `LowerP` hold in `m`.
         -- Then `H.W, L.W, L.S` give `L.R = H.S` by `LowerP`, and `H.W, H.S` give
         -- `H.R` by `HigherP`.
@@ -116,7 +116,7 @@ theorem Development.leaves_realizable
         rw [List.mem_singleton.mp hL]
         exact Justifies.sound (T := RealizabilityClaim Sig A) realizable i trust
 
-      | expand HigherP LowerP Cut subproblem D₁ D₂ ih₁ ih₂ =>
+      | expand name HigherP LowerP Cut subproblem D₁ D₂ ih₁ ih₂ =>
         change List.Forall (Models.satisfies i)
           (D₁.trustedRealizable ++ D₂.trustedRealizable) at trust
         rw [List.forall_iff_forall_mem] at trust
@@ -163,7 +163,7 @@ theorem Development.spec_feasible
       | claim P _ _ realizable _ =>
         exact (Justifies.sound (T := RealizabilityClaim Sig A) realizable i trust b hW).1
 
-      | expand HigherP LowerP Cut subproblem D₁ D₂ ih₁ ih₂ =>
+      | expand name HigherP LowerP Cut subproblem D₁ D₂ ih₁ ih₂ =>
         change List.Forall (Models.satisfies i)
           (D₁.trustedRealizable ++ D₂.trustedRealizable) at trust
         rw [List.forall_iff_forall_mem] at trust

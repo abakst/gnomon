@@ -29,7 +29,7 @@ theorem inward : system.Subproblem program := by
 /-- The first two levels together: the terminal, `putchar` and the platform
 (W), the statements of the program (S), what the terminal shows (R). -/
 abbrev design : Problem Sig (Ltl Sig) :=
-  system.cut program inward
+  Problem.cut "design" system program inward
 
 /-- From `program` to `code`, the phenomena have the same classes. -/
 theorem toCode : design.Subproblem code := by
@@ -39,14 +39,17 @@ theorem toCode : design.Subproblem code := by
 /-- The end-to-end problem: the terminal, `putchar`, the platform and what the
 tool assumed (W), the code (S), what the terminal shows (R). -/
 abbrev endToEnd : Problem Sig (Ltl Sig) :=
-  design.cut code toCode
+  Problem.cut "hello_world" design code toCode
 
 /-- The development has three levels. The first two have proofs in Lean, for
 adequacy and for realizability. The third has the certificate of the verifier
-for adequacy, and a text for realizability. -/
+for adequacy, and a text for realizability.
+
+The names of the two cuts come from the type: `endToEnd` and `design` have
+them. -/
 def development : Development (Trace Sig) J JR endToEnd :=
-  .expand design code rfl toCode
-    (.expand system program rfl inward
+  .expand _ design code rfl toCode
+    (.expand _ system program rfl inward
       (.claim system system_nonVacuous system_consistent
         (.inl ⟨system_realizable⟩)
         (.inl (ByProof.ofAdequate system_adequate)))

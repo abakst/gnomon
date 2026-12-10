@@ -49,7 +49,11 @@ abbrev Val : Phen → Type
 this instant. `ok` at the next instant is the result of that call. -/
 abbrev Sig : Signature where
   Phenomenon := Phen
-  phenomenonName := fun p => reprStr p
+  phenomenonName
+    | .terminal => "terminal"
+    | .ok => "ok"
+    | .req => "req"
+    | .pc => "pc"
   denotation := Val
   designation
     | .terminal => ⟨"the characters that the terminal shows; the program cannot read them"⟩
@@ -151,6 +155,7 @@ def thenStopsStmt : Stmt Sig (Ltl Sig) :=
 shows "hi". Without the condition the requirement is false, because a call of
 `putchar` can fail. -/
 def system : Problem Sig (Ltl Sig) where
+  name := "system"
   W := [stmt "stdout" stdout
        "The terminal starts empty. A call of putchar(c) adds c to the terminal and succeeds, or it fails and the terminal does not change. Without a call, the terminal does not change."
      ]
@@ -271,6 +276,7 @@ theorem vfHello_proved : Certificate.proved vfHello =
 /-- The requirements of this problem are the specifications of `system`. Its
 evidence is a proof in Lean. -/
 def program : Problem Sig (Ltl Sig) where
+  name := "program"
   W := [
     startsAtZeroStmt,
     advancesStmt
@@ -306,6 +312,7 @@ def helloStmt : Stmt Sig (Ltl Sig) :=
 
 The evidence is the certificate `vfHello`. -/
 def code : Problem Sig (Ltl Sig) where
+  name := "code"
   W := [
     startsAtZeroStmt,
     advancesStmt,

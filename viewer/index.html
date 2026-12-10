@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Development report</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --panel: #ffffff; --ink: #1d1c1a; --muted: #6b6860;
+    --line: #dedad2; --accent: #2f5d8a; --w: #6a5a2a; --s: #2f6b4f; --r: #8a3b3b;
+    --trust: #8a5a12; --code-bg: #f3f1ec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17171a; --panel: #1f1f23; --ink: #e8e6e1; --muted: #9c988f;
+      --line: #34343a; --accent: #8fb8e0; --w: #d4bf7a; --s: #8fd0ac; --r: #e39a9a;
+      --trust: #e0b060; --code-bg: #26262b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  header {
+    position: sticky; top: 0; z-index: 2; background: var(--bg);
+    border-bottom: 1px solid var(--line); padding: 10px 24px;
+    display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+  }
+  header h1 { font-size: 17px; margin: 0 auto 0 0; font-weight: 600; }
+  button, .file {
+    font: inherit; font-size: 13px; color: var(--ink); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer;
+  }
+  button:hover, .file:hover { border-color: var(--accent); }
+  .file input { display: none; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px 24px 80px; }
+  #empty { color: var(--muted); padding: 60px 0; text-align: center; }
+  #empty.over { color: var(--accent); }
+
+  details { margin: 2px 0; }
+  summary { cursor: pointer; padding: 3px 6px; border-radius: 5px; list-style-position: outside; }
+  summary:hover { background: var(--code-bg); }
+  details > .body { margin-left: 9px; padding: 2px 0 6px 14px; border-left: 1px solid var(--line); }
+
+  section.top > details > summary { font-weight: 600; font-size: 16px; }
+  section.top { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 12px 8px 22px; margin: 12px 0; }
+
+  .kind { font-weight: 600; }
+  .seq { color: var(--muted); font-size: 13px; margin-left: 6px; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 4px;
+    padding: 0 6px; margin-right: 6px; border: 1px solid currentColor; }
+  .tag.W { color: var(--w); } .tag.S { color: var(--s); } .tag.R { color: var(--r); }
+  .tag.trust { color: var(--trust); } .tag.ev { color: var(--accent); }
+  .name { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13.5px; }
+  .text { color: var(--muted); margin-left: 6px; }
+  .count { color: var(--muted); font-size: 12px; margin-left: 4px; }
+  pre.formula {
+    margin: 4px 0 6px; padding: 8px 10px; background: var(--code-bg); border-radius: 6px;
+    font: 13px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .chips { margin: 4px 0 6px 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 0 8px;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  .chip b { font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .note { color: var(--muted); margin: 2px 0 4px 6px; font-size: 13.5px; }
+  table { border-collapse: collapse; margin: 4px 0 4px 6px; }
+  td { padding: 2px 14px 2px 0; vertical-align: top; }
+  td:first-child { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13.5px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Development report</h1>
+  <button id="expand">Expand all</button>
+  <button id="collapse">Collapse all</button>
+  <label class="file">Open JSON…<input type="file" id="file" accept=".json,application/json"></label>
+</header>
+<main>
+  <div id="empty">Open a report: use “Open JSON…”, drop a file here, or add <code>?report=file.json</code> to the address.</div>
+  <div id="root"></div>
+</main>
+
+<!-- A report can be put here. The report tool replaces `null` with the JSON. -->
+<script id="report-data" type="application/json">null</script>
+
+<script>
+(function () {
+"use strict";
+
+// ---- small DOM helpers ----
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+// A level that opens and closes. `head` is a list of nodes for the summary.
+function fold(head, open) {
+  const d = el("details");
+  d.open = !!open;
+  const s = el("summary");
+  for (const h of head) s.append(h);
+  const body = el("div", "body");
+  d.append(s, body);
+  return { details: d, body };
+}
+function span(cls, text) { return el("span", cls, text); }
+function names(stmts) { return "[" + stmts.map(s => s.name).join(", ") + "]"; }
+function sequent(p) { return names(p.W) + ", " + names(p.S) + " ⊢ " + names(p.R); }
+
+// ---- the parts of a report ----
+function statement(s, tag) {
+  const head = [];
+  if (tag) head.push(span("tag " + tag, tag));
+  head.push(span("name", s.name), span("text", s.text));
+  const f = fold(head, false);
+  f.body.append(el("pre", "formula", s.formula));
+  return f.details;
+}
+
+function statements(title, tag, stmts, open) {
+  const f = fold([span("tag " + tag, tag), span("kind", title), span("count", "(" + stmts.length + ")")], open);
+  if (stmts.length === 0) f.body.append(el("div", "note", "(none)"));
+  for (const s of stmts) f.body.append(statement(s));
+  return f.details;
+}
+
+function classes(p) {
+  const c = el("div", "chips");
+  for (const x of p.classes) {
+    const chip = el("span", "chip", x.phenomenon);
+    chip.append(el("b", null, x.class));
+    c.append(chip);
+  }
+  return c;
+}
+
+function problem(p, open) {
+  const frag = document.createDocumentFragment();
+  frag.append(classes(p));
+  frag.append(statements("domain knowledge", "W", p.W, open));
+  frag.append(statements("specification", "S", p.S, open));
+  frag.append(statements("requirements", "R", p.R, open));
+  return frag;
+}
+
+function formulas(title, list) {
+  const f = fold([span("kind", title), span("count", "(" + list.length + ")")], false);
+  if (list.length === 0) f.body.append(el("div", "note", "(none)"));
+  for (const x of list) f.body.append(el("pre", "formula", x));
+  return f.details;
+}
+
+function reading(r) {
+  const f = fold([span("name", r.function)], false);
+  const at = fold([span("kind", "at the call"), span("count", "(" + r.atCall.length + ")")], true);
+  for (const s of r.atCall) at.body.append(statement(s));
+  if (r.atCall.length === 0) at.body.append(el("div", "note", "(none)"));
+  const after = fold([span("kind", "after the call"), span("count", "(" + r.afterCall.length + ")")], true);
+  for (const s of r.afterCall) after.body.append(statement(s));
+  if (r.afterCall.length === 0) after.body.append(el("div", "note", "(none)"));
+  f.body.append(at.details, after.details);
+  return f.details;
+}
+
+function readings(title, note, list) {
+  const f = fold([span("kind", title), span("count", "(" + list.length + ")")], false);
+  f.body.append(el("div", "note", note));
+  for (const r of list) f.body.append(reading(r));
+  return f.details;
+}
+
+// The detail of a certificate. Only the contract verifier is known.
+function certificateDetail(d) {
+  const frag = document.createDocumentFragment();
+  if (!d) return frag;
+  if (d.kind === "contract-verifier") {
+    const f = fold([span("kind", "readings"), span("text", "what each contract means for a behavior")], false);
+    const ctx = fold([span("kind", "context"), span("count", "(" + d.context.length + ")")], false);
+    ctx.body.append(el("div", "note", "The tool assumed these statements."));
+    for (const s of d.context) ctx.body.append(statement(s));
+    f.body.append(ctx.details);
+    f.body.append(readings("functions proved", "The tool assumed “at the call” and proved “after the call”.", d.entryProved));
+    f.body.append(readings("functions assumed", "The tool proved “at the call” and assumed “after the call”.", d.externAssumed));
+    if (d.other.length > 0) {
+      const o = fold([span("kind", "other trusted items"), span("count", "(" + d.other.length + ")")], false);
+      for (const x of d.other) {
+        o.body.append(el("div", "note", x.label));
+        o.body.append(statement(x.statement));
+      }
+      f.body.append(o.details);
+    }
+    frag.append(f.details);
+  } else {
+    const f = fold([span("kind", "detail")], false);
+    f.body.append(el("pre", "formula", JSON.stringify(d, null, 2)));
+    frag.append(f.details);
+  }
+  return frag;
+}
+
+function claimLine(c) {
+  const f = fold([span("tag trust", "trusted"), span("kind", "realizable: " + c.problem.name), span("seq", sequent(c.problem))], false);
+  f.body.append(problem(c.problem, false));
+  return f.details;
+}
+
+// One item of evidence of a claim. `what` is "adequate" or "realizable".
+function evidence(what, e) {
+  const ev = e.evidence;
+  let label = ev.source;
+  if (ev.source === "proof") label = "proof in Lean";
+  if (ev.source === "certificate") label = "certificate: " + ev.description;
+  if (ev.source === "text") label = "text";
+  const f = fold([span("tag ev", what), span(null, label)], false);
+  if (ev.source === "text") f.body.append(el("div", "note", ev.text));
+  if (ev.source === "proof") f.body.append(el("div", "note", "Lean checked the proof. It trusts nothing."));
+  if (ev.source === "certificate") {
+    if (!ev.complete) f.body.append(el("div", "note", "The certificate is not complete."));
+    f.body.append(formulas("the tool assumed", ev.assumed));
+    f.body.append(formulas("the tool proved", ev.proved));
+    f.body.append(certificateDetail(ev.detail));
+  }
+  if (e.trusted.length > 0) {
+    const t = fold([span("tag trust", "trusts"), span("count", "(" + e.trusted.length + ")")], true);
+    for (const x of e.trusted) {
+      t.body.append(x.claim ? claimLine(x) : statement(x));
+    }
+    f.body.append(t.details);
+  }
+  return f.details;
+}
+
+function node(n, depth) {
+  if (n.kind === "claim") {
+    const f = fold([span("tag ev", "claim"), span("kind", n.problem.name), span("seq", sequent(n.problem))], false);
+    f.body.append(problem(n.problem, false));
+    f.body.append(evidence("adequate", n.adequate));
+    f.body.append(evidence("realizable", n.realizable));
+    return f.details;
+  }
+  const f = fold([span("tag ev", "cut"), span("kind", n.problem.name), span("text", "on " + names(n.on)), span("seq", sequent(n.problem))], depth < 2);
+  const p = fold([span("kind", "the problem after the cut")], false);
+  p.body.append(problem(n.problem, false));
+  f.body.append(p.details);
+  for (const c of n.children) f.body.append(node(c, depth + 1));
+  return f.details;
+}
+
+function topSection(title, open) {
+  const s = el("section", "top");
+  const f = fold([span(null, title)], open);
+  s.append(f.details);
+  return { section: s, body: f.body };
+}
+
+function render(report) {
+  const root = document.getElementById("root");
+  root.textContent = "";
+  document.getElementById("empty").style.display = "none";
+  document.getElementById("title").textContent = report.title;
+  document.title = report.title + ": development report";
+
+  const ph = topSection("Phenomena", false);
+  const table = el("table");
+  for (const p of report.phenomena) {
+    const tr = el("tr");
+    tr.append(el("td", null, p.name), el("td", null, p.designation));
+    table.append(tr);
+  }
+  ph.body.append(table);
+
+  const pr = topSection("Problem: " + report.problem.name, false);
+  pr.body.append(el("div", "note", sequent(report.problem)));
+  pr.body.append(problem(report.problem, false));
+
+  const dev = topSection("Development", true);
+  dev.body.append(node(report.tree, 0));
+
+  const tr = topSection("Trusted", true);
+  const ta = fold([span("tag trust", "adequacy"), span("count", "(" + report.trusted.adequacy.length + ")")], true);
+  if (report.trusted.adequacy.length === 0) ta.body.append(el("div", "note", "(nothing)"));
+  for (const s of report.trusted.adequacy) ta.body.append(statement(s));
+  const trl = fold([span("tag trust", "realizability"), span("count", "(" + report.trusted.realizability.length + ")")], true);
+  if (report.trusted.realizability.length === 0) trl.body.append(el("div", "note", "(nothing)"));
+  for (const c of report.trusted.realizability) trl.body.append(claimLine(c));
+  tr.body.append(ta.details, trl.details);
+
+  root.append(ph.section, pr.section, dev.section, tr.section);
+}
+
+// ---- loading ----
+function show(report) {
+  if (!report || report.schema !== "dark-corners-report/2") {
+    alert("This file is not a report with the schema dark-corners-report/2.");
+    return;
+  }
+  render(report);
+}
+function readFile(file) {
+  file.text().then(t => show(JSON.parse(t))).catch(e => alert("Cannot read the file: " + e));
+}
+
+document.getElementById("expand").onclick = () =>
+  document.querySelectorAll("#root details").forEach(d => d.open = true);
+document.getElementById("collapse").onclick = () =>
+  document.querySelectorAll("#root details").forEach(d => d.open = false);
+document.getElementById("file").onchange = e => { if (e.target.files[0]) readFile(e.target.files[0]); };
+
+const empty = document.getElementById("empty");
+document.addEventListener("dragover", e => { e.preventDefault(); empty.classList.add("over"); });
+document.addEventListener("dragleave", () => empty.classList.remove("over"));
+document.addEventListener("drop", e => {
+  e.preventDefault();
+  empty.classList.remove("over");
+  if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]);
+});
+
+const embedded = JSON.parse(document.getElementById("report-data").textContent);
+const src = new URLSearchParams(location.search).get("report");
+if (embedded) show(embedded);
+else if (src) fetch(src).then(r => r.json()).then(show).catch(e => alert("Cannot load " + src + ": " + e));
+})();
+</script>
+</body>
+</html>
