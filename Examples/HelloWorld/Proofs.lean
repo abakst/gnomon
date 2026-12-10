@@ -149,7 +149,7 @@ theorem system_nonVacuous : system.NonVacuous (B := Trace Sig) := by
   · unfold_hello
     simp [silent]
 
-theorem system_adequate : Problem.Adequate (B := Trace Sig) Sig (Ltl Sig) Justification system := by
+theorem system_adequate : Problem.Adequate (B := Trace Sig) Sig (Ltl Sig) J system := by
   intro q hq m hm
   have r := (run_iff m).mp hm
   simp only [system, List.mem_cons, List.not_mem_nil, or_false] at hq
@@ -215,7 +215,7 @@ theorem program_nonVacuous : program.NonVacuous (B := Trace Sig) := by
   · unfold_hello
     simp [silent]
 
-theorem program_adequate : Problem.Adequate (B := Trace Sig) Sig (Ltl Sig) Justification program := by
+theorem program_adequate : Problem.Adequate (B := Trace Sig) Sig (Ltl Sig) J program := by
   intro q hq m hm
   have e := (exec_iff m).mp hm
   simp only [program, List.mem_cons, List.not_mem_nil, or_false] at hq

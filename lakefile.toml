@@ -1,6 +1,11 @@
 name = "dark-corners"
 version = "0.1.0"
-defaultTargets = ["DarkCorners-Core", "DarkCorners-Problems", "DarkCorners-Trace", "Examples"]
+defaultTargets = [ "DarkCorners-Core"
+                 , "DarkCorners-Problems"
+                 , "DarkCorners-Trace"
+                 , "DarkCorners-Evidence"
+                 , "DarkCorners-ContractVerifier"
+                 , "Examples"]
 
 [[require]]
 name = "mathlib"
@@ -22,6 +27,10 @@ roots = ["DarkCorners.Trace"]
 [[lean_lib]]
 name = "DarkCorners-Evidence"
 roots = ["DarkCorners.Evidence"]
+
+[[lean_lib]]
+name = "DarkCorners-ContractVerifier"
+roots = ["DarkCorners.ContractVerifier"]
 
 # [[lean_exe]]
 # name = "dark-corners"
