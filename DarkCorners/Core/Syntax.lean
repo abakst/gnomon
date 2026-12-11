@@ -38,6 +38,18 @@ theorem Scope.scope_append {X : Type} [Scope Sig X] (l₁ l₂ : List X) :
     simp only [Scope.scope, List.cons_append, List.foldr_cons] at ih ⊢
     rw [ih, Finset.union_assoc]
 
+/-- A part of a list has a part of its scope. -/
+theorem Scope.scope_filter {X : Type} [Scope Sig X] (l : List X) (f : X → Bool) :
+    (Scope.scope (l.filter f) : PhenSet Sig) ⊆ Scope.scope l := by
+  induction l with
+  | nil => simp
+  | cons a l ih =>
+    by_cases h : f a
+    · simp only [List.filter_cons_of_pos h, Scope.scope, List.foldr_cons] at ih ⊢
+      exact Finset.union_subset_union_right ih
+    · simp only [List.filter_cons_of_neg h, Scope.scope, List.foldr_cons] at ih ⊢
+      exact ih.trans Finset.subset_union_right
+
 inductive Statement Sig A where
   | informal (i : Informal Sig)
   | formal (f : A)

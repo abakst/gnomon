@@ -14,9 +14,9 @@ The elaborator calculates three fields:
 
 - `scope`: the phenomena that the body reads.
 - `depends`: the proof that the body reads only those phenomena.
-- `text`: the body as text, for reports. It is the exported form (see
-  `#export`). If the body uses an operator that the translation does not
-  know, it is the Lean term as Lean prints it.
+- `term`: the body as data (`DarkCorners.IR`), for reports and tools. If the
+  body uses an operator that the translation does not know, the term is one
+  literal: the Lean term as Lean prints it, on one line.
 
 # `#export`
 
@@ -28,18 +28,6 @@ not know. Nothing proves that the text and `holds` have the same meaning.
 open Lean Meta Elab Term Command
 
 namespace DarkCorners.Trace
-
-/-- The exported form of a term. -/
-inductive IR where
-  | var (name : String)
-  | lit (text : String)
-  | app (op : String) (args : List IR)
-
-partial def IR.render : IR → String
-  | .var n => n
-  | .lit t => t
-  | .app op [] => op
-  | .app op args => "(" ++ " ".intercalate (op :: args.map IR.render) ++ ")"
 
 /-- `e` is a read of a phenomenon: `s c` or `s' c`. The result is the head
 variable and the argument. -/
@@ -116,6 +104,14 @@ partial def toIR (s s' : FVarId) (e : Expr) : MetaM IR := do
         return .app c.getString! (← fields.toList.mapM (toIR s s'))
     throwError "cannot export {e}"
 
+/-- The Lean syntax that makes a term again. -/
+partial def quoteIR : IR → TermElabM (TSyntax `term)
+  | .var n => `(DarkCorners.IR.var $(quote n))
+  | .lit t => `(DarkCorners.IR.lit $(quote t))
+  | .app op args => do
+    let as ← args.toArray.mapM quoteIR
+    `(DarkCorners.IR.app $(quote op) [$as,*])
+
 /-- The common part of `action%` and `atom%`. `arity` is the number of
 states that the user's function takes: 2 for `action%`, 1 for `atom%`. -/
 def elabAction (t : Syntax) (expectedType : Expr) (arity : Nat) : TermElabM Expr := do
@@ -137,22 +133,22 @@ def elabAction (t : Syntax) (expectedType : Expr) (arity : Nat) : TermElabM Expr
   let rel ← if arity == 2 then pure rel else
     withLocalDeclD `s snap fun s => withLocalDeclD `s' snap fun s' =>
       mkLambdaFVars #[s, s'] (mkApp rel s).headBeta
-  let (holds, reads, text) ← lambdaTelescope rel fun xs body => do
+  let (holds, reads, term) ← lambdaTelescope rel fun xs body => do
     unless xs.size = 2 do
       throwError "expected a function of the form `fun s s' => …` or `fun s => …`"
     let s := xs[0]!.fvarId!
     let s' := xs[1]!.fvarId!
     let body ← expandHelpers s s' body
     let reads ← collectReads s s' body
-    let text ← try
-        pure (← toIR s s' body).render
+    let term ← try
+        toIR s s' body
       catch _ =>
         -- on one line
         let chars := (toString (← ppExpr body)).toList.foldl (fun acc c =>
           if c.isWhitespace then (if acc.head? == some ' ' then acc else ' ' :: acc)
           else c :: acc) []
-        pure (String.ofList chars.reverse)
-    return (← mkLambdaFVars xs body, reads, text)
+        pure (IR.lit (String.ofList chars.reverse))
+    return (← mkLambdaFVars xs body, reads, term)
   let holdsStx ← exprToSyntax holds
   let mut scopeStx ← `((∅ : PhenSet _))
   for c in reads.reverse do
@@ -169,7 +165,7 @@ def elabAction (t : Syntax) (expectedType : Expr) (arity : Nat) : TermElabM Expr
     first
       | exact Iff.rfl
       | simp only [$eqs,*])
-  let stx ← `(Action.mk $holdsStx $scopeStx $dependsStx $(quote text))
+  let stx ← `(Action.mk $holdsStx $scopeStx $dependsStx $(← quoteIR term))
   elabTermEnsuringType stx expectedType
 
 /-- `action% fun s s' => …`: see the module documentation. -/

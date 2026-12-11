@@ -31,10 +31,33 @@ theorem inward : system.Subproblem program := by
 abbrev design : Problem Sig (Ltl Sig) :=
   Problem.cut "design" system program inward
 
+/-- `system` and `program` have no statement of domain knowledge with the
+same name. -/
+theorem designNames : system.SameNames program := by
+  intro s hs t ht h
+  simp only [system, program, List.mem_cons, List.not_mem_nil, or_false] at hs ht
+  subst hs
+  rcases ht with rfl | rfl <;> exact absurd h (by decide)
+
 /-- From `program` to `code`, the phenomena have the same classes. -/
 theorem toCode : design.Subproblem code := by
   intro p
   cases p <;> decide
+
+/-- `starts_at_zero` and `advances` are in `design` and in `code`. Each is the
+same statement at the two levels. -/
+theorem endToEndNames : design.SameNames code := by
+  intro s hs t ht h
+  simp only [code, List.mem_cons, List.not_mem_nil, or_false] at ht
+  rcases Problem.mem_cut_W hs with hs | hs
+  · simp only [system, List.mem_cons, List.not_mem_nil, or_false] at hs
+    subst hs
+    rcases ht with rfl | rfl | rfl | rfl <;> exact absurd h (by decide)
+  · simp only [program, List.mem_cons, List.not_mem_nil, or_false] at hs
+    rcases hs with rfl | rfl <;> rcases ht with rfl | rfl | rfl | rfl <;>
+      first
+      | rfl
+      | exact absurd h (by decide)
 
 /-- The end-to-end problem: the terminal, `putchar`, the platform and what the
 tool assumed (W), the code (S), what the terminal shows (R). -/
@@ -48,8 +71,8 @@ for adequacy, and a text for realizability.
 The names of the two cuts come from the type: `endToEnd` and `design` have
 them. -/
 def development : Development (Trace Sig) J JR endToEnd :=
-  .expand _ design code rfl toCode
-    (.expand _ system program rfl inward
+  .expand _ design code rfl toCode endToEndNames
+    (.expand _ system program rfl inward designNames
       (.claim system system_nonVacuous system_consistent
         (.inl ⟨system_realizable⟩)
         (.inl (ByProof.ofAdequate system_adequate)))
@@ -102,13 +125,14 @@ theorem final_consistent : ∃ m : Structure Sig (Trace Sig),
     intro s hs
     have hSys := List.forall_iff_forall_mem.mp ((run_iff ⟨noInformal, happy⟩).mpr happy_run)
     have hCode := List.forall_iff_forall_mem.mp code_consistent_happy
-    simp only [endToEnd, design, Problem.cut, List.mem_append] at hs
-    rcases hs with ((h | h) | h) | h
-    · exact hSys s (List.mem_append_left _ h)
-    · exact hCode s (List.mem_append_left _ (by
-        simp only [program, code, List.mem_cons, List.not_mem_nil, or_false] at h ⊢
-        rcases h with rfl | rfl <;> simp))
-    · exact hCode s (List.mem_append_left _ h)
+    rcases List.mem_append.mp hs with h | h
+    · rcases Problem.mem_cut_W h with h | h
+      · rcases Problem.mem_cut_W h with h | h
+        · exact hSys s (List.mem_append_left _ h)
+        · exact hCode s (List.mem_append_left _ (by
+            simp only [program, code, List.mem_cons, List.not_mem_nil, or_false] at h ⊢
+            rcases h with rfl | rfl <;> simp))
+      · exact hCode s (List.mem_append_left _ h)
     · exact hCode s (List.mem_append_right _ h)
 
 /-! ## Realizability: what the development trusts

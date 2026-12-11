@@ -62,18 +62,18 @@ instance : Behavior Sig (Trace Sig) where
 
 - `scope` is the set of phenomena that the action reads.
 - `depends` is the proof that the action reads only those phenomena.
-- `text` is the action as text, for reports. Nothing proves that the text and
-  `holds` have the same meaning.
+- `term` is the action as data, for reports and tools (`DarkCorners.IR`).
+  Nothing proves that the term and `holds` have the same meaning.
 
 Use `action%` or `atom%` (`DarkCorners.Trace.Elab`) to make an action. They
-calculate `scope`, `depends` and `text`. -/
+calculate `scope`, `depends` and `term`. -/
 structure Action (Sig : Signature) where
   holds : State Sig → State Sig → Prop
   scope : PhenSet Sig
   depends : ∀ s₁ s₁' s₂ s₂' : State Sig,
     (∀ p ∈ scope, s₁ p = s₂ p) → (∀ p ∈ scope, s₁' p = s₂' p) →
     (holds s₁ s₁' ↔ holds s₂ s₂')
-  text : String
+  term : DarkCorners.IR
 
 /-! ## LTL -/
 

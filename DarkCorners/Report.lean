@@ -18,7 +18,8 @@ shows the tree with levels that open and close. A report has:
   `R`, and its evidence;
 - what the development trusts.
 
-A formula is printed as it is. There is no pretty-printer yet.
+A formula is printed with the usual symbols (`DarkCorners.IR.pretty`). The
+JSON also has each formula in the form for tools, in the field `sexpr`.
 
 The report does not name the theorems that prove the claims. For that, a
 program must read the Lean terms.
@@ -30,40 +31,50 @@ open Lean (Json)
 
 /-! ## Formulas as text -/
 
-/-- A formalism whose formulas a report can print. -/
-class Render (A : Type) where
-  render : A → String
+open DarkCorners (IR)
 
-/-- An LTL formula as text. `Ltl.or` and `Ltl.implies` are found again from
+/-- A formalism whose formulas a report can print: each formula as a term
+(`DarkCorners.IR`). -/
+class Render (A : Type) where
+  ir : A → IR
+
+/-- The width of a printed formula. -/
+def width : Nat := 90
+
+/-- A formula as text for a reviewer. It can have more than one line. -/
+def pretty {A : Type} [Render A] (a : A) : String :=
+  (Render.ir a).pretty width
+
+/-- An LTL formula as a term. `Ltl.or` and `Ltl.implies` are found again from
 their definitions. -/
-def renderLtl {Sig : Signature} : Ltl Sig → String
-  | .action a => a.text
-  | .not (.and (.not φ) (.not ψ)) => s!"(or {renderLtl φ} {renderLtl ψ})"
-  | .not (.and φ (.not ψ)) => s!"(=> {renderLtl φ} {renderLtl ψ})"
-  | .not φ => s!"(not {renderLtl φ})"
-  | .and φ ψ => s!"(and {renderLtl φ} {renderLtl ψ})"
-  | .next φ => s!"(next {renderLtl φ})"
-  | .always φ => s!"(always {renderLtl φ})"
-  | .eventually φ => s!"(eventually {renderLtl φ})"
+def ltlIR {Sig : Signature} : Ltl Sig → IR
+  | .action a => a.term
+  | .not (.and (.not φ) (.not ψ)) => .app "or" [ltlIR φ, ltlIR ψ]
+  | .not (.and φ (.not ψ)) => .app "=>" [ltlIR φ, ltlIR ψ]
+  | .not φ => .app "not" [ltlIR φ]
+  | .and φ ψ => .app "and" [ltlIR φ, ltlIR ψ]
+  | .next φ => .app "next" [ltlIR φ]
+  | .always φ => .app "always" [ltlIR φ]
+  | .eventually φ => .app "eventually" [ltlIR φ]
 
 instance {Sig : Signature} : Render (Ltl Sig) where
-  render := renderLtl
+  ir := ltlIR
 
 instance {Sig : Signature} {A : Type} [Render A] : Render (Statement Sig A) where
-  render
-    | .informal i => s!"(informal {i.name} \"{i.designation.description}\")"
-    | .formal f => Render.render f
+  ir
+    | .informal i => .app "informal" [.var i.name, .lit (repr i.designation.description).pretty]
+    | .formal f => Render.ir f
 
-def renderFormula {A : Type} [Render A] : Formula A → String
-  | .atom a => Render.render a
-  | .tt => "true"
-  | .not p => s!"(not {renderFormula p})"
-  | .implies p q => s!"(=> {renderFormula p} {renderFormula q})"
-  | .and p q => s!"(and {renderFormula p} {renderFormula q})"
-  | .or p q => s!"(or {renderFormula p} {renderFormula q})"
+def formulaIR {A : Type} [Render A] : Formula A → IR
+  | .atom a => Render.ir a
+  | .tt => .lit "true"
+  | .not p => .app "not" [formulaIR p]
+  | .implies p q => .app "=>" [formulaIR p, formulaIR q]
+  | .and p q => .app "and" [formulaIR p, formulaIR q]
+  | .or p q => .app "or" [formulaIR p, formulaIR q]
 
 instance {A : Type} [Render A] : Render (Formula A) where
-  render := renderFormula
+  ir := formulaIR
 
 /-! ## Evidence as text -/
 
@@ -96,7 +107,7 @@ instance {Sig : Signature} {A C : Type} [Scope Sig A] [Render A]
   describe := fun j => "certificate: " ++ Certificate.describe j.certificate
   json := fun j =>
     let formulas (fs : List (Formula (Statement Sig A))) : Json :=
-      Json.arr (fs.map fun f => Json.str (Render.render f)).toArray
+      Json.arr (fs.map fun f => Json.str (pretty f)).toArray
     Json.mkObj [
       ("source", "certificate"),
       ("description", Certificate.describe j.certificate),
@@ -158,7 +169,7 @@ def names (ss : List (Stmt Sig A)) : String :=
 
 /-- A statement: its name and text, then its formula. -/
 def stmtLines (s : Stmt Sig A) : List String :=
-  [s!"{s.name}: {s.text}", s!"    {Render.render s.statement}"]
+  s!"{s.name}: {s.text}" :: ((pretty s.statement).splitOn "\n").map ("    " ++ ·)
 
 /-- A list of statements with a title. -/
 def stmtSection (title : String) (ss : List (Stmt Sig A)) : List String :=
@@ -185,7 +196,11 @@ def claimLine (c : RealizabilityClaim Sig A) : String :=
 /-! ### JSON -/
 
 def stmtJson (s : Stmt Sig A) : Json :=
-  Json.mkObj [("name", s.name), ("text", s.text), ("formula", Render.render s.statement)]
+  Json.mkObj [
+    ("name", s.name),
+    ("text", s.text),
+    ("formula", pretty s.statement),
+    ("sexpr", (Render.ir s.statement).render)]
 
 def stmtsJson (ss : List (Stmt Sig A)) : Json :=
   Json.arr (ss.map stmtJson).toArray
@@ -252,7 +267,7 @@ def Development.tree {P : Problem Sig A} (d : Development B Jₚ Jᵣ P) : Tree 
       (if trustedᵣ.isEmpty then [] else
         "  trusts:" :: trustedᵣ.map fun c => "    " ++ claimLine c)
     .node s!"claim {P.name}: {sequent P}" body []
-  | Development.expand name P₁ P₂ _ subproblem d₁ d₂ =>
+  | Development.expand name P₁ P₂ _ subproblem _ d₁ d₂ =>
     let P := Problem.cut name P₁ P₂ subproblem
     .node s!"cut {P.name} on {names P₁.S}: {sequent P}" [] [d₁.tree, d₂.tree]
 
@@ -273,7 +288,7 @@ def Development.treeJson {P : Problem Sig A} (d : Development B Jₚ Jᵣ P) : J
       ("realizable", Json.mkObj [
         ("evidence", Described.json realizable),
         ("trusted", Json.arr (trustedᵣ.map claimJson).toArray)])]
-  | Development.expand name P₁ P₂ _ subproblem d₁ d₂ =>
+  | Development.expand name P₁ P₂ _ subproblem _ d₁ d₂ =>
     Json.mkObj [
       ("kind", "cut"),
       ("on", stmtsJson P₁.S),
