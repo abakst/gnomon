@@ -1,0 +1,317 @@
+import DarkCorners.Core
+import DarkCorners.Problems
+import DarkCorners.Trace
+import DarkCorners.Report
+
+/-!
+# Export to Alloy 6
+
+`Alloy.problem P` is a problem as the text of an Alloy 6 module, with three
+commands:
+
+- `run consistent`: a behavior that satisfies `W` and `S`;
+- `run nonvacuous`: a behavior that satisfies `W` and not `R`;
+- `check adequate`: no behavior satisfies `W` and `S` and not `R`.
+
+`Alloy.statements stmts ks` is a set of statements as a module, with one
+command that looks for a behavior that satisfies all of them.
+
+The export is a tool for the user: a way to look at behaviors of a statement
+or a problem. It is not evidence. Nothing proves that the Alloy text and the
+Lean formulas have the same meaning, and Alloy looks only at behaviors within
+its bounds.
+
+## What a module has
+
+- `one sig World`: one `var` field for each phenomenon.
+- `one sig Inf`: one field for each informal statement. An informal statement
+  is true or false in a behavior, and Alloy selects which.
+- `pred st_<name>`: one predicate for each statement.
+- `pred W`, `pred S`, `pred R`: the conjunctions.
+
+## Types
+
+The export must know the type of each phenomenon: give an instance of
+`Alloy.Typed Sig`. The types that it knows:
+
+| Lean | Alloy |
+| --- | --- |
+| `Bool` | `one Bool` (`True`, `False`) |
+| `Nat` | `one Int`, not negative |
+| `Char` | `one Char`: one atom for each character in the statements, and `C_other` |
+| `Option α` | `lone` of the sort of `α` |
+| `List α` | `seq` of the sort of `α` |
+
+`α` in `Option α` and `List α` must be `Bool`, `Nat` or `Char`.
+
+## Limits
+
+- Alloy looks at behaviors that are a finite sequence of states with a loop
+  back. A statement such as "the counter increases at each instant" has no
+  such behavior if integers do not overflow, and Alloy then finds nothing.
+- An integer has a bit width, a list has a maximum length, and `Char` has
+  only the atoms of the module. These are the bounds of each command.
+- The names of the phenomena in the terms are the names of the constructors.
+  `Signature.phenomenonName` must give the same names.
+- A term with an operator that the export does not know gives an error.
+-/
+
+open DarkCorners
+
+namespace Alloy
+
+open DarkCorners (IR)
+
+/-! ## Types -/
+
+/-- The types that the export knows. -/
+inductive Ty where
+  | bool
+  | nat
+  | char
+  | option (t : Ty)
+  | list (t : Ty)
+
+/-- A Lean type that the export knows. -/
+class HasTy (α : Type) where
+  ty : Ty
+
+instance : HasTy Bool := ⟨.bool⟩
+instance : HasTy Nat := ⟨.nat⟩
+instance : HasTy Char := ⟨.char⟩
+instance {α : Type} [HasTy α] : HasTy (Option α) := ⟨.option (HasTy.ty α)⟩
+instance {α : Type} [HasTy α] : HasTy (List α) := ⟨.list (HasTy.ty α)⟩
+
+/-- A signature whose phenomena have types that the export knows. For a
+signature with an enumeration of phenomena:
+
+    instance : Alloy.Typed Sig := ⟨fun p => by cases p <;> infer_instance⟩ -/
+class Typed (Sig : Signature) where
+  hasTy : ∀ p : Sig.Phenomenon, HasTy (Sig.denotation p)
+
+/-- The sort of a value that is one atom. -/
+def sort : Ty → Except String String
+  | .bool => pure "Bool"
+  | .nat => pure "Int"
+  | .char => pure "Char"
+  | .option _ => throw "the export does not know an option inside a different type"
+  | .list _ => throw "the export does not know a list inside a different type"
+
+/-- The declaration of a field that holds a value of the type. -/
+def field : Ty → Except String String
+  | .option t => do return "lone " ++ (← sort t)
+  | .list t => do return "seq " ++ (← sort t)
+  | t => do return "one " ++ (← sort t)
+
+/-- The condition that the natural numbers in the field `f` are not negative,
+if the type has natural numbers. -/
+def natFact (f : String) : Ty → Option String
+  | .nat => some s!"{f} >= 0"
+  | .option .nat => some s!"all n_ : {f} | n_ >= 0"
+  | .list .nat => some s!"all n_ : Int.({f}) | n_ >= 0"
+  | _ => none
+
+/-! ## Names -/
+
+def reserved : List String :=
+  ["abstract", "all", "and", "as", "assert", "but", "check", "disj", "else", "exactly", "extends",
+   "fact", "for", "fun", "iden", "iff", "implies", "in", "Int", "int", "let", "lone", "module", "no",
+   "none", "not", "one", "open", "or", "pred", "run", "set", "sig", "some", "sum", "univ", "seq",
+   "this", "var", "after", "always", "eventually", "before", "historically", "once", "until",
+   "releases", "since", "triggered", "steps", "expect", "String", "Bool", "True", "False", "World",
+   "Inf", "Char", "enum", "private", "W", "S", "R"]
+
+/-- A name that Alloy accepts. -/
+def sanitize (s : String) : String :=
+  let s := String.ofList (s.toList.map fun c => if c.isAlphanum || c == '_' then c else '_')
+  let s := if s.isEmpty || !(s.toList.head?.map Char.isAlpha).getD false then "v_" ++ s else s
+  if reserved.contains s then s ++ "_" else s
+
+/-- The atom of a character. -/
+def charAtom (c : Char) : String :=
+  if c.isAlphanum then s!"C_{c}" else s!"C_u{c.toNat}"
+
+/-- The character of a literal such as `'h'`. -/
+def charOf? (lit : String) : Option Char :=
+  match lit.toList with
+  | ['\'', c, '\''] => some c
+  | _ => none
+
+/-! ## Terms -/
+
+/-- The characters in the literals of a term. -/
+partial def chars : IR → List Char
+  | .lit t => (charOf? t).toList
+  | .var _ => []
+  | .app _ args => args.flatMap chars
+
+/-- The names of the informal statements of a term. -/
+partial def informals : IR → List String
+  | .app "informal" (.var n :: _) => [n]
+  | .app _ args => args.flatMap informals
+  | _ => []
+
+/-- What the translation of a term knows: the names of the phenomena, and the
+bound variables. -/
+structure Ctx where
+  phenomena : List String
+  bound : List String := []
+
+/-- A term that is a value. -/
+partial def expr (ctx : Ctx) : IR → Except String String
+  | .var n =>
+    if ctx.bound.contains n then pure (sanitize n)
+    else
+      let (base, prime) :=
+        if n.endsWith "'" then ((n.dropEnd 1).toString, "'") else (n, "")
+      if ctx.phenomena.contains base then pure s!"World.{sanitize base}{prime}"
+      else throw s!"`{n}` is not a phenomenon and not a bound variable"
+  | .lit t =>
+    match charOf? t with
+    | some c => pure (charAtom c)
+    | none =>
+      if !t.isEmpty && t.all Char.isDigit then pure t
+      else throw s!"the export does not know the literal {t}"
+  | .app "true" [] => pure "True"
+  | .app "false" [] => pure "False"
+  | .app "none" [] => pure "none"
+  | .app "some" [x] => expr ctx x
+  | .app "+" [a, b] => do return s!"plus[{← expr ctx a}, {← expr ctx b}]"
+  | .app "++" [a, b] => do
+    -- `a` and then `b`: each element of `b` at its index plus the length of `a`
+    let a ← expr ctx a
+    let b ← expr ctx b
+    return s!"({a} + \{ i_ : Int, e_ : univ | some j_ : Int | (j_ -> e_) in {b} and i_ = plus[#({a}), j_] })"
+  | e@(.app op _) =>
+    match e.listElems? with
+    | some [] => pure "(none -> none)"
+    | some xs => do
+      let es ← xs.mapM (expr ctx)
+      return "(" ++ " + ".intercalate (es.zipIdx.map fun (x, i) => s!"({i} -> {x})") ++ ")"
+    | none => throw s!"the export does not know the operator `{op}` in a value"
+
+/-- The sort of the bound variable of a quantifier, and a condition on it. -/
+def binder (x : String) : IR → Except String (String × Option String)
+  | .app "Char" [] => pure ("Char", none)
+  | .app "Bool" [] => pure ("Bool", none)
+  | .app "Nat" [] => pure ("Int", some s!"{x} >= 0")
+  | t => throw s!"the export does not know a quantifier over {t.render}"
+
+/-- A term that is a formula. -/
+partial def prop (ctx : Ctx) : IR → Except String String
+  | .lit "true" => pure "(no none)"
+  | .lit "false" => pure "(some none)"
+  | .app "and" [a, b] => do return s!"({← prop ctx a} and {← prop ctx b})"
+  | .app "or" [a, b] => do return s!"({← prop ctx a} or {← prop ctx b})"
+  | .app "=>" [a, b] => do return s!"({← prop ctx a} implies {← prop ctx b})"
+  | .app "iff" [a, b] => do return s!"({← prop ctx a} iff {← prop ctx b})"
+  | .app "not" [a] => do return s!"(not {← prop ctx a})"
+  | .app "always" [a] => do return s!"(always {← prop ctx a})"
+  | .app "eventually" [a] => do return s!"(eventually {← prop ctx a})"
+  | .app "next" [a] => do return s!"(after {← prop ctx a})"
+  | .app "=" [a, b] => do return s!"({← expr ctx a} = {← expr ctx b})"
+  | .app "<=" [a, b] => do return s!"({← expr ctx a} <= {← expr ctx b})"
+  | .app "<" [a, b] => do return s!"({← expr ctx a} < {← expr ctx b})"
+  | .app "informal" (.var n :: _) => pure s!"(Inf.{sanitize n} = True)"
+  | .app "forall" [.var x, ty, body] => do
+    let x' := sanitize x
+    let (sort, cond) ← binder x' ty
+    let body ← prop { ctx with bound := x :: ctx.bound } body
+    match cond with
+    | none => return s!"(all {x'} : {sort} | {body})"
+    | some c => return s!"(all {x'} : {sort} | ({c}) implies {body})"
+  | .lit t => throw s!"the export cannot read the action `{t}`"
+  | e => throw s!"the export does not know the formula {e.render}"
+
+/-! ## Modules -/
+
+/-- The bounds of a command. -/
+structure Bounds where
+  /-- The number of atoms of each signature without its own bound. -/
+  scope : Nat := 4
+  /-- The bit width of an integer: 5 gives -16 to 15. -/
+  intBits : Nat := 5
+  /-- The maximum length of a list. -/
+  seqLength : Nat := 4
+  /-- The maximum number of states of a behavior, before the loop back. -/
+  steps : Nat := 10
+
+def Bounds.text (b : Bounds) : String :=
+  s!"for {b.scope} but {b.intBits} Int, {b.seqLength} seq, 1..{b.steps} steps"
+
+section
+variable {Sig : Signature} {A : Type} [Scope Sig A] [Report.Render A] [Typed Sig]
+variable {K : Type} [DecidableEq K] [KeyName K]
+
+/-- A command of a module: `run` or `check`, its name and its body. -/
+structure Command where
+  kind : String
+  name : String
+  body : String
+
+/-- The text of a module: the signatures for the phenomena, one predicate for
+each statement of `ks`, the lines `extra`, and the commands. -/
+def moduleText (stmts : Table K (Stmt Sig A)) (title : String) (ks : List K)
+    (extra : List String) (commands : List Command) (bounds : Bounds) : Except String String := do
+  let phenomena := Report.phenomena Sig
+  let ctx : Ctx := { phenomena := phenomena.map Sig.phenomenonName }
+  let terms := ks.map fun k => (k, Report.Render.ir (stmts k).statement)
+  -- the signatures
+  let cs := (terms.flatMap fun (_, t) => chars t).eraseDups
+  let charSigs := ", ".intercalate (cs.map charAtom ++ ["C_other"])
+  let fields ← phenomena.mapM fun p => do
+    let ty ← (field (Typed.hasTy p).ty).mapError fun e =>
+      s!"phenomenon {Sig.phenomenonName p}: {e}"
+    return s!"  var {sanitize (Sig.phenomenonName p)} : {ty}"
+  let natFacts := phenomena.filterMap fun p =>
+    (natFact s!"World.{sanitize (Sig.phenomenonName p)}" (Typed.hasTy p).ty).map fun c =>
+      s!"fact \{ always ({c}) }"
+  let infs := (terms.flatMap fun (_, t) => informals t).eraseDups
+  let infSig :=
+    if infs.isEmpty then []
+    else ["", "// An informal statement is true or false in a behavior.",
+      "one sig Inf {", ",\n".intercalate (infs.map fun n => s!"  {sanitize n} : one Bool"), "}"]
+  -- the statements
+  let preds ← terms.mapM fun (k, t) => do
+    let body ← (prop ctx t).mapError fun e => s!"statement {KeyName.name k}: {e}"
+    return s!"// {(stmts k).text}\npred st_{sanitize (KeyName.name k)} \{\n  {body}\n}"
+  let lines : List String :=
+    [s!"// {title}", "// Generated by DarkCorners. Do not edit.", "",
+     "abstract sig Bool {}", "one sig True, False extends Bool {}", "",
+     "abstract sig Char {}", s!"one sig {charSigs} extends Char \{}", "",
+     "// The phenomena. A behavior gives a value to each one at each instant.",
+     "one sig World {", ",\n".intercalate fields, "}"] ++
+    (if natFacts.isEmpty then [] else "" :: "// Natural numbers are not negative." :: natFacts) ++
+    infSig ++ [""] ++
+    preds.intersperse "" ++ [""] ++ extra ++ [""] ++
+    commands.map fun c => s!"{c.kind} {c.name} \{ {c.body} } {bounds.text}"
+  return "\n".intercalate lines ++ "\n"
+
+/-- The conjunction of the statements of a list of keys. -/
+def conj (ks : List K) : String :=
+  if ks.isEmpty then "(no none)"
+  else " and ".intercalate (ks.map fun k => s!"st_{sanitize (KeyName.name k)}")
+
+/-- A set of statements as an Alloy module. The command looks for a behavior
+that satisfies all of them. -/
+def statements (stmts : Table K (Stmt Sig A)) (title : String) (ks : Finset K)
+    (bounds : Bounds := {}) : Except String String :=
+  let ks := Report.keys ks
+  moduleText stmts title ks [] [⟨"run", "all_true", conj ks⟩] bounds
+
+/-- A problem as an Alloy module, with three commands: `consistent`,
+`nonvacuous` and `adequate`. -/
+def problem {stmts : Table K (Stmt Sig A)} (P : Problem stmts) (bounds : Bounds := {}) :
+    Except String String :=
+  let W := Report.keys P.W
+  let S := Report.keys P.S
+  let R := Report.keys P.R
+  moduleText stmts s!"The problem {P.name}" (W ++ S ++ R).eraseDups
+    [s!"pred W \{ {conj W} }", s!"pred S \{ {conj S} }", s!"pred R \{ {conj R} }"]
+    [⟨"run", "consistent", "W and S"⟩,
+     ⟨"run", "nonvacuous", "W and not R"⟩,
+     ⟨"check", "adequate", "(W and S) implies R"⟩] bounds
+
+end
+
+end Alloy

@@ -46,7 +46,7 @@ of lower precedence gets parentheses.
 
 The operators that it knows, from low to high precedence:
 
-- `∀ x, φ`
+- `∀ x : T, φ`
 - `φ ↔ ψ`, `φ → ψ`, `φ ∨ ψ`, `φ ∧ ψ`
 - `a = b`, `a ≠ b`, `a ≤ b`, `a < b`
 - `a ++ b`, `a + b`
@@ -78,6 +78,10 @@ partial def IR.fmt (prec : Nat) (e : IR) : Format :=
   | .app "forall" [.var x, body] =>
     paren (prec > 0) <|
       Format.group ("∀ " ++ x ++ "," ++ Format.nest 2 (Format.line ++ body.fmt 0))
+  | .app "forall" [.var x, ty, body] =>
+    paren (prec > 0) <|
+      Format.group ("∀ " ++ x ++ " : " ++ ty.fmt 0 ++ "," ++
+        Format.nest 2 (Format.line ++ body.fmt 0))
   | .app "iff" [a, b] => infixOp 20 21 21 "↔" a b
   | .app "=>" [a, b] => infixOp 25 26 25 "→" a b
   | .app "or" [_, _] => chain 30 "∨" "or"

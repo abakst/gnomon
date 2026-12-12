@@ -59,6 +59,18 @@ def collectReads (s s' : FVarId) (e : Expr) : MetaM (Array Name) := do
       | _ => throwError "action%: the phenomenon in a read must be a constant, not{indentExpr p}"
   reads.get
 
+/-- A type as data: `Char`, `Nat`, `Bool`, `List α`, `Option α`. A different
+type is a literal with its Lean text. -/
+partial def typeIR (t : Expr) : MetaM IR := do
+  let t := (← whnfR t).consumeMData
+  match_expr t with
+  | Char => return .app "Char" []
+  | Nat => return .app "Nat" []
+  | Bool => return .app "Bool" []
+  | List a => return .app "List" [← typeIR a]
+  | Option a => return .app "Option" [← typeIR a]
+  | _ => return .lit (toString (← ppExpr t))
+
 /-- Translate the body. Fail if the body uses an operator that is not known. -/
 partial def toIR (s s' : FVarId) (e : Expr) : MetaM IR := do
   let e := e.consumeMData.headBeta
@@ -86,7 +98,7 @@ partial def toIR (s s' : FVarId) (e : Expr) : MetaM IR := do
     if e.isForall then
       return ← withLocalDeclD e.bindingName! e.bindingDomain! fun x => do
         let body ← toIR s s' (e.bindingBody!.instantiate1 x)
-        return .app "forall" [.var (toString e.bindingName!), body]
+        return .app "forall" [.var (toString e.bindingName!), ← typeIR e.bindingDomain!, body]
     if e.isFVar then
       return .var (toString (← e.fvarId!.getUserName))
     if let some k := e.nat? then

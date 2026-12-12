@@ -6,6 +6,7 @@ defaultTargets = [ "DarkCorners-Core"
                  , "DarkCorners-Evidence"
                  , "DarkCorners-ContractVerifier"
                  , "DarkCorners-Report"
+                 , "DarkCorners-Alloy"
                  , "Examples"]
 
 [[require]]
@@ -37,10 +38,14 @@ roots = ["DarkCorners.ContractVerifier"]
 name = "DarkCorners-Report"
 roots = ["DarkCorners.Report"]
 
+[[lean_lib]]
+name = "DarkCorners-Alloy"
+roots = ["DarkCorners.Alloy"]
+
 # [[lean_exe]]
 # name = "dark-corners"
 # root = "Main"
 
 [[lean_lib]]
 name = "Examples"
-roots = ["Examples.HelloWorld", "Examples.HelloWorld.Report"]
+roots = ["Examples.HelloWorld", "Examples.HelloWorld.Report", "Examples.HelloWorld.Alloy"]
