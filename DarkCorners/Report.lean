@@ -13,7 +13,8 @@ import Lean.Data.Json
 shows the tree with levels that open and close. A report has:
 
 - the phenomena;
-- the problem of the development;
+- the problem at which the development starts, the problem that it proves,
+  and the domain knowledge that the second has and the first does not have;
 - the tree of the development: each cut, and each claim with its `W`, `S` and
   `R`, and its evidence;
 - what the development trusts.
@@ -297,7 +298,7 @@ variable [Justifies (B := Interpretation Sig B) (RealizabilityClaim stmts) Jᵣ]
 
 open Report in
 /-- The tree of a development. Each node has the name of its problem. -/
-def Development.tree {P : Problem stmts} (d : Development B Jₚ Jᵣ P) : Tree :=
+def Development.tree {top P : Problem stmts} (d : Development B Jₚ Jᵣ top P) : Tree :=
   match d with
   | Development.claim P _ _ realizable adequate =>
     let trustedₚ := keys (Justifies.trusted (B := Structure Sig B) (T := T) adequate)
@@ -321,7 +322,7 @@ def Development.tree {P : Problem stmts} (d : Development B Jₚ Jᵣ P) : Tree 
 
 open Report Lean in
 /-- The tree of a development as JSON. -/
-def Development.treeJson {P : Problem stmts} (d : Development B Jₚ Jᵣ P) : Json :=
+def Development.treeJson {top P : Problem stmts} (d : Development B Jₚ Jᵣ top P) : Json :=
   match d with
   | Development.claim P _ _ realizable adequate =>
     let trustedₚ := keys (Justifies.trusted (B := Structure Sig B) (T := T) adequate)
@@ -345,15 +346,17 @@ def Development.treeJson {P : Problem stmts} (d : Development B Jₚ Jᵣ P) : J
 
 open Report Lean in
 /-- A development as JSON, for `viewer/index.html`. -/
-def Development.reportJson {P : Problem stmts} (d : Development B Jₚ Jᵣ P) (title : String) :
+def Development.reportJson {top P : Problem stmts} (d : Development B Jₚ Jᵣ top P) (title : String) :
     Json :=
   Json.mkObj [
-    ("schema", "dark-corners-report/3"),
+    ("schema", "dark-corners-report/4"),
     ("title", title),
     ("phenomena", Json.arr ((phenomena Sig).map fun p => Json.mkObj [
       ("name", Sig.phenomenonName p),
       ("designation", (Sig.designation p).description)]).toArray),
+    ("top", problemJson top),
     ("problem", problemJson P),
+    ("added", stmtsJson stmts (keys (P.addedKnowledge top))),
     ("tree", d.treeJson T),
     ("trusted", Json.mkObj [
       ("adequacy", Json.arr ((keys (d.trusted T)).map Trusted.json).toArray),
@@ -361,7 +364,7 @@ def Development.reportJson {P : Problem stmts} (d : Development B Jₚ Jᵣ P) (
 
 open Report in
 /-- A development as text. -/
-def Development.report {P : Problem stmts} (d : Development B Jₚ Jᵣ P) (title : String) :
+def Development.report {top P : Problem stmts} (d : Development B Jₚ Jᵣ top P) (title : String) :
     String :=
   let trustedₚ := keys (d.trusted T)
   let trustedᵣ := keys d.trustedRealizable
@@ -370,9 +373,14 @@ def Development.report {P : Problem stmts} (d : Development B Jₚ Jᵣ P) (titl
     [title, "", "Phenomena:"] ++
     ((phenomena Sig).map fun p =>
       s!"  {Sig.phenomenonName p}: {(Sig.designation p).description}") ++
-    ["", s!"Problem: {P.name}"] ++
+    ["", s!"Start: {top.name}"] ++
+    ([classesLine top] ++ stmtSection stmts "W" top.W ++ stmtSection stmts "S" top.S ++
+      stmtSection stmts "R" top.R).map ("  " ++ ·) ++
+    ["", s!"Result: {P.name}"] ++
     ([classesLine P] ++ stmtSection stmts "W" P.W ++ stmtSection stmts "S" P.S ++
       stmtSection stmts "R" P.R).map ("  " ++ ·) ++
+    ["", s!"Added domain knowledge: in {P.name}, not in {top.name}"] ++
+    none_ ((keys (P.addedKnowledge top)).flatMap fun k => (stmtLines stmts k).map ("  " ++ ·)) ++
     ["", "Development:"] ++
     (d.tree T).lines.map ("  " ++ ·) ++
     ["", "Trusted for adequacy:"] ++

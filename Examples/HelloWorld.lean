@@ -45,13 +45,14 @@ are in `W` one time. -/
 abbrev endToEnd : Problem stmts :=
   Problem.cut "hello_world" design code toCode
 
-/-- The development has three levels. The first two have proofs in Lean, for
+/-- The development starts at `system` and proves `endToEnd`. It has three
+levels. The first two have proofs in Lean, for
 adequacy and for realizability. The third has the certificate of the verifier
 for adequacy, and a text for realizability.
 
 The names of the two cuts come from the type: `endToEnd` and `design` have
 them. -/
-def development : Development (Trace Sig) J JR endToEnd :=
+def development : Development (Trace Sig) J JR system endToEnd :=
   .expand _ design code rfl toCode
     (.expand _ system program rfl inward
       (.claim system system_nonVacuous system_consistent
@@ -63,6 +64,17 @@ def development : Development (Trace Sig) J JR endToEnd :=
     (.claim code code_nonVacuous code_consistent
       (.inr "The specification of this level is the code itself. Code that exists is realizable.")
       (.inr ⟨vfHello, rfl, code_assumed, code_proved⟩))
+
+/-- The end-to-end problem refines `system`: the same requirements, the domain
+knowledge of `system` and more, and a boundary that is the same or inside. -/
+theorem refines : endToEnd.Refines system :=
+  development.refines
+
+/-- The domain knowledge that the end-to-end problem adds to `system`: the
+platform, and what connects the model to the tool. -/
+theorem added : endToEnd.addedKnowledge system =
+    {↑Platform.starts_at_zero, ↑Platform.advances, ↑Tool.harness, ↑Tool.c_semantics} := by
+  decide
 
 /-- `W` of the end-to-end problem has five statements. -/
 theorem endToEnd_W : endToEnd.W =

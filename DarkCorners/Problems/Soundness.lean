@@ -15,8 +15,8 @@ variable {Jᵣ : Justification (RealizabilityClaim stmts)}
 `P`, `P` is true: if the behavior satisfies `W` and `S`, it satisfies `R`. -/
 theorem Development.sound
 
-  {P : Problem stmts}
-  (D : Development B Jₚ Jᵣ P)
+  {top P : Problem stmts}
+  (D : Development B Jₚ Jᵣ top P)
   (m : Structure Sig B)
   (trust : ∀ t ∈ D.trusted T, Models.satisfies m t):
   -- ---------------------------
@@ -40,6 +40,25 @@ theorem Development.sound
         rw [holds_union, Cut]
         exact ⟨hWS.1.1, hL ((holds_union _ _ _ _).mpr ⟨hWS.1.2, hWS.2⟩)⟩
 
+omit [DecidableEq T] [Models (Structure Sig B) T] [Justifies (B := Structure Sig B) T Jₚ] in
+/-- The problem that a development proves refines the problem at which it
+starts: the same requirements, the domain knowledge of the start and more,
+and a boundary that is the same or inside. -/
+theorem Development.refines
+
+  {top P : Problem stmts}
+  (D : Development B Jₚ Jᵣ top P):
+  -- ---------------------------
+  P.Refines top
+
+:= by induction D with
+      | claim P _ _ _ _ => exact ⟨rfl, Finset.Subset.refl _, Problem.Subproblem.refl P⟩
+
+      | expand name HigherP LowerP Cut subproblem D₁ D₂ ih₁ ih₂ =>
+        exact ⟨ih₁.requirements,
+          ih₁.knowledge.trans Finset.subset_union_left,
+          ih₁.inward.trans subproblem⟩
+
 /-- A problem that is true in each behavior is adequate. -/
 theorem Problem.adequate_of_valid
 
@@ -53,8 +72,9 @@ theorem Problem.adequate_of_valid
 /-- With no trust, a development proves that its problem is adequate. -/
 theorem Development.no_trust_is_adequacy
 
+  {top : Problem stmts}
   (P : Problem stmts)
-  (D : Development B Jₚ Jᵣ P)
+  (D : Development B Jₚ Jᵣ top P)
   (h : D.trusted T = ∅):
   -- ----------------------------
   P.Adequate (B := B)
@@ -69,8 +89,9 @@ theorem Development.no_trust_is_adequacy
 the problem is adequate. -/
 theorem Development.discharge_trust
 
+  {top : Problem stmts}
   (P : Problem stmts)
-  (D : Development B Jₚ Jᵣ P)
+  (D : Development B Jₚ Jᵣ top P)
   (h : ∀ t ∈ D.trusted T, ∀ m : Structure Sig B, Models.satisfies m t):
   -- ----------------------------------------------
   P.Adequate (B := B)
@@ -100,8 +121,8 @@ variable [Justifies (B := Interpretation Sig B) (RealizabilityClaim stmts) Jᵣ]
 each leaf of a development is realizable. -/
 theorem Development.leaves_realizable
 
-  {P : Problem stmts}
-  (D : Development B Jₚ Jᵣ P)
+  {top P : Problem stmts}
+  (D : Development B Jₚ Jᵣ top P)
   (i : Interpretation Sig B)
   (trust : ∀ c ∈ D.trustedRealizable, Models.satisfies i c):
   -- ---------------------------
@@ -122,8 +143,8 @@ theorem Development.leaves_realizable
 /-- With no trust, each leaf is realizable at each interpretation. -/
 theorem Development.no_trust_is_realizability
 
-  {P : Problem stmts}
-  (D : Development B Jₚ Jᵣ P)
+  {top P : Problem stmts}
+  (D : Development B Jₚ Jᵣ top P)
   (h : D.trustedRealizable = ∅):
   -- ----------------------------
   ∀ i : Interpretation Sig B, ∀ L ∈ D.leaves, L.RealizableAt i
@@ -142,8 +163,8 @@ of two levels can be about the same hidden phenomena, and then each level
 alone does not say that the two can be true together. -/
 theorem Development.spec_feasible
 
-  {P : Problem stmts}
-  (D : Development B Jₚ Jᵣ P)
+  {top P : Problem stmts}
+  (D : Development B Jₚ Jᵣ top P)
   (i : Interpretation Sig B)
   (trust : ∀ c ∈ D.trustedRealizable, Models.satisfies i c)
   (b : B)

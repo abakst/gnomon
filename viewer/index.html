@@ -287,9 +287,20 @@ function render(report) {
   }
   ph.body.append(table);
 
-  const pr = topSection("Problem: " + report.problem.name, false);
+  const st = topSection("Start: " + report.top.name, false);
+  st.body.append(el("div", "note", "The problem at which the development starts."));
+  st.body.append(el("div", "note", sequent(report.top)));
+  st.body.append(problem(report.top, false));
+
+  const pr = topSection("Result: " + report.problem.name, false);
+  pr.body.append(el("div", "note", "The problem that the development proves. It has the requirements of the start, the specification of the lowest level, and the domain knowledge of all levels."));
   pr.body.append(el("div", "note", sequent(report.problem)));
   pr.body.append(problem(report.problem, false));
+
+  const ad = topSection("Added domain knowledge", true);
+  ad.body.append(el("div", "note", "The result has these statements about the environment, and the start does not. A person who accepts the start must also accept them."));
+  if (report.added.length === 0) ad.body.append(el("div", "note", "(nothing)"));
+  for (const x of report.added) ad.body.append(statement(x, "W"));
 
   const dev = topSection("Development", true);
   dev.body.append(node(report.tree, 0));
@@ -303,13 +314,13 @@ function render(report) {
   for (const x of report.trusted.realizability) trl.body.append(trustedItem(x));
   tr.body.append(ta.details, trl.details);
 
-  root.append(ph.section, pr.section, dev.section, tr.section);
+  root.append(ph.section, st.section, pr.section, ad.section, dev.section, tr.section);
 }
 
 // ---- loading ----
 function show(report) {
-  if (!report || report.schema !== "dark-corners-report/3") {
-    alert("This file is not a report with the schema dark-corners-report/3.");
+  if (!report || report.schema !== "dark-corners-report/4") {
+    alert("This file is not a report with the schema dark-corners-report/4.");
     return;
   }
   render(report);

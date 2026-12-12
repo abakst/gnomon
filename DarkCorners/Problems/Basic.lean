@@ -217,31 +217,71 @@ def Problem.cut (name : String) (H L : Problem stmts) (inward : H.Subproblem L) 
     exact ((inward p).2.1 (H.R_scope k hk p hp))
   S_scope := L.S_scope
 
+omit [DecidableEq K] in
+/-- Each problem is a subproblem of itself. -/
+theorem Problem.Subproblem.refl (P : Problem stmts) : P.Subproblem P :=
+  fun _ => ⟨id, id, id⟩
+
+omit [DecidableEq K] in
+/-- A subproblem of a subproblem is a subproblem. -/
+theorem Problem.Subproblem.trans {P₁ P₂ P₃ : Problem stmts}
+    (h₁ : P₁.Subproblem P₂) (h₂ : P₂.Subproblem P₃) : P₁.Subproblem P₃ :=
+  fun p => ⟨fun h => (h₂ p).1 ((h₁ p).1 h), fun h => (h₂ p).2.1 ((h₁ p).2.1 h),
+    fun h => (h₁ p).2.2 ((h₂ p).2.2 h)⟩
+
+/-- `result` refines `top`: it has the same requirements, it keeps the domain
+knowledge of `top` (it can have more), and its boundary is that of `top` or
+inside it. The specification can be different: `result` is a problem for a
+different machine that gives the requirements of `top`. -/
+structure Problem.Refines (result top : Problem stmts) : Prop where
+  requirements : result.R = top.R
+  knowledge : top.W ⊆ result.W
+  inward : top.Subproblem result
+
+/-- The domain knowledge that `result` has and `top` does not have. A person
+who accepts the domain knowledge of `top` must also accept these
+statements. -/
+def Problem.addedKnowledge (result top : Problem stmts) : Finset K :=
+  result.W \ top.W
+
 variable (B) in
-/-- A development of a problem, over behaviors of the type `B`. -/
+/-- A development, over behaviors of the type `B`. It has two problems:
+
+- `top`: the problem at which the development starts;
+- `result`: the problem that the development proves.
+
+`result` refines `top` (`Development.refines`): the same requirements, with
+the specification of the lowest level and the domain knowledge of all
+levels. -/
 inductive Development (Jₚ : Justification (Problem stmts))
-    (Jᵣ : Justification (RealizabilityClaim stmts)) : Problem stmts -> Type where
+    (Jᵣ : Justification (RealizabilityClaim stmts)) :
+    (top result : Problem stmts) -> Type where
+  /-- A problem with evidence. The development starts and ends at it. -/
   | claim
     (P : Problem stmts)
     (nonvacuous : P.NonVacuous (B := B))
     (consistent : P.Consistent (B := B))
     (realizable : Jᵣ ⟨P⟩)
-    (adequate : Jₚ P) : Development Jₚ Jᵣ P
+    (adequate : Jₚ P) : Development Jₚ Jᵣ P P
+  /-- A cut. The development starts where its higher part starts. The start
+  of the lower part, `top₂`, is an intermediate problem. -/
   | expand
+    {top top₂ : Problem stmts}
     (name : String)
     (P₁ P₂ : Problem stmts)
     -- P₁.W, Δ ⊢ P₁.R
     -- P₂.W, P₂.S ⊢ Δ
     (Cut : P₁.S = P₂.R)
     (subproblem : P₁.Subproblem P₂)
-    (D₁ : Development Jₚ Jᵣ P₁)
-    (D₂ : Development Jₚ Jᵣ P₂): Development Jₚ Jᵣ (Problem.cut name P₁ P₂ subproblem)
+    (D₁ : Development Jₚ Jᵣ top P₁)
+    (D₂ : Development Jₚ Jᵣ top₂ P₂) :
+    Development Jₚ Jᵣ top (Problem.cut name P₁ P₂ subproblem)
 
 section
 variable {Jₚ : Justification (Problem stmts)} {Jᵣ : Justification (RealizabilityClaim stmts)}
 
 /-- The problems at the leaves of a development: those that have a claim. -/
-def Development.leaves {P : Problem stmts} (d : Development B Jₚ Jᵣ P) : List (Problem stmts) :=
+def Development.leaves {top P : Problem stmts} (d : Development B Jₚ Jᵣ top P) : List (Problem stmts) :=
   match d with
   | Development.claim P _ _ _ _ => [P]
   | Development.expand _ _ _ _ _ d₁ d₂ => d₁.leaves ++ d₂.leaves
@@ -249,8 +289,8 @@ def Development.leaves {P : Problem stmts} (d : Development B Jₚ Jᵣ P) : Lis
 /-- The items of the type `T` that the evidence for adequacy trusts. With
 proofs in Lean only, the set is empty. -/
 def Development.trusted (T : Type) [DecidableEq T] [Models (Structure Sig B) T]
-    [Justifies (B := Structure Sig B) T Jₚ] {P : Problem stmts}
-    (d : Development B Jₚ Jᵣ P) : Finset T :=
+    [Justifies (B := Structure Sig B) T Jₚ] {top P : Problem stmts}
+    (d : Development B Jₚ Jᵣ top P) : Finset T :=
   match d with
   | Development.claim _ _ _ _ adequate =>
     Justifies.trusted (B := Structure Sig B) (T := T) adequate
@@ -258,9 +298,9 @@ def Development.trusted (T : Type) [DecidableEq T] [Models (Structure Sig B) T]
 
 /-- The realizability claims that the evidence for realizability trusts. With
 proofs in Lean only, the set is empty. -/
-def Development.trustedRealizable {P : Problem stmts}
+def Development.trustedRealizable {top P : Problem stmts}
     [Justifies (B := Interpretation Sig B) (RealizabilityClaim stmts) Jᵣ]
-    (d : Development B Jₚ Jᵣ P) : Finset (RealizabilityClaim stmts) :=
+    (d : Development B Jₚ Jᵣ top P) : Finset (RealizabilityClaim stmts) :=
   match d with
   | Development.claim _ _ _ realizable _ =>
     Justifies.trusted (B := Interpretation Sig B) (T := RealizabilityClaim stmts) realizable
