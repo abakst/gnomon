@@ -256,7 +256,7 @@ levels. -/
 inductive Development (Jₚ : Justification (Problem stmts))
     (Jᵣ : Justification (RealizabilityClaim stmts)) :
     (top result : Problem stmts) -> Type where
-  /-- A problem with evidence. The development starts and ends at it. -/
+  /-- A problem with evidence. -/
   | claim
     (P : Problem stmts)
     (nonvacuous : P.NonVacuous (B := B))

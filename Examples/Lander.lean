@@ -45,26 +45,36 @@ theorem inward : system.Subproblem software := by
   intro p
   cases p <;> decide
 
-abbrev design : Problem stmts := Problem.cut "naive_design" system software inward
-
-theorem toCode : design.Subproblem code := by
+theorem toCode : software.Subproblem code := by
   intro p
   cases p <;> decide
 
-abbrev endToEnd : Problem stmts := Problem.cut "naive" design code toCode
+/-- The two lower levels together: the code gives the specification of
+`system`. -/
+abbrev implementation : Problem stmts :=
+  Problem.cut "naive_implementation" software code toCode
 
+/-- From `system` to `implementation`: the two steps, one after the other. -/
+theorem toImplementation : system.Subproblem implementation :=
+  inward.trans toCode
+
+abbrev endToEnd : Problem stmts :=
+  Problem.cut "naive" system implementation toImplementation
+
+/-- The levels from the highest to the lowest: each cut has one level, and
+then the development of the levels below it. -/
 def development : Development (Trace Sig) J JR system endToEnd :=
-  .expand _ design code rfl toCode
-    (.expand _ system software rfl inward
-      (.claim system naive_system_nonVacuous naive_system_consistent
-        (.inl ⟨naive_system_realizable⟩)
-        (.inl (ByProof.ofAdequate naive_system_adequate)))
+  .expand _ system implementation rfl toImplementation
+    (.claim system naive_system_nonVacuous naive_system_consistent
+      (.inl ⟨naive_system_realizable⟩)
+      (.inl (ByProof.ofAdequate naive_system_adequate)))
+    (.expand _ software code rfl toCode
       (.claim software naive_software_nonVacuous naive_software_consistent
         (.inl ⟨naive_software_realizable⟩)
-        (.inl (ByProof.ofAdequate naive_software_adequate))))
-    (.claim code naive_code_nonVacuous naive_code_consistent
-      (.inr "The specification of this level is the code itself. Code that exists is realizable.")
-      (.inr ⟨vf, rfl, naive_code_assumed, naive_code_proved⟩))
+        (.inl (ByProof.ofAdequate naive_software_adequate)))
+      (.claim code naive_code_nonVacuous naive_code_consistent
+        (.inr "The specification of this level is the code itself. Code that exists is realizable.")
+        (.inr ⟨vf, rfl, naive_code_assumed, naive_code_proved⟩)))
 
 theorem refines : endToEnd.Refines system :=
   development.refines
@@ -72,7 +82,7 @@ theorem refines : endToEnd.Refines system :=
 /-- What a person must accept for the naive development. -/
 theorem endToEnd_W : endToEnd.W =
     {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
-      ↑Landing.reads_only_on_contact, ↑Engine.valve,
+      ↑Landing.low_stays, ↑Landing.reads_only_on_contact, ↑Engine.valve,
       ↑Tool.harness, ↑Tool.drivers, ↑Tool.latch_init, ↑Tool.c_semantics} := by
   decide
 
@@ -116,26 +126,36 @@ theorem inward : system.Subproblem software := by
   intro p
   cases p <;> decide
 
-abbrev design : Problem stmts := Problem.cut "reviewed_design" system software inward
-
-theorem toCode : design.Subproblem code := by
+theorem toCode : software.Subproblem code := by
   intro p
   cases p <;> decide
 
-abbrev endToEnd : Problem stmts := Problem.cut "reviewed" design code toCode
+/-- The two lower levels together: the code gives the specification of
+`system`. -/
+abbrev implementation : Problem stmts :=
+  Problem.cut "reviewed_implementation" software code toCode
 
+/-- From `system` to `implementation`: the two steps, one after the other. -/
+theorem toImplementation : system.Subproblem implementation :=
+  inward.trans toCode
+
+abbrev endToEnd : Problem stmts :=
+  Problem.cut "reviewed" system implementation toImplementation
+
+/-- The levels from the highest to the lowest: each cut has one level, and
+then the development of the levels below it. -/
 def development : Development (Trace Sig) J JR system endToEnd :=
-  .expand "reviewed" design code rfl toCode
-    (.expand _ system software rfl inward
-      (.claim system reviewed_system_nonVacuous reviewed_system_consistent
-        (.inl ⟨reviewed_system_realizable⟩)
-        (.inl (ByProof.ofAdequate reviewed_system_adequate)))
+  .expand "reviewed" system implementation rfl toImplementation
+    (.claim system reviewed_system_nonVacuous reviewed_system_consistent
+      (.inl ⟨reviewed_system_realizable⟩)
+      (.inl (ByProof.ofAdequate reviewed_system_adequate)))
+    (.expand _ software code rfl toCode
       (.claim software reviewed_software_nonVacuous reviewed_software_consistent
         (.inl ⟨reviewed_software_realizable⟩)
-        (.inl (ByProof.ofAdequate reviewed_software_adequate))))
-    (.claim code reviewed_code_nonVacuous reviewed_code_consistent
-      (.inr "The specification of this level is the code itself. Code that exists is realizable.")
-      (.inr ⟨vf, rfl, reviewed_code_assumed, reviewed_code_proved⟩))
+        (.inl (ByProof.ofAdequate reviewed_software_adequate)))
+      (.claim code reviewed_code_nonVacuous reviewed_code_consistent
+        (.inr "The specification of this level is the code itself. Code that exists is realizable.")
+        (.inr ⟨vf, rfl, reviewed_code_assumed, reviewed_code_proved⟩)))
 
 theorem refines : endToEnd.Refines system :=
   development.refines
@@ -143,7 +163,7 @@ theorem refines : endToEnd.Refines system :=
 /-- What a person must accept for the reviewed development. -/
 theorem endToEnd_W : endToEnd.W =
     {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
-      ↑Landing.spurious_at_deploy, ↑Landing.deploys_high, ↑Engine.valve,
+      ↑Landing.low_stays, ↑Landing.spurious_at_deploy, ↑Landing.deploys_high, ↑Engine.valve,
       ↑Tool.harness, ↑Tool.drivers, ↑Tool.c_semantics} := by
   decide
 

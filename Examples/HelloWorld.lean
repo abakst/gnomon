@@ -28,42 +28,49 @@ theorem inward : system.Subproblem program := by
   intro p
   cases p <;> decide
 
-/-- The first two levels together: the terminal, `putchar` and the platform
-(W), the statements of the program (S), what the terminal shows (R). -/
-abbrev design : Problem stmts :=
-  Problem.cut "design" system program inward
-
 /-- From `program` to `code`, the phenomena have the same classes. -/
-theorem toCode : design.Subproblem code := by
+theorem toCode : program.Subproblem code := by
   intro p
   cases p <;> decide
+
+/-- The two lower levels together: the platform and what the tool assumed
+(W), the code (S), the calls that the program makes (R). The code gives the
+specification of `system`. -/
+abbrev implementation : Problem stmts :=
+  Problem.cut "implementation" program code toCode
+
+/-- From `system` to `implementation`: the two steps, one after the other.
+`implementation` has the classes of `code`. -/
+theorem toImplementation : system.Subproblem implementation :=
+  inward.trans toCode
 
 /-- The end-to-end problem: the terminal, `putchar`, the platform and what the
 tool assumed (W), the code (S), what the terminal shows (R). `W` is a set:
 the two statements of the platform are in `program` and in `code`, and they
 are in `W` one time. -/
 abbrev endToEnd : Problem stmts :=
-  Problem.cut "hello_world" design code toCode
+  Problem.cut "hello_world" system implementation toImplementation
 
 /-- The development starts at `system` and proves `endToEnd`. It has three
-levels. The first two have proofs in Lean, for
-adequacy and for realizability. The third has the certificate of the verifier
-for adequacy, and a text for realizability.
+levels, from the highest to the lowest: each cut has one level, and then the
+development of the levels below it. The first two levels have proofs in Lean,
+for adequacy and for realizability. The third has the certificate of the
+verifier for adequacy, and a text for realizability.
 
-The names of the two cuts come from the type: `endToEnd` and `design` have
-them. -/
+The names of the two cuts come from the type: `endToEnd` and
+`implementation` have them. -/
 def development : Development (Trace Sig) J JR system endToEnd :=
-  .expand _ design code rfl toCode
-    (.expand _ system program rfl inward
-      (.claim system system_nonVacuous system_consistent
-        (.inl ⟨system_realizable⟩)
-        (.inl (ByProof.ofAdequate system_adequate)))
+  .expand _ system implementation rfl toImplementation
+    (.claim system system_nonVacuous system_consistent
+      (.inl ⟨system_realizable⟩)
+      (.inl (ByProof.ofAdequate system_adequate)))
+    (.expand _ program code rfl toCode
       (.claim program program_nonVacuous program_consistent
         (.inl ⟨program_realizable⟩)
-        (.inl (ByProof.ofAdequate program_adequate))))
-    (.claim code code_nonVacuous code_consistent
-      (.inr "The specification of this level is the code itself. Code that exists is realizable.")
-      (.inr ⟨vfHello, rfl, code_assumed, code_proved⟩))
+        (.inl (ByProof.ofAdequate program_adequate)))
+      (.claim code code_nonVacuous code_consistent
+        (.inr "The specification of this level is the code itself. Code that exists is realizable.")
+        (.inr ⟨vfHello, rfl, code_assumed, code_proved⟩)))
 
 /-- The end-to-end problem refines `system`: the same requirements, the domain
 knowledge of `system` and more, and a boundary that is the same or inside. -/

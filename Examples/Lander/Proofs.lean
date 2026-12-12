@@ -23,7 +23,7 @@ local macro "unfold_lander" : tactic => `(tactic|
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
     stmts, Table.sum, Landing.stmt, Mission.stmt, Latch.stmt, Filter.stmt, Engine.stmt,
     LatchCmd.stmt, FilterCmd.stmt, Observation.stmt, Tool.stmt, Code.stmt, stmt,
-    contactReads, landedIsLow, staysLanded, readsOnlyOnContact, spuriousAtDeploy, deploysHigh,
+    contactReads, landedIsLow, staysLanded, lowStays, readsOnlyOnContact, spuriousAtDeploy, deploysHigh,
     noEarlyCutoff, cutoffAfterLanding, cutsAfterReading, cutsOnlyLow, waitsForReading,
     cutsOnReading, cutsOnlyOnReading, valve, cmdAfterReading, cmdOnlyLow, cmdWaitsForReading,
     cmdOnReading, cmdOnlyOnReading, deployTest] at *)
@@ -35,6 +35,7 @@ structure Surface (t : Trace Sig) : Prop where
   contact : ∀ n, t n .landed = true → t n .sensor = true
   low : ∀ n, t n .landed = true → t n .low = true
   stays : ∀ n, t n .landed = true → t (n + 1) .landed = true
+  lowStays : ∀ n, t n .low = true → t (n + 1) .low = true
 
 structure NaiveWorld (t : Trace Sig) : Prop where
   surface : Surface t
@@ -68,11 +69,11 @@ variable (m : M)
 
 theorem naiveW_iff : Holds m stmts Naive.W ↔ NaiveWorld m.behavior := by
   unfold_lander
-  exact ⟨fun ⟨c, l, s, o⟩ => ⟨⟨c, l, s⟩, o⟩, fun ⟨⟨c, l, s⟩, o⟩ => ⟨c, l, s, o⟩⟩
+  exact ⟨fun ⟨c, l, s, ls, o⟩ => ⟨⟨c, l, s, ls⟩, o⟩, fun ⟨⟨c, l, s, ls⟩, o⟩ => ⟨c, l, s, ls, o⟩⟩
 
 theorem reviewedW_iff : Holds m stmts Reviewed.W ↔ ReviewedWorld m.behavior := by
   unfold_lander
-  exact ⟨fun ⟨c, l, s, sp, h⟩ => ⟨⟨c, l, s⟩, sp, h⟩, fun ⟨⟨c, l, s⟩, sp, h⟩ => ⟨c, l, s, sp, h⟩⟩
+  exact ⟨fun ⟨c, l, s, ls, sp, h⟩ => ⟨⟨c, l, s, ls⟩, sp, h⟩, fun ⟨⟨c, l, s, ls⟩, sp, h⟩ => ⟨c, l, s, ls, sp, h⟩⟩
 
 theorem latch_iff :
     Holds m stmts {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading} ↔
@@ -188,7 +189,7 @@ true. -/
 def noInformal : Interpretation Sig (Trace Sig) :=
   fun _ => ⟨fun _ => True, fun _ _ _ => Iff.rfl⟩
 
-/-- A descent with no false report. The radar reports below 40 m from
+/-- A descent with no false report. The radar has sensed 40 m from
 instant 1. The lander is on the surface from instant 3, and the engines stop
 then. -/
 def calm : Trace Sig := fun n p =>
@@ -212,7 +213,7 @@ def descent : Trace Sig := fun n p =>
   | .cmd => decide (3 ≤ n)
 
 /-- **The loss.** The same descent, with the latching design. The false
-report at instant 0 is kept. At instant 1 the radar reports below 40 m, and
+report at instant 0 is kept. At instant 1 the radar has sensed 40 m, and
 the engines stop. The lander is not on the surface. -/
 def loss : Trace Sig := fun n p =>
   match p with
@@ -234,7 +235,8 @@ def hover : Trace Sig := fun _ p =>
   | .cmd => false
 
 theorem surface_calm : Surface calm :=
-  ⟨by intro n; simp [calm], by intro n; simp [calm]; omega, by intro n; simp [calm]; omega⟩
+  ⟨by intro n; simp [calm], by intro n; simp [calm]; omega, by intro n; simp [calm]; omega,
+    by intro n; simp [calm]⟩
 
 theorem naive_calm : NaiveWorld calm :=
   ⟨surface_calm, by intro n; simp [calm]⟩
@@ -246,7 +248,7 @@ theorem latching_calm (o : Phen) (ho : o = .cutoff ∨ o = .cmd) : Latching calm
 
 theorem surface_descent : Surface descent :=
   ⟨by intro n; simp [descent]; omega, by intro n; simp [descent]; omega,
-    by intro n; simp [descent]; omega⟩
+    by intro n; simp [descent]; omega, by intro n; simp [descent]⟩
 
 theorem reviewed_descent : ReviewedWorld descent :=
   ⟨surface_descent, by intro n; simp [descent]; omega, by intro n; simp [descent]⟩
@@ -256,7 +258,8 @@ theorem filtering_descent (o : Phen) (ho : o = .cutoff ∨ o = .cmd) : Filtering
   exact ⟨by intro n; simp [descent]; omega, by intro n; simp [descent]; omega⟩
 
 theorem reviewed_loss : ReviewedWorld loss :=
-  ⟨⟨by intro n; simp [loss]; omega, by intro n; simp [loss]; omega, by intro n; simp [loss]; omega⟩,
+  ⟨⟨by intro n; simp [loss]; omega, by intro n; simp [loss]; omega, by intro n; simp [loss]; omega,
+      by intro n; simp [loss]⟩,
     by intro n; simp [loss]; omega, by intro n; simp [loss]⟩
 
 theorem latching_loss : Latching loss .cutoff :=
@@ -270,10 +273,10 @@ theorem loss_early : ¬ Requirements loss := fun r => by
   simp [loss] at this
 
 theorem naive_hover : NaiveWorld hover :=
-  ⟨⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩, fun _ _ => rfl⟩
+  ⟨⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩, fun _ _ => rfl⟩
 
 theorem reviewed_hover : ReviewedWorld hover :=
-  ⟨⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩, by intro n; simp [hover], fun _ h => by
+  ⟨⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩, by intro n; simp [hover], fun _ h => by
     simp [hover] at h⟩
 
 theorem hover_not_requirements : ¬ Requirements hover := fun r => by

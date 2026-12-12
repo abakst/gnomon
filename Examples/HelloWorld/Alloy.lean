@@ -26,7 +26,7 @@ instance : Alloy.Typed Sig := ⟨fun p => by cases p <;> infer_instance⟩
 
 /-- The problems to export: the three levels, and the two cuts. -/
 def problems : List (Problem stmts) :=
-  [system, program, code, design, endToEnd]
+  [system, program, code, implementation, endToEnd]
 
 def main (args : List String) : IO UInt32 := do
   let dir := System.FilePath.mk (args.headD "alloy")
