@@ -13,16 +13,21 @@ mean for a trace in ordinary Lean. A theorem (`run_iff`, `exec_iff`) proves
 that the structure and the formulas are equivalent.
 -/
 
+open DarkCorners
+
 namespace HelloWorld
 
-/-- Unfold the formulas of this file. -/
+/-- Unfold the formulas of this file: the sets of keys of a problem, the
+tables, and the formulas. -/
 local macro "unfold_hello" : tactic => `(tactic|
-  unfold_ltl [system, program, code, helloStmt, stmt, writesHStmt, thenIStmt, thenStopsStmt,
+  unfold_ltl [system, program, code,
+    holds_union, holds_insert, holds_singleton, and_assoc,
+    KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
+    stmts, Table.sum, Terminal.stmt, Calls.stmt, Shown.stmt, Platform.stmt, Steps.stmt,
+    Tool.stmt, Code.stmt, stmt,
     stdout, startsEmpty, idleKeeps, putchar, writesH, thenI, thenStops,
     subseqOfHi, outputWorks, showsHi,
     platform, startsAtZero, advances, statement0, statement1, noMoreCalls,
-    startsAtZeroStmt, advancesStmt, harnessStmt, cSemanticsStmt,
-    statement0Stmt, statement1Stmt, noMoreCallsStmt,
     Nat.add_comm 2] at *)
 
 /-! ## Level 1: `W` and `S` in ordinary Lean -/
@@ -39,13 +44,13 @@ structure Run (t : Trace Sig) : Prop where
   stops : ∀ n, t (n + 2) .req = none
 
 theorem run_iff (m : Structure Sig (Trace Sig)) :
-    List.Forall (Models.satisfies m) (system.W ++ system.S) ↔ Run m.behavior := by
+    Holds m stmts (system.W ∪ system.S) ↔ Run m.behavior := by
   unfold_hello
   constructor
-  · rintro ⟨⟨starts, step⟩, h, i, stops⟩
+  · rintro ⟨starts, step, h, i, stops⟩
     exact ⟨starts, fun n => (step n).1, fun n => (step n).2, h, i, stops⟩
   · rintro ⟨starts, idle, put, h, i, stops⟩
-    exact ⟨⟨starts, fun n => ⟨idle n, put n⟩⟩, h, i, stops⟩
+    exact ⟨starts, fun n => ⟨idle n, put n⟩, h, i, stops⟩
 
 /-! ## Level 1: the terminal in a run -/
 
@@ -154,7 +159,7 @@ theorem system_nonVacuous : system.NonVacuous (B := Trace Sig) := by
 theorem system_adequate : system.Adequate (B := Trace Sig) := by
   intro q hq m hm
   have r := (run_iff m).mp hm
-  simp only [system, List.mem_cons, List.not_mem_nil, or_false] at hq
+  simp only [system, Finset.mem_insert, Finset.mem_singleton] at hq
   rcases hq with rfl | rfl
   · unfold_hello
     exact r.subseq
@@ -173,7 +178,7 @@ structure Exec (t : Trace Sig) : Prop where
   noMoreCalls : ∀ n, 2 ≤ t n .pc → t n .req = none
 
 theorem exec_iff (m : Structure Sig (Trace Sig)) :
-    List.Forall (Models.satisfies m) (program.W ++ program.S) ↔ Exec m.behavior := by
+    Holds m stmts (program.W ∪ program.S) ↔ Exec m.behavior := by
   unfold_hello
   constructor
   · rintro ⟨starts, advances, s0, s1, s2⟩
@@ -220,7 +225,7 @@ theorem program_nonVacuous : program.NonVacuous (B := Trace Sig) := by
 theorem program_adequate : program.Adequate (B := Trace Sig) := by
   intro q hq m hm
   have e := (exec_iff m).mp hm
-  simp only [program, List.mem_cons, List.not_mem_nil, or_false] at hq
+  simp only [program, Finset.mem_insert, Finset.mem_singleton] at hq
   rcases hq with rfl | rfl | rfl
   · unfold_hello
     exact e.statement0 0 (e.pc_eq 0)
@@ -238,8 +243,7 @@ Lean checks only that the problem agrees with the certificate. -/
 /-- The happy run satisfies what the tool assumed, and the informal statement
 for the code. -/
 theorem code_consistent_happy :
-    List.Forall (Models.satisfies (⟨noInformal, happy⟩ : Structure Sig (Trace Sig)))
-      (code.W ++ code.S) := by
+    Holds (⟨noInformal, happy⟩ : Structure Sig (Trace Sig)) stmts (code.W ∪ code.S) := by
   unfold_hello
   simp [happy, noInformal]
 
@@ -255,20 +259,14 @@ theorem code_nonVacuous : code.NonVacuous (B := Trace Sig) := by
   · unfold_hello
     simp [silent]
 
-/-- Each statement that the tool assumed is in `W` of `code`. -/
-theorem code_assumed :
-    ∀ a ∈ Certificate.assumed vfHello, a ∈ code.W.map (·.statement) := by
-  intro a h
-  rw [vfHello_assumed] at h
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-  rcases h with rfl | rfl | rfl | rfl <;> simp [code]
+/-- Each statement that the tool assumed is in `W` of `code`. Lean decides
+it. -/
+theorem code_assumed : Certificate.assumed vfHello ⊆ code.W := by
+  decide
 
-/-- The tool proved each statement of `R` of `code`. -/
-theorem code_proved : ∀ r ∈ code.R, r.statement ∈ Certificate.proved vfHello := by
-  intro r h
-  rw [vfHello_proved]
-  simp only [code, List.mem_cons, List.not_mem_nil, or_false] at h
-  rcases h with rfl | rfl | rfl <;> simp
+/-- The tool proved each statement of `R` of `code`. Lean decides it. -/
+theorem code_proved : code.R ⊆ Certificate.proved vfHello := by
+  decide
 
 /-! ## Realizability
 

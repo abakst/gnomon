@@ -21,9 +21,15 @@ shows the tree with levels that open and close. A report has:
 A formula is printed with the usual symbols (`DarkCorners.IR.pretty`). The
 JSON also has each formula in the form for tools, in the field `sexpr`.
 
+A statement has the name of its key (`DarkCorners.KeyName`). A set of keys is
+printed in the order in which the set was made. Two equal sets can have two
+orders.
+
 The report does not name the theorems that prove the claims. For that, a
 program must read the Lean terms.
 -/
+
+open DarkCorners
 
 namespace Report
 
@@ -76,57 +82,6 @@ def formulaIR {A : Type} [Render A] : Formula A → IR
 instance {A : Type} [Render A] : Render (Formula A) where
   ir := formulaIR
 
-/-! ## Evidence as text -/
-
-/-- A certificate that a report can show in detail: its parts as JSON. The
-default is no detail. -/
-class Detailed (C : Type) where
-  detail : C → Json
-
-instance (priority := low) {C : Type} : Detailed C where
-  detail := fun _ => Json.null
-
-/-- A source of evidence that a report can describe: as one line of text, and
-as JSON. The JSON has the field `source`. -/
-class Described {X : Type} (J : Justification X) where
-  describe : {x : X} → J x → String
-  json : {x : X} → J x → Json
-
-instance {B X : Type} [Models B X] : Described (ByProof B (X := X)) where
-  describe := fun _ => "proof in Lean"
-  json := fun _ => Json.mkObj [("source", "proof")]
-
-instance {X : Type} : Described (ByText (A := X)) where
-  describe := fun {x} (j : ByText x) => "text: " ++ (show String from j)
-  json := fun {x} (j : ByText x) =>
-    Json.mkObj [("source", "text"), ("text", (show String from j))]
-
-instance {Sig : Signature} {A C : Type} [Scope Sig A] [Render A]
-    [Certificate (Formula (Statement Sig A)) C] [Detailed C] :
-    Described (ByCertificate (Sig := Sig) (A := A) C) where
-  describe := fun j => "certificate: " ++ Certificate.describe j.certificate
-  json := fun j =>
-    let formulas (fs : List (Formula (Statement Sig A))) : Json :=
-      Json.arr (fs.map fun f => Json.str (pretty f)).toArray
-    Json.mkObj [
-      ("source", "certificate"),
-      ("description", Certificate.describe j.certificate),
-      ("complete", Certificate.complete j.certificate),
-      ("assumed", formulas (Certificate.assumed j.certificate)),
-      ("proved", formulas (Certificate.proved j.certificate)),
-      ("detail", Detailed.detail j.certificate)]
-
-instance {X : Type} {J₁ J₂ : Justification X} [Described J₁] [Described J₂] :
-    Described (fun x => J₁ x ⊕ J₂ x) where
-  describe := fun j =>
-    match j with
-    | .inl j₁ => Described.describe j₁
-    | .inr j₂ => Described.describe j₂
-  json := fun j =>
-    match j with
-    | .inl j₁ => Described.json j₁
-    | .inr j₂ => Described.json j₂
-
 /-! ## Parts of a report -/
 
 unsafe def phenomenaImpl (Sig : Signature) : List Sig.Phenomenon :=
@@ -136,6 +91,14 @@ unsafe def phenomenaImpl (Sig : Signature) : List Sig.Phenomenon :=
 proof cannot use it. -/
 @[implemented_by phenomenaImpl]
 opaque phenomena (Sig : Signature) : List Sig.Phenomenon
+
+unsafe def keysImpl {K : Type} (ks : Finset K) : List K :=
+  Quot.unquot ks.val
+
+/-- The keys of a set, as a list, in the order in which the set was made. A
+program can calculate it. A proof cannot use it. -/
+@[implemented_by keysImpl]
+opaque keys {K : Type} (ks : Finset K) : List K
 
 def className : Class → String
   | .eh => "eh"
@@ -160,177 +123,262 @@ partial def Tree.lines : Tree → List String
           ls.map ((if last then "    " else "│   ") ++ ·)
     label :: (below ++ kids)
 
+/-- A certificate that a report can show in detail: its parts as JSON. It
+gets the function that shows a statement of a key. The default is no
+detail. -/
+class Detailed (K C : Type) where
+  detail : (K → Json) → C → Json
+
+instance (priority := low) {K C : Type} : Detailed K C where
+  detail := fun _ _ => Json.null
+
+/-- A source of evidence that a report can describe: as one line of text, and
+as JSON. The JSON has the field `source`. -/
+class Described {X : Type} (J : Justification X) where
+  describe : {x : X} → J x → String
+  json : {x : X} → J x → Json
+
+/-- A type of trusted items that a report can show: as lines of text, and as
+JSON. -/
+class Trusted (T : Type) where
+  lines : T → List String
+  json : T → Json
+
+instance {B X : Type} [Models B X] : Described (ByProof B (X := X)) where
+  describe := fun _ => "proof in Lean"
+  json := fun _ => Json.mkObj [("source", "proof")]
+
+instance {X : Type} : Described (ByText (A := X)) where
+  describe := fun {x} (j : ByText x) => "text: " ++ (show String from j)
+  json := fun {x} (j : ByText x) =>
+    Json.mkObj [("source", "text"), ("text", (show String from j))]
+
+instance {X : Type} {J₁ J₂ : Justification X} [Described J₁] [Described J₂] :
+    Described (fun x => J₁ x ⊕ J₂ x) where
+  describe := fun j =>
+    match j with
+    | .inl j₁ => Described.describe j₁
+    | .inr j₂ => Described.describe j₂
+  json := fun j =>
+    match j with
+    | .inl j₁ => Described.json j₁
+    | .inr j₂ => Described.json j₂
+
+instance {T₁ T₂ : Type} [Trusted T₁] [Trusted T₂] : Trusted (T₁ ⊕ T₂) where
+  lines := fun t =>
+    match t with
+    | .inl t₁ => Trusted.lines t₁
+    | .inr t₂ => Trusted.lines t₂
+  json := fun t =>
+    match t with
+    | .inl t₁ => Trusted.json t₁
+    | .inr t₂ => Trusted.json t₂
+
 section
 variable {Sig : Signature} {A : Type} [Scope Sig A] [Render A]
+variable {K : Type} [DecidableEq K] [KeyName K]
+variable (stmts : Table K (Stmt Sig A))
 
-/-- The names of a list of statements. -/
-def names (ss : List (Stmt Sig A)) : String :=
-  "[" ++ ", ".intercalate (ss.map (·.name)) ++ "]"
+/-- The names of a set of statements. -/
+def names (ks : Finset K) : String :=
+  "[" ++ ", ".intercalate ((keys ks).map KeyName.name) ++ "]"
 
 /-- A statement: its name and text, then its formula. -/
-def stmtLines (s : Stmt Sig A) : List String :=
-  s!"{s.name}: {s.text}" :: ((pretty s.statement).splitOn "\n").map ("    " ++ ·)
+def stmtLines (k : K) : List String :=
+  s!"{KeyName.name k}: {(stmts k).text}" ::
+    ((pretty (stmts k).statement).splitOn "\n").map ("    " ++ ·)
 
-/-- A list of statements with a title. -/
-def stmtSection (title : String) (ss : List (Stmt Sig A)) : List String :=
-  if ss.isEmpty then [s!"{title}: (none)"]
-  else s!"{title}:" :: ss.flatMap fun s => (stmtLines s).map ("  " ++ ·)
+/-- A set of statements with a title. -/
+def stmtSection (title : String) (ks : Finset K) : List String :=
+  if (keys ks).isEmpty then [s!"{title}: (none)"]
+  else s!"{title}:" :: (keys ks).flatMap fun k => (stmtLines stmts k).map ("  " ++ ·)
+
+variable {stmts}
 
 /-- A problem on one line. -/
-def sequent (P : Problem Sig A) : String :=
+def sequent (P : Problem stmts) : String :=
   s!"{names P.W}, {names P.S} ⊢ {names P.R}"
 
 /-- The class of each phenomenon in a problem. -/
-def classesLine (P : Problem Sig A) : String :=
+def classesLine (P : Problem stmts) : String :=
   "phenomena: " ++ ", ".intercalate ((phenomena Sig).map fun p =>
     s!"{Sig.phenomenonName p} {className (P.phenomenonClass p)}")
 
-/-- The first statement of each name. -/
-def firstOfEachName (ss : List (Stmt Sig A)) : List (Stmt Sig A) :=
-  ss.foldl (fun acc s => if acc.any (·.name == s.name) then acc else acc ++ [s]) []
-
-/-- A realizability claim on one line. -/
-def claimLine (c : RealizabilityClaim Sig A) : String :=
-  s!"realizable: {c.problem.name}"
-
 /-! ### JSON -/
 
-def stmtJson (s : Stmt Sig A) : Json :=
+variable (stmts) in
+def stmtJson (k : K) : Json :=
   Json.mkObj [
-    ("name", s.name),
-    ("text", s.text),
-    ("formula", pretty s.statement),
-    ("sexpr", (Render.ir s.statement).render)]
+    ("name", KeyName.name k),
+    ("text", (stmts k).text),
+    ("formula", pretty (stmts k).statement),
+    ("sexpr", (Render.ir (stmts k).statement).render)]
 
-def stmtsJson (ss : List (Stmt Sig A)) : Json :=
-  Json.arr (ss.map stmtJson).toArray
+variable (stmts) in
+def stmtsJson (ks : List K) : Json :=
+  Json.arr (ks.map (stmtJson stmts)).toArray
 
-def problemJson (P : Problem Sig A) : Json :=
+def problemJson (P : Problem stmts) : Json :=
   Json.mkObj [
     ("name", P.name),
     ("classes", Json.arr ((phenomena Sig).map fun p => Json.mkObj [
       ("phenomenon", Sig.phenomenonName p),
       ("class", className (P.phenomenonClass p))]).toArray),
-    ("W", stmtsJson P.W),
-    ("S", stmtsJson P.S),
-    ("R", stmtsJson P.R)]
+    ("W", stmtsJson stmts (keys P.W)),
+    ("S", stmtsJson stmts (keys P.S)),
+    ("R", stmtsJson stmts (keys P.R))]
 
-def claimJson (c : RealizabilityClaim Sig A) : Json :=
-  Json.mkObj [("claim", "realizable"), ("problem", problemJson c.problem)]
+/-! ### Evidence and trusted items over a table -/
+
+instance {C : Type} [Certificate K C] [Detailed K C] :
+    Described (ByCertificate (stmts := stmts) C) where
+  describe := fun j => "certificate: " ++ Certificate.describe j.certificate
+  json := fun j =>
+    Json.mkObj [
+      ("source", "certificate"),
+      ("description", Certificate.describe j.certificate),
+      ("complete", Certificate.complete j.certificate),
+      ("assumed", stmtsJson stmts (keys (Certificate.assumed j.certificate))),
+      ("proved", stmtsJson stmts (keys (Certificate.proved j.certificate))),
+      ("detail", Detailed.detail (stmtJson stmts) j.certificate)]
+
+/-- The result of a tool: what it assumed and what it proved, by name. -/
+instance {C : Type} [Certificate K C] : Trusted (ToolResult stmts C) where
+  lines := fun r => [
+    s!"result of the tool: {Certificate.describe r.certificate}",
+    s!"    {names (Certificate.assumed r.certificate)} ⊢ {names (Certificate.proved r.certificate)}"]
+  json := fun r =>
+    Json.mkObj [
+      ("kind", "tool-result"),
+      ("description", Certificate.describe r.certificate),
+      ("complete", Certificate.complete r.certificate),
+      ("assumed", stmtsJson stmts (keys (Certificate.assumed r.certificate))),
+      ("proved", stmtsJson stmts (keys (Certificate.proved r.certificate)))]
+
+/-- A realizability claim: the name of its problem. -/
+instance : Trusted (RealizabilityClaim stmts) where
+  lines := fun c => [s!"realizable: {c.problem.name}"]
+  json := fun c =>
+    Json.mkObj [("kind", "realizable"), ("problem", problemJson c.problem)]
 
 /-- The certificate of a contract verifier, with the readings of each
 function. -/
-instance : Detailed (VerifierCertificate Sig A) where
-  detail := fun c =>
-    let reading (r : FunctionReading Sig A) : Json := Json.mkObj [
+instance : Detailed K (VerifierCertificate K) where
+  detail := fun stmt c =>
+    let list (ks : List K) : Json := Json.arr (ks.map stmt).toArray
+    let reading (r : FunctionReading K) : Json := Json.mkObj [
       ("function", r.function),
-      ("atCall", stmtsJson r.atCall),
-      ("afterCall", stmtsJson r.afterCall)]
+      ("atCall", list r.atCall),
+      ("afterCall", list r.afterCall)]
     Json.mkObj [
       ("kind", "contract-verifier"),
-      ("context", stmtsJson c.context),
+      ("context", list c.context),
       ("entryProved", Json.arr (c.entry_proved.map reading).toArray),
       ("externAssumed", Json.arr (c.extern_assumed.map reading).toArray),
-      ("other", Json.arr (c.other.map fun (label, s) =>
-        Json.mkObj [("label", label), ("statement", stmtJson s)]).toArray)]
+      ("other", Json.arr (c.other.map fun (label, k) =>
+        Json.mkObj [("label", label), ("statement", stmt k)]).toArray)]
 
 end
 
 end Report
 
-/-! ## The report of a development -/
+/-! ## The report of a development
+
+`T` is the type of the items that the evidence for adequacy trusts. -/
 
 section
 variable {Sig : Signature} {A B : Type} [Scope Sig A] [Behavior Sig B] [Models B A]
-variable {Jₚ : Justification (Problem Sig A)} {Jᵣ : Justification (RealizabilityClaim Sig A)}
+variable {K : Type} [DecidableEq K] [KeyName K] {stmts : Table K (Stmt Sig A)}
+variable {Jₚ : Justification (Problem stmts)} {Jᵣ : Justification (RealizabilityClaim stmts)}
 variable [Report.Render A] [Report.Described Jₚ] [Report.Described Jᵣ]
-variable [Justifies (B := Structure Sig B) (Stmt Sig A) Jₚ]
-variable [Justifies (B := Interpretation Sig B) (RealizabilityClaim Sig A) Jᵣ]
+variable (T : Type) [DecidableEq T] [Models (Structure Sig B) T] [Report.Trusted T]
+variable [Justifies (B := Structure Sig B) T Jₚ]
+variable [Justifies (B := Interpretation Sig B) (RealizabilityClaim stmts) Jᵣ]
 
 open Report in
 /-- The tree of a development. Each node has the name of its problem. -/
-def Development.tree {P : Problem Sig A} (d : Development B Jₚ Jᵣ P) : Tree :=
+def Development.tree {P : Problem stmts} (d : Development B Jₚ Jᵣ P) : Tree :=
   match d with
   | Development.claim P _ _ realizable adequate =>
-    let trustedₚ := Justifies.trusted (B := Structure Sig B) (T := Stmt Sig A) adequate
-    let trustedᵣ :=
-      Justifies.trusted (B := Interpretation Sig B) (T := RealizabilityClaim Sig A) realizable
+    let trustedₚ := keys (Justifies.trusted (B := Structure Sig B) (T := T) adequate)
+    let trustedᵣ := keys
+      (Justifies.trusted (B := Interpretation Sig B) (T := RealizabilityClaim stmts) realizable)
     let body :=
       [classesLine P] ++
-      stmtSection "W" P.W ++
-      stmtSection "S" P.S ++
-      stmtSection "R" P.R ++
+      stmtSection stmts "W" P.W ++
+      stmtSection stmts "S" P.S ++
+      stmtSection stmts "R" P.R ++
       [s!"adequate: {Described.describe adequate}"] ++
       (if trustedₚ.isEmpty then [] else
-        "  trusts:" :: trustedₚ.flatMap fun s => (stmtLines s).map ("    " ++ ·)) ++
+        "  trusts:" :: trustedₚ.flatMap fun t => (Trusted.lines t).map ("    " ++ ·)) ++
       [s!"realizable: {Described.describe realizable}"] ++
       (if trustedᵣ.isEmpty then [] else
-        "  trusts:" :: trustedᵣ.map fun c => "    " ++ claimLine c)
+        "  trusts:" :: trustedᵣ.flatMap fun c => (Trusted.lines c).map ("    " ++ ·))
     .node s!"claim {P.name}: {sequent P}" body []
-  | Development.expand name P₁ P₂ _ subproblem _ d₁ d₂ =>
+  | Development.expand name P₁ P₂ _ subproblem d₁ d₂ =>
     let P := Problem.cut name P₁ P₂ subproblem
     .node s!"cut {P.name} on {names P₁.S}: {sequent P}" [] [d₁.tree, d₂.tree]
 
 open Report Lean in
 /-- The tree of a development as JSON. -/
-def Development.treeJson {P : Problem Sig A} (d : Development B Jₚ Jᵣ P) : Json :=
+def Development.treeJson {P : Problem stmts} (d : Development B Jₚ Jᵣ P) : Json :=
   match d with
   | Development.claim P _ _ realizable adequate =>
-    let trustedₚ := Justifies.trusted (B := Structure Sig B) (T := Stmt Sig A) adequate
-    let trustedᵣ :=
-      Justifies.trusted (B := Interpretation Sig B) (T := RealizabilityClaim Sig A) realizable
+    let trustedₚ := keys (Justifies.trusted (B := Structure Sig B) (T := T) adequate)
+    let trustedᵣ := keys
+      (Justifies.trusted (B := Interpretation Sig B) (T := RealizabilityClaim stmts) realizable)
     Json.mkObj [
       ("kind", "claim"),
       ("problem", problemJson P),
       ("adequate", Json.mkObj [
         ("evidence", Described.json adequate),
-        ("trusted", stmtsJson trustedₚ)]),
+        ("trusted", Json.arr (trustedₚ.map Trusted.json).toArray)]),
       ("realizable", Json.mkObj [
         ("evidence", Described.json realizable),
-        ("trusted", Json.arr (trustedᵣ.map claimJson).toArray)])]
-  | Development.expand name P₁ P₂ _ subproblem _ d₁ d₂ =>
+        ("trusted", Json.arr (trustedᵣ.map Trusted.json).toArray)])]
+  | Development.expand name P₁ P₂ _ subproblem d₁ d₂ =>
     Json.mkObj [
       ("kind", "cut"),
-      ("on", stmtsJson P₁.S),
+      ("on", stmtsJson stmts (keys P₁.S)),
       ("problem", problemJson (Problem.cut name P₁ P₂ subproblem)),
       ("children", Json.arr #[d₁.treeJson, d₂.treeJson])]
 
 open Report Lean in
 /-- A development as JSON, for `viewer/index.html`. -/
-def Development.reportJson {P : Problem Sig A} (d : Development B Jₚ Jᵣ P) (title : String) :
+def Development.reportJson {P : Problem stmts} (d : Development B Jₚ Jᵣ P) (title : String) :
     Json :=
   Json.mkObj [
-    ("schema", "dark-corners-report/2"),
+    ("schema", "dark-corners-report/3"),
     ("title", title),
     ("phenomena", Json.arr ((phenomena Sig).map fun p => Json.mkObj [
       ("name", Sig.phenomenonName p),
       ("designation", (Sig.designation p).description)]).toArray),
     ("problem", problemJson P),
-    ("tree", d.treeJson),
+    ("tree", d.treeJson T),
     ("trusted", Json.mkObj [
-      ("adequacy", stmtsJson (firstOfEachName d.trusted)),
-      ("realizability", Json.arr (d.trustedRealizable.map claimJson).toArray)])]
+      ("adequacy", Json.arr ((keys (d.trusted T)).map Trusted.json).toArray),
+      ("realizability", Json.arr ((keys d.trustedRealizable).map Trusted.json).toArray)])]
 
 open Report in
 /-- A development as text. -/
-def Development.report {P : Problem Sig A} (d : Development B Jₚ Jᵣ P) (title : String) :
+def Development.report {P : Problem stmts} (d : Development B Jₚ Jᵣ P) (title : String) :
     String :=
-  let trustedₚ := firstOfEachName d.trusted
-  let trustedᵣ := d.trustedRealizable
+  let trustedₚ := keys (d.trusted T)
+  let trustedᵣ := keys d.trustedRealizable
   let none_ (ls : List String) := if ls.isEmpty then ["  (nothing)"] else ls
   let lines : List String :=
     [title, "", "Phenomena:"] ++
     ((phenomena Sig).map fun p =>
       s!"  {Sig.phenomenonName p}: {(Sig.designation p).description}") ++
     ["", s!"Problem: {P.name}"] ++
-    ([classesLine P] ++ stmtSection "W" P.W ++ stmtSection "S" P.S ++ stmtSection "R" P.R).map
-      ("  " ++ ·) ++
+    ([classesLine P] ++ stmtSection stmts "W" P.W ++ stmtSection stmts "S" P.S ++
+      stmtSection stmts "R" P.R).map ("  " ++ ·) ++
     ["", "Development:"] ++
-    d.tree.lines.map ("  " ++ ·) ++
+    (d.tree T).lines.map ("  " ++ ·) ++
     ["", "Trusted for adequacy:"] ++
-    none_ (trustedₚ.flatMap fun s => (stmtLines s).map ("  " ++ ·)) ++
+    none_ (trustedₚ.flatMap fun t => (Trusted.lines t).map ("  " ++ ·)) ++
     ["", "Trusted for realizability:"] ++
-    none_ (trustedᵣ.map fun c => "  " ++ claimLine c)
+    none_ (trustedᵣ.flatMap fun c => (Trusted.lines c).map ("  " ++ ·))
   "\n".intercalate lines ++ "\n"
 
 end

@@ -147,10 +147,11 @@ function problem(p, open) {
   return frag;
 }
 
-function formulas(title, list) {
+// A list of statements with a title and no tag.
+function stmtList(title, list) {
   const f = fold([span("kind", title), span("count", "(" + list.length + ")")], false);
   if (list.length === 0) f.body.append(el("div", "note", "(none)"));
-  for (const x of list) f.body.append(el("pre", "formula", x));
+  for (const x of list) f.body.append(statement(x));
   return f.details;
 }
 
@@ -202,9 +203,24 @@ function certificateDetail(d) {
   return frag;
 }
 
-function claimLine(c) {
-  const f = fold([span("tag trust", "trusted"), span("kind", "realizable: " + c.problem.name), span("seq", sequent(c.problem))], false);
-  f.body.append(problem(c.problem, false));
+// A trusted item: a realizability claim, or the result of a tool.
+function trustedItem(x) {
+  if (x.kind === "realizable") {
+    const f = fold([span("tag trust", "trusted"), span("kind", "realizable: " + x.problem.name), span("seq", sequent(x.problem))], false);
+    f.body.append(problem(x.problem, false));
+    return f.details;
+  }
+  if (x.kind === "tool-result") {
+    const f = fold([span("tag trust", "trusted"), span("kind", "result of the tool"), span("text", x.description),
+      span("seq", names(x.assumed) + " ⊢ " + names(x.proved))], false);
+    f.body.append(el("div", "note", "The statements that the tool assumed give the statements that it proved."));
+    if (!x.complete) f.body.append(el("div", "note", "The certificate is not complete: the result says nothing."));
+    f.body.append(stmtList("the tool assumed", x.assumed));
+    f.body.append(stmtList("the tool proved", x.proved));
+    return f.details;
+  }
+  const f = fold([span("tag trust", "trusted"), span("kind", x.kind || "item")], false);
+  f.body.append(el("pre", "formula", JSON.stringify(x, null, 2)));
   return f.details;
 }
 
@@ -220,15 +236,13 @@ function evidence(what, e) {
   if (ev.source === "proof") f.body.append(el("div", "note", "Lean checked the proof. It trusts nothing."));
   if (ev.source === "certificate") {
     if (!ev.complete) f.body.append(el("div", "note", "The certificate is not complete."));
-    f.body.append(formulas("the tool assumed", ev.assumed));
-    f.body.append(formulas("the tool proved", ev.proved));
+    f.body.append(stmtList("the tool assumed", ev.assumed));
+    f.body.append(stmtList("the tool proved", ev.proved));
     f.body.append(certificateDetail(ev.detail));
   }
   if (e.trusted.length > 0) {
     const t = fold([span("tag trust", "trusts"), span("count", "(" + e.trusted.length + ")")], true);
-    for (const x of e.trusted) {
-      t.body.append(x.claim ? claimLine(x) : statement(x));
-    }
+    for (const x of e.trusted) t.body.append(trustedItem(x));
     f.body.append(t.details);
   }
   return f.details;
@@ -283,10 +297,10 @@ function render(report) {
   const tr = topSection("Trusted", true);
   const ta = fold([span("tag trust", "adequacy"), span("count", "(" + report.trusted.adequacy.length + ")")], true);
   if (report.trusted.adequacy.length === 0) ta.body.append(el("div", "note", "(nothing)"));
-  for (const s of report.trusted.adequacy) ta.body.append(statement(s));
+  for (const x of report.trusted.adequacy) ta.body.append(trustedItem(x));
   const trl = fold([span("tag trust", "realizability"), span("count", "(" + report.trusted.realizability.length + ")")], true);
   if (report.trusted.realizability.length === 0) trl.body.append(el("div", "note", "(nothing)"));
-  for (const c of report.trusted.realizability) trl.body.append(claimLine(c));
+  for (const x of report.trusted.realizability) trl.body.append(trustedItem(x));
   tr.body.append(ta.details, trl.details);
 
   root.append(ph.section, pr.section, dev.section, tr.section);
@@ -294,8 +308,8 @@ function render(report) {
 
 // ---- loading ----
 function show(report) {
-  if (!report || report.schema !== "dark-corners-report/2") {
-    alert("This file is not a report with the schema dark-corners-report/2.");
+  if (!report || report.schema !== "dark-corners-report/3") {
+    alert("This file is not a report with the schema dark-corners-report/3.");
     return;
   }
   render(report);

@@ -1,89 +1,77 @@
 import DarkCorners.Core
 import DarkCorners.Problems
 
-class Certificate (A : outParam Type) (C : Type) where
-  assumed : C → List A
-  proved : C → List A
+open DarkCorners
+
+/-- A certificate of a tool. It names the statements that the tool assumed and
+the statements that it proved by their keys in the table of the development.
+So a tool cannot speak about a statement that the development does not
+declare. -/
+class Certificate (K : outParam Type) (C : Type) where
+  assumed : C → Finset K
+  proved : C → Finset K
   complete : C → Bool
   describe : C → String
 
-def Certificate.statement {A C : Type} [Certificate (Formula A) C] (c : C): Formula A :=
-    if complete c then
-      .implies
-        (.conj (assumed c))
-        (.conj (proved c))
-    else
-      .tt
+section
+variable {Sig : Signature} {A B C K : Type} [DecidableEq K] [Scope Sig A] [Behavior Sig B]
+variable [Models B A] [Certificate K C]
 
-section variable {A B C : Type} [Scope Sig A] [Models B A] [Certificate (Formula A) C]
+/-- The result of a tool, with the table that gives its meaning. This is the
+item that evidence from a certificate trusts. Two results of the same
+certificate are the same item. -/
+structure ToolResult (stmts : Table K (Stmt Sig A)) (C : Type) where
+  certificate : C
 
-theorem satisfies_foldl_and (b : B) (φ : Formula A) (Φ : List (Formula A)) :
-    satisfies_formula b (List.foldl .and φ Φ) ↔
-      satisfies_formula b φ ∧ ∀ ψ ∈ Φ, satisfies_formula b ψ := by
-  induction Φ generalizing φ with
-  | nil => simp
-  | cons ψ Φ ih =>
-    rw [List.foldl_cons, ih]
-    simp [satisfies_formula, and_assoc]
+variable {stmts : Table K (Stmt Sig A)}
 
-theorem satisfies_conj (b : B) (Φ : List (Formula A)) :
-    satisfies_formula b (Formula.conj Φ) ↔ ∀ φ ∈ Φ, satisfies_formula b φ := by
-  match Φ with
-  | [] => simp [Formula.conj, satisfies_formula]
-  | [φ] => simp [Formula.conj]
-  | φ :: ψ :: Φ' =>
-    rw [Formula.conj, satisfies_foldl_and]
-    · simp
-    · simp
+/-- Lean can decide if two results are the same. -/
+instance [DecidableEq C] : DecidableEq (ToolResult stmts C) :=
+  fun r₁ r₂ => decidable_of_iff (r₁.certificate = r₂.certificate)
+    ⟨fun h => by cases r₁; cases r₂; simp_all, fun h => h ▸ rfl⟩
 
-end
+/-- What the result of a tool says about a behavior: if the certificate is
+complete, the statements that the tool assumed give the statements that it
+proved. A certificate that is not complete says nothing. -/
+def ToolResult.holdsIn (r : ToolResult stmts C) (m : Structure Sig B) : Prop :=
+  Certificate.complete r.certificate = true →
+    Holds m stmts (Certificate.assumed r.certificate) →
+      Holds m stmts (Certificate.proved r.certificate)
 
-section variable {Sig : Signature} {A B C : Type} [Scope Sig A] [Behavior Sig B] [Models B A]
-variable [Certificate (Formula (Statement Sig A)) C]
+instance : Models (Structure Sig B) (ToolResult stmts C) where
+  satisfies := fun m r => r.holdsIn m
 
 /-- Evidence for a problem from a tool. The problem agrees with the
 certificate: `W` has each statement that the tool assumed, and the tool proved
-each statement of `R`. -/
-structure ByCertificate (C : Type) [Certificate (Formula (Statement Sig A)) C]
-    (P : Problem Sig A) where
+each statement of `R`. Lean can decide the two conditions. -/
+structure ByCertificate (C : Type) [Certificate K C] (P : Problem stmts) where
   certificate : C
   complete : Certificate.complete certificate = true
-  assumed : ∀ a ∈ Certificate.assumed certificate, a ∈ P.W.map (·.statement)
-  proved : ∀ r ∈ P.R, r.statement ∈ Certificate.proved certificate
-
-/-- The result of the tool, as one statement: what the tool assumed gives what
-it proved. -/
-def Certificate.result (c : C) : Stmt Sig A where
-  name := Certificate.describe c
-  text := "The result of the tool: the statements that it assumed give the statements that it proved."
-  statement := Certificate.statement c
+  assumed : Certificate.assumed certificate ⊆ P.W
+  proved : P.R ⊆ Certificate.proved certificate
 
 /-- The evidence trusts only the result of the tool. The statements that the
 tool assumed are in `W` of the problem. -/
-def ByCertificate.trusted {P : Problem Sig A} (j : ByCertificate C P) : List (Stmt Sig A) :=
-  [Certificate.result j.certificate]
+def ByCertificate.trusted {P : Problem stmts} (j : ByCertificate C P) :
+    Finset (ToolResult stmts C) :=
+  {⟨j.certificate⟩}
 
 theorem Certificate.sound
-  {P : Problem Sig A}
+  {P : Problem stmts}
   (j : ByCertificate C P)
   (m : Structure Sig B)
-  (hyp : List.Forall (Models.satisfies m) j.trusted):
+  (hyp : ∀ t ∈ j.trusted, Models.satisfies m t):
   ------------------------
   Models.satisfies m P := by
   intro hWS
-  have hWS' := List.forall_iff_forall_mem.mp hWS
-  have result : Models.satisfies m (Certificate.statement j.certificate) :=
-    (List.forall_iff_forall_mem.mp hyp) (Certificate.result j.certificate)
-      (List.mem_singleton.mpr rfl)
-  simp only [Certificate.statement, j.complete, ite_true] at result
-  have assumed : Models.satisfies m (Formula.conj (Certificate.assumed j.certificate)) := by
-    refine (satisfies_conj m _).mpr fun a ha => ?_
-    obtain ⟨w, hw, rfl⟩ := List.mem_map.mp (j.assumed a ha)
-    exact hWS' w (List.mem_append_left _ hw)
-  have proved := (satisfies_conj m _).mp (result assumed)
-  exact List.forall_iff_forall_mem.mpr fun r hr => proved r.statement (j.proved r hr)
+  have result : (⟨j.certificate⟩ : ToolResult stmts C).holdsIn m :=
+    hyp ⟨j.certificate⟩ (Finset.mem_singleton_self _)
+  have proved := result j.complete
+    (hWS.mono (j.assumed.trans Finset.subset_union_left))
+  exact proved.mono j.proved
 
-instance : Justifies (B := Structure Sig B) (Stmt Sig A) (ByCertificate (Sig := Sig) (A := A) C) where
+instance [DecidableEq C] : Justifies (B := Structure Sig B) (ToolResult stmts C)
+    (ByCertificate (stmts := stmts) C) where
   trusted := ByCertificate.trusted
   sound := Certificate.sound
 

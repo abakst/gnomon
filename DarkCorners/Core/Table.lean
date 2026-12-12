@@ -1,0 +1,205 @@
+import Mathlib.Logic.Embedding.Basic
+import Mathlib.Data.Finset.Image
+import Mathlib.Data.Finset.Card
+
+/-!
+# Tables
+
+A table gives a value to each key. The key is the identity of the value: two
+keys are equal or not, and Lean can decide it, also when Lean cannot decide
+that two values are equal.
+
+Tables are made in parts. Each part has its own type of keys, and it can be
+in its own file. `t₁ ⊕ₜ t₂` joins two tables: its keys are the sum of the two
+types of keys, so the keys of two parts cannot clash.
+
+- `Table K α`: a table of `α` with keys in `K`. It is a function.
+- `t₁ ⊕ₜ t₂` (`Table.sum`): the join.
+- `KeyIn K₁ K₂`: the keys `K₁` are a part of the keys `K₂`. Lean finds the
+  path in a sum, and a key of a part is used as a key of the whole with no
+  more writing (a coercion).
+- `Table.Sub t₁ t₂`: `t₁` is a part of `t₂`: a key of `t₁` has the same value
+  in `t₂`.
+- `KeyName K`: each key has a name, for reports.
+
+## A limit of Lean
+
+For a sum of many types of keys, the search for `DecidableEq` of the sum
+becomes too large (the size is two times larger for each type), and Lean
+stops it. Seven types are too many. Declare the instance one time, with a
+larger limit, where the type of keys is defined:
+
+    set_option synthInstance.maxSize 4096 in
+    instance : DecidableEq K := inferInstance
+
+## Mathlib
+
+Mathlib has the pieces, and no bundled table of this kind:
+
+- `Sum.elim` is the join, and `Function.Embedding` (`K₁ ↪ K₂`, with `inl`,
+  `inr`, `trans`) is the inclusion of keys. This module uses the two.
+- `Finset.map` moves a set of keys along an embedding (`Finset.lift` here).
+- `AList` and `Finmap` are maps with keys in one type, with a proof that no
+  key is there two times. They fit tables that are joined with a check
+  (`Nodup` of the keys), not tables that are joined with a sum.
+
+The class `KeyIn` is new: Mathlib has no class that finds an inclusion into a
+sum.
+-/
+
+namespace DarkCorners
+
+/-- A table of `α` with keys in `K`. -/
+abbrev Table (K α : Type) := K → α
+
+/-- The join of two tables. A key is a key of the first or of the second. -/
+abbrev Table.sum {K₁ K₂ α : Type} (t₁ : Table K₁ α) (t₂ : Table K₂ α) : Table (K₁ ⊕ K₂) α :=
+  Sum.elim t₁ t₂
+
+@[inherit_doc] infixr:30 " ⊕ₜ " => Table.sum
+
+/-! ## Keys of a part -/
+
+/-- The keys `K₁` are a part of the keys `K₂`. -/
+class KeyIn (K₁ K₂ : Type) where
+  emb : K₁ ↪ K₂
+
+namespace KeyIn
+
+/-- Each type of keys is a part of itself. -/
+instance refl {K : Type} : KeyIn K K where
+  emb := Function.Embedding.refl K
+
+/-- A part of the left side of a sum is a part of the sum. -/
+instance left {K₁ K₂ K₃ : Type} [KeyIn K₁ K₂] : KeyIn K₁ (K₂ ⊕ K₃) where
+  emb := (emb (K₁ := K₁) (K₂ := K₂)).trans Function.Embedding.inl
+
+/-- A part of the right side of a sum is a part of the sum. -/
+instance right {K₁ K₂ K₃ : Type} [KeyIn K₁ K₃] : KeyIn K₁ (K₂ ⊕ K₃) where
+  emb := (emb (K₁ := K₁) (K₂ := K₃)).trans Function.Embedding.inr
+
+/-- A key of a part, as a key of the whole. -/
+def lift {K₁ K₂ : Type} [KeyIn K₁ K₂] (k : K₁) : K₂ :=
+  emb k
+
+/-- Two keys of a part are the same key of the whole only if they are the
+same key. -/
+theorem lift_injective {K₁ K₂ : Type} [KeyIn K₁ K₂] :
+    Function.Injective (lift : K₁ → K₂) :=
+  (emb (K₁ := K₁) (K₂ := K₂)).injective
+
+@[simp] theorem lift_refl {K : Type} (k : K) : (lift k : K) = k :=
+  rfl
+
+@[simp] theorem lift_left {K₁ K₂ K₃ : Type} [KeyIn K₁ K₂] (k : K₁) :
+    (lift k : K₂ ⊕ K₃) = Sum.inl (lift k) :=
+  rfl
+
+@[simp] theorem lift_right {K₁ K₂ K₃ : Type} [KeyIn K₁ K₃] (k : K₁) :
+    (lift k : K₂ ⊕ K₃) = Sum.inr (lift k) :=
+  rfl
+
+/-- A key of a part is used as a key of the whole. -/
+instance {K₁ K₂ : Type} [KeyIn K₁ K₂] : CoeHTCT K₁ K₂ where
+  coe := lift
+
+end KeyIn
+
+/-- A set of keys of a part, as a set of keys of the whole. -/
+def _root_.Finset.lift {K₁ : Type} (K₂ : Type) [KeyIn K₁ K₂] (s : Finset K₁) : Finset K₂ :=
+  s.map KeyIn.emb
+
+@[simp] theorem _root_.Finset.mem_lift {K₁ K₂ : Type} [KeyIn K₁ K₂] (s : Finset K₁) (k : K₁) :
+    (KeyIn.lift k : K₂) ∈ s.lift K₂ ↔ k ∈ s := by
+  simp [Finset.lift, KeyIn.lift]
+
+/-! ## Names of keys -/
+
+/-- A type of keys that have names. A report shows the name of a key. -/
+class KeyName (K : Type) where
+  name : K → String
+
+/-- The name of a key of a sum is its name in its part. -/
+instance {K₁ K₂ : Type} [KeyName K₁] [KeyName K₂] : KeyName (K₁ ⊕ K₂) where
+  name := Sum.elim KeyName.name KeyName.name
+
+/-- The name of a key is the name of its constructor. Use it for an
+enumeration that derives `Repr`: `instance : KeyName K := .ofRepr`. -/
+@[reducible] def KeyName.ofRepr {K : Type} [Repr K] : KeyName K where
+  name := fun k => ((reprStr k).splitOn ".").getLast?.getD ""
+
+/-! ## Tables of a part -/
+
+/-- `t₁` is a part of `t₂`: a key of `t₁` has the same value in `t₂`. -/
+class Table.Sub {K₁ K₂ α : Type} [KeyIn K₁ K₂] (t₁ : Table K₁ α) (t₂ : Table K₂ α) : Prop where
+  get : ∀ k : K₁, t₂ (KeyIn.lift k) = t₁ k
+
+namespace Table.Sub
+
+instance refl {K α : Type} (t : Table K α) : Table.Sub t t where
+  get := fun _ => rfl
+
+instance left {K₁ K₂ K₃ α : Type} [KeyIn K₁ K₂] (t₁ : Table K₁ α) (t₂ : Table K₂ α)
+    (t₃ : Table K₃ α) [Table.Sub t₁ t₂] : Table.Sub t₁ (t₂ ⊕ₜ t₃) where
+  get := fun k => Table.Sub.get (t₂ := t₂) k
+
+instance right {K₁ K₂ K₃ α : Type} [KeyIn K₁ K₃] (t₁ : Table K₁ α) (t₂ : Table K₂ α)
+    (t₃ : Table K₃ α) [Table.Sub t₁ t₃] : Table.Sub t₁ (t₂ ⊕ₜ t₃) where
+  get := fun k => Table.Sub.get (t₂ := t₃) k
+
+/-- The values of a list of keys of a part are the same in the whole. -/
+theorem map_lift {K₁ K₂ α : Type} [KeyIn K₁ K₂] (t₁ : Table K₁ α) (t₂ : Table K₂ α)
+    [Table.Sub t₁ t₂] (ks : List K₁) : (ks.map KeyIn.lift).map t₂ = ks.map t₁ := by
+  simp [Function.comp_def, Table.Sub.get (t₁ := t₁) (t₂ := t₂)]
+
+end Table.Sub
+
+/-! ## Example -/
+
+section Example
+
+private inductive Fruit
+  | apple
+  | pear
+  deriving DecidableEq
+
+private inductive Tool
+  | saw
+  deriving DecidableEq
+
+private inductive Metal
+  | iron
+  deriving DecidableEq
+
+private def fruits : Table Fruit String
+  | .apple => "an apple"
+  | .pear => "a pear"
+
+private def tools : Table Tool String
+  | .saw => "a saw"
+
+private def metals : Table Metal String
+  | .iron => "iron"
+
+/-- Three parts, with a sum in a sum on the left. -/
+private abbrev all : Table ((Fruit ⊕ Tool) ⊕ Metal) String :=
+  (fruits ⊕ₜ tools) ⊕ₜ metals
+
+-- A key of a part is used as a key of the whole.
+example : (Fruit ⊕ Tool) ⊕ Metal := Tool.saw
+
+-- The value is the value of the part.
+example : all Tool.saw = "a saw" := rfl
+example : Table.Sub tools all := inferInstance
+example : Table.Sub (fruits ⊕ₜ tools) all := inferInstance
+
+-- Lean decides if two keys are equal, also keys of two parts.
+example : ((Fruit.pear : (Fruit ⊕ Tool) ⊕ Metal) ≠ Tool.saw) := by decide
+
+-- A set of keys has no duplicates.
+example : ({↑Fruit.pear, ↑Metal.iron} ∪ {↑Metal.iron} : Finset ((Fruit ⊕ Tool) ⊕ Metal)).card = 2 := by
+  decide
+
+end Example
+
+end DarkCorners

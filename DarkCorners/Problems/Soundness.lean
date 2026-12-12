@@ -1,88 +1,84 @@
 import DarkCorners.Core
 import DarkCorners.Problems.Basic
 
-section
-variable {Sig : Signature} {A B : Type}
-variable [Scope Sig A] [Behavior Sig B] [Models B A]
-variable {Jₚ : Justification (Problem Sig A)} [Justifies (B := Structure Sig B) (Stmt Sig A) Jₚ]
-variable {Jᵣ : Justification (RealizabilityClaim Sig A)}
+open DarkCorners
 
-/-- In each behavior that satisfies the trusted statements of a development of
+section
+variable {Sig : Signature} {A B : Type} {K : Type} [DecidableEq K]
+variable [Scope Sig A] [Behavior Sig B] [Models B A]
+variable {stmts : Table K (Stmt Sig A)}
+variable (T : Type) [DecidableEq T] [Models (Structure Sig B) T]
+variable {Jₚ : Justification (Problem stmts)} [Justifies (B := Structure Sig B) T Jₚ]
+variable {Jᵣ : Justification (RealizabilityClaim stmts)}
+
+/-- In each behavior that satisfies the trusted items of a development of
 `P`, `P` is true: if the behavior satisfies `W` and `S`, it satisfies `R`. -/
 theorem Development.sound
 
-  {P : Problem Sig A}
+  {P : Problem stmts}
   (D : Development B Jₚ Jᵣ P)
   (m : Structure Sig B)
-  (trust : List.Forall (Models.satisfies m) (D.trusted)):
+  (trust : ∀ t ∈ D.trusted T, Models.satisfies m t):
   -- ---------------------------
   Models.satisfies m P
 
 := by induction D with
-      | claim P _ _ _ adequate => exact Justifies.sound (T := Stmt Sig A) adequate m trust
+      | claim P _ _ _ adequate => exact Justifies.sound (T := T) adequate m trust
 
       | expand name HigherP LowerP Cut subproblem D₁ D₂ ih₁ ih₂ =>
-        -- Each trusted statement holds, so both `HigherP` and `LowerP` hold in `m`.
+        -- Each trusted item holds, so both `HigherP` and `LowerP` hold in `m`.
         -- Then `H.W, L.W, L.S` give `L.R = H.S` by `LowerP`, and `H.W, H.S` give
         -- `H.R` by `HigherP`.
-        change List.Forall (Models.satisfies m) (D₁.trusted ++ D₂.trusted) at trust
-        rw [List.forall_iff_forall_mem] at trust
-        have hH := ih₁ (List.forall_iff_forall_mem.mpr fun x hx => trust x (List.mem_append_left _ hx))
-        have hL := ih₂ (List.forall_iff_forall_mem.mpr fun x hx => trust x (List.mem_append_right _ hx))
-        change List.Forall (Models.satisfies m) ((HigherP.W ++ LowerP.W) ++ LowerP.S) →
-          List.Forall (Models.satisfies m) HigherP.R
-        change List.Forall (Models.satisfies m) (HigherP.W ++ HigherP.S) →
-          List.Forall (Models.satisfies m) HigherP.R at hH
-        change List.Forall (Models.satisfies m) (LowerP.W ++ LowerP.S) →
-          List.Forall (Models.satisfies m) LowerP.R at hL
-        simp only [List.forall_iff_forall_mem, List.mem_append] at hH hL ⊢
+        have hH : Holds m stmts (HigherP.W ∪ HigherP.S) → Holds m stmts HigherP.R :=
+          ih₁ fun t ht => trust t (Finset.mem_union_left _ ht)
+        have hL : Holds m stmts (LowerP.W ∪ LowerP.S) → Holds m stmts LowerP.R :=
+          ih₂ fun t ht => trust t (Finset.mem_union_right _ ht)
+        change Holds m stmts ((HigherP.W ∪ LowerP.W) ∪ LowerP.S) → Holds m stmts HigherP.R
         intro hWS
+        rw [holds_union, holds_union] at hWS
         apply hH
-        rintro x (hx | hx)
-        · exact hWS x (Or.inl (Or.inl hx))
-        · rw [Cut] at hx
-          exact hL (fun y hy => hy.elim (fun h => hWS y (Or.inl (Or.inr h)))
-            (fun h => hWS y (Or.inr h))) x hx
+        rw [holds_union, Cut]
+        exact ⟨hWS.1.1, hL ((holds_union _ _ _ _).mpr ⟨hWS.1.2, hWS.2⟩)⟩
 
 /-- A problem that is true in each behavior is adequate. -/
 theorem Problem.adequate_of_valid
 
-  (P : Problem Sig A)
+  (P : Problem stmts)
   (h : ∀ m : Structure Sig B, Models.satisfies m P):
   -- ----------------------------
   P.Adequate (B := B)
 
-:= fun r hr m hyps => List.forall_iff_forall_mem.mp (h m hyps) r hr
+:= fun r hr m hyps => h m hyps r hr
 
 /-- With no trust, a development proves that its problem is adequate. -/
 theorem Development.no_trust_is_adequacy
 
-  (P : Problem Sig A)
+  (P : Problem stmts)
   (D : Development B Jₚ Jᵣ P)
-  (h : D.trusted = []):
+  (h : D.trusted T = ∅):
   -- ----------------------------
   P.Adequate (B := B)
 
 := by apply Problem.adequate_of_valid
       intro m
-      apply D.sound
+      apply D.sound T
       rw [h]
-      trivial
+      simp
 
-/-- Trust is exactly the gap: if each trusted statement gets a proof, the
-problem is adequate. -/
+/-- Trust is exactly the gap: if each trusted item is true in each behavior,
+the problem is adequate. -/
 theorem Development.discharge_trust
 
-  (P : Problem Sig A)
+  (P : Problem stmts)
   (D : Development B Jₚ Jᵣ P)
-  (h : ∀ t ∈ D.trusted, Valid (Structure Sig B) t):
+  (h : ∀ t ∈ D.trusted T, ∀ m : Structure Sig B, Models.satisfies m t):
   -- ----------------------------------------------
   P.Adequate (B := B)
 
 := by apply Problem.adequate_of_valid
       intro m
-      apply D.sound
-      exact List.forall_iff_forall_mem.mpr fun t ht => h t ht m trivial
+      apply D.sound T
+      exact fun t ht => h t ht m
 
 end
 
@@ -93,20 +89,21 @@ section
 The trust is for each interpretation of the informal statements, as the trust
 for adequacy is for each behavior. -/
 
-variable {Sig : Signature} {A B : Type}
+variable {Sig : Signature} {A B : Type} {K : Type} [DecidableEq K]
 variable [Scope Sig A] [Behavior Sig B] [Models B A]
-variable {Jₚ : Justification (Problem Sig A)}
-variable {Jᵣ : Justification (RealizabilityClaim Sig A)}
-variable [Justifies (B := Interpretation Sig B) (RealizabilityClaim Sig A) Jᵣ]
+variable {stmts : Table K (Stmt Sig A)}
+variable {Jₚ : Justification (Problem stmts)}
+variable {Jᵣ : Justification (RealizabilityClaim stmts)}
+variable [Justifies (B := Interpretation Sig B) (RealizabilityClaim stmts) Jᵣ]
 
 /-- At each interpretation at which the trusted realizability claims are true,
 each leaf of a development is realizable. -/
 theorem Development.leaves_realizable
 
-  {P : Problem Sig A}
+  {P : Problem stmts}
   (D : Development B Jₚ Jᵣ P)
   (i : Interpretation Sig B)
-  (trust : List.Forall (Models.satisfies i) D.trustedRealizable):
+  (trust : ∀ c ∈ D.trustedRealizable, Models.satisfies i c):
   -- ---------------------------
   ∀ L ∈ D.leaves, L.RealizableAt i
 
@@ -114,32 +111,27 @@ theorem Development.leaves_realizable
       | claim P _ _ realizable _ =>
         intro L hL
         rw [List.mem_singleton.mp hL]
-        exact Justifies.sound (T := RealizabilityClaim Sig A) realizable i trust
+        exact Justifies.sound (T := RealizabilityClaim stmts) realizable i trust
 
       | expand name HigherP LowerP Cut subproblem D₁ D₂ ih₁ ih₂ =>
-        change List.Forall (Models.satisfies i)
-          (D₁.trustedRealizable ++ D₂.trustedRealizable) at trust
-        rw [List.forall_iff_forall_mem] at trust
         intro L hL
         rcases List.mem_append.mp hL with h | h
-        · exact ih₁ (List.forall_iff_forall_mem.mpr fun x hx =>
-            trust x (List.mem_append_left _ hx)) L h
-        · exact ih₂ (List.forall_iff_forall_mem.mpr fun x hx =>
-            trust x (List.mem_append_right _ hx)) L h
+        · exact ih₁ (fun c hc => trust c (Finset.mem_union_left _ hc)) L h
+        · exact ih₂ (fun c hc => trust c (Finset.mem_union_right _ hc)) L h
 
 /-- With no trust, each leaf is realizable at each interpretation. -/
 theorem Development.no_trust_is_realizability
 
-  {P : Problem Sig A}
+  {P : Problem stmts}
   (D : Development B Jₚ Jᵣ P)
-  (h : D.trustedRealizable = []):
+  (h : D.trustedRealizable = ∅):
   -- ----------------------------
   ∀ i : Interpretation Sig B, ∀ L ∈ D.leaves, L.RealizableAt i
 
 := by intro i
       apply D.leaves_realizable
       rw [h]
-      trivial
+      simp
 
 /-- The first part of realizability goes through the cut: the machine of the
 problem of a development can satisfy its specification. The specification and
@@ -150,28 +142,21 @@ of two levels can be about the same hidden phenomena, and then each level
 alone does not say that the two can be true together. -/
 theorem Development.spec_feasible
 
-  {P : Problem Sig A}
+  {P : Problem stmts}
   (D : Development B Jₚ Jᵣ P)
   (i : Interpretation Sig B)
-  (trust : List.Forall (Models.satisfies i) D.trustedRealizable)
+  (trust : ∀ c ∈ D.trustedRealizable, Models.satisfies i c)
   (b : B)
-  (hW : List.Forall (Models.satisfies (⟨i, b⟩ : Structure Sig B)) P.W):
+  (hW : Holds (⟨i, b⟩ : Structure Sig B) stmts P.W):
   -- ---------------------------
   P.SpecFeasibleAt i b
 
 := by induction D with
       | claim P _ _ realizable _ =>
-        exact (Justifies.sound (T := RealizabilityClaim Sig A) realizable i trust b hW).1
+        exact (Justifies.sound (T := RealizabilityClaim stmts) realizable i trust b hW).1
 
       | expand name HigherP LowerP Cut subproblem D₁ D₂ ih₁ ih₂ =>
-        change List.Forall (Models.satisfies i)
-          (D₁.trustedRealizable ++ D₂.trustedRealizable) at trust
-        rw [List.forall_iff_forall_mem] at trust
-        change List.Forall (Models.satisfies (⟨i, b⟩ : Structure Sig B))
-          (HigherP.W ++ LowerP.W) at hW
-        rw [List.forall_iff_forall_mem] at hW
-        exact ih₂
-          (List.forall_iff_forall_mem.mpr fun x hx => trust x (List.mem_append_right _ hx))
-          (List.forall_iff_forall_mem.mpr fun x hx => hW x (List.mem_append_right _ hx))
+        exact ih₂ (fun c hc => trust c (Finset.mem_union_right _ hc))
+          (hW.mono (Finset.subset_union_right (s₁ := HigherP.W)))
 
 end
