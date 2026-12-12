@@ -48,6 +48,7 @@
     padding: 8px 12px 8px 22px; margin: 12px 0; }
 
   .kind { font-weight: 600; }
+  .kind + .name { margin-left: 6px; }
   .seq { color: var(--muted); font-size: 13px; margin-left: 6px; }
   .tag { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 4px;
     padding: 0 6px; margin-right: 6px; border: 1px solid currentColor; }
@@ -68,6 +69,9 @@
   .note { color: var(--muted); margin: 2px 0 4px 6px; font-size: 13.5px; }
   table { border-collapse: collapse; margin: 4px 0 4px 6px; }
   td { padding: 2px 14px 2px 0; vertical-align: top; }
+  .switch { margin: 4px 0 8px 6px; display: flex; gap: 6px; align-items: center; }
+  .switch span { color: var(--muted); font-size: 13px; }
+  button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
   td:first-child { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13.5px; white-space: nowrap; }
 </style>
 </head>
@@ -264,6 +268,78 @@ function node(n, depth) {
   return f.details;
 }
 
+// ---- the top-down view ----
+// A development is a chain of levels: its claims, from left to right. The
+// specification of a level is the requirements of the next level. The cuts
+// are only the parentheses of the chain.
+function levelsOf(n) {
+  return n.kind === "claim" ? [n] : n.children.flatMap(levelsOf);
+}
+
+// For each cut: the first and the last level that it joins.
+function cutsOf(n, first, out) {
+  if (n.kind === "claim") return 1;
+  let count = 0;
+  for (const c of n.children) count += cutsOf(c, first + count, out);
+  out.push({ node: n, first: first, last: first + count - 1 });
+  return count;
+}
+
+// The problem that is proved from the first level down to level `i`: the
+// requirements of the first level, the domain knowledge of the levels 0..i,
+// and the specification and the classes of level `i`. If a cut joins exactly
+// these levels, the problem is that of the cut, with its name.
+function downTo(levels, cuts, i) {
+  const cut = cuts.find(c => c.first === 0 && c.last === i);
+  if (cut) return cut.node.problem;
+  const W = [], seen = new Set();
+  for (let k = 0; k <= i; k++)
+    for (const x of levels[k].problem.W)
+      if (!seen.has(x.name)) { seen.add(x.name); W.push(x); }
+  return { name: "", classes: levels[i].problem.classes, W: W,
+           S: levels[i].problem.S, R: levels[0].problem.R };
+}
+
+function level(levels, cuts, i) {
+  const n = levels[i];
+  const f = fold([span("tag ev", "level " + (i + 1)), span("kind", n.problem.name), span("seq", sequent(n.problem))], i === 0);
+  if (i > 0)
+    f.body.append(el("div", "note", "Its requirements are the specification of " + levels[i - 1].problem.name + "."));
+  f.body.append(problem(n.problem, false));
+  if (i > 0) {
+    const before = new Set();
+    for (let k = 0; k < i; k++) for (const x of levels[k].problem.W) before.add(x.name);
+    const added = n.problem.W.filter(x => !before.has(x.name));
+    const a = fold([span("tag W", "W"), span("kind", "domain knowledge that this level adds"), span("count", "(" + added.length + ")")], false);
+    if (added.length === 0) a.body.append(el("div", "note", "(none)"));
+    for (const x of added) a.body.append(statement(x));
+    f.body.append(a.details);
+  }
+  f.body.append(evidence("adequate", n.adequate));
+  f.body.append(evidence("realizable", n.realizable));
+  if (i > 0) {
+    const p = downTo(levels, cuts, i);
+    const head = [span("kind", "proved down to this level")];
+    if (p.name) head.push(span("name", p.name));
+    head.push(span("seq", sequent(p)));
+    const d = fold(head, false);
+    d.body.append(el("div", "note", "The requirements of " + levels[0].problem.name + ", with the specification of this level and the domain knowledge of the levels down to it."));
+    d.body.append(problem(p, false));
+    f.body.append(d.details);
+  }
+  if (i + 1 < levels.length) {
+    f.body.append(el("div", "note", "The specification " + names(n.problem.S) + " is refined by:"));
+    f.body.append(level(levels, cuts, i + 1));
+  }
+  return f.details;
+}
+
+function topDown(tree) {
+  const cuts = [];
+  cutsOf(tree, 0, cuts);
+  return level(levelsOf(tree), cuts, 0);
+}
+
 function topSection(title, open) {
   const s = el("section", "top");
   const f = fold([span(null, title)], open);
@@ -303,7 +379,20 @@ function render(report) {
   for (const x of report.added) ad.body.append(statement(x, "W"));
 
   const dev = topSection("Development", true);
-  dev.body.append(node(report.tree, 0));
+  const sw = el("div", "switch");
+  const bTop = el("button", null, "Top down"), bCut = el("button", null, "By cut");
+  const view = el("div");
+  const select = (top) => {
+    bTop.className = top ? "on" : "";
+    bCut.className = top ? "" : "on";
+    view.textContent = "";
+    view.append(top ? topDown(report.tree) : node(report.tree, 0));
+  };
+  bTop.onclick = () => select(true);
+  bCut.onclick = () => select(false);
+  sw.append(el("span", null, "View:"), bTop, bCut);
+  dev.body.append(sw, view);
+  select(true);
 
   const tr = topSection("Trusted", true);
   const ta = fold([span("tag trust", "adequacy"), span("count", "(" + report.trusted.adequacy.length + ")")], true);
