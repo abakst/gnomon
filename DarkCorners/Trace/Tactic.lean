@@ -31,6 +31,7 @@ macro_rules
         Trace.satisfies_or, Trace.satisfies_implies,
         Trace.satisfies_action, Trace.satisfies_not, Trace.satisfies_and,
         Trace.satisfies_next, Trace.satisfies_always, Trace.satisfies_eventually,
+        Trace.satisfies_weakUntil,
         Trace.drop_drop, Trace.drop_apply,
         Nat.add_zero, Nat.zero_add, Nat.reduceAdd,
         $ds,*] $[$loc]?)

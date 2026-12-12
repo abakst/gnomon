@@ -85,6 +85,9 @@ inductive Ltl (Sig : Signature) where
   | next (φ : Ltl Sig)
   | always (φ : Ltl Sig)
   | eventually (φ : Ltl Sig)
+  /-- `φ W ψ` (weak until): `φ` holds at each instant before the first instant
+  at which `ψ` holds; if `ψ` never holds, `φ` holds at each instant. -/
+  | weakUntil (φ ψ : Ltl Sig)
 
 def Ltl.scope (l : Ltl Sig): PhenSet Sig :=
   match l with
@@ -94,6 +97,7 @@ def Ltl.scope (l : Ltl Sig): PhenSet Sig :=
   | .next φ => φ.scope
   | .always φ => φ.scope
   | .eventually φ => φ.scope
+  | .weakUntil φ ψ => φ.scope ∪ ψ.scope
 
 instance : Scope Sig (Ltl Sig) where
   scope := Ltl.scope
@@ -114,6 +118,7 @@ def Trace.satisfies : Trace Sig → Ltl Sig → Prop
   | t, .next φ => (t.drop 1).satisfies φ
   | t, .always φ => ∀ n, (t.drop n).satisfies φ
   | t, .eventually φ => ∃ n, (t.drop n).satisfies φ
+  | t, .weakUntil φ ψ => ∀ n, (∀ k ≤ n, ¬ (t.drop k).satisfies ψ) → (t.drop n).satisfies φ
 
 /-- A formula has the same truth value on two traces that agree on its scope. -/
 theorem Ltl.depends (φ : Ltl Sig) :
@@ -139,6 +144,15 @@ theorem Ltl.depends (φ : Ltl Sig) :
   | eventually φ ih =>
     intro t t' h
     exact exists_congr fun n => ih _ _ (Trace.agree_drop h n)
+  | weakUntil φ ψ ihφ ihψ =>
+    intro t t' h
+    have hφ := Trace.agree_mono Finset.subset_union_left h
+    have hψ := Trace.agree_mono Finset.subset_union_right h
+    exact forall_congr' fun n =>
+      imp_congr
+        (forall_congr' fun k => imp_congr_right fun _ =>
+          not_congr (ihψ _ _ (Trace.agree_drop hψ k)))
+        (ihφ _ _ (Trace.agree_drop hφ n))
 
 instance : Models (Trace Sig) (Ltl Sig) where
   satisfies := Trace.satisfies
@@ -177,6 +191,11 @@ theorem Trace.satisfies_always : t.satisfies (.always φ) ↔ ∀ n, (t.drop n).
 
 theorem Trace.satisfies_eventually :
     t.satisfies (.eventually φ) ↔ ∃ n, (t.drop n).satisfies φ :=
+  Iff.rfl
+
+theorem Trace.satisfies_weakUntil :
+    t.satisfies (.weakUntil φ ψ) ↔
+      ∀ n, (∀ k ≤ n, ¬ (t.drop k).satisfies ψ) → (t.drop n).satisfies φ :=
   Iff.rfl
 
 /-- For LTL, the `satisfies` of the formalism is `Trace.satisfies`. -/

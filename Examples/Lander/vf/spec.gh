@@ -1,0 +1,41 @@
+// spec.gh: the specification of step, for VeriFast. Written by a person,
+// with the Lean model (Examples/Lander/Model.lean) open. Each fixpoint names
+// the Lean definition that it mirrors.
+#ifndef SPEC_GH
+#define SPEC_GH
+
+#include <nat.gh>
+
+// The environment at instant n, as the software sees it. Lean: the values of
+// the phenomena `sensor` and `low` at instant n. The tool knows nothing else
+// about them.
+fixpoint bool sensor_at(nat n);
+fixpoint bool low_at(nat n);
+
+// The sensor has reported contact at instant n or before. Lean: `seenBy`.
+fixpoint bool seen_upto(nat n) {
+  switch (n) {
+    case zero: return sensor_at(zero);
+    case succ(m): return sensor_at(n) || seen_upto(m);
+  }
+}
+
+// The sensor has reported contact before instant n.
+fixpoint bool seen_before(nat n) {
+  switch (n) {
+    case zero: return false;
+    case succ(m): return seen_upto(m);
+  }
+}
+
+// The command of the latching design at instant n. Lean: `latchOut`. By
+// `latching_of_eq`, it gives LatchCmd.cmd_after_reading, cmd_only_low and
+// cmd_waits_for_reading.
+fixpoint bool latch_cmd(nat n) { return low_at(n) && seen_upto(n); }
+
+// The command of the filtering design at instant n. Lean: `filterOut`. By
+// `filtering_of_eq`, it gives FilterCmd.cmd_on_reading and
+// cmd_only_on_reading.
+fixpoint bool filter_cmd(nat n) { return low_at(n) && sensor_at(n); }
+
+#endif

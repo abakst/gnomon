@@ -63,6 +63,7 @@ def ltlIR {Sig : Signature} : Ltl Sig → IR
   | .next φ => .app "next" [ltlIR φ]
   | .always φ => .app "always" [ltlIR φ]
   | .eventually φ => .app "eventually" [ltlIR φ]
+  | .weakUntil φ ψ => .app "unless" [ltlIR φ, ltlIR ψ]
 
 instance {Sig : Signature} : Render (Ltl Sig) where
   ir := ltlIR

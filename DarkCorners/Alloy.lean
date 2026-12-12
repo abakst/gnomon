@@ -209,6 +209,11 @@ partial def prop (ctx : Ctx) : IR → Except String String
   | .app "always" [a] => do return s!"(always {← prop ctx a})"
   | .app "eventually" [a] => do return s!"(eventually {← prop ctx a})"
   | .app "next" [a] => do return s!"(after {← prop ctx a})"
+  | .app "unless" [a, b] => do
+    -- weak until: `until` in Alloy 6 is strong
+    let a ← prop ctx a
+    let b ← prop ctx b
+    return s!"((always {a}) or ({a} until {b}))"
   | .app "=" [a, b] => do return s!"({← expr ctx a} = {← expr ctx b})"
   | .app "<=" [a, b] => do return s!"({← expr ctx a} <= {← expr ctx b})"
   | .app "<" [a, b] => do return s!"({← expr ctx a} < {← expr ctx b})"

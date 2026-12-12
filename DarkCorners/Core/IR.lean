@@ -47,11 +47,14 @@ of lower precedence gets parentheses.
 The operators that it knows, from low to high precedence:
 
 - `∀ x : T, φ`
-- `φ ↔ ψ`, `φ → ψ`, `φ ∨ ψ`, `φ ∧ ψ`
+- `φ ↔ ψ`, `φ → ψ`, `φ W ψ` (unless), `φ ∨ ψ`, `φ ∧ ψ`
 - `a = b`, `a ≠ b`, `a ≤ b`, `a < b`
 - `a ++ b`, `a + b`
 - `¬φ`, `□ φ` (always), `◇ φ` (eventually), `○ φ` (next)
 - the application of a name to arguments, and lists `[a, b]`
+
+`b = true` is printed `b`, and `b = false` is printed `¬b`: a phenomenon
+with Boolean values reads as a proposition.
 
 It prints each other operator as an application.
 
@@ -84,8 +87,13 @@ partial def IR.fmt (prec : Nat) (e : IR) : Format :=
         Format.nest 2 (Format.line ++ body.fmt 0))
   | .app "iff" [a, b] => infixOp 20 21 21 "↔" a b
   | .app "=>" [a, b] => infixOp 25 26 25 "→" a b
+  | .app "unless" [a, b] => infixOp 27 28 28 "W" a b
   | .app "or" [_, _] => chain 30 "∨" "or"
   | .app "and" [_, _] => chain 35 "∧" "and"
+  -- a Boolean phenomenon as a proposition: `b = true` is `b`, `b = false` is `¬b`
+  | .app "=" [a, .app "true" []] => a.fmt prec
+  | .app "=" [a, .app "false" []] => prefixOp "¬" a
+  | .app "not" [.app "=" [a, .app "true" []]] => prefixOp "¬" a
   | .app "not" [.app "=" [a, b]] => infixOp 50 51 51 "≠" a b
   | .app "not" [a] => prefixOp "¬" a
   | .app "always" [a] => prefixOp "□ " a

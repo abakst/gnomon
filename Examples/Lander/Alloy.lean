@@ -1,0 +1,55 @@
+import DarkCorners.Alloy
+import Examples.Lander
+
+/-!
+# lander: export to Alloy
+
+Run this command in the root directory of the project. It writes one Alloy 6
+module for each problem, and two modules for the test of the legs, to the
+directory `alloy/lander`, or to the directory that you give:
+
+    lake env lean --run Examples/Lander/Alloy.lean
+    java -jar alloy.jar exec -f -o alloy/lander/out alloy/lander/latch_reviewed.als
+
+What to look for:
+
+- `latch_reviewed.als`: `check adequate` has a counterexample. It is the
+  loss: a false report at leg deployment is kept, and the engines stop at
+  40 m above the surface.
+- `naive_system.als`, `reviewed_system.als`, `filter_naive.als`: `check
+  adequate` has no counterexample within the bounds.
+- `test_naive.als`: no behavior satisfies the naive `W` and the test of the
+  legs. `test_reviewed.als`: a behavior satisfies the reviewed `W` and the
+  test.
+
+The modules are a tool to look at behaviors. They are not evidence.
+-/
+
+open Lander
+
+instance : Alloy.Typed Sig := ⟨fun p => by cases p <;> infer_instance⟩
+
+def problems : List (Problem stmts) :=
+  [Naive.system, Naive.software, Naive.code, Reviewed.system, Reviewed.software, Reviewed.code,
+   Candidate.latchReviewed, Candidate.filterNaive]
+
+def main (args : List String) : IO UInt32 := do
+  let dir := System.FilePath.mk (args.headD "alloy/lander")
+  IO.FS.createDirAll dir
+  let mut failed := false
+  let modules : List (String × Except String String) :=
+    problems.map (fun P => (P.name, Alloy.problem P)) ++
+    [("test_naive", Alloy.statements stmts "The naive W and the test of the legs"
+        (Naive.W ∪ {↑Observation.deploy_test})),
+     ("test_reviewed", Alloy.statements stmts "The reviewed W and the test of the legs"
+        (Reviewed.W ∪ {↑Observation.deploy_test}))]
+  for (name, m) in modules do
+    match m with
+    | .ok text =>
+      let file := dir / s!"{name}.als"
+      IO.FS.writeFile file text
+      IO.println s!"wrote {file}"
+    | .error e =>
+      failed := true
+      IO.eprintln s!"{name}: {e}"
+  return if failed then 1 else 0
