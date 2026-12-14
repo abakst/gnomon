@@ -1,4 +1,4 @@
-import DarkCorners.Problems.Soundness
+import DarkCorners.Evidence
 import Examples.Lander.Model
 import Examples.Lander.Proofs
 
@@ -9,11 +9,29 @@ The touchdown monitor of a Mars lander. Read in this order:
 
 1. `Model.lean`: the phenomena, the statements, the problems, and the
    certificates.
-2. This file: the two developments, what each one trusts, and what the
-   review changed.
+2. This file: the two developments with their implementations, what a person
+   must accept for each one, and what the review changed.
 
 `Proofs.lean` has the proofs only. The C files and the annotations for
 VeriFast are in `Examples/Lander/vf`.
+
+Each of `Naive` and `Reviewed` has two parts:
+
+- `development`: `W, S ⊢ R`, with three levels: `system`, `software` and
+  `contract`. Each claim has a proof in Lean. The development trusts
+  nothing.
+- `implementation`: `M, P ⊢ S`. The C file on the platform implements the
+  contract. The evidence is the certificate of VeriFast.
+
+`implemented` connects the two, and `final` is the end-to-end claim.
+
+What a person must accept is in three separate places:
+
+| What | Where | About |
+|---|---|---|
+| domain knowledge | `endToEnd.W` | the lander, its legs, its radar, the valve |
+| platform | `platform` | what the program runs on |
+| result of the tool | `implementation.result` | VeriFast |
 -/
 
 open DarkCorners
@@ -45,59 +63,128 @@ theorem inward : system.Subproblem software := by
   intro p
   cases p <;> decide
 
-theorem toCode : software.Subproblem code := by
+/-- From `software` to `contract`: the latch becomes visible, because the
+platform can read a global variable. -/
+theorem toContract : software.Subproblem contract := by
   intro p
   cases p <;> decide
 
-/-- The two lower levels together: the code gives the specification of
-`system`. -/
-abbrev implementation : Problem stmts :=
-  Problem.cut "naive_implementation" software code toCode
+/-- The two lower levels together: the valve (W), the contract of `step`
+(S), the specification of `system` (R). -/
+abbrev lower : Problem stmts := Problem.cut "naive_lower" software contract toContract
 
-/-- From `system` to `implementation`: the two steps, one after the other. -/
-theorem toImplementation : system.Subproblem implementation :=
-  inward.trans toCode
+/-- From `system` to `lower`: the two steps, one after the other. -/
+theorem toLower : system.Subproblem lower :=
+  inward.trans toContract
 
-abbrev endToEnd : Problem stmts :=
-  Problem.cut "naive" system implementation toImplementation
+/-- The three levels together: the lander and the valve (W), the contract of
+`step` (S), the requirements of the mission (R). -/
+abbrev endToEnd : Problem stmts := Problem.cut "naive" system lower toLower
 
-/-- The levels from the highest to the lowest: each cut has one level, and
-then the development of the levels below it. -/
+/-- `W, S ⊢ R`, from `system` to `endToEnd`. The levels are from the highest
+to the lowest: each cut has one level, and then the development of the
+levels below it. Each claim has a proof in Lean. -/
 def development : Development (Trace Sig) J JR system endToEnd :=
-  .expand _ system implementation rfl toImplementation
+  .expand _ system lower rfl toLower
     (.claim system naive_system_nonVacuous naive_system_consistent
-      (.inl ⟨naive_system_realizable⟩)
-      (.inl (ByProof.ofAdequate naive_system_adequate)))
-    (.expand _ software code rfl toCode
+      ⟨naive_system_realizable⟩
+      (ByProof.ofAdequate naive_system_adequate))
+    (.expand _ software contract rfl toContract
       (.claim software naive_software_nonVacuous naive_software_consistent
-        (.inl ⟨naive_software_realizable⟩)
-        (.inl (ByProof.ofAdequate naive_software_adequate)))
-      (.claim code naive_code_nonVacuous naive_code_consistent
-        (.inr "The specification of this level is the code itself. Code that exists is realizable.")
-        (.inr ⟨vf, rfl, naive_code_assumed, naive_code_proved⟩)))
+        ⟨naive_software_realizable⟩
+        (ByProof.ofAdequate naive_software_adequate))
+      (.claim contract naive_contract_nonVacuous naive_contract_consistent
+        ⟨naive_contract_realizable⟩
+        (ByProof.ofAdequate naive_contract_adequate)))
 
 theorem refines : endToEnd.Refines system :=
   development.refines
 
-/-- What a person must accept for the naive development. -/
-theorem endToEnd_W : endToEnd.W =
-    {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
-      ↑Landing.low_stays, ↑Landing.reads_only_on_contact, ↑Engine.valve,
-      ↑Tool.harness, ↑Tool.drivers, ↑Tool.latch_init, ↑Tool.c_semantics} := by
+/-- What a person must accept about the environment: the lander and the
+valve. `W` has no statement about the tool, and the contract level adds
+nothing. -/
+theorem endToEnd_W : endToEnd.W = W ∪ {↑Engine.valve} := by
   decide
 
-theorem trusted : development.trusted Trust = {⟨vf⟩} := by
-  simp [development, Development.trusted, Justifies.trusted, ByCertificate.trusted]
+/-- The development trusts nothing for adequacy. -/
+theorem trusted : development.trusted Trust = ∅ := by
+  simp [development, Development.trusted, Justifies.trusted]
 
-/-- **Everything checks.** If the result of VeriFast is true, each behavior
-that satisfies `W` and the code satisfies the requirements of the mission. -/
-theorem final (m : M) (result : Models.satisfies m (⟨vf⟩ : Trust)) :
-    Models.satisfies m endToEnd :=
-  development.sound Trust m (by
-    intro t ht
-    rw [trusted] at ht
-    rw [Finset.mem_singleton.mp ht]
-    exact result)
+/-- The development trusts nothing for realizability. -/
+theorem trustedRealizable : development.trustedRealizable = ∅ := by
+  simp [development, Development.trustedRealizable, Justifies.trusted]
+
+/-- So `endToEnd` is adequate, with no condition: the domain knowledge and
+the contract give the requirements of the mission. -/
+theorem adequate : endToEnd.Adequate (B := Trace Sig) :=
+  development.no_trust_is_adequacy Trust endToEnd trusted
+
+/-- And each level is realizable at each interpretation of the informal
+statements. -/
+theorem realizable (i : Interpretation Sig (Trace Sig)) :
+    system.RealizableAt i ∧ software.RealizableAt i ∧ contract.RealizableAt i := by
+  have h := development.no_trust_is_realizability trustedRealizable i
+  exact ⟨h system (by simp [development, Development.leaves]),
+    h software (by simp [development, Development.leaves]),
+    h contract (by simp [development, Development.leaves])⟩
+
+/-- The platform `M`: what VeriFast assumed about what the program runs
+on. -/
+abbrev platform : Finset K :=
+  {↑Tool.harness, ↑Tool.drivers, ↑Tool.latch_init, ↑Tool.c_semantics}
+
+/-- `M, P ⊢ S`: `latch.c` on the platform implements the contract. Lean
+decides that the tool assumed only statements of the platform, and that it
+proved each statement of the contract. -/
+def implementation : Implementation stmts Cert endToEnd.S where
+  program := "Examples/Lander/vf/latch.c"
+  platform := platform
+  certificate := vf
+  complete := rfl
+  assumed := by decide
+  proved := by decide
+
+/-- The calm satisfies the result of VeriFast, `W`, and the platform. -/
+theorem consistent : ∃ m : M,
+    (∀ t ∈ development.trusted Trust, Models.satisfies m t) ∧
+      Models.satisfies m implementation.result ∧
+        Holds m stmts (endToEnd.W ∪ implementation.platform) := by
+  refine ⟨⟨noInformal, calm⟩, ?_, ?_, ?_⟩
+  · rw [trusted]
+    simp
+  · intro _ _
+    have proved : Certificate.proved vf = 
+        {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd} := by
+      decide
+    change Holds _ stmts (Certificate.proved vf)
+    rw [proved]
+    exact (latchContract_iff _).mpr latchContract_calm
+  · have hM : Holds (⟨noInformal, calm⟩ : M) stmts platform := by
+      unfold_ltl [platform, holds_insert, holds_singleton, KeyIn.lift_left, KeyIn.lift_right,
+        KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr, stmts, Table.sum, Tool.stmt]
+      simp [noInformal]
+    have part : endToEnd.W ∪ implementation.platform ⊆ W ∪ ({↑Engine.valve} ∪ platform) := by
+      decide
+    exact Holds.mono part ((holds_union _ _ _ _).mpr
+      ⟨(naiveW_iff _).mpr naive_calm,
+        (holds_union _ _ _ _).mpr ⟨(valve_iff _).mpr valve_calm, hM⟩⟩)
+
+/-- **The naive development, with its implementation.** -/
+def implemented : ImplementedDevelopment (Trace Sig) Trust J JR Cert system endToEnd where
+  development := development
+  implementation := implementation
+  consistent := consistent
+
+/-- **The end-to-end claim.** In each behavior in which the result of
+VeriFast and the platform statements are true: the domain knowledge about the
+lander and the valve gives the requirements of the mission. No statement
+about the code is a hypothesis. -/
+theorem final (m : M) (tool : Models.satisfies m (⟨vf⟩ : Trust))
+    (hM : Holds m stmts platform) (hW : Holds m stmts (W ∪ {↑Engine.valve})) :
+    Holds m stmts system.R :=
+  implemented.sound m
+    (by change ∀ t ∈ development.trusted Trust, _; rw [trusted]; simp)
+    tool hM (endToEnd_W ▸ hW)
 
 /-- info: 'Lander.Naive.final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms final
@@ -126,63 +213,131 @@ theorem inward : system.Subproblem software := by
   intro p
   cases p <;> decide
 
-theorem toCode : software.Subproblem code := by
+/-- From `software` to `contract`: the latch becomes visible, because the
+platform can read a global variable. -/
+theorem toContract : software.Subproblem contract := by
   intro p
   cases p <;> decide
 
-/-- The two lower levels together: the code gives the specification of
-`system`. -/
-abbrev implementation : Problem stmts :=
-  Problem.cut "reviewed_implementation" software code toCode
+/-- The two lower levels together: the valve (W), the contract of `step`
+(S), the specification of `system` (R). -/
+abbrev lower : Problem stmts := Problem.cut "reviewed_lower" software contract toContract
 
-/-- From `system` to `implementation`: the two steps, one after the other. -/
-theorem toImplementation : system.Subproblem implementation :=
-  inward.trans toCode
+/-- From `system` to `lower`: the two steps, one after the other. -/
+theorem toLower : system.Subproblem lower :=
+  inward.trans toContract
 
-abbrev endToEnd : Problem stmts :=
-  Problem.cut "reviewed" system implementation toImplementation
+/-- The three levels together: the lander and the valve (W), the contract of
+`step` (S), the requirements of the mission (R). -/
+abbrev endToEnd : Problem stmts := Problem.cut "reviewed" system lower toLower
 
-/-- The levels from the highest to the lowest: each cut has one level, and
-then the development of the levels below it. -/
+/-- `W, S ⊢ R`, from `system` to `endToEnd`. The levels are from the highest
+to the lowest: each cut has one level, and then the development of the
+levels below it. Each claim has a proof in Lean. -/
 def development : Development (Trace Sig) J JR system endToEnd :=
-  .expand "reviewed" system implementation rfl toImplementation
+  .expand _ system lower rfl toLower
     (.claim system reviewed_system_nonVacuous reviewed_system_consistent
-      (.inl ⟨reviewed_system_realizable⟩)
-      (.inl (ByProof.ofAdequate reviewed_system_adequate)))
-    (.expand _ software code rfl toCode
+      ⟨reviewed_system_realizable⟩
+      (ByProof.ofAdequate reviewed_system_adequate))
+    (.expand _ software contract rfl toContract
       (.claim software reviewed_software_nonVacuous reviewed_software_consistent
-        (.inl ⟨reviewed_software_realizable⟩)
-        (.inl (ByProof.ofAdequate reviewed_software_adequate)))
-      (.claim code reviewed_code_nonVacuous reviewed_code_consistent
-        (.inr "The specification of this level is the code itself. Code that exists is realizable.")
-        (.inr ⟨vf, rfl, reviewed_code_assumed, reviewed_code_proved⟩)))
+        ⟨reviewed_software_realizable⟩
+        (ByProof.ofAdequate reviewed_software_adequate))
+      (.claim contract reviewed_contract_nonVacuous reviewed_contract_consistent
+        ⟨reviewed_contract_realizable⟩
+        (ByProof.ofAdequate reviewed_contract_adequate)))
 
 theorem refines : endToEnd.Refines system :=
   development.refines
 
-/-- What a person must accept for the reviewed development. -/
-theorem endToEnd_W : endToEnd.W =
-    {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
-      ↑Landing.low_stays, ↑Landing.spurious_at_deploy, ↑Landing.deploys_high, ↑Engine.valve,
-      ↑Tool.harness, ↑Tool.drivers, ↑Tool.c_semantics} := by
+/-- What a person must accept about the environment: the lander and the
+valve. `W` has no statement about the tool, and the contract level adds
+nothing. -/
+theorem endToEnd_W : endToEnd.W = W ∪ {↑Engine.valve} := by
   decide
 
-theorem trusted : development.trusted Trust = {⟨vf⟩} := by
-  simp [development, Development.trusted, Justifies.trusted, ByCertificate.trusted]
+/-- The development trusts nothing for adequacy. -/
+theorem trusted : development.trusted Trust = ∅ := by
+  simp [development, Development.trusted, Justifies.trusted]
 
-theorem final (m : M) (result : Models.satisfies m (⟨vf⟩ : Trust)) :
-    Models.satisfies m endToEnd :=
-  development.sound Trust m (by
-    intro t ht
-    rw [trusted] at ht
-    rw [Finset.mem_singleton.mp ht]
-    exact result)
+/-- The development trusts nothing for realizability. -/
+theorem trustedRealizable : development.trustedRealizable = ∅ := by
+  simp [development, Development.trustedRealizable, Justifies.trusted]
+
+/-- So `endToEnd` is adequate, with no condition: the domain knowledge and
+the contract give the requirements of the mission. -/
+theorem adequate : endToEnd.Adequate (B := Trace Sig) :=
+  development.no_trust_is_adequacy Trust endToEnd trusted
+
+/-- And each level is realizable at each interpretation of the informal
+statements. -/
+theorem realizable (i : Interpretation Sig (Trace Sig)) :
+    system.RealizableAt i ∧ software.RealizableAt i ∧ contract.RealizableAt i := by
+  have h := development.no_trust_is_realizability trustedRealizable i
+  exact ⟨h system (by simp [development, Development.leaves]),
+    h software (by simp [development, Development.leaves]),
+    h contract (by simp [development, Development.leaves])⟩
+
+/-- The platform `M`: what VeriFast assumed about what the program runs
+on. `filter.c` has no latch, so the
+platform has no statement about its initial value. -/
+abbrev platform : Finset K :=
+  {↑Tool.harness, ↑Tool.drivers, ↑Tool.c_semantics}
+
+/-- `M, P ⊢ S`: `filter.c` on the platform implements the contract. Lean
+decides that the tool assumed only statements of the platform, and that it
+proved each statement of the contract. -/
+def implementation : Implementation stmts Cert endToEnd.S where
+  program := "Examples/Lander/vf/filter.c"
+  platform := platform
+  certificate := vf
+  complete := rfl
+  assumed := by decide
+  proved := by decide
+
+/-- The descent satisfies the result of VeriFast, `W`, and the platform. -/
+theorem consistent : ∃ m : M,
+    (∀ t ∈ development.trusted Trust, Models.satisfies m t) ∧
+      Models.satisfies m implementation.result ∧
+        Holds m stmts (endToEnd.W ∪ implementation.platform) := by
+  refine ⟨⟨noInformal, descent⟩, ?_, ?_, ?_⟩
+  · rw [trusted]
+    simp
+  · intro _ _
+    have proved : Certificate.proved vf = {↑Contract.filter_cmd} := by
+      decide
+    change Holds _ stmts (Certificate.proved vf)
+    rw [proved]
+    exact (filterContract_iff _).mpr filterContract_descent
+  · have hM : Holds (⟨noInformal, descent⟩ : M) stmts platform := by
+      unfold_ltl [platform, holds_insert, holds_singleton, KeyIn.lift_left, KeyIn.lift_right,
+        KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr, stmts, Table.sum, Tool.stmt]
+      simp [noInformal]
+    have part : endToEnd.W ∪ implementation.platform ⊆ W ∪ ({↑Engine.valve} ∪ platform) := by
+      decide
+    exact Holds.mono part ((holds_union _ _ _ _).mpr
+      ⟨(reviewedW_iff _).mpr reviewed_descent,
+        (holds_union _ _ _ _).mpr ⟨(valve_iff _).mpr valve_descent, hM⟩⟩)
+
+/-- **The reviewed development, with its implementation.** -/
+def implemented : ImplementedDevelopment (Trace Sig) Trust J JR Cert system endToEnd where
+  development := development
+  implementation := implementation
+  consistent := consistent
+
+/-- **The end-to-end claim.** In each behavior in which the result of
+VeriFast and the platform statements are true: the domain knowledge about the
+lander and the valve gives the requirements of the mission. No statement
+about the code is a hypothesis. -/
+theorem final (m : M) (tool : Models.satisfies m (⟨vf⟩ : Trust))
+    (hM : Holds m stmts platform) (hW : Holds m stmts (W ∪ {↑Engine.valve})) :
+    Holds m stmts system.R :=
+  implemented.sound m
+    (by change ∀ t ∈ development.trusted Trust, _; rw [trusted]; simp)
+    tool hM (endToEnd_W ▸ hW)
 
 /-- info: 'Lander.Reviewed.final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms final
-
-theorem trustedRealizable : development.trustedRealizable = {⟨code⟩} := by
-  simp [development, Development.trustedRealizable, Justifies.trusted]
 
 end Reviewed
 
@@ -191,11 +346,10 @@ end Reviewed
 The two developments have the same requirements. They differ in what a
 person must accept. -/
 
-/-- The review took out two assumptions: the false statement about the
-sensor, and the initial value of the latch, because the new code has no
-latch. -/
+/-- The review took the false statement about the sensor out of the domain
+knowledge. -/
 theorem review_removed : Naive.endToEnd.W \ Reviewed.endToEnd.W =
-    {↑Landing.reads_only_on_contact, ↑Tool.latch_init} := by
+    {↑Landing.reads_only_on_contact} := by
   decide
 
 /-- The review added the two statements about the legs that the tests
@@ -204,9 +358,18 @@ theorem review_added : Reviewed.endToEnd.W \ Naive.endToEnd.W =
     {↑Landing.spurious_at_deploy, ↑Landing.deploys_high} := by
   decide
 
-/-- The two developments trust a different result of VeriFast each. -/
-theorem trusted_differ : Naive.development.trusted Trust ≠ Reviewed.development.trusted Trust := by
-  rw [Naive.trusted, Reviewed.trusted]
+/-- The platform lost one assumption: the initial value of the latch,
+because the new code has no latch. -/
+theorem platform_removed : Naive.platform \ Reviewed.platform = {↑Tool.latch_init} := by
+  decide
+
+/-- The platform got no new assumption. -/
+theorem platform_added : Reviewed.platform \ Naive.platform = ∅ := by
+  decide
+
+/-- The two implementations trust a different result of VeriFast each. -/
+theorem tool_results_differ :
+    Naive.implementation.result ≠ Reviewed.implementation.result := by
   decide
 
 end Lander

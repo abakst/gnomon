@@ -22,7 +22,7 @@ local macro "unfold_lander" : tactic => `(tactic|
     holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
     stmts, Table.sum, Landing.stmt, Mission.stmt, Latch.stmt, Filter.stmt, Engine.stmt,
-    LatchCmd.stmt, FilterCmd.stmt, Observation.stmt, Tool.stmt, Code.stmt, Contract.stmt, stmt,
+    LatchCmd.stmt, FilterCmd.stmt, Observation.stmt, Tool.stmt, Contract.stmt, stmt,
     latchFirst, latchStep, latchCommand, filterCommand,
     contactReads, landedIsLow, staysLanded, lowStays, readsOnlyOnContact, spuriousAtDeploy, deploysHigh,
     noEarlyCutoff, cutoffAfterLanding, cutsAfterReading, cutsOnlyLow, waitsForReading,
@@ -376,45 +376,12 @@ theorem reviewed_software_nonVacuous : Reviewed.software.NonVacuous (B := Trace 
   ⟨⟨noInformal, hover⟩, (valve_iff _).mpr valve_hover,
     fun h => hover_not_filtering _ (.inl rfl) ((filter_iff _).mp h)⟩
 
-/-! ## The code -/
+/-! ## What the contracts compute
 
-theorem naive_code_consistent : Naive.code.Consistent (B := Trace Sig) :=
-  ⟨⟨noInformal, calm⟩, by unfold_ltl [Naive.code, holds_union, holds_insert, holds_singleton,
-    KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
-    stmts, Table.sum, Tool.stmt, Code.stmt]; simp [noInformal]⟩
-
-theorem reviewed_code_consistent : Reviewed.code.Consistent (B := Trace Sig) :=
-  ⟨⟨noInformal, descent⟩, by unfold_ltl [Reviewed.code, holds_union, holds_insert,
-    holds_singleton, KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl,
-    Sum.elim_inr, stmts, Table.sum, Tool.stmt, Code.stmt]; simp [noInformal]⟩
-
-/-- `W` alone does not give `R`: each assumption of the tool is true in
-`hover`, and the software never commands the shutdown. The model does not
-know the code. -/
-theorem naive_code_nonVacuous : Naive.code.NonVacuous (B := Trace Sig) :=
-  ⟨⟨noInformal, hover⟩,
-    by unfold_ltl [Naive.code, holds_insert, holds_singleton, KeyIn.lift_left,
-      KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr, stmts, Table.sum,
-      Tool.stmt]; simp [noInformal],
-    fun h => hover_not_latching _ (.inr rfl) ((latchCmd_iff _).mp h)⟩
-
-theorem reviewed_code_nonVacuous : Reviewed.code.NonVacuous (B := Trace Sig) :=
-  ⟨⟨noInformal, hover⟩,
-    by unfold_ltl [Reviewed.code, holds_insert, holds_singleton, KeyIn.lift_left,
-      KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr, stmts, Table.sum,
-      Tool.stmt]; simp [noInformal],
-    fun h => hover_not_filtering _ (.inr rfl) ((filterCmd_iff _).mp h)⟩
-
-theorem naive_code_assumed : Certificate.assumed Naive.vf ⊆ Naive.code.W := by decide
-theorem naive_code_proved : Naive.code.R ⊆ Certificate.proved Naive.vf := by decide
-theorem reviewed_code_assumed : Certificate.assumed Reviewed.vf ⊆ Reviewed.code.W := by decide
-theorem reviewed_code_proved : Reviewed.code.R ⊆ Certificate.proved Reviewed.vf := by decide
-
-/-! ## The readings of the contracts
-
-The postcondition of `step` says what `cmd` is at instant `n`. These
-theorems say that the postcondition gives the statements that the
-certificate names. -/
+In `spec.gh`, the command of `latch.c` at instant `n` is
+`low_at(n) && seen_upto(n)`, and the command of `filter.c` is
+`low_at(n) && sensor_at(n)`. These theorems say that a command of that form
+gives the design. The proofs for the contract level use them. -/
 
 /-- The sensor has reported contact at instant `n` or before. In
 `spec.gh` it is `seen_upto(n)`. -/

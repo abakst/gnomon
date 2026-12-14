@@ -50,8 +50,18 @@ Each development has three levels:
   (`R`).
 - `software`: the engine valve (`W`), the commands of the flight software
   (`S`), and the `S` of `system` (`R`).
-- `code`: what VeriFast assumed (`W`), the C file (`S`), and the `S` of
-  `software` (`R`).
+- `contract`: the contract of the function `step` of the C file (`S`), and
+  the `S` of `software` (`R`). Its `W` is empty. The contract is the
+  postcondition of `step`, as formulas.
+
+Each claim of the three levels has a proof in Lean.
+
+## The implementation
+
+The C file is not a level, and it is not a statement. It is in the
+implementation of the contract (`Examples/Lander.lean`): the program, the
+platform that VeriFast assumed (`Tool`), and the certificate of VeriFast,
+which names the contract as what the tool proved.
 
 ## Simplifications
 
@@ -413,7 +423,9 @@ def Observation.stmt : Table Observation (Stmt Sig (Ltl Sig))
       (cited "In a test of the legs, the touchdown sensor reported contact while the legs deployed, without contact."
         "JPL D-18709, p. 118: in two deployment tests of a 2001 lander, the transients were 12, 26.5 and 7.3 ms, and 16, 12 and 25 ms; each test 'would have resulted in a premature descent engine thrust termination'.")
 
-/-- What connects the model to the tool. The statements are informal. -/
+/-- The platform: what the program runs on, as VeriFast assumed it. The
+statements are informal. They are not domain knowledge about the lander, so
+they are in no `W`. They are in the platform of an implementation. -/
 inductive Tool where
   /-- How the C program and the ghost state of VeriFast are an instant. -/
   | harness
@@ -444,24 +456,6 @@ def Tool.stmt : Table Tool (Stmt Sig (Ltl Sig))
     ⟨(cited "The flight computer runs C as VeriFast models it."
       "Not from the report: it is the trust in VeriFast."),
      .atom (.informal ⟨"c_semantics", ⟨"VeriFast 26.10, symbolic execution of C"⟩, {.cmd}⟩)⟩
-
-/-- The code. The specification of the last level is the file itself. -/
-inductive Code where
-  | latch_c
-  | filter_c
-  deriving DecidableEq, Repr
-
-instance : KeyName Code := .ofRepr
-
-def Code.stmt : Table Code (Stmt Sig (Ltl Sig))
-  | .latch_c =>
-    ⟨(cited "The software runs the function step of latch.c."
-      "Not from the report: latch.c is written for this example, after the logic of Figure 7-8 (p. 115-117) without the health test. It is not the flight code."),
-     .atom (.informal ⟨"latch_c", ⟨"latch.c"⟩, {.cmd, .sensor, .low}⟩)⟩
-  | .filter_c =>
-    ⟨(cited "The software runs the function step of filter.c."
-      "Not from the report: filter.c is written for this example, after the Mars 2001 correction (p. 116). It is not the flight code."),
-     .atom (.informal ⟨"filter_c", ⟨"filter.c"⟩, {.cmd, .sensor, .low}⟩)⟩
 
 /-! # Level 3: the contract
 
@@ -513,15 +507,14 @@ def Contract.stmt : Table Contract (Stmt Sig (Ltl Sig))
 /-! # The table of the development -/
 
 abbrev K : Type :=
-  Landing ⊕ Mission ⊕ Latch ⊕ Filter ⊕ Engine ⊕ LatchCmd ⊕ FilterCmd ⊕ Observation ⊕ Tool ⊕ Code ⊕
-    Contract
+  Landing ⊕ Mission ⊕ Latch ⊕ Filter ⊕ Engine ⊕ LatchCmd ⊕ FilterCmd ⊕ Observation ⊕ Tool ⊕ Contract
 
 /-- Lean can decide if two keys are the same. -/
 instance : DecidableEq K := KeyEq.dec
 
 abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=
   Landing.stmt ⊕ₜ Mission.stmt ⊕ₜ Latch.stmt ⊕ₜ Filter.stmt ⊕ₜ Engine.stmt ⊕ₜ LatchCmd.stmt ⊕ₜ
-    FilterCmd.stmt ⊕ₜ Observation.stmt ⊕ₜ Tool.stmt ⊕ₜ Code.stmt ⊕ₜ
+    FilterCmd.stmt ⊕ₜ Observation.stmt ⊕ₜ Tool.stmt ⊕ₜ
     Contract.stmt
 
 /-! # Classes -/
@@ -569,11 +562,13 @@ abbrev Cert : Type := VerifierCertificate K
 
 abbrev Trust : Type := ToolResult stmts Cert
 
+/-- The evidence for adequacy of a level: a proof in Lean. -/
 abbrev J : Justification (Problem stmts) :=
-  fun P => ByProof (Structure Sig (Trace Sig)) P ⊕ ByCertificate Cert P
+  fun P => ByProof (Structure Sig (Trace Sig)) P
 
+/-- The evidence for realizability of a level: a proof in Lean. -/
 abbrev JR : Justification (RealizabilityClaim stmts) :=
-  fun c => ByProof (Interpretation Sig (Trace Sig)) c ⊕ ByText c
+  fun c => ByProof (Interpretation Sig (Trace Sig)) c
 
 /-! # The naive development -/
 
@@ -604,27 +599,27 @@ def software : Problem stmts where
   R_scope := by decide
   S_scope := by decide
 
-def code : Problem stmts where
-  name := "naive_code"
-  W := {↑Tool.harness, ↑Tool.drivers, ↑Tool.latch_init, ↑Tool.c_semantics}
-  S := {↑Code.latch_c}
+/-- The contract level. The specification is the contract of `step`. The
+requirement is the specification of `software`. `W` is empty: the contract
+is about the sensor and the radar as the software sees them, and the level
+needs no domain knowledge. -/
+def contract : Problem stmts where
+  name := "naive_contract"
+  W := ∅
+  S := {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd}
   R := {↑LatchCmd.cmd_after_reading, ↑LatchCmd.cmd_only_low, ↑LatchCmd.cmd_waits_for_reading}
-  phenomenonClass := softwareClass
+  phenomenonClass := contractClass
   W_scope := by decide
   R_scope := by decide
   S_scope := by decide
 
-/-- The certificate of VeriFast for `latch.c`. A person writes the readings.
-
-- `step` is the entry point. The tool assumed its precondition: the latch
-  holds the reports of the earlier cycles. It proved its postcondition: the
-  command of this cycle, and the latch for the next cycle.
-- `read_sensor`, `below_40m` and `engine_cutoff` have no body. The tool
-  assumed their postconditions. -/
+/-- The certificate of VeriFast for `latch.c`, with the contract as the
+reading of `step`. What the tool proved is the postcondition, not a
+consequence of it. -/
 def vf : Cert where
   entry_proved := [
     ⟨"step", [Tool.latch_init],
-      [LatchCmd.cmd_after_reading, LatchCmd.cmd_only_low, LatchCmd.cmd_waits_for_reading]⟩]
+      [Contract.latch_first, Contract.latch_step, Contract.latch_cmd]⟩]
   extern_assumed := [
     ⟨"read_sensor", [], [Tool.drivers]⟩,
     ⟨"below_40m", [], [Tool.drivers]⟩,
@@ -665,20 +660,25 @@ def software : Problem stmts where
   R_scope := by decide
   S_scope := by decide
 
-def code : Problem stmts where
-  name := "reviewed_code"
-  W := {↑Tool.harness, ↑Tool.drivers, ↑Tool.c_semantics}
-  S := {↑Code.filter_c}
+/-- The contract level. The specification is the contract of `step`. The
+requirement is the specification of `software`. `W` is empty: the contract
+is about the sensor and the radar as the software sees them, and the level
+needs no domain knowledge. -/
+def contract : Problem stmts where
+  name := "reviewed_contract"
+  W := ∅
+  S := {↑Contract.filter_cmd}
   R := {↑FilterCmd.cmd_on_reading, ↑FilterCmd.cmd_only_on_reading}
-  phenomenonClass := softwareClass
+  phenomenonClass := contractClass
   W_scope := by decide
   R_scope := by decide
   S_scope := by decide
 
-/-- The certificate of VeriFast for `filter.c`. -/
+/-- The certificate of VeriFast for `filter.c`, with the contract as the
+reading of `step`. -/
 def vf : Cert where
   entry_proved := [
-    ⟨"step", [], [FilterCmd.cmd_on_reading, FilterCmd.cmd_only_on_reading]⟩]
+    ⟨"step", [], [Contract.filter_cmd]⟩]
   extern_assumed := [
     ⟨"read_sensor", [], [Tool.drivers]⟩,
     ⟨"below_40m", [], [Tool.drivers]⟩,
@@ -725,68 +725,5 @@ def filterNaive : Problem stmts where
   S_scope := by decide
 
 end Candidate
-
-/-! # The contract level
-
-The specification is the contract of `step`. The requirement is the
-specification of `software`. `W` is empty: the contract is about the sensor
-and the radar as the software sees them, and the level needs no domain
-knowledge. -/
-
-namespace Naive
-
-def contract : Problem stmts where
-  name := "naive_contract"
-  W := ∅
-  S := {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd}
-  R := {↑LatchCmd.cmd_after_reading, ↑LatchCmd.cmd_only_low, ↑LatchCmd.cmd_waits_for_reading}
-  phenomenonClass := contractClass
-  W_scope := by decide
-  R_scope := by decide
-  S_scope := by decide
-
-/-- The certificate of VeriFast for `latch.c`, with the contract as the
-reading of `step`. What the tool proved is the postcondition, not a
-consequence of it. -/
-def vfContract : Cert where
-  entry_proved := [
-    ⟨"step", [Tool.latch_init],
-      [Contract.latch_first, Contract.latch_step, Contract.latch_cmd]⟩]
-  extern_assumed := [
-    ⟨"read_sensor", [], [Tool.drivers]⟩,
-    ⟨"below_40m", [], [Tool.drivers]⟩,
-    ⟨"engine_cutoff", [], []⟩]
-  other := []
-  context := [Tool.harness, Tool.c_semantics]
-  description := "VeriFast 26.10 on latch.c, with harness.h and spec.gh"
-
-end Naive
-
-namespace Reviewed
-
-def contract : Problem stmts where
-  name := "reviewed_contract"
-  W := ∅
-  S := {↑Contract.filter_cmd}
-  R := {↑FilterCmd.cmd_on_reading, ↑FilterCmd.cmd_only_on_reading}
-  phenomenonClass := contractClass
-  W_scope := by decide
-  R_scope := by decide
-  S_scope := by decide
-
-/-- The certificate of VeriFast for `filter.c`, with the contract as the
-reading of `step`. -/
-def vfContract : Cert where
-  entry_proved := [
-    ⟨"step", [], [Contract.filter_cmd]⟩]
-  extern_assumed := [
-    ⟨"read_sensor", [], [Tool.drivers]⟩,
-    ⟨"below_40m", [], [Tool.drivers]⟩,
-    ⟨"engine_cutoff", [], []⟩]
-  other := []
-  context := [Tool.harness, Tool.c_semantics]
-  description := "VeriFast 26.10 on filter.c, with harness.h and spec.gh"
-
-end Reviewed
 
 end Lander
