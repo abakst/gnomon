@@ -285,11 +285,8 @@ def Code.stmt : Table Code (Stmt Sig (Ltl Sig))
 /-- The keys of all statements: the sum of the keys of each subject. -/
 abbrev K : Type := Terminal ⊕ Calls ⊕ Shown ⊕ Platform ⊕ Steps ⊕ Tool ⊕ Code
 
-set_option synthInstance.maxSize 4096 in
-/-- Lean can decide if two keys are the same. The search for this instance is
-large for a sum of many types, so it is made one time, here, with a larger
-limit. -/
-instance : DecidableEq K := inferInstance
+/-- Lean can decide if two keys are the same. -/
+instance : DecidableEq K := KeyEq.dec
 
 /-- The table of the development: the join of the tables of each subject. -/
 abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=

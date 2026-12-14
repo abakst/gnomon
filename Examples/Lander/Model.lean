@@ -464,8 +464,8 @@ def Code.stmt : Table Code (Stmt Sig (Ltl Sig))
 abbrev K : Type :=
   Landing ⊕ Mission ⊕ Latch ⊕ Filter ⊕ Engine ⊕ LatchCmd ⊕ FilterCmd ⊕ Observation ⊕ Tool ⊕ Code
 
-set_option synthInstance.maxSize 8192 in
-instance : DecidableEq K := inferInstance
+/-- Lean can decide if two keys are the same. -/
+instance : DecidableEq K := KeyEq.dec
 
 abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=
   Landing.stmt ⊕ₜ Mission.stmt ⊕ₜ Latch.stmt ⊕ₜ Filter.stmt ⊕ₜ Engine.stmt ⊕ₜ LatchCmd.stmt ⊕ₜ

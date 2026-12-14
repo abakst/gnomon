@@ -21,16 +21,22 @@ types of keys, so the keys of two parts cannot clash.
 - `Table.Sub t₁ t₂`: `t₁` is a part of `t₂`: a key of `t₁` has the same value
   in `t₂`.
 - `KeyName K`: each key has a name, for reports.
+- `KeyEq K`: Lean can decide if two keys are the same.
 
-## A limit of Lean
+## Equality of the keys of a sum
 
-For a sum of many types of keys, the search for `DecidableEq` of the sum
-becomes too large (the size is two times larger for each type), and Lean
-stops it. Seven types are too many. Declare the instance one time, with a
-larger limit, where the type of keys is defined:
+Declare the instance one time, where the type of keys is defined:
 
-    set_option synthInstance.maxSize 4096 in
-    instance : DecidableEq K := inferInstance
+    instance : DecidableEq K := KeyEq.dec
+
+Do not use `inferInstance` there. `DecidableEq K` is a function type,
+`(a b : K) → Decidable (a = b)`. The search for the instance of a sum solves
+each part two times: one time as it is, and one time below the arguments
+`a b`. The size of the answer is thus two times larger for each type of the
+sum, and with seven types Lean stops the search
+(`synthInstance.maxSize`). `KeyEq` is a class that is not a function type,
+so each part is solved one time. The instance that it gives for a sum is the
+standard one, `instDecidableEqSum`.
 
 ## Mathlib
 
@@ -112,6 +118,27 @@ def _root_.Finset.lift {K₁ : Type} (K₂ : Type) [KeyIn K₁ K₂] (s : Finset
 @[simp] theorem _root_.Finset.mem_lift {K₁ K₂ : Type} [KeyIn K₁ K₂] (s : Finset K₁) (k : K₁) :
     (KeyIn.lift k : K₂) ∈ s.lift K₂ ↔ k ∈ s := by
   simp [Finset.lift, KeyIn.lift]
+
+/-! ## Equality of keys -/
+
+/-- Lean can decide if two keys are the same. The class has the same content
+as `DecidableEq K`. It is not a function type, so the search for the instance
+of a sum of many types stays small. -/
+class KeyEq (K : Type) where
+  dec : DecidableEq K
+
+/-- A type with `DecidableEq`, such as an enumeration that derives it. -/
+instance (priority := low) KeyEq.ofDecidableEq {K : Type} [DecidableEq K] : KeyEq K :=
+  ⟨inferInstance⟩
+
+/-- Two keys of a sum are the same if they are in the same part and are the
+same there. -/
+instance KeyEq.sum {K₁ K₂ : Type} [KeyEq K₁] [KeyEq K₂] : KeyEq (K₁ ⊕ K₂) :=
+  ⟨@instDecidableEqSum _ _ KeyEq.dec KeyEq.dec⟩
+
+/-- The instance for a sum is the standard one. -/
+example {K₁ K₂ : Type} [DecidableEq K₁] [DecidableEq K₂] :
+    (KeyEq.dec : DecidableEq (K₁ ⊕ K₂)) = instDecidableEqSum := rfl
 
 /-! ## Names of keys -/
 
