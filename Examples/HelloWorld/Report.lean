@@ -38,13 +38,13 @@ def standalone (json : Lean.Json) : IO String := do
 def main (args : List String) : IO Unit := do
   let title := "hello_world"
   match args with
-  | [] => IO.print (development.report Trust title)
+  | [] => IO.print (completed.report title)
   | file :: _ =>
     let path := System.FilePath.mk file
     let text ← match path.extension with
-      | some "json" => pure ((development.reportJson Trust title).pretty ++ "\n")
-      | some "html" => standalone (development.reportJson Trust title)
-      | _ => pure (development.report Trust title)
+      | some "json" => pure ((completed.reportJson title).pretty ++ "\n")
+      | some "html" => standalone (completed.reportJson title)
+      | _ => pure (completed.report title)
     if let some dir := path.parent then
       IO.FS.createDirAll dir
     IO.FS.writeFile path text

@@ -43,12 +43,11 @@ def main (args : List String) : IO UInt32 := do
   match args with
   | "naive" :: rest =>
     let title := "lander (naive)"
-    write title (Naive.development.report Trust title) (Naive.development.reportJson Trust title) rest
+    write title (Naive.completed.report title) (Naive.completed.reportJson title) rest
     return 0
   | "reviewed" :: rest =>
     let title := "lander (reviewed)"
-    write title (Reviewed.development.report Trust title)
-      (Reviewed.development.reportJson Trust title) rest
+    write title (Reviewed.completed.report title) (Reviewed.completed.reportJson title) rest
     return 0
   | _ =>
     IO.eprintln "usage: Report.lean (naive | reviewed) [file]"

@@ -347,6 +347,104 @@ function topSection(title, open) {
   return { section: s, body: f.body };
 }
 
+// A part of the review: a title, for whom it is, and a note.
+function reviewPart(title, who, note) {
+  const f = fold([span("kind", title), span("text", who)], true);
+  if (note) f.body.append(el("div", "note", note));
+  return f;
+}
+
+// A group of trusted items, each with the claim that uses it.
+function trustUses(title, list) {
+  const n = list.reduce((k, u) => k + u.items.length, 0);
+  const f = fold([span("tag trust", title), span("count", "(" + n + ")")], true);
+  if (n === 0) f.body.append(el("div", "note", "(nothing)"));
+  for (const u of list) {
+    f.body.append(el("div", "note", "In the claim " + u.claim + ":"));
+    for (const x of u.items) f.body.append(trustedItem(x));
+  }
+  return f.details;
+}
+
+// The review: all that a person must accept, with a part for each kind of
+// reviewer.
+function review(r) {
+  const top = topSection("Review: all that a person must accept", true);
+  top.body.append(el("div", "note", "The claim: " + r.claim));
+
+  const m = reviewPart("1. The model", "for the experts of the domain",
+    "Does the model say what is true of the world, and what the system must do?");
+  const des = fold([span("kind", "designations"), span("text", "how a person recognizes each phenomenon"),
+    span("count", "(" + r.model.phenomena.length + ")")], true);
+  const table = el("table");
+  for (const p of r.model.phenomena) {
+    const tr = el("tr");
+    tr.append(el("td", null, p.name), el("td", null, p.designation));
+    table.append(tr);
+  }
+  des.body.append(table);
+  m.body.append(des.details);
+  m.body.append(statements("requirements", "R", r.model.requirements, true));
+  for (const L of r.model.levels) {
+    const f = fold([span("tag W", "W"), span("kind", "domain knowledge of the level " + L.name),
+      span("count", "(" + L.W.length + ")")], true);
+    f.body.append(classes(L));
+    if (L.W.length === 0) f.body.append(el("div", "note", "(nothing more than the levels above)"));
+    for (const s of L.W) f.body.append(statement(s));
+    m.body.append(f.details);
+  }
+
+  const p = reviewPart("2. The programs and the platform", "for the experts of the software",
+    "Does each program have the contract that the model says, and is the platform as the tool assumed it?");
+  if (r.programs.implementations.length === 0) p.body.append(el("div", "note", "Programs: (none)"));
+  for (const I of r.programs.implementations) {
+    const f = fold([span("kind", "program"), span("name", I.program)], true);
+    const sp = fold([span("tag S", "S"), span("kind", "it implements"), span("count", "(" + I.specification.length + ")")], true);
+    sp.body.append(el("div", "note", "Compare these statements with the annotations of the program."));
+    for (const s of I.specification) sp.body.append(statement(s));
+    const pl = fold([span("kind", "it runs on a platform of which these are true"), span("count", "(" + I.platform.length + ")")], true);
+    if (I.platform.length === 0) pl.body.append(el("div", "note", "(none)"));
+    for (const s of I.platform) pl.body.append(statement(s));
+    f.body.append(sp.details, pl.details, certificateDetail(I.detail));
+    p.body.append(f.details);
+  }
+  const un = fold([span("tag S", "S"), span("kind", "specification with no implementation"),
+    span("count", "(" + r.programs.unimplemented.length + ")")], true);
+  un.body.append(el("div", "note", r.programs.unimplemented.length === 0
+    ? "(nothing)" : "A person accepts that the machine satisfies these statements."));
+  for (const s of r.programs.unimplemented) un.body.append(statement(s));
+  p.body.append(un.details);
+
+  const t = reviewPart("3. Trust", "the tools, and the claims that nobody proves",
+    "Nobody proves these items. The end-to-end claim is true if they are true.");
+  const tools = fold([span("tag trust", "results of the tools of the implementations"),
+    span("count", "(" + r.trust.tools.length + ")")], true);
+  if (r.trust.tools.length === 0) tools.body.append(el("div", "note", "(nothing)"));
+  for (const x of r.trust.tools) {
+    tools.body.append(el("div", "note", "For " + x.program + ":"));
+    tools.body.append(trustedItem(x.result));
+  }
+  t.body.append(tools.details, trustUses("by the evidence for adequacy", r.trust.adequacy),
+    trustUses("by the evidence for realizability", r.trust.realizability));
+
+  const c = reviewPart("4. Checked by Lean", "no review is necessary", null);
+  const ul = el("ul");
+  const list = (ns) => ns.length === 0 ? "(none)" : ns.join(", ");
+  for (const line of [
+    "Adequate, with no trust: " + list(r.checked.adequate),
+    "Realizable, with no trust: " + list(r.checked.realizable),
+    "Each level is consistent and is not vacuous.",
+    "The cuts: the levels together give the end-to-end claim.",
+    "The end-to-end claim is not empty: a behavior satisfies all its hypotheses.",
+    "Each tool assumed only platform statements, and proved the statements that its program implements."])
+    ul.append(el("li", "note", line));
+  c.body.append(ul);
+  c.details.open = false;
+
+  top.body.append(m.details, p.details, t.details, c.details);
+  return top.section;
+}
+
 function render(report) {
   const root = document.getElementById("root");
   root.textContent = "";
@@ -394,22 +492,13 @@ function render(report) {
   dev.body.append(sw, view);
   select(true);
 
-  const tr = topSection("Trusted", true);
-  const ta = fold([span("tag trust", "adequacy"), span("count", "(" + report.trusted.adequacy.length + ")")], true);
-  if (report.trusted.adequacy.length === 0) ta.body.append(el("div", "note", "(nothing)"));
-  for (const x of report.trusted.adequacy) ta.body.append(trustedItem(x));
-  const trl = fold([span("tag trust", "realizability"), span("count", "(" + report.trusted.realizability.length + ")")], true);
-  if (report.trusted.realizability.length === 0) trl.body.append(el("div", "note", "(nothing)"));
-  for (const x of report.trusted.realizability) trl.body.append(trustedItem(x));
-  tr.body.append(ta.details, trl.details);
-
-  root.append(ph.section, st.section, pr.section, ad.section, dev.section, tr.section);
+  root.append(review(report.review), ph.section, st.section, pr.section, ad.section, dev.section);
 }
 
 // ---- loading ----
 function show(report) {
-  if (!report || report.schema !== "dark-corners-report/4") {
-    alert("This file is not a report with the schema dark-corners-report/4.");
+  if (!report || report.schema !== "dark-corners-report/5") {
+    alert("This file is not a report with the schema dark-corners-report/5.");
     return;
   }
   render(report);
