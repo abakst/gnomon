@@ -22,12 +22,11 @@ local macro "unfold_lander" : tactic => `(tactic|
     holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
     stmts, Table.sum, Landing.stmt, Mission.stmt, Latch.stmt, Filter.stmt, Engine.stmt,
-    LatchCmd.stmt, FilterCmd.stmt, Observation.stmt, Tool.stmt, Contract.stmt, stmt,
+    Observation.stmt, Tool.stmt, Contract.stmt, stmt,
     latchFirst, latchStep, latchCommand, filterCommand,
     contactReads, landedIsLow, staysLanded, lowStays, readsOnlyOnContact, spuriousAtDeploy, deploysHigh,
     noEarlyCutoff, cutoffAfterLanding, cutsAfterReading, cutsOnlyLow, waitsForReading,
-    cutsOnReading, cutsOnlyOnReading, valve, cmdAfterReading, cmdOnlyLow, cmdWaitsForReading,
-    cmdOnReading, cmdOnlyOnReading, deployTest] at *)
+    cutsOnReading, cutsOnlyOnReading, valve, deployTest] at *)
 
 /-! ## The statements in ordinary Lean -/
 
@@ -85,18 +84,6 @@ theorem latch_iff :
 theorem filter_iff :
     Holds m stmts {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading} ↔
       Filtering m.behavior .cutoff := by
-  unfold_lander
-  exact ⟨fun ⟨a, o⟩ => ⟨a, o⟩, fun ⟨a, o⟩ => ⟨a, o⟩⟩
-
-theorem latchCmd_iff :
-    Holds m stmts {↑LatchCmd.cmd_after_reading, ↑LatchCmd.cmd_only_low,
-      ↑LatchCmd.cmd_waits_for_reading} ↔ Latching m.behavior .cmd := by
-  unfold_lander
-  exact ⟨fun ⟨a, o, w⟩ => ⟨a, o, w⟩, fun ⟨a, o, w⟩ => ⟨a, o, w⟩⟩
-
-theorem filterCmd_iff :
-    Holds m stmts {↑FilterCmd.cmd_on_reading, ↑FilterCmd.cmd_only_on_reading} ↔
-      Filtering m.behavior .cmd := by
   unfold_lander
   exact ⟨fun ⟨a, o⟩ => ⟨a, o⟩, fun ⟨a, o⟩ => ⟨a, o⟩⟩
 
@@ -348,40 +335,12 @@ theorem reviewed_system_nonVacuous : Reviewed.system.NonVacuous (B := Trace Sig)
   ⟨⟨noInformal, hover⟩, (reviewedW_iff _).mpr reviewed_hover,
     fun h => hover_not_requirements ((mission_iff _).mp h)⟩
 
-/-! ## The software -/
-
-theorem naive_software_adequate : Naive.software.Adequate (B := Trace Sig) :=
-  adequate_of_holds fun m h => by
-    rw [holds_union] at h
-    exact (latch_iff m).mpr (((latchCmd_iff m).mp h.2).through_valve ((valve_iff m).mp h.1))
-
-theorem reviewed_software_adequate : Reviewed.software.Adequate (B := Trace Sig) :=
-  adequate_of_holds fun m h => by
-    rw [holds_union] at h
-    exact (filter_iff m).mpr (((filterCmd_iff m).mp h.2).through_valve ((valve_iff m).mp h.1))
-
-theorem naive_software_consistent : Naive.software.Consistent (B := Trace Sig) :=
-  ⟨⟨noInformal, calm⟩, (holds_union _ _ _ _).mpr
-    ⟨(valve_iff _).mpr valve_calm, (latchCmd_iff _).mpr (latching_calm _ (.inr rfl))⟩⟩
-
-theorem reviewed_software_consistent : Reviewed.software.Consistent (B := Trace Sig) :=
-  ⟨⟨noInformal, descent⟩, (holds_union _ _ _ _).mpr
-    ⟨(valve_iff _).mpr valve_descent, (filterCmd_iff _).mpr (filtering_descent _ (.inr rfl))⟩⟩
-
-theorem naive_software_nonVacuous : Naive.software.NonVacuous (B := Trace Sig) :=
-  ⟨⟨noInformal, hover⟩, (valve_iff _).mpr valve_hover,
-    fun h => hover_not_latching _ (.inl rfl) ((latch_iff _).mp h)⟩
-
-theorem reviewed_software_nonVacuous : Reviewed.software.NonVacuous (B := Trace Sig) :=
-  ⟨⟨noInformal, hover⟩, (valve_iff _).mpr valve_hover,
-    fun h => hover_not_filtering _ (.inl rfl) ((filter_iff _).mp h)⟩
-
 /-! ## What the contracts compute
 
 In `spec.gh`, the command of `latch.c` at instant `n` is
 `low_at(n) && seen_upto(n)`, and the command of `filter.c` is
 `low_at(n) && sensor_at(n)`. These theorems say that a command of that form
-gives the design. The proofs for the contract level use them. -/
+gives the design. The proofs for the software level use them. -/
 
 /-- The sensor has reported contact at instant `n` or before. In
 `spec.gh` it is `seen_upto(n)`. -/
@@ -530,18 +489,6 @@ theorem software_envFeasible (P : Problem stmts) (hW : P.W = {↑Engine.valve})
   · rw [hW]
     exact (valve_iff _).mpr fun n => by simp
 
-theorem naive_software_realizable (i : Interpretation Sig (Trace Sig)) :
-    Naive.software.RealizableAt i := fun b _ =>
-  ⟨⟨_, agree_put _ b .cmd _ (by decide),
-      (latchCmd_iff _).mpr (latching_put b .cmd (by decide) (by decide))⟩,
-    software_envFeasible _ rfl rfl i b⟩
-
-theorem reviewed_software_realizable (i : Interpretation Sig (Trace Sig)) :
-    Reviewed.software.RealizableAt i := fun b _ =>
-  ⟨⟨_, agree_put _ b .cmd _ (by decide),
-      (filterCmd_iff _).mpr (filtering_put b .cmd (by decide) (by decide))⟩,
-    software_envFeasible _ rfl rfl i b⟩
-
 /-! ## The test of the legs -/
 
 /-- The test of the legs falsifies the naive `W`. -/
@@ -562,11 +509,11 @@ theorem deploy_test_fits_reviewed :
   unfold_lander
   exact ⟨0, by simp [descent]⟩
 
-/-! ## The contract
+/-! ## The software
 
-The contract of `step` is the specification of the last level. These
-theorems say that the contract gives the specification of `software`, and
-that a machine can satisfy it. -/
+The specification of `software` is the contract of `step`. These theorems
+say that the contract, through the valve, gives the specification of
+`system`, and that a machine can satisfy the contract. -/
 
 structure LatchContract (t : Trace Sig) : Prop where
   first : t 0 .indicated = true ↔ t 0 .sensor = true
@@ -627,31 +574,33 @@ theorem filterContract_descent : FilterContract descent := by
   simp [descent]
   omega
 
-theorem naive_contract_adequate : Naive.contract.Adequate (B := Trace Sig) :=
+theorem naive_software_adequate : Naive.software.Adequate (B := Trace Sig) :=
   adequate_of_holds fun m h => by
     rw [holds_union] at h
-    exact (latchCmd_iff m).mpr ((latchContract_iff m).mp h.2).latching
+    exact (latch_iff m).mpr
+      (((latchContract_iff m).mp h.2).latching.through_valve ((valve_iff m).mp h.1))
 
-theorem reviewed_contract_adequate : Reviewed.contract.Adequate (B := Trace Sig) :=
+theorem reviewed_software_adequate : Reviewed.software.Adequate (B := Trace Sig) :=
   adequate_of_holds fun m h => by
     rw [holds_union] at h
-    exact (filterCmd_iff m).mpr ((filterContract_iff m).mp h.2).filtering
+    exact (filter_iff m).mpr
+      (((filterContract_iff m).mp h.2).filtering.through_valve ((valve_iff m).mp h.1))
 
-theorem naive_contract_consistent : Naive.contract.Consistent (B := Trace Sig) :=
+theorem naive_software_consistent : Naive.software.Consistent (B := Trace Sig) :=
   ⟨⟨noInformal, calm⟩, (holds_union _ _ _ _).mpr
-    ⟨by simp [Naive.contract, Holds], (latchContract_iff _).mpr latchContract_calm⟩⟩
+    ⟨(valve_iff _).mpr valve_calm, (latchContract_iff _).mpr latchContract_calm⟩⟩
 
-theorem reviewed_contract_consistent : Reviewed.contract.Consistent (B := Trace Sig) :=
+theorem reviewed_software_consistent : Reviewed.software.Consistent (B := Trace Sig) :=
   ⟨⟨noInformal, descent⟩, (holds_union _ _ _ _).mpr
-    ⟨by simp [Reviewed.contract, Holds], (filterContract_iff _).mpr filterContract_descent⟩⟩
+    ⟨(valve_iff _).mpr valve_descent, (filterContract_iff _).mpr filterContract_descent⟩⟩
 
-theorem naive_contract_nonVacuous : Naive.contract.NonVacuous (B := Trace Sig) :=
-  ⟨⟨noInformal, hover⟩, by simp [Naive.contract, Holds],
-    fun h => hover_not_latching _ (.inr rfl) ((latchCmd_iff _).mp h)⟩
+theorem naive_software_nonVacuous : Naive.software.NonVacuous (B := Trace Sig) :=
+  ⟨⟨noInformal, hover⟩, (valve_iff _).mpr valve_hover,
+    fun h => hover_not_latching _ (.inl rfl) ((latch_iff _).mp h)⟩
 
-theorem reviewed_contract_nonVacuous : Reviewed.contract.NonVacuous (B := Trace Sig) :=
-  ⟨⟨noInformal, hover⟩, by simp [Reviewed.contract, Holds],
-    fun h => hover_not_filtering _ (.inr rfl) ((filterCmd_iff _).mp h)⟩
+theorem reviewed_software_nonVacuous : Reviewed.software.NonVacuous (B := Trace Sig) :=
+  ⟨⟨noInformal, hover⟩, (valve_iff _).mpr valve_hover,
+    fun h => hover_not_filtering _ (.inl rfl) ((filter_iff _).mp h)⟩
 
 /-- A machine that satisfies the contract of `latch.c`: the latch is
 `seen_upto`, and the command is `latch_cmd`. -/
@@ -665,27 +614,21 @@ theorem filterContract_put (t : Trace Sig) :
   intro n
   simp [setPhen, filterOut]
 
-/-- A level with an empty `W`: the machine cannot make `W` false. -/
-theorem envFeasible_of_empty (P : Problem stmts) (hW : P.W = ∅)
-    (i : Interpretation Sig (Trace Sig)) (b : Trace Sig) : P.EnvFeasibleAt i b := by
-  intro b' _ _
-  exact ⟨b', fun _ _ _ => rfl, by rw [hW]; simp [Holds]⟩
-
-theorem naive_contract_realizable (i : Interpretation Sig (Trace Sig)) :
-    Naive.contract.RealizableAt i := fun b _ =>
+theorem naive_software_realizable (i : Interpretation Sig (Trace Sig)) :
+    Naive.software.RealizableAt i := fun b _ =>
   ⟨⟨_, by
       intro n p hp
-      have hc : Naive.contract.phenomenonClass p = .ev := (Finset.mem_filter.mp hp).2
+      have hc : Naive.software.phenomenonClass p = .ev := (Finset.mem_filter.mp hp).2
       have h₁ : p ≠ .cmd := fun e => by rw [e] at hc; exact absurd hc (by decide)
       have h₂ : p ≠ .indicated := fun e => by rw [e] at hc; exact absurd hc (by decide)
       exact ((setPhen_other _ _ _ _ _ h₁).trans (setPhen_other _ _ _ _ _ h₂)).symm,
       (latchContract_iff _).mpr (latchContract_put b)⟩,
-    envFeasible_of_empty _ rfl i b⟩
+    software_envFeasible _ rfl rfl i b⟩
 
-theorem reviewed_contract_realizable (i : Interpretation Sig (Trace Sig)) :
-    Reviewed.contract.RealizableAt i := fun b _ =>
+theorem reviewed_software_realizable (i : Interpretation Sig (Trace Sig)) :
+    Reviewed.software.RealizableAt i := fun b _ =>
   ⟨⟨_, agree_put _ b .cmd _ (by decide),
       (filterContract_iff _).mpr (filterContract_put b)⟩,
-    envFeasible_of_empty _ rfl i b⟩
+    software_envFeasible _ rfl rfl i b⟩
 
 end Lander

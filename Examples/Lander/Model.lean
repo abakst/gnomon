@@ -43,18 +43,17 @@ the domain knowledge `W` about the touchdown sensor.
 
 ## Levels
 
-Each development has three levels:
+Each development has two levels:
 
 - `system`: the lander, its legs and its radar (`W`), what the flight
   computer does with the engines (`S`), and the requirements of the mission
   (`R`).
-- `software`: the engine valve (`W`), the commands of the flight software
-  (`S`), and the `S` of `system` (`R`).
-- `contract`: the contract of the function `step` of the C file (`S`), and
-  the `S` of `software` (`R`). Its `W` is empty. The contract is the
-  postcondition of `step`, as formulas.
+- `software`: the engine valve (`W`), the contract of the function `step`
+  of the C file (`S`), and the `S` of `system` (`R`). The contract is the
+  postcondition of `step`, as formulas. It says what the software commands
+  in each cycle.
 
-Each claim of the three levels has a proof in Lean.
+Each claim of the two levels has a proof in Lean.
 
 ## The implementation
 
@@ -241,26 +240,6 @@ and only then. -/
 def valve : Ltl Sig :=
   .always (.action (atom% fun s => s .cutoff = true ↔ s .cmd = true))
 
-/-! ## S, latching design: the commands of the software -/
-
-def cmdAfterReading : Ltl Sig :=
-  .always (.implies (.action (atom% fun s => s .sensor = true))
-    (.always (.action (atom% fun s => s .low = true → s .cmd = true))))
-
-def cmdOnlyLow : Ltl Sig :=
-  .always (.action (atom% fun s => s .cmd = true → s .low = true))
-
-def cmdWaitsForReading : Ltl Sig :=
-  .weakUntil (.action (atom% fun s => s .cmd = false)) (.action (atom% fun s => s .sensor = true))
-
-/-! ## S, filtering design: the commands of the software -/
-
-def cmdOnReading : Ltl Sig :=
-  .always (.action (atom% fun s => s .low = true ∧ s .sensor = true → s .cmd = true))
-
-def cmdOnlyOnReading : Ltl Sig :=
-  .always (.action (atom% fun s => s .cmd = true → s .low = true ∧ s .sensor = true))
-
 /-! # Observations -/
 
 /-- The test of the legs: at some instant the legs deploy, the sensor reports
@@ -374,42 +353,6 @@ def Engine.stmt : Table Engine (Stmt Sig (Ltl Sig))
       (cited "The engines are shut down in a cycle exactly when the software commands the shutdown in that cycle."
         "JPL D-18709, p. 114: 'The descent engines are shut down by a command initiated by the flight software'. The report does not give the delay of the valves: 'in that cycle' is an assumption of the example.")
 
-/-- The latching design, for the software. -/
-inductive LatchCmd where
-  | cmd_after_reading
-  | cmd_only_low
-  | cmd_waits_for_reading
-  deriving DecidableEq, Repr
-
-instance : KeyName LatchCmd := .ofRepr
-
-def LatchCmd.stmt : Table LatchCmd (Stmt Sig (Ltl Sig))
-  | .cmd_after_reading => Lander.stmt cmdAfterReading
-      (cited "After the touchdown sensor has reported contact, the software commands the shutdown in each cycle in which the radar has sensed 40 m."
-        "The command of the software for cuts_after_reading. JPL D-18709, p. 117: 'the flight software does not reset the Indicator State to False: instead, the indicator remains as True'.")
-  | .cmd_only_low => Lander.stmt cmdOnlyLow
-      (cited "The software commands the shutdown only in a cycle in which the radar has sensed 40 m."
-        "The command of the software for cuts_only_low. JPL D-18709, p. 116: the command needs the enable flag, which 'is set to Enabled when the Radar senses 40 meters altitude'.")
-  | .cmd_waits_for_reading => Lander.stmt cmdWaitsForReading
-      (cited "The software does not command the shutdown before the touchdown sensor has reported contact."
-        "The command of the software for waits_for_reading. JPL D-18709, p. 116: 'If the responses to those questions are yes, Descent Engine Thrust Termination is commanded.'")
-
-/-- The filtering design, for the software. -/
-inductive FilterCmd where
-  | cmd_on_reading
-  | cmd_only_on_reading
-  deriving DecidableEq, Repr
-
-instance : KeyName FilterCmd := .ofRepr
-
-def FilterCmd.stmt : Table FilterCmd (Stmt Sig (Ltl Sig))
-  | .cmd_on_reading => Lander.stmt cmdOnReading
-      (cited "In a cycle in which the radar has sensed 40 m and the touchdown sensor reports contact, the software commands the shutdown."
-        "The command of the software for cuts_on_reading. JPL D-18709, p. 116: 'a line of code (Indicator State = False) that the Mars 2001 program added to correct the logic'.")
-  | .cmd_only_on_reading => Lander.stmt cmdOnlyOnReading
-      (cited "The software commands the shutdown only in a cycle in which the radar has sensed 40 m and the touchdown sensor reports contact."
-        "The command of the software for cuts_only_on_reading. JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.'")
-
 /-- What was observed in tests. An observation is not domain knowledge: it is
 a fact that a statement of `W` must permit. -/
 inductive Observation where
@@ -457,10 +400,10 @@ def Tool.stmt : Table Tool (Stmt Sig (Ltl Sig))
       "Not from the report: it is the trust in VeriFast."),
      .atom (.informal ⟨"c_semantics", ⟨"VeriFast 26.10, symbolic execution of C"⟩, {.cmd}⟩)⟩
 
-/-! # Level 3: the contract
+/-! # Level 2: the software, its specification
 
-The postcondition of `step`, as formulas. Each formula is a transcription of
-a line of `Examples/Lander/vf/spec.gh`. The certificate names these
+`S` of the level is the contract of `step`: its postcondition, as formulas.
+Each formula is a transcription of a line of `Examples/Lander/vf/spec.gh`. The certificate names these
 statements as what VeriFast proved.
 
 In `spec.gh`, the postcondition of `step` in `latch.c` is
@@ -500,22 +443,21 @@ def Contract.stmt : Table Contract (Stmt Sig (Ltl Sig))
   | .latch_step => Lander.stmt latchStep
       "At the end of each later cycle, indicated is true exactly when the touchdown sensor reports contact in that cycle or indicated was true at the end of the cycle before. (latch.c: indicated |-> seen_upto(n), case succ)"
   | .latch_cmd => Lander.stmt latchCommand
-      "In each cycle, the software commands the shutdown exactly when the radar reports below 40 m and indicated is true at the end of the cycle. (latch.c: cycle(n, latch_cmd(n)))"
+      "In each cycle, the software commands the shutdown exactly when the radar has sensed 40 m and indicated is true at the end of the cycle. (latch.c: cycle(n, latch_cmd(n)))"
   | .filter_cmd => Lander.stmt filterCommand
-      "In each cycle, the software commands the shutdown exactly when the radar reports below 40 m and the touchdown sensor reports contact. (filter.c: cycle(n, filter_cmd(n)))"
+      "In each cycle, the software commands the shutdown exactly when the radar has sensed 40 m and the touchdown sensor reports contact. (filter.c: cycle(n, filter_cmd(n)))"
 
 /-! # The table of the development -/
 
 abbrev K : Type :=
-  Landing ⊕ Mission ⊕ Latch ⊕ Filter ⊕ Engine ⊕ LatchCmd ⊕ FilterCmd ⊕ Observation ⊕ Tool ⊕ Contract
+  Landing ⊕ Mission ⊕ Latch ⊕ Filter ⊕ Engine ⊕ Observation ⊕ Tool ⊕ Contract
 
 /-- Lean can decide if two keys are the same. -/
 instance : DecidableEq K := KeyEq.dec
 
 abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=
-  Landing.stmt ⊕ₜ Mission.stmt ⊕ₜ Latch.stmt ⊕ₜ Filter.stmt ⊕ₜ Engine.stmt ⊕ₜ LatchCmd.stmt ⊕ₜ
-    FilterCmd.stmt ⊕ₜ Observation.stmt ⊕ₜ Tool.stmt ⊕ₜ
-    Contract.stmt
+  Landing.stmt ⊕ₜ Mission.stmt ⊕ₜ Latch.stmt ⊕ₜ Filter.stmt ⊕ₜ Engine.stmt ⊕ₜ
+    Observation.stmt ⊕ₜ Tool.stmt ⊕ₜ Contract.stmt
 
 /-! # Classes -/
 
@@ -532,22 +474,11 @@ def systemClass : Phen → Class
   | .cmd => .sh
   | .indicated => .sh
 
-/-- At the level of the software, the machine is the software. The engine
-valve is in the environment: it controls the engines, and the software does
-not see them. The command is between the software and the valve. -/
+/-- At the level of the software, the machine is the function `step`. The
+engine valve is in the environment: it controls the engines, and the
+software does not see them. The command is between the software and the
+valve. The latch is a global variable, so the platform can read it. -/
 def softwareClass : Phen → Class
-  | .landed => .eh
-  | .deploying => .eh
-  | .low => .ev
-  | .sensor => .ev
-  | .cutoff => .eh
-  | .cmd => .sv
-  | .indicated => .sh
-
-/-- At the level of the contract, the machine is the function `step`. The
-classes are those of the software, but for the latch: it is a global
-variable, so the platform can read it. -/
-def contractClass : Phen → Class
   | .landed => .eh
   | .deploying => .eh
   | .low => .ev
@@ -589,26 +520,14 @@ def system : Problem stmts where
   R_scope := by decide
   S_scope := by decide
 
+/-- The software level. The specification is the contract of `step`. With
+the valve, it gives the specification of `system`. -/
 def software : Problem stmts where
   name := "naive_software"
   W := {↑Engine.valve}
-  S := {↑LatchCmd.cmd_after_reading, ↑LatchCmd.cmd_only_low, ↑LatchCmd.cmd_waits_for_reading}
+  S := {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd}
   R := {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading}
   phenomenonClass := softwareClass
-  W_scope := by decide
-  R_scope := by decide
-  S_scope := by decide
-
-/-- The contract level. The specification is the contract of `step`. The
-requirement is the specification of `software`. `W` is empty: the contract
-is about the sensor and the radar as the software sees them, and the level
-needs no domain knowledge. -/
-def contract : Problem stmts where
-  name := "naive_contract"
-  W := ∅
-  S := {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd}
-  R := {↑LatchCmd.cmd_after_reading, ↑LatchCmd.cmd_only_low, ↑LatchCmd.cmd_waits_for_reading}
-  phenomenonClass := contractClass
   W_scope := by decide
   R_scope := by decide
   S_scope := by decide
@@ -650,26 +569,14 @@ def system : Problem stmts where
   R_scope := by decide
   S_scope := by decide
 
+/-- The software level. The specification is the contract of `step`. With
+the valve, it gives the specification of `system`. -/
 def software : Problem stmts where
   name := "reviewed_software"
   W := {↑Engine.valve}
-  S := {↑FilterCmd.cmd_on_reading, ↑FilterCmd.cmd_only_on_reading}
+  S := {↑Contract.filter_cmd}
   R := {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading}
   phenomenonClass := softwareClass
-  W_scope := by decide
-  R_scope := by decide
-  S_scope := by decide
-
-/-- The contract level. The specification is the contract of `step`. The
-requirement is the specification of `software`. `W` is empty: the contract
-is about the sensor and the radar as the software sees them, and the level
-needs no domain knowledge. -/
-def contract : Problem stmts where
-  name := "reviewed_contract"
-  W := ∅
-  S := {↑Contract.filter_cmd}
-  R := {↑FilterCmd.cmd_on_reading, ↑FilterCmd.cmd_only_on_reading}
-  phenomenonClass := contractClass
   W_scope := by decide
   R_scope := by decide
   S_scope := by decide

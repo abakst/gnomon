@@ -30,8 +30,7 @@ open Lander
 instance : Alloy.Typed Sig := ⟨fun p => by cases p <;> infer_instance⟩
 
 def problems : List (Problem stmts) :=
-  [Naive.system, Naive.software, Naive.contract, Reviewed.system, Reviewed.software,
-   Reviewed.contract,
+  [Naive.system, Naive.software, Reviewed.system, Reviewed.software,
    Candidate.latchReviewed, Candidate.filterNaive]
 
 def main (args : List String) : IO UInt32 := do

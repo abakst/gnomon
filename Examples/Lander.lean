@@ -17,9 +17,9 @@ VeriFast are in `Examples/Lander/vf`.
 
 Each of `Naive` and `Reviewed` has two parts:
 
-- `development`: `W, S ⊢ R`, with three levels: `system`, `software` and
-  `contract`. Each claim has a proof in Lean. The development trusts
-  nothing.
+- `development`: `W, S ⊢ R`, with two levels: `system` and `software`. The
+  specification of `software` is the contract of the function `step`. Each
+  claim has a proof in Lean. The development trusts nothing.
 - `implementation`: `M, P ⊢ S`. The C file on the platform implements the
   contract. The evidence is the certificate of VeriFast.
 
@@ -57,52 +57,32 @@ theorem requirement_is_not_a_spec :
 namespace Naive
 
 /-- From `system` to `software`: the engines move to the environment (the
-valve controls them), and the command moves from inside the machine to the
-boundary. -/
+valve controls them), and the command and the latch move from inside the
+machine to the boundary. -/
 theorem inward : system.Subproblem software := by
   intro p
   cases p <;> decide
 
-/-- From `software` to `contract`: the latch becomes visible, because the
-platform can read a global variable. -/
-theorem toContract : software.Subproblem contract := by
-  intro p
-  cases p <;> decide
-
-/-- The two lower levels together: the valve (W), the contract of `step`
-(S), the specification of `system` (R). -/
-abbrev lower : Problem stmts := Problem.cut "naive_lower" software contract toContract
-
-/-- From `system` to `lower`: the two steps, one after the other. -/
-theorem toLower : system.Subproblem lower :=
-  inward.trans toContract
-
-/-- The three levels together: the lander and the valve (W), the contract of
+/-- The two levels together: the lander and the valve (W), the contract of
 `step` (S), the requirements of the mission (R). -/
-abbrev endToEnd : Problem stmts := Problem.cut "naive" system lower toLower
+abbrev endToEnd : Problem stmts := Problem.cut "naive" system software inward
 
-/-- `W, S ⊢ R`, from `system` to `endToEnd`. The levels are from the highest
-to the lowest: each cut has one level, and then the development of the
-levels below it. Each claim has a proof in Lean. -/
+/-- `W, S ⊢ R`, from `system` to `endToEnd`. Each claim has a proof in
+Lean. -/
 def development : Development (Trace Sig) J JR system endToEnd :=
-  .expand _ system lower rfl toLower
+  .expand _ system software rfl inward
     (.claim system naive_system_nonVacuous naive_system_consistent
       ⟨naive_system_realizable⟩
       (ByProof.ofAdequate naive_system_adequate))
-    (.expand _ software contract rfl toContract
-      (.claim software naive_software_nonVacuous naive_software_consistent
-        ⟨naive_software_realizable⟩
-        (ByProof.ofAdequate naive_software_adequate))
-      (.claim contract naive_contract_nonVacuous naive_contract_consistent
-        ⟨naive_contract_realizable⟩
-        (ByProof.ofAdequate naive_contract_adequate)))
+    (.claim software naive_software_nonVacuous naive_software_consistent
+      ⟨naive_software_realizable⟩
+      (ByProof.ofAdequate naive_software_adequate))
 
 theorem refines : endToEnd.Refines system :=
   development.refines
 
 /-- What a person must accept about the environment: the lander and the
-valve. `W` has no statement about the tool, and the contract level adds
-nothing. -/
+valve. `W` has no statement about the tool. -/
 theorem endToEnd_W : endToEnd.W = W ∪ {↑Engine.valve} := by
   decide
 
@@ -122,11 +102,10 @@ theorem adequate : endToEnd.Adequate (B := Trace Sig) :=
 /-- And each level is realizable at each interpretation of the informal
 statements. -/
 theorem realizable (i : Interpretation Sig (Trace Sig)) :
-    system.RealizableAt i ∧ software.RealizableAt i ∧ contract.RealizableAt i := by
+    system.RealizableAt i ∧ software.RealizableAt i := by
   have h := development.no_trust_is_realizability trustedRealizable i
   exact ⟨h system (by simp [development, Development.leaves]),
-    h software (by simp [development, Development.leaves]),
-    h contract (by simp [development, Development.leaves])⟩
+    h software (by simp [development, Development.leaves])⟩
 
 /-- The platform `M`: what VeriFast assumed about what the program runs
 on. -/
@@ -213,46 +192,26 @@ theorem inward : system.Subproblem software := by
   intro p
   cases p <;> decide
 
-/-- From `software` to `contract`: the latch becomes visible, because the
-platform can read a global variable. -/
-theorem toContract : software.Subproblem contract := by
-  intro p
-  cases p <;> decide
-
-/-- The two lower levels together: the valve (W), the contract of `step`
-(S), the specification of `system` (R). -/
-abbrev lower : Problem stmts := Problem.cut "reviewed_lower" software contract toContract
-
-/-- From `system` to `lower`: the two steps, one after the other. -/
-theorem toLower : system.Subproblem lower :=
-  inward.trans toContract
-
-/-- The three levels together: the lander and the valve (W), the contract of
+/-- The two levels together: the lander and the valve (W), the contract of
 `step` (S), the requirements of the mission (R). -/
-abbrev endToEnd : Problem stmts := Problem.cut "reviewed" system lower toLower
+abbrev endToEnd : Problem stmts := Problem.cut "reviewed" system software inward
 
-/-- `W, S ⊢ R`, from `system` to `endToEnd`. The levels are from the highest
-to the lowest: each cut has one level, and then the development of the
-levels below it. Each claim has a proof in Lean. -/
+/-- `W, S ⊢ R`, from `system` to `endToEnd`. Each claim has a proof in
+Lean. -/
 def development : Development (Trace Sig) J JR system endToEnd :=
-  .expand _ system lower rfl toLower
+  .expand _ system software rfl inward
     (.claim system reviewed_system_nonVacuous reviewed_system_consistent
       ⟨reviewed_system_realizable⟩
       (ByProof.ofAdequate reviewed_system_adequate))
-    (.expand _ software contract rfl toContract
-      (.claim software reviewed_software_nonVacuous reviewed_software_consistent
-        ⟨reviewed_software_realizable⟩
-        (ByProof.ofAdequate reviewed_software_adequate))
-      (.claim contract reviewed_contract_nonVacuous reviewed_contract_consistent
-        ⟨reviewed_contract_realizable⟩
-        (ByProof.ofAdequate reviewed_contract_adequate)))
+    (.claim software reviewed_software_nonVacuous reviewed_software_consistent
+      ⟨reviewed_software_realizable⟩
+      (ByProof.ofAdequate reviewed_software_adequate))
 
 theorem refines : endToEnd.Refines system :=
   development.refines
 
 /-- What a person must accept about the environment: the lander and the
-valve. `W` has no statement about the tool, and the contract level adds
-nothing. -/
+valve. `W` has no statement about the tool. -/
 theorem endToEnd_W : endToEnd.W = W ∪ {↑Engine.valve} := by
   decide
 
@@ -272,11 +231,10 @@ theorem adequate : endToEnd.Adequate (B := Trace Sig) :=
 /-- And each level is realizable at each interpretation of the informal
 statements. -/
 theorem realizable (i : Interpretation Sig (Trace Sig)) :
-    system.RealizableAt i ∧ software.RealizableAt i ∧ contract.RealizableAt i := by
+    system.RealizableAt i ∧ software.RealizableAt i := by
   have h := development.no_trust_is_realizability trustedRealizable i
   exact ⟨h system (by simp [development, Development.leaves]),
-    h software (by simp [development, Development.leaves]),
-    h contract (by simp [development, Development.leaves])⟩
+    h software (by simp [development, Development.leaves])⟩
 
 /-- The platform `M`: what VeriFast assumed about what the program runs
 on. `filter.c` has no latch, so the

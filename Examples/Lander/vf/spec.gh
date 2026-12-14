@@ -32,13 +32,12 @@ fixpoint bool seen_before(nat n) {
 
 // The command of the latching design at instant n. Lean: `latchOut`, and
 // the contract statement Contract.latch_cmd. By `LatchContract.latching`,
-// the contract gives LatchCmd.cmd_after_reading, cmd_only_low and
-// cmd_waits_for_reading.
+// the contract gives the latching design for the command.
 fixpoint bool latch_cmd(nat n) { return low_at(n) && seen_upto(n); }
 
 // The command of the filtering design at instant n. Lean: `filterOut`, and
 // the contract statement Contract.filter_cmd. By `FilterContract.filtering`,
-// the contract gives FilterCmd.cmd_on_reading and cmd_only_on_reading.
+// the contract gives the filtering design for the command.
 fixpoint bool filter_cmd(nat n) { return low_at(n) && sensor_at(n); }
 
 #endif
