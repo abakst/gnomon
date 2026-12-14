@@ -11,11 +11,15 @@ realizability is a text, and its `W` has the assumptions of the tool.
 
 This file has the same two developments in a different form:
 
-- A `Development` from `system` to `design`, with two levels. Each claim
-  has a proof in Lean. It trusts nothing, for adequacy and for
-  realizability.
-- An `Implementation` of the specification of `design`: the C file, the
-  platform that VeriFast assumed, and the certificate.
+- A `Development` from `system` to `contracted`, with three levels:
+  `system`, `software` and `contract`. The specification of the last level
+  is the contract of `step`: the postcondition in the C file, as formulas.
+  Each claim has a proof in Lean. The development trusts nothing, for
+  adequacy and for realizability.
+- An `Implementation` of the contract: the C file, the platform that
+  VeriFast assumed, and the certificate. The certificate names the contract
+  as what the tool proved, so a person can compare its reading with the
+  annotation of `step`, line by line.
 
 An `ImplementedDevelopment` connects the two.
 
@@ -23,7 +27,7 @@ What a person must accept is in three separate places:
 
 | What | Where | About |
 |---|---|---|
-| domain knowledge | `design.W` | the lander, its legs, its radar, the valve |
+| domain knowledge | `contracted.W` | the lander, its legs, its radar, the valve |
 | platform | `implementation.platform` | what the program runs on |
 | result of the tool | `implementation.result` | VeriFast |
 
@@ -44,9 +48,7 @@ open Lander.Naive
 /-- The two upper levels as one problem: from `system` to `software`. -/
 abbrev design : Problem stmts := Problem.cut "naive_design" system software inward
 
-/-- `W, S ⊢ R`: from `system` to `design`. The two levels have proofs in
-Lean. The specification of `design` is that of `software`: formal statements
-about the commands. -/
+/-- The two upper levels: from `system` to `design`. -/
 def designDevelopment : Development (Trace Sig) J JR system design :=
   .expand _ system software rfl inward
     (.claim system naive_system_nonVacuous naive_system_consistent
@@ -56,29 +58,50 @@ def designDevelopment : Development (Trace Sig) J JR system design :=
       (.inl ⟨naive_software_realizable⟩)
       (.inl (ByProof.ofAdequate naive_software_adequate)))
 
+/-- From `design` to `contract`: the latch becomes visible, because the
+platform can read a global variable. -/
+theorem toContract : design.Subproblem contract := by
+  intro p
+  cases p <;> decide
+
+/-- The three levels together: the lander and the valve (W), the contract of
+`step` (S), the requirements of the mission (R). -/
+abbrev contracted : Problem stmts :=
+  Problem.cut "naive_contracted" design contract toContract
+
+/-- `W, S ⊢ R`: from `system` to `contracted`. The last level says that the
+contract of `step` gives the specification of `software`. -/
+def development : Development (Trace Sig) J JR system contracted :=
+  .expand _ design contract rfl toContract designDevelopment
+    (.claim contract naive_contract_nonVacuous naive_contract_consistent
+      (.inl ⟨naive_contract_realizable⟩)
+      (.inl (ByProof.ofAdequate naive_contract_adequate)))
+
 /-- The development trusts nothing for adequacy. -/
-theorem design_trusted : designDevelopment.trusted Trust = ∅ := by
-  simp [designDevelopment, Development.trusted, Justifies.trusted]
+theorem trusted : development.trusted Trust = ∅ := by
+  simp [development, designDevelopment, Development.trusted, Justifies.trusted]
 
 /-- The development trusts nothing for realizability. -/
-theorem design_trustedRealizable : designDevelopment.trustedRealizable = ∅ := by
-  simp [designDevelopment, Development.trustedRealizable, Justifies.trusted]
+theorem trustedRealizable : development.trustedRealizable = ∅ := by
+  simp [development, designDevelopment, Development.trustedRealizable, Justifies.trusted]
 
-/-- So `design` is adequate, with no condition. -/
-theorem design_adequate : design.Adequate (B := Trace Sig) :=
-  designDevelopment.no_trust_is_adequacy Trust design design_trusted
+/-- So `contracted` is adequate, with no condition: the domain knowledge and
+the contract give the requirements of the mission. -/
+theorem adequate : contracted.Adequate (B := Trace Sig) :=
+  development.no_trust_is_adequacy Trust contracted trusted
 
 /-- And each level is realizable at each interpretation of the informal
 statements. -/
-theorem design_realizable (i : Interpretation Sig (Trace Sig)) :
-    system.RealizableAt i ∧ software.RealizableAt i := by
-  have h := designDevelopment.no_trust_is_realizability design_trustedRealizable i
-  exact ⟨h system (by simp [designDevelopment, Development.leaves]),
-    h software (by simp [designDevelopment, Development.leaves])⟩
+theorem realizable (i : Interpretation Sig (Trace Sig)) :
+    system.RealizableAt i ∧ software.RealizableAt i ∧ contract.RealizableAt i := by
+  have h := development.no_trust_is_realizability trustedRealizable i
+  exact ⟨h system (by simp [development, designDevelopment, Development.leaves]),
+    h software (by simp [development, designDevelopment, Development.leaves]),
+    h contract (by simp [development, designDevelopment, Development.leaves])⟩
 
-/-- `W` of `design` is about the lander and the valve only. It has no
-statement about the tool. -/
-theorem design_W : design.W = W ∪ {↑Engine.valve} := by
+/-- `W` of `contracted` is about the lander and the valve only. It has no
+statement about the tool, and the contract level adds nothing. -/
+theorem contracted_W : contracted.W = W ∪ {↑Engine.valve} := by
   decide
 
 /-- The platform `M`: what VeriFast assumed about what the program runs
@@ -86,44 +109,43 @@ on.  -/
 abbrev platform : Finset K :=
   {↑Tool.harness, ↑Tool.drivers, ↑Tool.latch_init, ↑Tool.c_semantics}
 
-/-- `M, P ⊢ S`: `latch.c` on the platform implements the specification of
-`design`. -/
-def implementation : Implementation stmts Cert design.S where
+/-- `M, P ⊢ S`: `latch.c` on the platform implements the contract. -/
+def implementation : Implementation stmts Cert contracted.S where
   program := "Examples/Lander/vf/latch.c"
   platform := platform
-  certificate := vf
+  certificate := vfContract
   complete := rfl
   assumed := by decide
   proved := by decide
 
 /-- The calm satisfies the result of VeriFast, `W`, and the platform. -/
 theorem consistent : ∃ m : M,
-    (∀ t ∈ designDevelopment.trusted Trust, Models.satisfies m t) ∧
+    (∀ t ∈ development.trusted Trust, Models.satisfies m t) ∧
       Models.satisfies m implementation.result ∧
-        Holds m stmts (design.W ∪ implementation.platform) := by
+        Holds m stmts (contracted.W ∪ implementation.platform) := by
   refine ⟨⟨noInformal, calm⟩, ?_, ?_, ?_⟩
-  · rw [design_trusted]
+  · rw [trusted]
     simp
   · intro _ _
-    have proved : Certificate.proved vf = {↑LatchCmd.cmd_after_reading, ↑LatchCmd.cmd_only_low,
-        ↑LatchCmd.cmd_waits_for_reading} := by
+    have proved : Certificate.proved vfContract =
+        {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd} := by
       decide
-    change Holds _ stmts (Certificate.proved vf)
+    change Holds _ stmts (Certificate.proved vfContract)
     rw [proved]
-    exact (latchCmd_iff _).mpr (latching_calm _ (.inr rfl))
+    exact (latchContract_iff _).mpr latchContract_calm
   · have hM : Holds (⟨noInformal, calm⟩ : M) stmts platform := by
       unfold_ltl [platform, holds_insert, holds_singleton, KeyIn.lift_left, KeyIn.lift_right,
         KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr, stmts, Table.sum, Tool.stmt]
       simp [noInformal]
-    have part : design.W ∪ implementation.platform ⊆ W ∪ ({↑Engine.valve} ∪ platform) := by
+    have part : contracted.W ∪ implementation.platform ⊆ W ∪ ({↑Engine.valve} ∪ platform) := by
       decide
     exact Holds.mono part ((holds_union _ _ _ _).mpr
       ⟨(naiveW_iff _).mpr naive_calm,
         (holds_union _ _ _ _).mpr ⟨(valve_iff _).mpr valve_calm, hM⟩⟩)
 
 /-- **The naive development, with its implementation.** -/
-def implemented : ImplementedDevelopment (Trace Sig) Trust J JR Cert system design where
-  development := designDevelopment
+def implemented : ImplementedDevelopment (Trace Sig) Trust J JR Cert system contracted where
+  development := development
   implementation := implementation
   consistent := consistent
 
@@ -131,12 +153,12 @@ def implemented : ImplementedDevelopment (Trace Sig) Trust J JR Cert system desi
 VeriFast and the platform statements are true: the domain knowledge about the
 lander and the valve gives the requirements of the mission. No statement
 about the code is a hypothesis. -/
-theorem final (m : M) (tool : Models.satisfies m (⟨vf⟩ : Trust))
+theorem final (m : M) (tool : Models.satisfies m (⟨vfContract⟩ : Trust))
     (hM : Holds m stmts platform) (hW : Holds m stmts (W ∪ {↑Engine.valve})) :
     Holds m stmts system.R :=
   implemented.sound m
-    (by change ∀ t ∈ designDevelopment.trusted Trust, _; rw [design_trusted]; simp)
-    tool hM (design_W ▸ hW)
+    (by change ∀ t ∈ development.trusted Trust, _; rw [trusted]; simp)
+    tool hM (contracted_W ▸ hW)
 
 /-- info: 'Lander.Implemented.Naive.final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms final
@@ -150,9 +172,7 @@ open Lander.Reviewed
 /-- The two upper levels as one problem: from `system` to `software`. -/
 abbrev design : Problem stmts := Problem.cut "reviewed_design" system software inward
 
-/-- `W, S ⊢ R`: from `system` to `design`. The two levels have proofs in
-Lean. The specification of `design` is that of `software`: formal statements
-about the commands. -/
+/-- The two upper levels: from `system` to `design`. -/
 def designDevelopment : Development (Trace Sig) J JR system design :=
   .expand _ system software rfl inward
     (.claim system reviewed_system_nonVacuous reviewed_system_consistent
@@ -162,29 +182,50 @@ def designDevelopment : Development (Trace Sig) J JR system design :=
       (.inl ⟨reviewed_software_realizable⟩)
       (.inl (ByProof.ofAdequate reviewed_software_adequate)))
 
+/-- From `design` to `contract`: the latch becomes visible, because the
+platform can read a global variable. -/
+theorem toContract : design.Subproblem contract := by
+  intro p
+  cases p <;> decide
+
+/-- The three levels together: the lander and the valve (W), the contract of
+`step` (S), the requirements of the mission (R). -/
+abbrev contracted : Problem stmts :=
+  Problem.cut "reviewed_contracted" design contract toContract
+
+/-- `W, S ⊢ R`: from `system` to `contracted`. The last level says that the
+contract of `step` gives the specification of `software`. -/
+def development : Development (Trace Sig) J JR system contracted :=
+  .expand _ design contract rfl toContract designDevelopment
+    (.claim contract reviewed_contract_nonVacuous reviewed_contract_consistent
+      (.inl ⟨reviewed_contract_realizable⟩)
+      (.inl (ByProof.ofAdequate reviewed_contract_adequate)))
+
 /-- The development trusts nothing for adequacy. -/
-theorem design_trusted : designDevelopment.trusted Trust = ∅ := by
-  simp [designDevelopment, Development.trusted, Justifies.trusted]
+theorem trusted : development.trusted Trust = ∅ := by
+  simp [development, designDevelopment, Development.trusted, Justifies.trusted]
 
 /-- The development trusts nothing for realizability. -/
-theorem design_trustedRealizable : designDevelopment.trustedRealizable = ∅ := by
-  simp [designDevelopment, Development.trustedRealizable, Justifies.trusted]
+theorem trustedRealizable : development.trustedRealizable = ∅ := by
+  simp [development, designDevelopment, Development.trustedRealizable, Justifies.trusted]
 
-/-- So `design` is adequate, with no condition. -/
-theorem design_adequate : design.Adequate (B := Trace Sig) :=
-  designDevelopment.no_trust_is_adequacy Trust design design_trusted
+/-- So `contracted` is adequate, with no condition: the domain knowledge and
+the contract give the requirements of the mission. -/
+theorem adequate : contracted.Adequate (B := Trace Sig) :=
+  development.no_trust_is_adequacy Trust contracted trusted
 
 /-- And each level is realizable at each interpretation of the informal
 statements. -/
-theorem design_realizable (i : Interpretation Sig (Trace Sig)) :
-    system.RealizableAt i ∧ software.RealizableAt i := by
-  have h := designDevelopment.no_trust_is_realizability design_trustedRealizable i
-  exact ⟨h system (by simp [designDevelopment, Development.leaves]),
-    h software (by simp [designDevelopment, Development.leaves])⟩
+theorem realizable (i : Interpretation Sig (Trace Sig)) :
+    system.RealizableAt i ∧ software.RealizableAt i ∧ contract.RealizableAt i := by
+  have h := development.no_trust_is_realizability trustedRealizable i
+  exact ⟨h system (by simp [development, designDevelopment, Development.leaves]),
+    h software (by simp [development, designDevelopment, Development.leaves]),
+    h contract (by simp [development, designDevelopment, Development.leaves])⟩
 
-/-- `W` of `design` is about the lander and the valve only. It has no
-statement about the tool. -/
-theorem design_W : design.W = W ∪ {↑Engine.valve} := by
+/-- `W` of `contracted` is about the lander and the valve only. It has no
+statement about the tool, and the contract level adds nothing. -/
+theorem contracted_W : contracted.W = W ∪ {↑Engine.valve} := by
   decide
 
 /-- The platform `M`: what VeriFast assumed about what the program runs
@@ -192,43 +233,42 @@ on.  -/
 abbrev platform : Finset K :=
   {↑Tool.harness, ↑Tool.drivers, ↑Tool.c_semantics}
 
-/-- `M, P ⊢ S`: `filter.c` on the platform implements the specification of
-`design`. -/
-def implementation : Implementation stmts Cert design.S where
+/-- `M, P ⊢ S`: `filter.c` on the platform implements the contract. -/
+def implementation : Implementation stmts Cert contracted.S where
   program := "Examples/Lander/vf/filter.c"
   platform := platform
-  certificate := vf
+  certificate := vfContract
   complete := rfl
   assumed := by decide
   proved := by decide
 
 /-- The descent satisfies the result of VeriFast, `W`, and the platform. -/
 theorem consistent : ∃ m : M,
-    (∀ t ∈ designDevelopment.trusted Trust, Models.satisfies m t) ∧
+    (∀ t ∈ development.trusted Trust, Models.satisfies m t) ∧
       Models.satisfies m implementation.result ∧
-        Holds m stmts (design.W ∪ implementation.platform) := by
+        Holds m stmts (contracted.W ∪ implementation.platform) := by
   refine ⟨⟨noInformal, descent⟩, ?_, ?_, ?_⟩
-  · rw [design_trusted]
+  · rw [trusted]
     simp
   · intro _ _
-    have proved : Certificate.proved vf = {↑FilterCmd.cmd_on_reading, ↑FilterCmd.cmd_only_on_reading} := by
+    have proved : Certificate.proved vfContract = {↑Contract.filter_cmd} := by
       decide
-    change Holds _ stmts (Certificate.proved vf)
+    change Holds _ stmts (Certificate.proved vfContract)
     rw [proved]
-    exact (filterCmd_iff _).mpr (filtering_descent _ (.inr rfl))
+    exact (filterContract_iff _).mpr filterContract_descent
   · have hM : Holds (⟨noInformal, descent⟩ : M) stmts platform := by
       unfold_ltl [platform, holds_insert, holds_singleton, KeyIn.lift_left, KeyIn.lift_right,
         KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr, stmts, Table.sum, Tool.stmt]
       simp [noInformal]
-    have part : design.W ∪ implementation.platform ⊆ W ∪ ({↑Engine.valve} ∪ platform) := by
+    have part : contracted.W ∪ implementation.platform ⊆ W ∪ ({↑Engine.valve} ∪ platform) := by
       decide
     exact Holds.mono part ((holds_union _ _ _ _).mpr
       ⟨(reviewedW_iff _).mpr reviewed_descent,
         (holds_union _ _ _ _).mpr ⟨(valve_iff _).mpr valve_descent, hM⟩⟩)
 
 /-- **The reviewed development, with its implementation.** -/
-def implemented : ImplementedDevelopment (Trace Sig) Trust J JR Cert system design where
-  development := designDevelopment
+def implemented : ImplementedDevelopment (Trace Sig) Trust J JR Cert system contracted where
+  development := development
   implementation := implementation
   consistent := consistent
 
@@ -236,12 +276,12 @@ def implemented : ImplementedDevelopment (Trace Sig) Trust J JR Cert system desi
 VeriFast and the platform statements are true: the domain knowledge about the
 lander and the valve gives the requirements of the mission. No statement
 about the code is a hypothesis. -/
-theorem final (m : M) (tool : Models.satisfies m (⟨vf⟩ : Trust))
+theorem final (m : M) (tool : Models.satisfies m (⟨vfContract⟩ : Trust))
     (hM : Holds m stmts platform) (hW : Holds m stmts (W ∪ {↑Engine.valve})) :
     Holds m stmts system.R :=
   implemented.sound m
-    (by change ∀ t ∈ designDevelopment.trusted Trust, _; rw [design_trusted]; simp)
-    tool hM (design_W ▸ hW)
+    (by change ∀ t ∈ development.trusted Trust, _; rw [trusted]; simp)
+    tool hM (contracted_W ▸ hW)
 
 /-- info: 'Lander.Implemented.Reviewed.final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms final

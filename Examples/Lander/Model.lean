@@ -104,10 +104,12 @@ inductive Phen where
   | sensor
   | cutoff
   | cmd
+  | indicated
   deriving DecidableEq, Repr
 
 instance : Fintype Phen :=
-  ⟨{.landed, .deploying, .low, .sensor, .cutoff, .cmd}, by intro p; cases p <;> decide⟩
+  ⟨{.landed, .deploying, .low, .sensor, .cutoff, .cmd, .indicated},
+    by intro p; cases p <;> decide⟩
 
 abbrev Val : Phen → Type := fun _ => Bool
 
@@ -120,6 +122,7 @@ abbrev Sig : Signature where
     | .sensor => "sensor"
     | .cutoff => "cutoff"
     | .cmd => "cmd"
+    | .indicated => "indicated"
   denotation := Val
   designation
     | .landed => ⟨"the lander rests on the surface of Mars, on its legs"⟩
@@ -128,6 +131,7 @@ abbrev Sig : Signature where
     | .sensor => ⟨"the touchdown sensor of one of the three legs (a Hall-effect switch) reads contact in this cycle and in the cycle before"⟩
     | .cutoff => ⟨"the descent engines are shut down"⟩
     | .cmd => ⟨"the flight software commands the shutdown of the descent engines in this cycle"⟩
+    | .indicated => ⟨"the global variable indicated of latch.c is true at the end of this cycle"⟩
 
 /-- The text of a statement, with the place in the report that is the reason
 for the statement. "JPL D-18709" is the report of the JPL Special Review
@@ -459,17 +463,66 @@ def Code.stmt : Table Code (Stmt Sig (Ltl Sig))
       "Not from the report: filter.c is written for this example, after the Mars 2001 correction (p. 116). It is not the flight code."),
      .atom (.informal ⟨"filter_c", ⟨"filter.c"⟩, {.cmd, .sensor, .low}⟩)⟩
 
+/-! # Level 3: the contract
+
+The postcondition of `step`, as formulas. Each formula is a transcription of
+a line of `Examples/Lander/vf/spec.gh`. The certificate names these
+statements as what VeriFast proved.
+
+In `spec.gh`, the postcondition of `step` in `latch.c` is
+`cycle(n, latch_cmd(n)) &*& indicated |-> seen_upto(n)`. -/
+
+/-- `seen_upto(zero) = sensor_at(zero)`. -/
+def latchFirst : Ltl Sig :=
+  .action (atom% fun s => s .indicated = true ↔ s .sensor = true)
+
+/-- `seen_upto(succ(m)) = sensor_at(succ(m)) || seen_upto(m)`. -/
+def latchStep : Ltl Sig :=
+  .always (.action (action% fun s s' =>
+    s' .indicated = true ↔ (s' .sensor = true ∨ s .indicated = true)))
+
+/-- `latch_cmd(n) = low_at(n) && seen_upto(n)`. -/
+def latchCommand : Ltl Sig :=
+  .always (.action (atom% fun s => s .cmd = true ↔ (s .low = true ∧ s .indicated = true)))
+
+/-- `filter_cmd(n) = low_at(n) && sensor_at(n)`. -/
+def filterCommand : Ltl Sig :=
+  .always (.action (atom% fun s => s .cmd = true ↔ (s .low = true ∧ s .sensor = true)))
+
+/-- The contracts of `step`. A person compares each one with `spec.gh` and
+with the annotation of `step` in the C file. -/
+inductive Contract where
+  | latch_first
+  | latch_step
+  | latch_cmd
+  | filter_cmd
+  deriving DecidableEq, Repr
+
+instance : KeyName Contract := .ofRepr
+
+def Contract.stmt : Table Contract (Stmt Sig (Ltl Sig))
+  | .latch_first => Lander.stmt latchFirst
+      "At the end of the first cycle, indicated is true exactly when the touchdown sensor reports contact in that cycle. (latch.c: indicated |-> seen_upto(n), case zero)"
+  | .latch_step => Lander.stmt latchStep
+      "At the end of each later cycle, indicated is true exactly when the touchdown sensor reports contact in that cycle or indicated was true at the end of the cycle before. (latch.c: indicated |-> seen_upto(n), case succ)"
+  | .latch_cmd => Lander.stmt latchCommand
+      "In each cycle, the software commands the shutdown exactly when the radar reports below 40 m and indicated is true at the end of the cycle. (latch.c: cycle(n, latch_cmd(n)))"
+  | .filter_cmd => Lander.stmt filterCommand
+      "In each cycle, the software commands the shutdown exactly when the radar reports below 40 m and the touchdown sensor reports contact. (filter.c: cycle(n, filter_cmd(n)))"
+
 /-! # The table of the development -/
 
 abbrev K : Type :=
-  Landing ⊕ Mission ⊕ Latch ⊕ Filter ⊕ Engine ⊕ LatchCmd ⊕ FilterCmd ⊕ Observation ⊕ Tool ⊕ Code
+  Landing ⊕ Mission ⊕ Latch ⊕ Filter ⊕ Engine ⊕ LatchCmd ⊕ FilterCmd ⊕ Observation ⊕ Tool ⊕ Code ⊕
+    Contract
 
 /-- Lean can decide if two keys are the same. -/
 instance : DecidableEq K := KeyEq.dec
 
 abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=
   Landing.stmt ⊕ₜ Mission.stmt ⊕ₜ Latch.stmt ⊕ₜ Filter.stmt ⊕ₜ Engine.stmt ⊕ₜ LatchCmd.stmt ⊕ₜ
-    FilterCmd.stmt ⊕ₜ Observation.stmt ⊕ₜ Tool.stmt ⊕ₜ Code.stmt
+    FilterCmd.stmt ⊕ₜ Observation.stmt ⊕ₜ Tool.stmt ⊕ₜ Code.stmt ⊕ₜ
+    Contract.stmt
 
 /-! # Classes -/
 
@@ -484,6 +537,7 @@ def systemClass : Phen → Class
   | .sensor => .ev
   | .cutoff => .sv
   | .cmd => .sh
+  | .indicated => .sh
 
 /-- At the level of the software, the machine is the software. The engine
 valve is in the environment: it controls the engines, and the software does
@@ -495,6 +549,19 @@ def softwareClass : Phen → Class
   | .sensor => .ev
   | .cutoff => .eh
   | .cmd => .sv
+  | .indicated => .sh
+
+/-- At the level of the contract, the machine is the function `step`. The
+classes are those of the software, but for the latch: it is a global
+variable, so the platform can read it. -/
+def contractClass : Phen → Class
+  | .landed => .eh
+  | .deploying => .eh
+  | .low => .ev
+  | .sensor => .ev
+  | .cutoff => .eh
+  | .cmd => .sv
+  | .indicated => .sv
 
 /-! # Evidence -/
 
@@ -658,5 +725,68 @@ def filterNaive : Problem stmts where
   S_scope := by decide
 
 end Candidate
+
+/-! # The contract level
+
+The specification is the contract of `step`. The requirement is the
+specification of `software`. `W` is empty: the contract is about the sensor
+and the radar as the software sees them, and the level needs no domain
+knowledge. -/
+
+namespace Naive
+
+def contract : Problem stmts where
+  name := "naive_contract"
+  W := ∅
+  S := {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd}
+  R := {↑LatchCmd.cmd_after_reading, ↑LatchCmd.cmd_only_low, ↑LatchCmd.cmd_waits_for_reading}
+  phenomenonClass := contractClass
+  W_scope := by decide
+  R_scope := by decide
+  S_scope := by decide
+
+/-- The certificate of VeriFast for `latch.c`, with the contract as the
+reading of `step`. What the tool proved is the postcondition, not a
+consequence of it. -/
+def vfContract : Cert where
+  entry_proved := [
+    ⟨"step", [Tool.latch_init],
+      [Contract.latch_first, Contract.latch_step, Contract.latch_cmd]⟩]
+  extern_assumed := [
+    ⟨"read_sensor", [], [Tool.drivers]⟩,
+    ⟨"below_40m", [], [Tool.drivers]⟩,
+    ⟨"engine_cutoff", [], []⟩]
+  other := []
+  context := [Tool.harness, Tool.c_semantics]
+  description := "VeriFast 26.10 on latch.c, with harness.h and spec.gh"
+
+end Naive
+
+namespace Reviewed
+
+def contract : Problem stmts where
+  name := "reviewed_contract"
+  W := ∅
+  S := {↑Contract.filter_cmd}
+  R := {↑FilterCmd.cmd_on_reading, ↑FilterCmd.cmd_only_on_reading}
+  phenomenonClass := contractClass
+  W_scope := by decide
+  R_scope := by decide
+  S_scope := by decide
+
+/-- The certificate of VeriFast for `filter.c`, with the contract as the
+reading of `step`. -/
+def vfContract : Cert where
+  entry_proved := [
+    ⟨"step", [], [Contract.filter_cmd]⟩]
+  extern_assumed := [
+    ⟨"read_sensor", [], [Tool.drivers]⟩,
+    ⟨"below_40m", [], [Tool.drivers]⟩,
+    ⟨"engine_cutoff", [], []⟩]
+  other := []
+  context := [Tool.harness, Tool.c_semantics]
+  description := "VeriFast 26.10 on filter.c, with harness.h and spec.gh"
+
+end Reviewed
 
 end Lander
