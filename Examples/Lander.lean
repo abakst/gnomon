@@ -23,15 +23,16 @@ Each of `Naive` and `Reviewed` has two parts:
 - `implementation`: `M, P ⊢ S`. The C file on the platform implements the
   contract. The evidence is the certificate of VeriFast.
 
-`implemented` connects the two, and `final` is the end-to-end claim.
-
-What a person must accept is in three separate places:
+`completed` is the one object that has the two, and `final` is the
+end-to-end claim. All that a person must accept is reachable from
+`completed`:
 
 | What | Where | About |
 |---|---|---|
 | domain knowledge | `endToEnd.W` | the lander, its legs, its radar, the valve |
-| platform | `platform` | what the program runs on |
-| result of the tool | `implementation.result` | VeriFast |
+| platform | `completed.platform` | what the program runs on |
+| result of the tool | `completed.toolResults` | VeriFast |
+| specification with no implementation | `completed.unimplemented` | nothing |
 -/
 
 open DarkCorners
@@ -115,8 +116,9 @@ abbrev platform : Finset K :=
 /-- `M, P ⊢ S`: `latch.c` on the platform implements the contract. Lean
 decides that the tool assumed only statements of the platform, and that it
 proved each statement of the contract. -/
-def implementation : Implementation stmts Cert endToEnd.S where
+def implementation : Implementation stmts Cert where
   program := "Examples/Lander/vf/latch.c"
+  specification := endToEnd.S
   platform := platform
   certificate := vf
   complete := rfl
@@ -126,12 +128,15 @@ def implementation : Implementation stmts Cert endToEnd.S where
 /-- The calm satisfies the result of VeriFast, `W`, and the platform. -/
 theorem consistent : ∃ m : M,
     (∀ t ∈ development.trusted Trust, Models.satisfies m t) ∧
-      Models.satisfies m implementation.result ∧
-        Holds m stmts (endToEnd.W ∪ implementation.platform) := by
+      (∀ I ∈ [implementation], Models.satisfies m I.result) ∧
+        Holds m stmts (endToEnd.W ∪ (Implementation.platforms [implementation] ∪
+          (endToEnd.S \ Implementation.specifications [implementation]))) := by
   refine ⟨⟨noInformal, calm⟩, ?_, ?_, ?_⟩
   · rw [trusted]
     simp
-  · intro _ _
+  · intro I hI
+    rw [List.mem_singleton.mp hI]
+    intro _ _
     have proved : Certificate.proved vf = 
         {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd} := by
       decide
@@ -142,17 +147,29 @@ theorem consistent : ∃ m : M,
       unfold_ltl [platform, holds_insert, holds_singleton, KeyIn.lift_left, KeyIn.lift_right,
         KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr, stmts, Table.sum, Tool.stmt]
       simp [noInformal]
-    have part : endToEnd.W ∪ implementation.platform ⊆ W ∪ ({↑Engine.valve} ∪ platform) := by
+    have part : endToEnd.W ∪ (Implementation.platforms [implementation] ∪
+        (endToEnd.S \ Implementation.specifications [implementation])) ⊆
+          W ∪ ({↑Engine.valve} ∪ platform) := by
       decide
     exact Holds.mono part ((holds_union _ _ _ _).mpr
       ⟨(naiveW_iff _).mpr naive_calm,
         (holds_union _ _ _ _).mpr ⟨(valve_iff _).mpr valve_calm, hM⟩⟩)
 
-/-- **The naive development, with its implementation.** -/
-def implemented : ImplementedDevelopment (Trace Sig) Trust J JR Cert system endToEnd where
+/-- **The naive development, with its implementation.** All that a person
+must review is reachable from this object. -/
+def completed : CompletedDevelopment (Trace Sig) Trust J JR Cert system endToEnd where
   development := development
-  implementation := implementation
+  implementations := [implementation]
   consistent := consistent
+
+/-- The platform of the completed development is `platform`. -/
+theorem completed_platform : completed.platform = platform := by
+  decide
+
+/-- Each statement of the contract has an implementation: no statement of
+`S` stays a hypothesis. -/
+theorem completed_unimplemented : completed.unimplemented = ∅ := by
+  decide
 
 /-- **The end-to-end claim.** In each behavior in which the result of
 VeriFast and the platform statements are true: the domain knowledge about the
@@ -161,9 +178,11 @@ about the code is a hypothesis. -/
 theorem final (m : M) (tool : Models.satisfies m (⟨vf⟩ : Trust))
     (hM : Holds m stmts platform) (hW : Holds m stmts (W ∪ {↑Engine.valve})) :
     Holds m stmts system.R :=
-  implemented.sound m
+  completed.sound m
     (by change ∀ t ∈ development.trusted Trust, _; rw [trusted]; simp)
-    tool hM (endToEnd_W ▸ hW)
+    (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)
+    (completed_platform ▸ hM)
+    (by rw [completed_unimplemented, Finset.union_empty, endToEnd_W]; exact hW)
 
 /-- info: 'Lander.Naive.final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms final
@@ -245,8 +264,9 @@ abbrev platform : Finset K :=
 /-- `M, P ⊢ S`: `filter.c` on the platform implements the contract. Lean
 decides that the tool assumed only statements of the platform, and that it
 proved each statement of the contract. -/
-def implementation : Implementation stmts Cert endToEnd.S where
+def implementation : Implementation stmts Cert where
   program := "Examples/Lander/vf/filter.c"
+  specification := endToEnd.S
   platform := platform
   certificate := vf
   complete := rfl
@@ -256,12 +276,15 @@ def implementation : Implementation stmts Cert endToEnd.S where
 /-- The descent satisfies the result of VeriFast, `W`, and the platform. -/
 theorem consistent : ∃ m : M,
     (∀ t ∈ development.trusted Trust, Models.satisfies m t) ∧
-      Models.satisfies m implementation.result ∧
-        Holds m stmts (endToEnd.W ∪ implementation.platform) := by
+      (∀ I ∈ [implementation], Models.satisfies m I.result) ∧
+        Holds m stmts (endToEnd.W ∪ (Implementation.platforms [implementation] ∪
+          (endToEnd.S \ Implementation.specifications [implementation]))) := by
   refine ⟨⟨noInformal, descent⟩, ?_, ?_, ?_⟩
   · rw [trusted]
     simp
-  · intro _ _
+  · intro I hI
+    rw [List.mem_singleton.mp hI]
+    intro _ _
     have proved : Certificate.proved vf = {↑Contract.filter_cmd} := by
       decide
     change Holds _ stmts (Certificate.proved vf)
@@ -271,17 +294,29 @@ theorem consistent : ∃ m : M,
       unfold_ltl [platform, holds_insert, holds_singleton, KeyIn.lift_left, KeyIn.lift_right,
         KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr, stmts, Table.sum, Tool.stmt]
       simp [noInformal]
-    have part : endToEnd.W ∪ implementation.platform ⊆ W ∪ ({↑Engine.valve} ∪ platform) := by
+    have part : endToEnd.W ∪ (Implementation.platforms [implementation] ∪
+        (endToEnd.S \ Implementation.specifications [implementation])) ⊆
+          W ∪ ({↑Engine.valve} ∪ platform) := by
       decide
     exact Holds.mono part ((holds_union _ _ _ _).mpr
       ⟨(reviewedW_iff _).mpr reviewed_descent,
         (holds_union _ _ _ _).mpr ⟨(valve_iff _).mpr valve_descent, hM⟩⟩)
 
-/-- **The reviewed development, with its implementation.** -/
-def implemented : ImplementedDevelopment (Trace Sig) Trust J JR Cert system endToEnd where
+/-- **The reviewed development, with its implementation.** All that a person
+must review is reachable from this object. -/
+def completed : CompletedDevelopment (Trace Sig) Trust J JR Cert system endToEnd where
   development := development
-  implementation := implementation
+  implementations := [implementation]
   consistent := consistent
+
+/-- The platform of the completed development is `platform`. -/
+theorem completed_platform : completed.platform = platform := by
+  decide
+
+/-- Each statement of the contract has an implementation: no statement of
+`S` stays a hypothesis. -/
+theorem completed_unimplemented : completed.unimplemented = ∅ := by
+  decide
 
 /-- **The end-to-end claim.** In each behavior in which the result of
 VeriFast and the platform statements are true: the domain knowledge about the
@@ -290,9 +325,11 @@ about the code is a hypothesis. -/
 theorem final (m : M) (tool : Models.satisfies m (⟨vf⟩ : Trust))
     (hM : Holds m stmts platform) (hW : Holds m stmts (W ∪ {↑Engine.valve})) :
     Holds m stmts system.R :=
-  implemented.sound m
+  completed.sound m
     (by change ∀ t ∈ development.trusted Trust, _; rw [trusted]; simp)
-    tool hM (endToEnd_W ▸ hW)
+    (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)
+    (completed_platform ▸ hM)
+    (by rw [completed_unimplemented, Finset.union_empty, endToEnd_W]; exact hW)
 
 /-- info: 'Lander.Reviewed.final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms final

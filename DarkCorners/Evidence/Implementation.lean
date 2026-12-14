@@ -10,7 +10,7 @@ The reference model of Gunter, Gunter, Jackson and Zave has two obligations:
     M, P ⊢ S        the program `P` on the platform `M` implements it
 
 A `Development` is about the first one. An `Implementation` is the second
-one. It is not a level of a development:
+one, for a part of a specification. It is not a level of a development:
 
 - The program is an object, not a statement. It is not in `S`.
 - The platform `M` is what the tool assumed about what the program runs on.
@@ -18,13 +18,12 @@ one. It is not a level of a development:
   not in `W`.
 - The evidence is the result of a tool.
 
-An `ImplementedDevelopment` connects the two: a development from `top` to
-`result`, and an implementation of `result.S`. Its theorem `sound` does not
-have `S` as a hypothesis.
+`DarkCorners.Evidence.Completed` connects a development and the
+implementations of its specification.
 
-This module is a prototype. It does not have the conditions on the program
-that are the counterpart of realizability (the program returns; the program
-cannot make a platform statement false), and the reports do not know it.
+An implementation does not have the conditions on the program that are the
+counterpart of realizability: the program returns, and the program cannot
+make a platform statement false.
 -/
 
 open DarkCorners
@@ -34,83 +33,63 @@ variable {Sig : Signature} {A B C K : Type} [DecidableEq K] [Scope Sig A] [Behav
 variable [Models B A] [Certificate K C]
 
 /-- `M, P ⊢ S`: a program, a platform, and a certificate of a tool. The tool
-assumed statements of the platform only, and it proved each statement of the
-specification `S`. Lean can decide the two conditions. -/
-structure Implementation (stmts : Table K (Stmt Sig A)) (C : Type) [Certificate K C]
-    (S : Finset K) where
+assumed statements of the platform only, and it proved each statement of
+`specification`. Lean can decide the two conditions. -/
+structure Implementation (stmts : Table K (Stmt Sig A)) (C : Type) [Certificate K C] where
   /-- The program `P`: where a person finds it. -/
   program : String
+  /-- The statements of a specification that the program implements. -/
+  specification : Finset K
   /-- The platform `M`: what the program runs on, as the tool assumed it. -/
   platform : Finset K
   certificate : C
   complete : Certificate.complete certificate = true
   assumed : Certificate.assumed certificate ⊆ platform
-  proved : S ⊆ Certificate.proved certificate
+  proved : specification ⊆ Certificate.proved certificate
 
-variable {stmts : Table K (Stmt Sig A)} {S : Finset K}
+variable {stmts : Table K (Stmt Sig A)}
 
 /-- The item that an implementation trusts: the result of the tool. -/
-def Implementation.result (I : Implementation stmts C S) : ToolResult stmts C :=
+def Implementation.result (I : Implementation stmts C) : ToolResult stmts C :=
   ⟨I.certificate⟩
 
 omit [DecidableEq K] in
 /-- In each behavior in which the result of the tool and the platform
-statements are true, the specification is true. -/
-theorem Implementation.gives (I : Implementation stmts C S) (m : Structure Sig B)
+statements are true, the statements that the program implements are true. -/
+theorem Implementation.gives (I : Implementation stmts C) (m : Structure Sig B)
     (tool : Models.satisfies m I.result) (hM : Holds m stmts I.platform) :
-    Holds m stmts S := by
+    Holds m stmts I.specification := by
   have result : I.result.holdsIn m := tool
   exact (result I.complete (hM.mono I.assumed)).mono I.proved
 
-end
+/-! ## Several implementations
 
-section
-variable {Sig : Signature} {A K : Type} [DecidableEq K] [Scope Sig A]
-variable {stmts : Table K (Stmt Sig A)}
+A specification can have more than one program: each implementation is for a
+part of it. -/
 
-/-- A development from `top` to `result`, and an implementation of the
-specification of `result`. -/
-structure ImplementedDevelopment (B : Type) [Behavior Sig B] [Models B A]
-    (T : Type) [DecidableEq T] [Models (Structure Sig B) T]
-    (Jₚ : Justification (Problem stmts)) [Justifies (B := Structure Sig B) T Jₚ]
-    (Jᵣ : Justification (RealizabilityClaim stmts))
-    (C : Type) [Certificate K C]
-    (top result : Problem stmts) where
-  /-- `W, S ⊢ R`, from `top` down to `result`. -/
-  development : Development B Jₚ Jᵣ top result
-  /-- `M, P ⊢ S`, for the specification of `result`. -/
-  implementation : Implementation stmts C result.S
-  /-- The end-to-end claim is not empty: a behavior satisfies what the
-  development trusts, the result of the tool, the domain knowledge and the
-  platform. -/
-  consistent : ∃ m : Structure Sig B,
-    (∀ t ∈ development.trusted T, Models.satisfies m t) ∧
-      Models.satisfies m implementation.result ∧
-        Holds m stmts (result.W ∪ implementation.platform)
+/-- The statements that the implementations of a list implement. -/
+def Implementation.specifications (Is : List (Implementation stmts C)) : Finset K :=
+  Is.foldr (fun I s => I.specification ∪ s) ∅
 
-variable {B : Type} [Behavior Sig B] [Models B A]
-variable {T : Type} [DecidableEq T] [Models (Structure Sig B) T]
-variable {Jₚ : Justification (Problem stmts)} [Justifies (B := Structure Sig B) T Jₚ]
-variable {Jᵣ : Justification (RealizabilityClaim stmts)}
-variable {C : Type} [Certificate K C]
-variable {top result : Problem stmts}
+/-- The platform statements of the implementations of a list. -/
+def Implementation.platforms (Is : List (Implementation stmts C)) : Finset K :=
+  Is.foldr (fun I s => I.platform ∪ s) ∅
 
-/-- **The end-to-end claim.** In each behavior that satisfies what the
-development trusts, the result of the tool and the platform: the domain
-knowledge gives the requirements. The specification is not a hypothesis. -/
-theorem ImplementedDevelopment.sound (X : ImplementedDevelopment B T Jₚ Jᵣ C top result)
-    (m : Structure Sig B)
-    (trust : ∀ t ∈ X.development.trusted T, Models.satisfies m t)
-    (tool : Models.satisfies m X.implementation.result)
-    (hM : Holds m stmts X.implementation.platform)
-    (hW : Holds m stmts result.W) :
-    Holds m stmts result.R :=
-  X.development.sound T m trust
-    ((holds_union _ _ _ _).mpr ⟨hW, X.implementation.gives m tool hM⟩)
-
-/-- The requirements are those of `top`. -/
-theorem ImplementedDevelopment.requirements
-    (X : ImplementedDevelopment B T Jₚ Jᵣ C top result) : result.R = top.R :=
-  X.development.refines.requirements
+/-- In each behavior in which the result of each tool and the platform
+statements are true, the statements that the implementations implement are
+true. -/
+theorem Implementation.give (Is : List (Implementation stmts C)) (m : Structure Sig B)
+    (tools : ∀ I ∈ Is, Models.satisfies m I.result)
+    (hM : Holds m stmts (Implementation.platforms Is)) :
+    Holds m stmts (Implementation.specifications Is) := by
+  induction Is with
+  | nil => exact (holds_empty m stmts).mpr trivial
+  | cons I Is ih =>
+    have hM' : Holds m stmts (I.platform ∪ Implementation.platforms Is) := hM
+    rw [holds_union] at hM'
+    change Holds m stmts (I.specification ∪ Implementation.specifications Is)
+    rw [holds_union]
+    exact ⟨I.gives m (tools I (List.mem_cons_self ..)) hM'.1,
+      ih (fun J hJ => tools J (List.mem_cons_of_mem _ hJ)) hM'.2⟩
 
 end

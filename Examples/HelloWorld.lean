@@ -1,4 +1,4 @@
-import DarkCorners.Problems.Soundness
+import DarkCorners.Evidence
 import Examples.HelloWorld.Model
 import Examples.HelloWorld.Proofs
 
@@ -175,5 +175,34 @@ theorem final_spec_feasible (i : Interpretation Sig (Trace Sig))
 
 /-- info: 'HelloWorld.levels_realizable' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms levels_realizable
+
+/-! ## The completed development
+
+This development has no implementation outside the tree: its lowest level is
+the code, as an informal statement, and the certificate of the verifier is
+the evidence of a claim. So all of `S` stays a hypothesis of the end-to-end
+claim. The lander example has the other form. -/
+
+/-- **The development, as one object for a review.** -/
+def completed : CompletedDevelopment (Trace Sig) Trust J JR Cert system endToEnd where
+  development := development
+  implementations := []
+  consistent := by
+    obtain ⟨m, tool, holds⟩ := final_consistent
+    refine ⟨m, ?_, ?_, ?_⟩
+    · intro t ht
+      rw [trusted] at ht
+      rw [Finset.mem_singleton.mp ht]
+      exact tool
+    · simp
+    · have part : endToEnd.W ∪ (Implementation.platforms ([] : List (Implementation stmts Cert)) ∪
+          (endToEnd.S \ Implementation.specifications ([] : List (Implementation stmts Cert)))) ⊆
+            endToEnd.W ∪ endToEnd.S := by
+        decide
+      exact Holds.mono part holds
+
+/-- No statement of the specification has an implementation. -/
+theorem completed_unimplemented : completed.unimplemented = endToEnd.S := by
+  decide
 
 end HelloWorld
