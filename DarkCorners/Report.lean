@@ -8,25 +8,20 @@ import Lean.Data.Json
 /-!
 # Reports
 
-`X.report title` is a completed development as text, for a reviewer.
-`X.reportJson title` is the same data as JSON, for `viewer/index.html`, which
-shows the tree with levels that open and close. A report has:
+`X.doc title` is the report of a completed development: one document
+(`Report.Doc`) that has all the headings, the notes and the order of the
+parts. Two functions show it, and they add no words:
 
-- the review: all that a person must accept, in one place. It has a part
-  for each kind of reviewer:
-  1. the model, for the experts of the domain: the designations, the
-     requirements, and the domain knowledge of each level;
-  2. the programs and the platform, for the experts of the software: what
-     each program implements, what the tool assumed about the platform, and
-     the part of the specification that has no implementation;
-  3. the trust: the results of the tools, and the claims that the evidence
-     trusts and nobody proves;
-  4. what Lean checked, which needs no review;
-- the phenomena;
-- the problem at which the development starts, the problem that it proves,
-  and the domain knowledge that the second has and the first does not have;
-- the tree of the development: each cut, and each claim with its `W`, `S` and
-  `R`, and its evidence.
+- `X.report title` is the document as text;
+- `X.reportJson title` is the document as JSON, for `viewer/index.html`,
+  which shows it with levels that open and close.
+
+So a change of the report is one change, in `doc`, and the two forms get it.
+
+Three parts of a document are widgets: a trusted item, the readings of a
+certificate, and the tree of the development. A widget has its text form and
+its data. The viewer shows the data with its own code, because it has
+behavior there: the two views of the tree, for example.
 
 A formula is printed with the usual symbols (`DarkCorners.IR.pretty`). The
 JSON also has each formula in the form for tools, in the field `sexpr`.
@@ -92,6 +87,61 @@ def formulaIR {A : Type} [Render A] : Formula A → IR
 
 instance {A : Type} [Render A] : Render (Formula A) where
   ir := formulaIR
+
+/-! ## Documents
+
+A report is a document. The text form and the JSON form are made from it. -/
+
+/-- A part of a report. -/
+inductive Doc where
+  /-- A part with a title. The viewer shows `tag` as a label and `count` after
+  the title, and it opens the part at the start if `opened` is true. -/
+  | part (title subtitle tag : String) (count : Option Nat) (opened : Bool) (body : List Doc)
+  | note (text : String)
+  | statement (tag name text formula : String)
+  /-- Rows of a name and a text. -/
+  | table (rows : List (String × String))
+  /-- The class of each phenomenon. -/
+  | classes (items : List (String × String))
+  /-- A part that the viewer shows with its own code: `kind` selects the
+  code, `lines` is the text form, and `data` is what the viewer gets. -/
+  | widget (kind : String) (lines : List String) (data : Json)
+
+/-- A document as lines of text. A part at depth 0, 1 or 2 has an empty line
+before it. -/
+partial def Doc.lines (depth : Nat) : Doc → List String
+  | .part title subtitle _ _ _ body =>
+    let head := if subtitle.isEmpty then title else s!"{title}: {subtitle}"
+    let below := (body.flatMap (Doc.lines (depth + 1))).map fun l =>
+      if l.isEmpty then l else "  " ++ l
+    (if depth ≤ 2 then [""] else []) ++ head :: below
+  | .note text => [text]
+  | .statement _ name text formula =>
+    s!"{name}: {text}" :: (formula.splitOn "\n").map ("    " ++ ·)
+  | .table rows => rows.map fun (a, b) => s!"{a}: {b}"
+  | .classes items =>
+    ["phenomena: " ++ ", ".intercalate (items.map fun (p, c) => s!"{p} {c}")]
+  | .widget _ lines _ => lines
+
+/-- A document as JSON. The field `t` has the kind of the part. -/
+partial def Doc.json : Doc → Json
+  | .part title subtitle tag count opened body => Json.mkObj [
+      ("t", "part"), ("title", title), ("subtitle", subtitle), ("tag", tag),
+      ("count", match count with
+        | some n => (n : Json)
+        | none => Json.null),
+      ("open", opened), ("body", Json.arr (body.map Doc.json).toArray)]
+  | .note text => Json.mkObj [("t", "note"), ("text", text)]
+  | .statement tag name text formula => Json.mkObj [
+      ("t", "statement"), ("tag", tag), ("name", name), ("text", text), ("formula", formula)]
+  | .table rows => Json.mkObj [
+      ("t", "table"),
+      ("rows", Json.arr (rows.map fun (a, b) => Json.arr #[(a : Json), (b : Json)]).toArray)]
+  | .classes items => Json.mkObj [
+      ("t", "classes"),
+      ("items", Json.arr (items.map fun (p, c) =>
+        Json.mkObj [("phenomenon", p), ("class", c)]).toArray)]
+  | .widget kind _ data => Json.mkObj [("t", "widget"), ("kind", kind), ("data", data)]
 
 /-! ## Parts of a report -/
 
@@ -214,6 +264,34 @@ def sequent (P : Problem stmts) : String :=
 def classesLine (P : Problem stmts) : String :=
   "phenomena: " ++ ", ".intercalate ((phenomena Sig).map fun p =>
     s!"{Sig.phenomenonName p} {className (P.phenomenonClass p)}")
+
+/-! ### Parts of a document -/
+
+variable (stmts) in
+/-- A statement, with a label for the viewer. -/
+def stmtDoc (tag : String) (k : K) : Doc :=
+  .statement tag (KeyName.name k) (stmts k).text (pretty (stmts k).statement)
+
+variable (stmts) in
+/-- A set of statements with a title. `empty` is the text for an empty
+set. -/
+def stmtsDoc (title subtitle tag : String) (opened : Bool) (ks : Finset K)
+    (empty : String := "(none)") (before : List Doc := []) : Doc :=
+  let list := keys ks
+  .part title subtitle tag (some list.length) opened
+    (before ++ if list.isEmpty then [.note empty] else list.map (stmtDoc stmts ""))
+
+/-- The class of each phenomenon in a problem. -/
+def classesDoc (P : Problem stmts) : Doc :=
+  .classes ((phenomena Sig).map fun p =>
+    (Sig.phenomenonName p, className (P.phenomenonClass p)))
+
+/-- A problem: the classes, then `W`, `S` and `R`. -/
+def problemDoc (P : Problem stmts) : List Doc :=
+  [classesDoc P,
+   stmtsDoc stmts "domain knowledge" "" "W" false P.W,
+   stmtsDoc stmts "specification" "" "S" false P.S,
+   stmtsDoc stmts "requirements" "" "R" false P.R]
 
 /-! ### JSON -/
 
@@ -414,141 +492,76 @@ def levelKnowledge (X : CompletedDevelopment B T Jₚ Jᵣ C top P) :
       (acc.1 ++ [(L, L.W \ acc.2)], acc.2 ∪ L.W))
     ([], ∅)).1
 
-/-- The review as text: all that a person must accept, with a part for each
-kind of reviewer. -/
-def reviewLines (X : CompletedDevelopment B T Jₚ Jᵣ C top P) : List String :=
-  let d := X.development
-  let uses := d.trustUses (T := T)
-  let none_ (ls : List String) := if ls.isEmpty then ["(nothing)"] else ls
-  let ind (n : Nat) (ls : List String) := ls.map fun l =>
-    if l.isEmpty then l else String.ofList (List.replicate n ' ') ++ l
-  let stmtsOf (ks : Finset K) : List String :=
-    none_ ((keys ks).flatMap (stmtLines stmts))
-  let model : List String :=
-    ["1. The model: for the experts of the domain", "",
-     "  Designations: how a person recognizes each phenomenon"] ++
-    ind 4 ((phenomena Sig).map fun p =>
-      s!"{Sig.phenomenonName p}: {(Sig.designation p).description}") ++
-    ["", "  Requirements"] ++ ind 4 (stmtsOf P.R) ++
-    X.levelKnowledge.flatMap fun (L, W) =>
-      ["", s!"  Domain knowledge of the level {L.name}"] ++
-      ind 4 ([classesLine L] ++
-        (if (keys W).isEmpty then ["(nothing more than the levels above)"] else stmtsOf W))
-  let programs : List String :=
-    ["2. The programs and the platform: for the experts of the software"] ++
-    (if X.implementations.isEmpty then ["", "  Programs: (none)"] else
-      X.implementations.flatMap fun I =>
-        ["", s!"  Program: {I.program}",
-         "    It implements these statements. Compare them with the annotations of the program."] ++
-        ind 6 (stmtsOf I.specification) ++
-        ["    It runs on a platform of which these statements are true."] ++
-        ind 6 (stmtsOf I.platform)) ++
-    ["", "  Specification with no implementation: a person accepts that the machine satisfies it"] ++
-    ind 4 (stmtsOf X.unimplemented)
-  let trust : List String :=
-    ["3. Trust: the tools, and the claims that nobody proves", "",
-     "  Results of the tools of the implementations"] ++
-    ind 4 (none_ (X.implementations.flatMap fun I =>
-      s!"for {I.program}:" :: (Trusted.lines I.result).map ("  " ++ ·))) ++
-    ["", "  Trusted by the evidence for adequacy"] ++
-    ind 4 (none_ (uses.flatMap fun (name, ts, _) =>
-      if ts.isEmpty then [] else
-        s!"in the claim {name}:" :: ts.flatMap fun t => (Trusted.lines t).map ("  " ++ ·))) ++
-    ["", "  Trusted by the evidence for realizability"] ++
-    ind 4 (none_ (uses.flatMap fun (name, _, cs) =>
-      if cs.isEmpty then [] else
-        s!"in the claim {name}:" :: cs.flatMap fun c => (Trusted.lines c).map ("  " ++ ·)))
-  let list (ns : List String) := if ns.isEmpty then "(none)" else ", ".intercalate ns
-  let checked : List String :=
-    ["4. Checked by Lean: no review is necessary", "",
-     s!"  Adequate, with no trust: {list (uses.filterMap fun (name, ts, _) =>
-        if ts.isEmpty then some name else none)}",
-     s!"  Realizable, with no trust: {list (uses.filterMap fun (name, _, cs) =>
-        if cs.isEmpty then some name else none)}",
-     "  Each level is consistent and is not vacuous.",
-     "  The cuts: the levels together give the end-to-end claim.",
-     "  The end-to-end claim is not empty: a behavior satisfies all its hypotheses.",
-     "  Each tool assumed only platform statements, and proved the statements that its program implements."]
-  ["Review: all that a person must accept", "",
-   s!"  The claim: {X.claimText}", ""] ++
-  ind 2 model ++ [""] ++ ind 2 programs ++ [""] ++ ind 2 trust ++ [""] ++ ind 2 checked
+/-- A trusted item, as a widget. -/
+private def trustedDoc {T' : Type} [Trusted T'] (t : T') : Doc :=
+  .widget "trusted" (Trusted.lines t) (Trusted.json t)
 
-open Lean in
-/-- The review as JSON. -/
-def reviewJson (X : CompletedDevelopment B T Jₚ Jᵣ C top P) : Json :=
-  let d := X.development
-  let uses := d.trustUses (T := T)
-  let str (ns : List String) : Json := Json.arr (ns.map Json.str).toArray
-  Json.mkObj [
-    ("claim", X.claimText),
-    ("model", Json.mkObj [
-      ("phenomena", Json.arr ((phenomena Sig).map fun p => Json.mkObj [
-        ("name", Sig.phenomenonName p),
-        ("designation", (Sig.designation p).description)]).toArray),
-      ("requirements", stmtsJson stmts (keys P.R)),
-      ("levels", Json.arr (X.levelKnowledge.map fun (L, W) => Json.mkObj [
-        ("name", L.name),
-        ("classes", Json.arr ((phenomena Sig).map fun p => Json.mkObj [
-          ("phenomenon", Sig.phenomenonName p),
-          ("class", className (L.phenomenonClass p))]).toArray),
-        ("W", stmtsJson stmts (keys W))]).toArray)]),
-    ("programs", Json.mkObj [
-      ("implementations", Json.arr (X.implementations.map fun I => Json.mkObj [
-        ("program", I.program),
-        ("specification", stmtsJson stmts (keys I.specification)),
-        ("platform", stmtsJson stmts (keys I.platform)),
-        ("detail", Detailed.detail (stmtJson stmts) I.certificate)]).toArray),
-      ("unimplemented", stmtsJson stmts (keys X.unimplemented))]),
-    ("trust", Json.mkObj [
-      ("tools", Json.arr (X.implementations.map fun I => Json.mkObj [
-        ("program", I.program),
-        ("result", Trusted.json I.result)]).toArray),
-      ("adequacy", Json.arr (uses.filterMap fun (name, ts, _) =>
-        if ts.isEmpty then none else some (Json.mkObj [
-          ("claim", name), ("items", Json.arr (ts.map Trusted.json).toArray)])).toArray),
-      ("realizability", Json.arr (uses.filterMap fun (name, _, cs) =>
-        if cs.isEmpty then none else some (Json.mkObj [
-          ("claim", name), ("items", Json.arr (cs.map Trusted.json).toArray)])).toArray)]),
-    ("checked", Json.mkObj [
-      ("adequate", str (uses.filterMap fun (name, ts, _) =>
-        if ts.isEmpty then some name else none)),
-      ("realizable", str (uses.filterMap fun (name, _, cs) =>
-        if cs.isEmpty then some name else none))])]
+/-- The review: all that a person must accept, with a part for each kind of
+review. -/
+def reviewDoc (X : CompletedDevelopment B T Jₚ Jᵣ C top P) : Doc :=
+  let uses := X.development.trustUses (T := T)
+  let none_ (ds : List Doc) := if ds.isEmpty then [Doc.note "(nothing)"] else ds
+  let model : Doc := .part "Model" "" "" none true (
+    [.part "Designations" "" "" none true
+      [.table ((phenomena Sig).map fun p =>
+        (Sig.phenomenonName p, (Sig.designation p).description))],
+     stmtsDoc stmts "Requirements" "" "R" true P.R "(nothing)"] ++
+    X.levelKnowledge.map fun (L, W) =>
+      stmtsDoc stmts s!"Domain knowledge of the level {L.name}" "" "W" true W
+        "" [classesDoc L])
+  let implementation : Doc := .part "Implementation" "" "" none true (
+    (if X.implementations.isEmpty then [Doc.note "Programs: (none)"] else
+      X.implementations.map fun I => .part "Program" I.program "" none true [
+        stmtsDoc stmts "It implements these statements" "" "S" true I.specification "(nothing)"
+          [.note "Compare them with the annotations of the program."],
+        stmtsDoc stmts "It runs on a platform of which these statements are true" "" "" true
+          I.platform "(nothing)",
+        .widget "certificate" [] (Detailed.detail (stmtJson stmts) I.certificate)]) ++
+    [stmtsDoc stmts "Specification with no implementation"
+      "a person accepts that the machine satisfies it" "S" true X.unimplemented "(nothing)"])
+  let trusted : Doc := .part "Trusted" "" "" none true [
+    .part "Results of the tools of the implementations" "" "trust"
+      (some X.implementations.length) true
+      (none_ (X.implementations.flatMap fun I =>
+        [.note s!"for {I.program}:", trustedDoc I.result])),
+    .part "Trusted by the evidence for adequacy" "" "trust"
+      (some (uses.map fun (_, ts, _) => ts.length).sum) true
+      (none_ (uses.flatMap fun (name, ts, _) =>
+        if ts.isEmpty then [] else .note s!"in the claim {name}:" :: ts.map trustedDoc)),
+    .part "Trusted by the evidence for realizability" "" "trust"
+      (some (uses.map fun (_, _, cs) => cs.length).sum) true
+      (none_ (uses.flatMap fun (name, _, cs) =>
+        if cs.isEmpty then [] else .note s!"in the claim {name}:" :: cs.map trustedDoc))]
+  .part "Review" "" "" none true
+    [model, implementation, trusted]
+
+/-- **The report of a completed development**, as a document. All the
+headings, the notes and the order of the parts are here, and only here. -/
+def doc (X : CompletedDevelopment B T Jₚ Jᵣ C top P) : List Doc :=
+  [ .part "Phenomena" "" "" none false
+     [.table ((phenomena Sig).map fun p =>
+       (Sig.phenomenonName p, (Sig.designation p).description))]
+  , .part "Input Problem" top.name "" none false
+     ([.note "The problem at which the development starts.", .note (sequent top)] ++
+       problemDoc top)
+  , .part "Result" P.name "" none false
+     (problemDoc P)
+  , .part "Development" "" "" none true
+     [.widget "development" (X.development.tree T).lines (X.development.treeJson T)]
+  , X.reviewDoc
+  ]
 
 open Lean in
 /-- A completed development as JSON, for `viewer/index.html`. -/
 def reportJson (X : CompletedDevelopment B T Jₚ Jᵣ C top P) (title : String) : Json :=
   Json.mkObj [
-    ("schema", "dark-corners-report/5"),
+    ("schema", "dark-corners-report/6"),
     ("title", title),
-    ("review", X.reviewJson),
-    ("phenomena", Json.arr ((phenomena Sig).map fun p => Json.mkObj [
-      ("name", Sig.phenomenonName p),
-      ("designation", (Sig.designation p).description)]).toArray),
-    ("top", problemJson top),
-    ("problem", problemJson P),
-    ("added", stmtsJson stmts (keys (P.addedKnowledge top))),
-    ("tree", X.development.treeJson T)]
+    ("body", Json.arr (X.doc.map Doc.json).toArray)]
 
 /-- A completed development as text. -/
 def report (X : CompletedDevelopment B T Jₚ Jᵣ C top P) (title : String) : String :=
-  let none_ (ls : List String) := if ls.isEmpty then ["  (nothing)"] else ls
-  let lines : List String :=
-    [title, ""] ++ X.reviewLines ++
-    ["", "Phenomena:"] ++
-    ((phenomena Sig).map fun p =>
-      s!"  {Sig.phenomenonName p}: {(Sig.designation p).description}") ++
-    ["", s!"Start: {top.name}"] ++
-    ([classesLine top] ++ stmtSection stmts "W" top.W ++ stmtSection stmts "S" top.S ++
-      stmtSection stmts "R" top.R).map ("  " ++ ·) ++
-    ["", s!"Result: {P.name}"] ++
-    ([classesLine P] ++ stmtSection stmts "W" P.W ++ stmtSection stmts "S" P.S ++
-      stmtSection stmts "R" P.R).map ("  " ++ ·) ++
-    ["", s!"Added domain knowledge: in {P.name}, not in {top.name}"] ++
-    none_ ((keys (P.addedKnowledge top)).flatMap fun k => (stmtLines stmts k).map ("  " ++ ·)) ++
-    ["", "Development:"] ++
-    (X.development.tree T).lines.map ("  " ++ ·)
-  "\n".intercalate lines ++ "\n"
+  "\n".intercalate (title :: X.doc.flatMap (Doc.lines 0)) ++ "\n"
 
 end CompletedDevelopment
 

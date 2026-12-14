@@ -340,109 +340,67 @@ function topDown(tree) {
   return level(levelsOf(tree), cuts, 0);
 }
 
-function topSection(title, open) {
-  const s = el("section", "top");
-  const f = fold([span(null, title)], open);
-  s.append(f.details);
-  return { section: s, body: f.body };
+// ---- the document ----
+// The report is a document. Lean makes it, with all its headings and notes.
+// This code only shows it. A widget is a part that has its own code here.
+function developmentView(tree) {
+  const frag = document.createDocumentFragment();
+  const sw = el("div", "switch");
+  const bTop = el("button", null, "Top down"), bCut = el("button", null, "By cut");
+  const view = el("div");
+  const select = (top) => {
+    bTop.className = top ? "on" : "";
+    bCut.className = top ? "" : "on";
+    view.textContent = "";
+    view.append(top ? topDown(tree) : node(tree, 0));
+  };
+  bTop.onclick = () => select(true);
+  bCut.onclick = () => select(false);
+  sw.append(el("span", null, "View:"), bTop, bCut);
+  frag.append(sw, view);
+  select(true);
+  return frag;
 }
 
-// A part of the review: a title, for whom it is, and a note.
-function reviewPart(title, who, note) {
-  const f = fold([span("kind", title), span("text", who)], true);
-  if (note) f.body.append(el("div", "note", note));
-  return f;
+function widget(n) {
+  if (n.kind === "trusted") return trustedItem(n.data);
+  if (n.kind === "certificate") return certificateDetail(n.data);
+  if (n.kind === "development") return developmentView(n.data);
+  return el("pre", "formula", JSON.stringify(n.data, null, 2));
 }
 
-// A group of trusted items, each with the claim that uses it.
-function trustUses(title, list) {
-  const n = list.reduce((k, u) => k + u.items.length, 0);
-  const f = fold([span("tag trust", title), span("count", "(" + n + ")")], true);
-  if (n === 0) f.body.append(el("div", "note", "(nothing)"));
-  for (const u of list) {
-    f.body.append(el("div", "note", "In the claim " + u.claim + ":"));
-    for (const x of u.items) f.body.append(trustedItem(x));
+function doc(n, depth) {
+  if (n.t === "part") {
+    const head = [];
+    if (depth === 0) {
+      head.push(span(null, n.subtitle ? n.title + ": " + n.subtitle : n.title));
+    } else {
+      if (n.tag) head.push(span("tag " + n.tag, n.tag));
+      head.push(span("kind", n.title));
+      if (n.subtitle) head.push(span("text", n.subtitle));
+      if (n.count !== null) head.push(span("count", "(" + n.count + ")"));
+    }
+    const f = fold(head, n.open);
+    for (const c of n.body) f.body.append(doc(c, depth + 1));
+    if (depth > 0) return f.details;
+    const s = el("section", "top");
+    s.append(f.details);
+    return s;
   }
-  return f.details;
-}
-
-// The review: all that a person must accept, with a part for each kind of
-// reviewer.
-function review(r) {
-  const top = topSection("Review: all that a person must accept", true);
-  top.body.append(el("div", "note", "The claim: " + r.claim));
-
-  const m = reviewPart("1. The model", "for the experts of the domain",
-    "Does the model say what is true of the world, and what the system must do?");
-  const des = fold([span("kind", "designations"), span("text", "how a person recognizes each phenomenon"),
-    span("count", "(" + r.model.phenomena.length + ")")], true);
-  const table = el("table");
-  for (const p of r.model.phenomena) {
-    const tr = el("tr");
-    tr.append(el("td", null, p.name), el("td", null, p.designation));
-    table.append(tr);
+  if (n.t === "note") return el("div", "note", n.text);
+  if (n.t === "statement") return statement(n, n.tag);
+  if (n.t === "table") {
+    const table = el("table");
+    for (const row of n.rows) {
+      const tr = el("tr");
+      tr.append(el("td", null, row[0]), el("td", null, row[1]));
+      table.append(tr);
+    }
+    return table;
   }
-  des.body.append(table);
-  m.body.append(des.details);
-  m.body.append(statements("requirements", "R", r.model.requirements, true));
-  for (const L of r.model.levels) {
-    const f = fold([span("tag W", "W"), span("kind", "domain knowledge of the level " + L.name),
-      span("count", "(" + L.W.length + ")")], true);
-    f.body.append(classes(L));
-    if (L.W.length === 0) f.body.append(el("div", "note", "(nothing more than the levels above)"));
-    for (const s of L.W) f.body.append(statement(s));
-    m.body.append(f.details);
-  }
-
-  const p = reviewPart("2. The programs and the platform", "for the experts of the software",
-    "Does each program have the contract that the model says, and is the platform as the tool assumed it?");
-  if (r.programs.implementations.length === 0) p.body.append(el("div", "note", "Programs: (none)"));
-  for (const I of r.programs.implementations) {
-    const f = fold([span("kind", "program"), span("name", I.program)], true);
-    const sp = fold([span("tag S", "S"), span("kind", "it implements"), span("count", "(" + I.specification.length + ")")], true);
-    sp.body.append(el("div", "note", "Compare these statements with the annotations of the program."));
-    for (const s of I.specification) sp.body.append(statement(s));
-    const pl = fold([span("kind", "it runs on a platform of which these are true"), span("count", "(" + I.platform.length + ")")], true);
-    if (I.platform.length === 0) pl.body.append(el("div", "note", "(none)"));
-    for (const s of I.platform) pl.body.append(statement(s));
-    f.body.append(sp.details, pl.details, certificateDetail(I.detail));
-    p.body.append(f.details);
-  }
-  const un = fold([span("tag S", "S"), span("kind", "specification with no implementation"),
-    span("count", "(" + r.programs.unimplemented.length + ")")], true);
-  un.body.append(el("div", "note", r.programs.unimplemented.length === 0
-    ? "(nothing)" : "A person accepts that the machine satisfies these statements."));
-  for (const s of r.programs.unimplemented) un.body.append(statement(s));
-  p.body.append(un.details);
-
-  const t = reviewPart("3. Trust", "the tools, and the claims that nobody proves",
-    "Nobody proves these items. The end-to-end claim is true if they are true.");
-  const tools = fold([span("tag trust", "results of the tools of the implementations"),
-    span("count", "(" + r.trust.tools.length + ")")], true);
-  if (r.trust.tools.length === 0) tools.body.append(el("div", "note", "(nothing)"));
-  for (const x of r.trust.tools) {
-    tools.body.append(el("div", "note", "For " + x.program + ":"));
-    tools.body.append(trustedItem(x.result));
-  }
-  t.body.append(tools.details, trustUses("by the evidence for adequacy", r.trust.adequacy),
-    trustUses("by the evidence for realizability", r.trust.realizability));
-
-  const c = reviewPart("4. Checked by Lean", "no review is necessary", null);
-  const ul = el("ul");
-  const list = (ns) => ns.length === 0 ? "(none)" : ns.join(", ");
-  for (const line of [
-    "Adequate, with no trust: " + list(r.checked.adequate),
-    "Realizable, with no trust: " + list(r.checked.realizable),
-    "Each level is consistent and is not vacuous.",
-    "The cuts: the levels together give the end-to-end claim.",
-    "The end-to-end claim is not empty: a behavior satisfies all its hypotheses.",
-    "Each tool assumed only platform statements, and proved the statements that its program implements."])
-    ul.append(el("li", "note", line));
-  c.body.append(ul);
-  c.details.open = false;
-
-  top.body.append(m.details, p.details, t.details, c.details);
-  return top.section;
+  if (n.t === "classes") return classes({ classes: n.items });
+  if (n.t === "widget") return widget(n);
+  return el("pre", "formula", JSON.stringify(n, null, 2));
 }
 
 function render(report) {
@@ -451,54 +409,13 @@ function render(report) {
   document.getElementById("empty").style.display = "none";
   document.getElementById("title").textContent = report.title;
   document.title = report.title + ": development report";
-
-  const ph = topSection("Phenomena", false);
-  const table = el("table");
-  for (const p of report.phenomena) {
-    const tr = el("tr");
-    tr.append(el("td", null, p.name), el("td", null, p.designation));
-    table.append(tr);
-  }
-  ph.body.append(table);
-
-  const st = topSection("Start: " + report.top.name, false);
-  st.body.append(el("div", "note", "The problem at which the development starts."));
-  st.body.append(el("div", "note", sequent(report.top)));
-  st.body.append(problem(report.top, false));
-
-  const pr = topSection("Result: " + report.problem.name, false);
-  pr.body.append(el("div", "note", "The problem that the development proves. It has the requirements of the start, the specification of the lowest level, and the domain knowledge of all levels."));
-  pr.body.append(el("div", "note", sequent(report.problem)));
-  pr.body.append(problem(report.problem, false));
-
-  const ad = topSection("Added domain knowledge", true);
-  ad.body.append(el("div", "note", "The result has these statements about the environment, and the start does not. A person who accepts the start must also accept them."));
-  if (report.added.length === 0) ad.body.append(el("div", "note", "(nothing)"));
-  for (const x of report.added) ad.body.append(statement(x, "W"));
-
-  const dev = topSection("Development", true);
-  const sw = el("div", "switch");
-  const bTop = el("button", null, "Top down"), bCut = el("button", null, "By cut");
-  const view = el("div");
-  const select = (top) => {
-    bTop.className = top ? "on" : "";
-    bCut.className = top ? "" : "on";
-    view.textContent = "";
-    view.append(top ? topDown(report.tree) : node(report.tree, 0));
-  };
-  bTop.onclick = () => select(true);
-  bCut.onclick = () => select(false);
-  sw.append(el("span", null, "View:"), bTop, bCut);
-  dev.body.append(sw, view);
-  select(true);
-
-  root.append(review(report.review), ph.section, st.section, pr.section, ad.section, dev.section);
+  for (const n of report.body) root.append(doc(n, 0));
 }
 
 // ---- loading ----
 function show(report) {
-  if (!report || report.schema !== "dark-corners-report/5") {
-    alert("This file is not a report with the schema dark-corners-report/5.");
+  if (!report || report.schema !== "dark-corners-report/6") {
+    alert("This file is not a report with the schema dark-corners-report/6.");
     return;
   }
   render(report);
