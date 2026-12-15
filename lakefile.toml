@@ -1,5 +1,8 @@
 name = "dark-corners"
 version = "0.1.0"
+# The files of this package are not modules (no `module` header); Mathlib is
+# designed for the module system. Do not warn about the mix.
+allowNonModules = true
 defaultTargets = [ "DarkCorners-Core"
                  , "DarkCorners-Problems"
                  , "DarkCorners-Trace"
