@@ -199,9 +199,10 @@ class Described {X : Type} (J : Justification X) where
   describe : {x : X} → J x → String
   json : {x : X} → J x → Json
 
-/-- A type of trusted items that a report can show: as lines of text, and as
-JSON. -/
+/-- A type of trusted items that a report can show: as a name on one line, as
+lines of text, and as JSON. -/
 class Trusted (T : Type) where
+  name : T → String
   lines : T → List String
   json : T → Json
 
@@ -226,6 +227,10 @@ instance {X : Type} {J₁ J₂ : Justification X} [Described J₁] [Described J�
     | .inr j₂ => Described.json j₂
 
 instance {T₁ T₂ : Type} [Trusted T₁] [Trusted T₂] : Trusted (T₁ ⊕ T₂) where
+  name := fun t =>
+    match t with
+    | .inl t₁ => Trusted.name t₁
+    | .inr t₂ => Trusted.name t₂
   lines := fun t =>
     match t with
     | .inl t₁ => Trusted.lines t₁
@@ -286,13 +291,6 @@ def classesDoc (P : Problem stmts) : Doc :=
   .classes ((phenomena Sig).map fun p =>
     (Sig.phenomenonName p, className (P.phenomenonClass p)))
 
-/-- A problem: the classes, then `W`, `S` and `R`. -/
-def problemDoc (P : Problem stmts) : List Doc :=
-  [classesDoc P,
-   stmtsDoc stmts "domain knowledge" "" "W" false P.W,
-   stmtsDoc stmts "specification" "" "S" false P.S,
-   stmtsDoc stmts "requirements" "" "R" false P.R]
-
 /-! ### JSON -/
 
 variable (stmts) in
@@ -333,6 +331,7 @@ instance {C : Type} [Certificate K C] [Detailed K C] :
 
 /-- The result of a tool: what it assumed and what it proved, by name. -/
 instance {C : Type} [Certificate K C] : Trusted (ToolResult stmts C) where
+  name := fun r => Certificate.describe r.certificate
   lines := fun r => [
     s!"result of the tool: {Certificate.describe r.certificate}",
     s!"    {names (Certificate.assumed r.certificate)} ⊢ {names (Certificate.proved r.certificate)}"]
@@ -346,6 +345,7 @@ instance {C : Type} [Certificate K C] : Trusted (ToolResult stmts C) where
 
 /-- A realizability claim: the name of its problem. -/
 instance : Trusted (RealizabilityClaim stmts) where
+  name := fun c => s!"realizable: {c.problem.name}"
   lines := fun c => [s!"realizable: {c.problem.name}"]
   json := fun c =>
     Json.mkObj [("kind", "realizable"), ("problem", problemJson c.problem)]
@@ -464,24 +464,6 @@ namespace CompletedDevelopment
 
 open Report
 
-/-- The end-to-end claim in words. It names only the hypotheses that the
-development has. -/
-def claimText (X : CompletedDevelopment B T Jₚ Jᵣ C top P) : String :=
-  let trusts := !(keys (X.development.trusted T)).isEmpty
-  let tools := !X.implementations.isEmpty
-  let rest := !(keys X.unimplemented).isEmpty
-  let conditions :=
-    (if trusts then ["the trusted items are true"] else []) ++
-    (if tools then ["the results of the tools are true", "the platform statements are true"]
-      else [])
-  let given := "the domain knowledge" ++
-    (if rest then " and the statements of the specification that have no implementation give"
-      else " gives")
-  (if conditions.isEmpty then "In each behavior: "
-    else "In each behavior in which " ++ ", and ".intercalate conditions ++ ": ") ++
-  given ++ " the requirements." ++
-  (if rest then "" else " No statement of the specification is a hypothesis.")
-
 /-- The levels of a development from the highest to the lowest, each with the
 domain knowledge that no higher level has. Each statement of `W` is thus at
 one level only. -/
@@ -496,60 +478,78 @@ def levelKnowledge (X : CompletedDevelopment B T Jₚ Jᵣ C top P) :
 private def trustedDoc {T' : Type} [Trusted T'] (t : T') : Doc :=
   .widget "trusted" (Trusted.lines t) (Trusted.json t)
 
-/-- The review: all that a person must accept, with a part for each kind of
-review. -/
+/-- A set of statements by name only. -/
+private def namesDoc (title tag : String) (ks : Finset K) : Doc :=
+  let list := keys ks
+  .part title "" tag (some list.length) true
+    [.note (if list.isEmpty then "(none)" else ", ".intercalate (list.map KeyName.name))]
+
+/-- A list of names on one line, with a title. -/
+private def listDoc (title tag : String) (items : List String) : Doc :=
+  .part title "" tag (some items.length) true
+    [.note (if items.isEmpty then "(none)" else ", ".intercalate items)]
+
+/-- The end-to-end claim, by name: the five artifacts of the reference model
+(`W, S ⊢ R` and `M, P ⊢ S`), and what is trusted. A statement of the
+specification that no program implements has the mark "(no program)". -/
+def claimDoc (X : CompletedDevelopment B T Jₚ Jᵣ C top P) : Doc :=
+  let trusted : List String :=
+    (X.implementations.map fun I => Trusted.name I.result) ++
+    (keys (X.development.trusted T)).map Trusted.name
+  .part "Claim" "" "" none true [
+    namesDoc "Requirements" "R" P.R,
+    namesDoc "Environment" "W" P.W,
+    listDoc "Specification" "S" ((keys P.S).map fun k =>
+      if k ∈ X.unimplemented then s!"{KeyName.name k} (no program)" else KeyName.name k),
+    listDoc "Program" "" (X.implementations.map (·.program)),
+    namesDoc "Platform" "" X.platform,
+    .part "Trusted" "" "trust" (some trusted.length) true
+      (if trusted.isEmpty then [.note "(none)"] else trusted.map Doc.note)]
+
+/-- The review: each line of the claim in full, in the same order. -/
 def reviewDoc (X : CompletedDevelopment B T Jₚ Jᵣ C top P) : Doc :=
   let uses := X.development.trustUses (T := T)
-  let none_ (ds : List Doc) := if ds.isEmpty then [Doc.note "(nothing)"] else ds
+  let none_ (ds : List Doc) := if ds.isEmpty then [Doc.note "(none)"] else ds
   let model : Doc := .part "Model" "" "" none true (
     [.part "Designations" "" "" none true
       [.table ((phenomena Sig).map fun p =>
         (Sig.phenomenonName p, (Sig.designation p).description))],
-     stmtsDoc stmts "Requirements" "" "R" true P.R "(nothing)"] ++
+     stmtsDoc stmts "Requirements" "" "R" true P.R] ++
     X.levelKnowledge.map fun (L, W) =>
-      stmtsDoc stmts s!"Domain knowledge of the level {L.name}" "" "W" true W
-        "" [classesDoc L])
+      stmtsDoc stmts "Environment" L.name "W" true W "(none)" [classesDoc L])
+  let specification : Doc := .part "Specification" "" "S" (some (keys P.S).length) true (
+    (X.implementations.map fun I => stmtsDoc stmts I.program "" "" true I.specification) ++
+    (if (keys X.unimplemented).isEmpty then []
+      else [stmtsDoc stmts "No program" "" "" true X.unimplemented]))
   let implementation : Doc := .part "Implementation" "" "" none true (
-    (if X.implementations.isEmpty then [Doc.note "Programs: (none)"] else
-      X.implementations.map fun I => .part "Program" I.program "" none true [
-        stmtsDoc stmts "It implements these statements" "" "S" true I.specification "(nothing)"
-          [.note "Compare them with the annotations of the program."],
-        stmtsDoc stmts "It runs on a platform of which these statements are true" "" "" true
-          I.platform "(nothing)",
-        .widget "certificate" [] (Detailed.detail (stmtJson stmts) I.certificate)]) ++
-    [stmtsDoc stmts "Specification with no implementation"
-      "a person accepts that the machine satisfies it" "S" true X.unimplemented "(nothing)"])
+    specification ::
+    X.implementations.map fun I => .part "Program" I.program "" none true [
+      stmtsDoc stmts "Platform" "" "" true I.platform,
+      .widget "certificate" [] (Detailed.detail (stmtJson stmts) I.certificate)])
   let trusted : Doc := .part "Trusted" "" "" none true [
-    .part "Results of the tools of the implementations" "" "trust"
-      (some X.implementations.length) true
-      (none_ (X.implementations.flatMap fun I =>
-        [.note s!"for {I.program}:", trustedDoc I.result])),
-    .part "Trusted by the evidence for adequacy" "" "trust"
-      (some (uses.map fun (_, ts, _) => ts.length).sum) true
-      (none_ (uses.flatMap fun (name, ts, _) =>
-        if ts.isEmpty then [] else .note s!"in the claim {name}:" :: ts.map trustedDoc)),
-    .part "Trusted by the evidence for realizability" "" "trust"
-      (some (uses.map fun (_, _, cs) => cs.length).sum) true
-      (none_ (uses.flatMap fun (name, _, cs) =>
-        if cs.isEmpty then [] else .note s!"in the claim {name}:" :: cs.map trustedDoc))]
-  .part "Review" "" "" none true
-    [model, implementation, trusted]
+    .part "Tools" "" "trust" (some X.implementations.length) true
+      (none_ (X.implementations.map fun I =>
+        .part I.program "" "" none true [trustedDoc I.result])),
+    .part "Adequacy" "" "trust" (some (uses.map fun (_, ts, _) => ts.length).sum) true
+      (none_ (uses.filterMap fun (name, ts, _) =>
+        if ts.isEmpty then none else some (.part name "" "" none true (ts.map trustedDoc)))),
+    .part "Realizability" "" "trust" (some (uses.map fun (_, _, cs) => cs.length).sum) true
+      (none_ (uses.filterMap fun (name, _, cs) =>
+        if cs.isEmpty then none else some (.part name "" "" none true (cs.map trustedDoc))))]
+  .part "Review" "" "" none true [model, implementation, trusted]
 
 /-- **The report of a completed development**, as a document. All the
-headings, the notes and the order of the parts are here, and only here. -/
+titles and the order of the parts are here, and only here:
+
+- `Claim`: the requirements, the environment, the specification, the
+  program and the platform, by name, and what is trusted;
+- `Review`: each line of the claim in full;
+- `Development`: the tree of claims. -/
 def doc (X : CompletedDevelopment B T Jₚ Jᵣ C top P) : List Doc :=
-  [ .part "Phenomena" "" "" none false
-     [.table ((phenomena Sig).map fun p =>
-       (Sig.phenomenonName p, (Sig.designation p).description))]
-  , .part "Input Problem" top.name "" none false
-     ([.note "The problem at which the development starts.", .note (sequent top)] ++
-       problemDoc top)
-  , .part "Result" P.name "" none false
-     (problemDoc P)
-  , .part "Development" "" "" none true
-     [.widget "development" (X.development.tree T).lines (X.development.treeJson T)]
-  , X.reviewDoc
-  ]
+  [X.claimDoc,
+   X.reviewDoc,
+   .part "Development" "" "" none true
+     [.widget "development" (X.development.tree T).lines (X.development.treeJson T)]]
 
 open Lean in
 /-- A completed development as JSON, for `viewer/index.html`. -/
