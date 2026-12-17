@@ -306,7 +306,7 @@ def statements (stmts : Table K (Stmt Sig A)) (title : String) (ks : Finset K)
 
 /-- A problem with a solution as an Alloy module, with three commands: `consistent`,
 `nonvacuous` and `adequate`. -/
-def problem {stmts : Table K (Stmt Sig A)} (P : Problem stmts) (Sol : Solution P)
+def problem {stmts : Table K (Stmt Sig A)} (P : Problem stmts) (Sol : Solution K)
     (bounds : Bounds := {}) : Except String String :=
   let W := Report.keys P.W
   let S := Report.keys Sol.S

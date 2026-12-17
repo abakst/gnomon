@@ -262,7 +262,7 @@ def stmtSection (title : String) (ks : Finset K) : List String :=
 variable {stmts}
 
 /-- A problem with a solution on one line. -/
-def sequent (P : Problem stmts) (S : Solution P) : String :=
+def sequent (P : Problem stmts) (S : Solution K) : String :=
   s!"{names P.W}, {names S.S} ⊢ {names P.R}"
 
 /-- The class of each phenomenon in a problem. -/
@@ -305,7 +305,7 @@ variable (stmts) in
 def stmtsJson (ks : List K) : Json :=
   Json.arr (ks.map (stmtJson stmts)).toArray
 
-def problemJson (P : Problem stmts) (S : Solution P) : Json :=
+def problemJson (P : Problem stmts) (S : Solution K) : Json :=
   Json.mkObj [
     ("name", P.name),
     ("classes", Json.arr ((phenomena Sig).map fun p => Json.mkObj [
@@ -386,7 +386,7 @@ variable [Justifies (B := Interpretation Sig B) (RealizabilityClaim stmts) Jᵣ]
 
 open Report in
 /-- The tree of a development. Each node has the name of its problem. -/
-def Development.tree {top P : Problem stmts} {S : Solution P}
+def Development.tree {top P : Problem stmts} {S : Solution K}
     (d : Development B Jₚ Jᵣ top P S) : Tree :=
   match d with
   | Development.claim P S _ _ realizable adequate =>
@@ -407,12 +407,12 @@ def Development.tree {top P : Problem stmts} {S : Solution P}
     .node s!"claim {P.name}: {sequent P S}" body []
   | Development.expand (S₁ := S₁) (S₂ := S₂) name P₁ P₂ _ subproblem d₁ d₂ =>
     let P := Problem.cut name P₁ P₂ subproblem
-    .node s!"cut {P.name} on {names S₁.S}: {sequent P (S₂.cut name subproblem)}" []
+    .node s!"cut {P.name} on {names S₁.S}: {sequent P S₂}" []
       [d₁.tree, d₂.tree]
 
 open Report Lean in
 /-- The tree of a development as JSON. -/
-def Development.treeJson {top P : Problem stmts} {S : Solution P}
+def Development.treeJson {top P : Problem stmts} {S : Solution K}
     (d : Development B Jₚ Jᵣ top P S) : Json :=
   match d with
   | Development.claim P S _ _ realizable adequate =>
@@ -432,12 +432,12 @@ def Development.treeJson {top P : Problem stmts} {S : Solution P}
     Json.mkObj [
       ("kind", "cut"),
       ("on", stmtsJson stmts (keys S₁.S)),
-      ("problem", problemJson (Problem.cut name P₁ P₂ subproblem) (S₂.cut name subproblem)),
+      ("problem", problemJson (Problem.cut name P₁ P₂ subproblem) S₂),
       ("children", Json.arr #[d₁.treeJson, d₂.treeJson])]
 
 /-- The claims of a development, each with the name of its problem and the
 items that its evidence trusts: for adequacy, and for realizability. -/
-def Development.trustUses {top P : Problem stmts} {S : Solution P}
+def Development.trustUses {top P : Problem stmts} {S : Solution K}
     (d : Development B Jₚ Jᵣ top P S) :
     List (String × List T × List (RealizabilityClaim stmts)) :=
   match d with
@@ -462,7 +462,7 @@ variable {T : Type} [DecidableEq T] [Models (Structure Sig B) T] [Report.Trusted
 variable [Justifies (B := Structure Sig B) T Jₚ]
 variable [Justifies (B := Interpretation Sig B) (RealizabilityClaim stmts) Jᵣ]
 variable {C : Type} [Certificate K C] [Report.Detailed K C]
-variable {top P : Problem stmts} {S : Solution P}
+variable {top P : Problem stmts} {S : Solution K}
 
 namespace CompletedDevelopment
 

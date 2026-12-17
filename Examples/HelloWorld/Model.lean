@@ -325,10 +325,9 @@ def system : Problem stmts where
   R_scope := by decide
 
 /-- The specification of `system`. -/
-def system.solution : Solution system where
+def system.solution : Solution K where
   name := "system"
   S := {↑Calls.writes_h, ↑Calls.then_i, ↑Calls.then_stops}
-  specification_scope := by decide
 
 /-- Level 2. The requirements of this problem are the specifications of
 `system`. Its evidence is a proof in Lean. -/
@@ -341,10 +340,9 @@ def program : Problem stmts where
   R_scope := by decide
 
 /-- The specification of `program`. -/
-def program.solution : Solution program where
+def program.solution : Solution K where
   name := "program"
   S := {↑Steps.statement_0, ↑Steps.statement_1, ↑Steps.no_more_calls}
-  specification_scope := by decide
 
 /-- Level 3. The requirements of this problem are the specifications of
 `program`.
@@ -363,10 +361,9 @@ def code : Problem stmts where
   R_scope := by decide
 
 /-- The specification of `code`. -/
-def code.solution : Solution code where
+def code.solution : Solution K where
   name := "code"
   S := {↑Code.hello_c}
-  specification_scope := by decide
 
 /-! # The certificate -/
 

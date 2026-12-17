@@ -69,16 +69,16 @@ theorem inward : system.Subproblem software := by
 abbrev endToEnd : Problem stmts := Problem.cut "naive" system software inward
 
 /-- The specification of the end-to-end problem: the contract of `step`. -/
-abbrev endToEnd.solution : Solution endToEnd := software.solution.cut "naive" inward
+abbrev endToEnd.solution : Solution K := software.solution
 
 /-- `W, S ⊢ R`, from `system` to `endToEnd`. Each claim has a proof in
 Lean. -/
 def development : Development (Trace Sig) J JR system endToEnd endToEnd.solution :=
   .expand _ system software rfl inward
-    (.claim system system.solution naive_system_nonVacuous naive_system_consistent
+    (.claim system system.solution (by decide) naive_system_nonVacuous
       ⟨naive_system_realizable⟩
       (ByProof.ofAdequate naive_system_adequate))
-    (.claim software software.solution naive_software_nonVacuous naive_software_consistent
+    (.claim software software.solution (by decide) naive_software_nonVacuous
       ⟨naive_software_realizable⟩
       (ByProof.ofAdequate naive_software_adequate))
 
@@ -100,13 +100,13 @@ theorem trustedRealizable : development.trustedRealizable = ∅ := by
 
 /-- So `endToEnd` is adequate, with no condition: the domain knowledge and
 the contract give the requirements of the mission. -/
-theorem adequate : endToEnd.solution.Adequate (B := Trace Sig) :=
+theorem adequate : endToEnd.solution.Adequate (B := Trace Sig) endToEnd :=
   development.no_trust_is_adequacy Trust trusted
 
 /-- And each level is realizable at each interpretation of the informal
 statements. -/
 theorem realizable (i : Interpretation Sig (Trace Sig)) :
-    system.solution.RealizableAt i ∧ software.solution.RealizableAt i := by
+    system.solution.RealizableAt system i ∧ software.solution.RealizableAt software i := by
   have h := development.no_trust_is_realizability trustedRealizable i
   exact ⟨h ⟨system, system.solution⟩ (by simp [development, Development.leafClaims]),
     h ⟨software, software.solution⟩ (by simp [development, Development.leafClaims])⟩
@@ -220,16 +220,16 @@ theorem inward : system.Subproblem software := by
 abbrev endToEnd : Problem stmts := Problem.cut "reviewed" system software inward
 
 /-- The specification of the end-to-end problem: the contract of `step`. -/
-abbrev endToEnd.solution : Solution endToEnd := software.solution.cut "reviewed" inward
+abbrev endToEnd.solution : Solution K := software.solution
 
 /-- `W, S ⊢ R`, from `system` to `endToEnd`. Each claim has a proof in
 Lean. -/
 def development : Development (Trace Sig) J JR system endToEnd endToEnd.solution :=
   .expand _ system software rfl inward
-    (.claim system system.solution reviewed_system_nonVacuous reviewed_system_consistent
+    (.claim system system.solution (by decide) reviewed_system_nonVacuous
       ⟨reviewed_system_realizable⟩
       (ByProof.ofAdequate reviewed_system_adequate))
-    (.claim software software.solution reviewed_software_nonVacuous reviewed_software_consistent
+    (.claim software software.solution (by decide) reviewed_software_nonVacuous
       ⟨reviewed_software_realizable⟩
       (ByProof.ofAdequate reviewed_software_adequate))
 
@@ -251,13 +251,13 @@ theorem trustedRealizable : development.trustedRealizable = ∅ := by
 
 /-- So `endToEnd` is adequate, with no condition: the domain knowledge and
 the contract give the requirements of the mission. -/
-theorem adequate : endToEnd.solution.Adequate (B := Trace Sig) :=
+theorem adequate : endToEnd.solution.Adequate (B := Trace Sig) endToEnd :=
   development.no_trust_is_adequacy Trust trusted
 
 /-- And each level is realizable at each interpretation of the informal
 statements. -/
 theorem realizable (i : Interpretation Sig (Trace Sig)) :
-    system.solution.RealizableAt i ∧ software.solution.RealizableAt i := by
+    system.solution.RealizableAt system i ∧ software.solution.RealizableAt software i := by
   have h := development.no_trust_is_realizability trustedRealizable i
   exact ⟨h ⟨system, system.solution⟩ (by simp [development, Development.leafClaims]),
     h ⟨software, software.solution⟩ (by simp [development, Development.leafClaims])⟩

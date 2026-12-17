@@ -3,8 +3,7 @@ import Examples.HelloWorld.Model
 /-!
 # hello_world: the proofs
 
-The proofs of the claims of each level: consistent, not vacuous, and the
-evidence. A reviewer does not need to read this file. Lean checks it, and
+The proofs of the claims of each level: not vacuous, and the evidence. A reviewer does not need to read this file. Lean checks it, and
 `Examples.HelloWorld` uses only the theorems with the names `system_…`,
 `program_…` and `code_…`.
 
@@ -144,9 +143,6 @@ def silent : Trace Sig := fun n p =>
 
 /-! ## Level 1: the claim -/
 
-theorem system_consistent : system.solution.Consistent (B := Trace Sig) :=
-  ⟨⟨noInformal, happy⟩, (run_iff _).mpr happy_run⟩
-
 /-- `W` alone does not give `R`: in `silent` the output works, but the
 terminal does not show "hi". -/
 theorem system_nonVacuous : system.NonVacuous (B := Trace Sig) := by
@@ -156,9 +152,9 @@ theorem system_nonVacuous : system.NonVacuous (B := Trace Sig) := by
   · unfold_hello
     simp [silent]
 
-theorem system_adequate : system.solution.Adequate (B := Trace Sig) := by
-  intro q hq m hm
-  have r := (run_iff m).mp hm
+theorem system_adequate : system.solution.Adequate (B := Trace Sig) system := by
+  intro i q hq b hm
+  have r := (run_iff ⟨i, b⟩).mp hm
   simp only [system, Finset.mem_insert, Finset.mem_singleton] at hq
   rcases hq with rfl | rfl
   · unfold_hello
@@ -210,9 +206,6 @@ theorem happy_exec : Exec happy where
 
 /-! ## Level 2: the claim -/
 
-theorem program_consistent : program.solution.Consistent (B := Trace Sig) :=
-  ⟨⟨noInformal, happy⟩, (exec_iff _).mpr happy_exec⟩
-
 /-- `W` alone does not give `R`: in `silent` the platform runs, but the
 program makes no call. -/
 theorem program_nonVacuous : program.NonVacuous (B := Trace Sig) := by
@@ -222,9 +215,9 @@ theorem program_nonVacuous : program.NonVacuous (B := Trace Sig) := by
   · unfold_hello
     simp [silent]
 
-theorem program_adequate : program.solution.Adequate (B := Trace Sig) := by
-  intro q hq m hm
-  have e := (exec_iff m).mp hm
+theorem program_adequate : program.solution.Adequate (B := Trace Sig) program := by
+  intro i q hq b hm
+  have e := (exec_iff ⟨i, b⟩).mp hm
   simp only [program, Finset.mem_insert, Finset.mem_singleton] at hq
   rcases hq with rfl | rfl | rfl
   · unfold_hello
@@ -246,9 +239,6 @@ theorem code_consistent_happy :
     Holds (⟨noInformal, happy⟩ : Structure Sig (Trace Sig)) stmts (code.W ∪ code.solution.S) := by
   unfold_hello
   simp [happy, noInformal]
-
-theorem code_consistent : code.solution.Consistent (B := Trace Sig) :=
-  ⟨⟨noInformal, happy⟩, code_consistent_happy⟩
 
 /-- `W` alone does not give `R`: in `silent` each assumption of the tool is
 true, but the program makes no call. The model does not know the code. -/
@@ -306,7 +296,7 @@ def withTerminal (t : Trace Sig) : Trace Sig := fun n p =>
 /-- `system` is realizable at each interpretation. The terminal is hidden from
 the machine, so it is selected again: it shows what the machine wrote. -/
 theorem system_realizable (i : Interpretation Sig (Trace Sig)) :
-    system.solution.RealizableAt i := by
+    system.solution.RealizableAt system i := by
   intro b _
   constructor
   · refine ⟨sayHi b, ?_, ?_⟩
@@ -338,7 +328,7 @@ def obey (t : Trace Sig) : Trace Sig := fun n p =>
 /-- `program` is realizable at each interpretation. `W` is about the program
 counter only, and the machine sees the program counter, so `W` stays true. -/
 theorem program_realizable (i : Interpretation Sig (Trace Sig)) :
-    program.solution.RealizableAt i := by
+    program.solution.RealizableAt program i := by
   intro b hW
   constructor
   · refine ⟨obey b, ?_, ?_⟩
@@ -370,7 +360,7 @@ def noHello : Interpretation Sig (Trace Sig) :=
 the code. Thus the claim for `code` has no proof in Lean. A person accepts it
 for the real interpretation. -/
 theorem code_not_realizable_everywhere :
-    ¬ ∀ i : Interpretation Sig (Trace Sig), code.solution.RealizableAt i := by
+    ¬ ∀ i : Interpretation Sig (Trace Sig), code.solution.RealizableAt code i := by
   intro h
   obtain ⟨⟨b', _, hS⟩, _⟩ := h noHello happy (by
     unfold_hello

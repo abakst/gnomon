@@ -519,10 +519,9 @@ def system : Problem stmts where
   R_scope := by decide
 
 /-- The specification of `system`. -/
-def system.solution : Solution system where
+def system.solution : Solution K where
   name := "naive_system"
   S := {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading}
-  specification_scope := by decide
 
 /-- The software level. The specification is the contract of `step`. With
 the valve, it gives the specification of `system`. -/
@@ -535,10 +534,9 @@ def software : Problem stmts where
   R_scope := by decide
 
 /-- The specification of `software`. -/
-def software.solution : Solution software where
+def software.solution : Solution K where
   name := "naive_software"
   S := {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd}
-  specification_scope := by decide
 
 /-- The certificate of VeriFast for `latch.c`, with the contract as the
 reading of `step`. What the tool proved is the postcondition, not a
@@ -576,10 +574,9 @@ def system : Problem stmts where
   R_scope := by decide
 
 /-- The specification of `system`. -/
-def system.solution : Solution system where
+def system.solution : Solution K where
   name := "reviewed_system"
   S := {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading}
-  specification_scope := by decide
 
 /-- The software level. The specification is the contract of `step`. With
 the valve, it gives the specification of `system`. -/
@@ -592,10 +589,9 @@ def software : Problem stmts where
   R_scope := by decide
 
 /-- The specification of `software`. -/
-def software.solution : Solution software where
+def software.solution : Solution K where
   name := "reviewed_software"
   S := {↑Contract.filter_cmd}
-  specification_scope := by decide
 
 /-- The certificate of VeriFast for `filter.c`, with the contract as the
 reading of `step`. -/
@@ -635,10 +631,9 @@ def latchReviewed : Problem stmts where
   R_scope := by decide
 
 /-- The specification of `latchReviewed`. -/
-def latchReviewed.solution : Solution latchReviewed where
+def latchReviewed.solution : Solution K where
   name := "latch_reviewed"
   S := {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading}
-  specification_scope := by decide
 
 /-- The naive domain knowledge with the design after the review. -/
 def filterNaive : Problem stmts where
@@ -650,10 +645,9 @@ def filterNaive : Problem stmts where
   R_scope := by decide
 
 /-- The specification of `filterNaive`. -/
-def filterNaive.solution : Solution filterNaive where
+def filterNaive.solution : Solution K where
   name := "filter_naive"
   S := {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading}
-  specification_scope := by decide
 
 end Candidate
 

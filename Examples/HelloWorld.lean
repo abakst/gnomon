@@ -40,8 +40,7 @@ abbrev implementation : Problem stmts :=
   Problem.cut "implementation" program code toCode
 
 /-- The specification of `implementation`: the code. -/
-abbrev implementation.solution : Solution implementation :=
-  code.solution.cut "implementation" toCode
+abbrev implementation.solution : Solution K := code.solution
 
 /-- From `system` to `implementation`: the two steps, one after the other.
 `implementation` has the classes of `code`. -/
@@ -56,8 +55,7 @@ abbrev endToEnd : Problem stmts :=
   Problem.cut "hello_world" system implementation toImplementation
 
 /-- The specification of the end-to-end problem: the code. -/
-abbrev endToEnd.solution : Solution endToEnd :=
-  implementation.solution.cut "hello_world" toImplementation
+abbrev endToEnd.solution : Solution K := code.solution
 
 /-- The development starts at `system` and proves `endToEnd`. It has three
 levels, from the highest to the lowest: each cut has one level, and then the
@@ -69,14 +67,14 @@ The names of the two cuts come from the type: `endToEnd` and
 `implementation` have them. -/
 def development : Development (Trace Sig) J JR system endToEnd endToEnd.solution :=
   .expand _ system implementation rfl toImplementation
-    (.claim system system.solution system_nonVacuous system_consistent
+    (.claim system system.solution (by decide) system_nonVacuous
       (.inl ⟨system_realizable⟩)
       (.inl (ByProof.ofAdequate system_adequate)))
     (.expand _ program code rfl toCode
-      (.claim program program.solution program_nonVacuous program_consistent
+      (.claim program program.solution (by decide) program_nonVacuous
         (.inl ⟨program_realizable⟩)
         (.inl (ByProof.ofAdequate program_adequate)))
-      (.claim code code.solution code_nonVacuous code_consistent
+      (.claim code code.solution (by decide) code_nonVacuous
         (.inr "The specification of this level is the code itself. Code that exists is realizable.")
         (.inr ⟨vfHello, rfl, code_assumed, code_proved⟩)))
 
@@ -155,10 +153,10 @@ theorem trustedRealizable : development.trustedRealizable = {⟨code, code.solut
 /-- At each interpretation at which `code` is realizable, each level is
 realizable. -/
 theorem levels_realizable (i : Interpretation Sig (Trace Sig))
-    (codeRealizable : code.solution.RealizableAt i) :
-    system.solution.RealizableAt i ∧
-    program.solution.RealizableAt i ∧
-    code.solution.RealizableAt i := by
+    (codeRealizable : code.solution.RealizableAt code i) :
+    system.solution.RealizableAt system i ∧
+    program.solution.RealizableAt program i ∧
+    code.solution.RealizableAt code i := by
   have h := development.leaves_realizable i (by
     intro c hc
     rw [trustedRealizable] at hc
@@ -172,9 +170,9 @@ theorem levels_realizable (i : Interpretation Sig (Trace Sig))
 that satisfies `W` of the end-to-end problem, the machine can satisfy its
 specification with the same visible behavior of the environment. -/
 theorem final_spec_feasible (i : Interpretation Sig (Trace Sig))
-    (codeRealizable : code.solution.RealizableAt i) (b : Trace Sig)
+    (codeRealizable : code.solution.RealizableAt code i) (b : Trace Sig)
     (hW : Holds (⟨i, b⟩ : Structure Sig (Trace Sig)) stmts endToEnd.W) :
-    endToEnd.solution.SpecFeasibleAt i b :=
+    endToEnd.solution.SpecFeasibleAt endToEnd i b :=
   development.spec_feasible i (by
     intro c hc
     rw [trustedRealizable] at hc

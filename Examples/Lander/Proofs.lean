@@ -3,8 +3,8 @@ import Examples.Lander.Model
 /-!
 # lander: the proofs
 
-The proofs of the claims of each problem: adequate (or not), consistent, not
-vacuous, and realizable. A reviewer does not need to read this file.
+The proofs of the claims of each problem: adequate (or not), not vacuous, and
+realizable. A reviewer does not need to read this file.
 
 The statements have a meaning in ordinary Lean (`Surface`, `NaiveWorld`,
 `ReviewedWorld`, `Latching`, `Filtering`, `Valve`, `Requirements`). A theorem
@@ -100,10 +100,10 @@ theorem mission_iff :
 end
 
 /-- A problem is adequate if, in each behavior, `W` and `S` give all of `R`. -/
-theorem adequate_of_holds {P : Problem stmts} {S : Solution P}
+theorem adequate_of_holds {P : Problem stmts} {S : Solution K}
     (h : ∀ m : M, Holds m stmts (P.W ∪ S.S) → Holds m stmts P.R) :
-    S.Adequate (B := Trace Sig) :=
-  fun r hr m hm => h m hm r hr
+    S.Adequate (B := Trace Sig) P :=
+  fun i r hr b hm => h ⟨i, b⟩ hm r hr
 
 /-! ## What the designs give -/
 
@@ -233,21 +233,12 @@ theorem surface_calm : Surface calm :=
 theorem naive_calm : NaiveWorld calm :=
   ⟨surface_calm, by intro n; simp [calm]⟩
 
-theorem latching_calm (o : Phen) (ho : o = .cutoff ∨ o = .cmd) : Latching calm o := by
-  rcases ho with rfl | rfl <;>
-  exact ⟨by intro n; simp [calm]; omega, by intro n; simp [calm]; omega,
-    by intro n h; have := h n le_rfl; simp [calm] at this ⊢; omega⟩
-
 theorem surface_descent : Surface descent :=
   ⟨by intro n; simp [descent]; omega, by intro n; simp [descent]; omega,
     by intro n; simp [descent]; omega, by intro n; simp [descent]⟩
 
 theorem reviewed_descent : ReviewedWorld descent :=
   ⟨surface_descent, by intro n; simp [descent]; omega, by intro n; simp [descent]⟩
-
-theorem filtering_descent (o : Phen) (ho : o = .cutoff ∨ o = .cmd) : Filtering descent o := by
-  rcases ho with rfl | rfl <;>
-  exact ⟨by intro n; simp [descent]; omega, by intro n; simp [descent]; omega⟩
 
 theorem reviewed_loss : ReviewedWorld loss :=
   ⟨⟨by intro n; simp [loss]; omega, by intro n; simp [loss]; omega, by intro n; simp [loss]; omega,
@@ -291,40 +282,32 @@ theorem valve_hover : Valve hover := fun _ => Iff.rfl
 
 /-! ## The four candidates at the level of the system -/
 
-theorem naive_system_adequate : Naive.system.solution.Adequate (B := Trace Sig) :=
+theorem naive_system_adequate : Naive.system.solution.Adequate (B := Trace Sig) Naive.system :=
   adequate_of_holds fun m h => by
     rw [holds_union] at h
     exact (mission_iff m).mpr (latching_naive ((naiveW_iff m).mp h.1) ((latch_iff m).mp h.2))
 
-theorem reviewed_system_adequate : Reviewed.system.solution.Adequate (B := Trace Sig) :=
+theorem reviewed_system_adequate : Reviewed.system.solution.Adequate (B := Trace Sig) Reviewed.system :=
   adequate_of_holds fun m h => by
     rw [holds_union] at h
     exact (mission_iff m).mpr
       (filtering_reviewed ((reviewedW_iff m).mp h.1) ((filter_iff m).mp h.2))
 
-theorem filter_naive_adequate : Candidate.filterNaive.solution.Adequate (B := Trace Sig) :=
+theorem filter_naive_adequate : Candidate.filterNaive.solution.Adequate (B := Trace Sig) Candidate.filterNaive :=
   adequate_of_holds fun m h => by
     rw [holds_union] at h
     exact (mission_iff m).mpr (filtering_naive ((naiveW_iff m).mp h.1) ((filter_iff m).mp h.2))
 
 /-- **The design that flew is not adequate with the reviewed `W`.** `loss`
 satisfies `W` and `S`, and the engines stop above the surface. -/
-theorem latch_reviewed_not_adequate : ¬ Candidate.latchReviewed.solution.Adequate (B := Trace Sig) := by
+theorem latch_reviewed_not_adequate : ¬ Candidate.latchReviewed.solution.Adequate (B := Trace Sig) Candidate.latchReviewed := by
   intro h
   have hR : Holds (⟨noInformal, loss⟩ : M) stmts Candidate.latchReviewed.R := fun r hr =>
-    h r hr ⟨noInformal, loss⟩ ((holds_union _ _ _ _).mpr
+    h noInformal r hr loss ((holds_union _ _ _ _).mpr
       ⟨(reviewedW_iff _).mpr reviewed_loss, (latch_iff _).mpr latching_loss⟩)
   exact loss_early ((mission_iff _).mp hR)
 
-/-! ## Consistent and not vacuous -/
-
-theorem naive_system_consistent : Naive.system.solution.Consistent (B := Trace Sig) :=
-  ⟨⟨noInformal, calm⟩, (holds_union _ _ _ _).mpr
-    ⟨(naiveW_iff _).mpr naive_calm, (latch_iff _).mpr (latching_calm _ (.inl rfl))⟩⟩
-
-theorem reviewed_system_consistent : Reviewed.system.solution.Consistent (B := Trace Sig) :=
-  ⟨⟨noInformal, descent⟩, (holds_union _ _ _ _).mpr
-    ⟨(reviewedW_iff _).mpr reviewed_descent, (filter_iff _).mpr (filtering_descent _ (.inl rfl))⟩⟩
+/-! ## Not vacuous -/
 
 /-- `W` alone does not give `R`: in `hover` the engines never stop. -/
 theorem naive_system_nonVacuous : Naive.system.NonVacuous (B := Trace Sig) :=
@@ -415,12 +398,12 @@ theorem formula_agree (i : Interpretation Sig (Trace Sig))
 /-- If `W` reads only phenomena that the environment controls, the machine
 cannot make `W` false. The hidden phenomena are those of `b`, and the
 others are those of the machine's behavior. -/
-theorem envFeasible_of_scope (P : Problem stmts) {S : Solution P}
+theorem envFeasible_of_scope (P : Problem stmts) {S : Solution K}
     (i : Interpretation Sig (Trace Sig))
     (b : Trace Sig)
     (hscope : ∀ k ∈ P.W, ∀ p ∈ (Scope.scope (stmts k) : PhenSet Sig),
       P.phenomenonClass p ∈ envControls)
-    (hW : Holds (⟨i, b⟩ : M) stmts P.W) : S.EnvFeasibleAt i b := by
+    (hW : Holds (⟨i, b⟩ : M) stmts P.W) : S.EnvFeasibleAt P i b := by
   intro b' hag _
   let b'' : Trace Sig := fun n p => if P.phenomenonClass p = .eh then b n p else b' n p
   refine ⟨b'', ?_, ?_⟩
@@ -467,21 +450,21 @@ theorem agree_put (P : Problem stmts) (t : Trace Sig) (o : Phen) (f : Nat → Bo
   simp [this]
 
 theorem naive_system_realizable (i : Interpretation Sig (Trace Sig)) :
-    Naive.system.solution.RealizableAt i := fun b hW =>
+    Naive.system.solution.RealizableAt Naive.system i := fun b hW =>
   ⟨⟨_, agree_put _ b .cutoff _ (by decide),
       (latch_iff _).mpr (latching_put b .cutoff (by decide) (by decide))⟩,
     envFeasible_of_scope _ i b (by decide) hW⟩
 
 theorem reviewed_system_realizable (i : Interpretation Sig (Trace Sig)) :
-    Reviewed.system.solution.RealizableAt i := fun b hW =>
+    Reviewed.system.solution.RealizableAt Reviewed.system i := fun b hW =>
   ⟨⟨_, agree_put _ b .cutoff _ (by decide),
       (filter_iff _).mpr (filtering_put b .cutoff (by decide) (by decide))⟩,
     envFeasible_of_scope _ i b (by decide) hW⟩
 
 /-- The valve can follow each command of the software. -/
-theorem software_envFeasible (P : Problem stmts) {S : Solution P} (hW : P.W = {↑Engine.valve})
+theorem software_envFeasible (P : Problem stmts) {S : Solution K} (hW : P.W = {↑Engine.valve})
     (hc : P.phenomenonClass .cutoff = .eh) (i : Interpretation Sig (Trace Sig))
-    (b : Trace Sig) : S.EnvFeasibleAt i b := by
+    (b : Trace Sig) : S.EnvFeasibleAt P i b := by
   intro b' _ _
   refine ⟨setPhen b' .cutoff (fun n => b' n .cmd), ?_, ?_⟩
   · intro n p hp
@@ -575,25 +558,17 @@ theorem filterContract_descent : FilterContract descent := by
   simp [descent]
   omega
 
-theorem naive_software_adequate : Naive.software.solution.Adequate (B := Trace Sig) :=
+theorem naive_software_adequate : Naive.software.solution.Adequate (B := Trace Sig) Naive.software :=
   adequate_of_holds fun m h => by
     rw [holds_union] at h
     exact (latch_iff m).mpr
       (((latchContract_iff m).mp h.2).latching.through_valve ((valve_iff m).mp h.1))
 
-theorem reviewed_software_adequate : Reviewed.software.solution.Adequate (B := Trace Sig) :=
+theorem reviewed_software_adequate : Reviewed.software.solution.Adequate (B := Trace Sig) Reviewed.software :=
   adequate_of_holds fun m h => by
     rw [holds_union] at h
     exact (filter_iff m).mpr
       (((filterContract_iff m).mp h.2).filtering.through_valve ((valve_iff m).mp h.1))
-
-theorem naive_software_consistent : Naive.software.solution.Consistent (B := Trace Sig) :=
-  ⟨⟨noInformal, calm⟩, (holds_union _ _ _ _).mpr
-    ⟨(valve_iff _).mpr valve_calm, (latchContract_iff _).mpr latchContract_calm⟩⟩
-
-theorem reviewed_software_consistent : Reviewed.software.solution.Consistent (B := Trace Sig) :=
-  ⟨⟨noInformal, descent⟩, (holds_union _ _ _ _).mpr
-    ⟨(valve_iff _).mpr valve_descent, (filterContract_iff _).mpr filterContract_descent⟩⟩
 
 theorem naive_software_nonVacuous : Naive.software.NonVacuous (B := Trace Sig) :=
   ⟨⟨noInformal, hover⟩, (valve_iff _).mpr valve_hover,
@@ -616,7 +591,7 @@ theorem filterContract_put (t : Trace Sig) :
   simp [setPhen, filterOut]
 
 theorem naive_software_realizable (i : Interpretation Sig (Trace Sig)) :
-    Naive.software.solution.RealizableAt i := fun b _ =>
+    Naive.software.solution.RealizableAt Naive.software i := fun b _ =>
   ⟨⟨_, by
       intro n p hp
       have hc : Naive.software.phenomenonClass p = .ev := (Finset.mem_filter.mp hp).2
@@ -627,7 +602,7 @@ theorem naive_software_realizable (i : Interpretation Sig (Trace Sig)) :
     software_envFeasible _ rfl rfl i b⟩
 
 theorem reviewed_software_realizable (i : Interpretation Sig (Trace Sig)) :
-    Reviewed.software.solution.RealizableAt i := fun b _ =>
+    Reviewed.software.solution.RealizableAt Reviewed.software i := fun b _ =>
   ⟨⟨_, agree_put _ b .cmd _ (by decide),
       (filterContract_iff _).mpr (filterContract_put b)⟩,
     software_envFeasible _ rfl rfl i b⟩

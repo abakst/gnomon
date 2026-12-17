@@ -53,7 +53,7 @@ structure CompletedDevelopment (B : Type) [Behavior Sig B] [Models B A]
     (Jᵣ : Justification (RealizabilityClaim stmts))
     [Justifies (B := Interpretation Sig B) (RealizabilityClaim stmts) Jᵣ]
     (C : Type) [Certificate K C]
-    (top result : Problem stmts) (solution : Solution result) where
+    (top result : Problem stmts) (solution : Solution K) where
   /-- `W, S ⊢ R`, from `top` down to `result`. -/
   development : Development B Jₚ Jᵣ top result solution
   /-- `M, P ⊢ S`, each for a part of the specification of `result`. -/
@@ -75,7 +75,7 @@ variable {Jₚ : Justification (AdequacyClaim stmts)} [Justifies (B := Structure
 variable {Jᵣ : Justification (RealizabilityClaim stmts)}
 variable [Justifies (B := Interpretation Sig B) (RealizabilityClaim stmts) Jᵣ]
 variable {C : Type} [Certificate K C]
-variable {top result : Problem stmts} {solution : Solution result}
+variable {top result : Problem stmts} {solution : Solution K}
 
 /-- The platform statements: what the tools assumed about what the programs
 run on. -/
@@ -124,7 +124,7 @@ each level of the development is realizable. -/
 theorem levels_realizable (X : CompletedDevelopment B T Jₚ Jᵣ C top result solution)
     (i : Interpretation Sig B)
     (trust : ∀ c ∈ X.development.trustedRealizable, Models.satisfies i c) :
-    ∀ c ∈ X.development.leafClaims, c.solution.RealizableAt i :=
+    ∀ c ∈ X.development.leafClaims, c.solution.RealizableAt c.problem i :=
   X.development.leaves_realizable i trust
 
 /-- At each interpretation that satisfies the trusted realizability claims:
@@ -134,7 +134,7 @@ theorem spec_feasible (X : CompletedDevelopment B T Jₚ Jᵣ C top result solut
     (i : Interpretation Sig B)
     (trust : ∀ c ∈ X.development.trustedRealizable, Models.satisfies i c)
     (b : B) (hW : Holds (⟨i, b⟩ : Structure Sig B) stmts result.W) :
-    solution.SpecFeasibleAt i b :=
+    solution.SpecFeasibleAt result i b :=
   X.development.spec_feasible i trust b hW
 
 end CompletedDevelopment
