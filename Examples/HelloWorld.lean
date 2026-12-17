@@ -21,16 +21,15 @@ open DarkCorners
 
 namespace HelloWorld
 
-/-- From `system` to `program`, the environment keeps what it controls and
-what it reads, and the machine reads nothing new. The program counter moves
-from the machine to the environment: the platform controls it. -/
-theorem inward : system.Subproblem program := by
-  intro p
-  cases p <;> decide
+/-- From `system` to `program`: the machine is smaller. The platform moves to
+the environment, so the program counter moves from inside the machine to the
+boundary. -/
+theorem inward : system.Subproblem program :=
+  Problem.subproblem_of_machine (by decide)
 
 /-- The end-to-end problem: the terminal, `putchar` and the platform (W), the
 statements of the program (S), what the terminal shows (R). -/
-abbrev endToEnd : Problem stmts :=
+abbrev endToEnd : Problem ctx stmts :=
   Problem.cut "hello_world" system program inward
 
 /-- The specification of the end-to-end problem: the statements of the
@@ -58,7 +57,7 @@ theorem endToEnd_consistent (i : Interpretation Sig (Trace Sig)) :
 theorem endToEnd_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
     (hW : Holds (⟨i, b⟩ : Structure Sig (Trace Sig)) stmts endToEnd.W) :
     endToEnd.solution.EnvFeasibleAt endToEnd i b :=
-  cut_envFeasible endToEnd (by decide) rfl i b (hW.mono (by decide))
+  cut_envFeasible endToEnd (by decide) programClass_eq i b (hW.mono (by decide))
 
 /-- The development of `endToEnd`: a cut on the requirements of `program`, and
 one open problem, `program`. It has no solution and no evidence. -/

@@ -33,14 +33,14 @@ local macro "unfold_hello" : tactic => `(tactic|
 
 /-- What `W` and `S` of `system` say about a trace, without LTL. -/
 structure Run (t : Trace Sig) : Prop where
-  starts : t 0 .terminal = []
-  idle : ∀ n, t n .req = none → t (n + 1) .terminal = t n .terminal
-  put : ∀ n c, t n .req = some c →
-    (t (n + 1) .ok = true ∧ t (n + 1) .terminal = t n .terminal ++ [c]) ∨
-    (t (n + 1) .ok = false ∧ t (n + 1) .terminal = t n .terminal)
-  h : t 0 .req = some 'h'
-  i : t 1 .req = some 'i'
-  stops : ∀ n, t (n + 2) .req = none
+  starts : t 0 terminal = []
+  idle : ∀ n, t n req = none → t (n + 1) terminal = t n terminal
+  put : ∀ n c, t n req = some c →
+    (t (n + 1) ok = true ∧ t (n + 1) terminal = t n terminal ++ [c]) ∨
+    (t (n + 1) ok = false ∧ t (n + 1) terminal = t n terminal)
+  h : t 0 req = some 'h'
+  i : t 1 req = some 'i'
+  stops : ∀ n, t (n + 2) req = none
 
 theorem run_iff (m : Structure Sig (Trace Sig)) :
     Holds m stmts (system.W ∪ system.solution.S) ↔ Run m.behavior := by
@@ -59,7 +59,7 @@ variable {t : Trace Sig} (r : Run t)
 include r
 
 /-- After the first call, the terminal shows nothing or "h". -/
-lemma at_one : t 1 .terminal = [] ∨ t 1 .terminal = ['h'] := by
+lemma at_one : t 1 terminal = [] ∨ t 1 terminal = ['h'] := by
   rcases r.put 0 'h' r.h with ⟨_, h⟩ | ⟨_, h⟩
   · right
     rw [h, r.starts]
@@ -69,20 +69,20 @@ lemma at_one : t 1 .terminal = [] ∨ t 1 .terminal = ['h'] := by
 
 /-- After the second call, the terminal shows a part of "hi". -/
 lemma at_two :
-    t 2 .terminal = [] ∨ t 2 .terminal = ['h'] ∨ t 2 .terminal = ['i'] ∨
-    t 2 .terminal = ['h', 'i'] := by
+    t 2 terminal = [] ∨ t 2 terminal = ['h'] ∨ t 2 terminal = ['i'] ∨
+    t 2 terminal = ['h', 'i'] := by
   rcases r.put 1 'i' r.i with ⟨_, h⟩ | ⟨_, h⟩ <;> rcases r.at_one with h₁ | h₁ <;>
     simp [h, h₁]
 
 /-- After the second call, the terminal does not change. -/
-lemma after_two (n : Nat) : t (n + 2) .terminal = t 2 .terminal := by
+lemma after_two (n : Nat) : t (n + 2) terminal = t 2 terminal := by
   induction n with
   | zero => rfl
   | succ n ih => exact (r.idle (n + 2) (r.stops n)).trans ih
 
 lemma subseq (n : Nat) :
-    t n .terminal = [] ∨ t n .terminal = ['h'] ∨ t n .terminal = ['i'] ∨
-    t n .terminal = ['h', 'i'] := by
+    t n terminal = [] ∨ t n terminal = ['h'] ∨ t n terminal = ['i'] ∨
+    t n terminal = ['h', 'i'] := by
   match n with
   | 0 => exact .inl r.starts
   | 1 => rcases r.at_one with h | h <;> simp [h]
@@ -91,8 +91,8 @@ lemma subseq (n : Nat) :
     exact r.at_two
 
 /-- If each call succeeds, the terminal shows "hi" from instant 2. -/
-lemma shows (works : ∀ n, t n .req ≠ none → t (n + 1) .ok = true) (n : Nat) :
-    t (n + 2) .terminal = ['h', 'i'] := by
+lemma shows (works : ∀ n, t n req ≠ none → t (n + 1) ok = true) (n : Nat) :
+    t (n + 2) terminal = ['h', 'i'] := by
   have ok₁ := works 0 (by simp [r.h])
   have ok₂ := works 1 (by simp [r.i])
   rw [r.after_two n]
@@ -114,10 +114,10 @@ def noInformal : Interpretation Sig (Trace Sig) :=
 /-- The run in which each call succeeds. -/
 def happy : Trace Sig := fun n p =>
   match p with
-  | .terminal => if n = 0 then [] else if n = 1 then ['h'] else ['h', 'i']
-  | .ok => true
-  | .req => if n = 0 then some 'h' else if n = 1 then some 'i' else none
-  | .pc => n
+  | terminal => if n = 0 then [] else if n = 1 then ['h'] else ['h', 'i']
+  | ok => true
+  | req => if n = 0 then some 'h' else if n = 1 then some 'i' else none
+  | pc => n
 
 theorem happy_run : Run happy where
   starts := rfl
@@ -136,10 +136,10 @@ theorem happy_run : Run happy where
 /-- A trace in which the program makes no call. -/
 def silent : Trace Sig := fun n p =>
   match p with
-  | .terminal => []
-  | .ok => true
-  | .req => none
-  | .pc => n
+  | terminal => []
+  | ok => true
+  | req => none
+  | pc => n
 
 /-! ## Level 1: the claim -/
 
@@ -171,11 +171,11 @@ theorem system_adequate : system.solution.Adequate (B := Trace Sig) system := by
 
 /-- What `W` and `S` of `program` say about a trace, without LTL. -/
 structure Exec (t : Trace Sig) : Prop where
-  starts : t 0 .pc = 0
-  advances : ∀ n, t (n + 1) .pc = t n .pc + 1
-  statement0 : ∀ n, t n .pc = 0 → t n .req = some 'h'
-  statement1 : ∀ n, t n .pc = 1 → t n .req = some 'i'
-  noMoreCalls : ∀ n, 2 ≤ t n .pc → t n .req = none
+  starts : t 0 pc = 0
+  advances : ∀ n, t (n + 1) pc = t n pc + 1
+  statement0 : ∀ n, t n pc = 0 → t n req = some 'h'
+  statement1 : ∀ n, t n pc = 1 → t n req = some 'i'
+  noMoreCalls : ∀ n, 2 ≤ t n pc → t n req = none
 
 theorem exec_iff (m : Structure Sig (Trace Sig)) :
     Holds m stmts (program.W ∪ program.solution.S) ↔ Exec m.behavior := by
@@ -187,7 +187,7 @@ theorem exec_iff (m : Structure Sig (Trace Sig)) :
     exact ⟨starts, advances, s0, s1, s2⟩
 
 /-- At instant `n`, the program counter is `n`. -/
-theorem Exec.pc_eq {t : Trace Sig} (e : Exec t) (n : Nat) : t n .pc = n := by
+theorem Exec.pc_eq {t : Trace Sig} (e : Exec t) (n : Nat) : t n pc = n := by
   induction n with
   | zero => exact e.starts
   | succ n ih => rw [e.advances n, ih]
@@ -259,27 +259,27 @@ Each proof gives the behaviors that the definition asks for:
 `system`. -/
 def sayHi (t : Trace Sig) : Trace Sig := fun n p =>
   match p with
-  | .terminal => t n .terminal
-  | .ok => t n .ok
-  | .req => if n = 0 then some 'h' else if n = 1 then some 'i' else none
-  | .pc => t n .pc
+  | terminal => t n terminal
+  | ok => t n ok
+  | req => if n = 0 then some 'h' else if n = 1 then some 'i' else none
+  | pc => t n pc
 
 /-- What the terminal shows at each instant, if it obeys `stdout` for the
 calls and the results in `t`. -/
 def shown (t : Trace Sig) : Nat → List Char
   | 0 => []
   | n + 1 =>
-    match t n .req with
+    match t n req with
     | none => shown t n
-    | some c => if t (n + 1) .ok = true then shown t n ++ [c] else shown t n
+    | some c => if t (n + 1) ok = true then shown t n ++ [c] else shown t n
 
 /-- `t`, in which the terminal reacts to the calls of the machine. -/
 def withTerminal (t : Trace Sig) : Trace Sig := fun n p =>
   match p with
-  | .terminal => shown t n
-  | .ok => t n .ok
-  | .req => t n .req
-  | .pc => t n .pc
+  | terminal => shown t n
+  | ok => t n ok
+  | req => t n req
+  | pc => t n pc
 
 /-- `system` is realizable at each interpretation. The terminal is hidden from
 the machine, so it is selected again: it shows what the machine wrote. -/
@@ -289,21 +289,21 @@ theorem system_realizable (i : Interpretation Sig (Trace Sig)) :
   constructor
   · refine ⟨sayHi b, ?_, ?_⟩
     · intro n p hp
-      cases p <;> first | rfl | exact absurd (Finset.mem_filter.mp hp).2 (by decide)
+      obtain ⟨d, q⟩ := p; cases d <;> cases q <;> first | rfl | exact absurd (Finset.mem_filter.mp hp).2 (by decide)
     · unfold_hello
       simp [sayHi]
   · intro b' _ _
     refine ⟨withTerminal b', ?_, ?_⟩
     · intro n p hp
-      cases p <;> first | rfl | exact absurd rfl (Finset.mem_filter.mp hp).2
+      obtain ⟨d, q⟩ := p; cases d <;> cases q <;> first | rfl | exact absurd rfl (Finset.mem_filter.mp hp).2
     · unfold_hello
       refine ⟨rfl, fun n => ⟨?_, ?_⟩⟩
       · intro h
-        have h' : b' n .req = none := h
+        have h' : b' n req = none := h
         simp [withTerminal, shown, h']
       · intro c h
-        have h' : b' n .req = some c := h
-        by_cases hok : b' (n + 1) .ok = true <;> simp [withTerminal, shown, h', hok]
+        have h' : b' n req = some c := h
+        by_cases hok : b' (n + 1) ok = true <;> simp [withTerminal, shown, h', hok]
 
 /-! ## The cuts: the machine cannot make the domain knowledge false -/
 
@@ -313,15 +313,15 @@ theorem stdout_withTerminal (i : Interpretation Sig (Trace Sig)) (t : Trace Sig)
   unfold_hello
   refine ⟨rfl, fun n => ⟨?_, ?_⟩⟩
   · intro h
-    have h' : t n .req = none := h
+    have h' : t n req = none := h
     simp [withTerminal, shown, h']
   · intro c h
-    have h' : t n .req = some c := h
-    by_cases hok : t (n + 1) .ok = true <;> simp [withTerminal, shown, h', hok]
+    have h' : t n req = some c := h
+    by_cases hok : t (n + 1) ok = true <;> simp [withTerminal, shown, h', hok]
 
 /-- The statements of the platform read the program counter only. -/
 theorem platform_of_pc (i : Interpretation Sig (Trace Sig)) (t t' : Trace Sig)
-    (h : ∀ n, t' n .pc = t n .pc)
+    (h : ∀ n, t' n pc = t n pc)
     (ht : Holds (⟨i, t⟩ : Structure Sig (Trace Sig)) stmts program.W) :
     Holds (⟨i, t'⟩ : Structure Sig (Trace Sig)) stmts program.W := by
   unfold_hello
@@ -334,7 +334,7 @@ false.
 The machine sees the program counter, so the statements of the platform stay
 true. The terminal is hidden from the machine, so it is selected again: it
 shows what the machine wrote. -/
-theorem cut_envFeasible (P : Problem stmts) {S : Solution K}
+theorem cut_envFeasible (P : Problem ctx stmts) {S : Solution K}
     (hW : P.W ⊆ system.W ∪ program.W)
     (hclass : P.phenomenonClass = programClass)
     (i : Interpretation Sig (Trace Sig))
@@ -346,19 +346,19 @@ theorem cut_envFeasible (P : Problem stmts) {S : Solution K}
   · intro n p hp
     have hne : P.phenomenonClass p ≠ .eh := (Finset.mem_filter.mp hp).2
     rw [hclass] at hne
-    cases p <;> first | rfl | exact absurd rfl hne
-  · have hpc : ∀ n, withTerminal b' n .pc = b n .pc := fun n =>
-      (hag n .pc (Finset.mem_filter.mpr ⟨Finset.mem_univ _, by rw [hclass]; rfl⟩)).symm
+    obtain ⟨d, q⟩ := p; cases d <;> cases q <;> first | rfl | exact absurd rfl hne
+  · have hpc : ∀ n, withTerminal b' n pc = b n pc := fun n =>
+      (hag n pc (Finset.mem_filter.mpr ⟨Finset.mem_univ _, by rw [hclass]; rfl⟩)).symm
     exact Holds.mono hW ((holds_union _ _ _ _).mpr
       ⟨stdout_withTerminal i b', platform_of_pc i b _ hpc hb⟩)
 
 /-- `t`, in which the machine executes the statements of the program. -/
 def obey (t : Trace Sig) : Trace Sig := fun n p =>
   match p with
-  | .terminal => t n .terminal
-  | .ok => t n .ok
-  | .req => if t n .pc = 0 then some 'h' else if t n .pc = 1 then some 'i' else none
-  | .pc => t n .pc
+  | terminal => t n terminal
+  | ok => t n ok
+  | req => if t n pc = 0 then some 'h' else if t n pc = 1 then some 'i' else none
+  | pc => t n pc
 
 /-- `program` is realizable at each interpretation. `W` is about the program
 counter only, and the machine sees the program counter, so `W` stays true. -/
@@ -368,21 +368,21 @@ theorem program_realizable (i : Interpretation Sig (Trace Sig)) :
   constructor
   · refine ⟨obey b, ?_, ?_⟩
     · intro n p hp
-      cases p <;> first | rfl | exact absurd (Finset.mem_filter.mp hp).2 (by decide)
+      obtain ⟨d, q⟩ := p; cases d <;> cases q <;> first | rfl | exact absurd (Finset.mem_filter.mp hp).2 (by decide)
     · unfold_hello
       refine ⟨fun n h => ?_, fun n h => ?_, fun n h => ?_⟩
-      · have h' : b n .pc = 0 := h
+      · have h' : b n pc = 0 := h
         simp [obey, h']
-      · have h' : b n .pc = 1 := h
+      · have h' : b n pc = 1 := h
         simp [obey, h']
-      · have h' : 2 ≤ b n .pc := h
-        have h0 : b n .pc ≠ 0 := fun e => absurd (e ▸ h' : 2 ≤ 0) (by decide)
-        have h1 : b n .pc ≠ 1 := fun e => absurd (e ▸ h' : 2 ≤ 1) (by decide)
+      · have h' : 2 ≤ b n pc := h
+        have h0 : b n pc ≠ 0 := fun e => absurd (e ▸ h' : 2 ≤ 0) (by decide)
+        have h1 : b n pc ≠ 1 := fun e => absurd (e ▸ h' : 2 ≤ 1) (by decide)
         simp [obey, h0, h1]
   · intro b' hagree _
     refine ⟨b', (Behavior.equiv _).refl _, ?_⟩
-    have hpc : ∀ n, b n .pc = b' n .pc := fun n =>
-      hagree n .pc (Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩)
+    have hpc : ∀ n, b n pc = b' n pc := fun n =>
+      hagree n pc (Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩)
     unfold_hello
     simpa [hpc] using hW
 

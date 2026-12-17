@@ -106,41 +106,139 @@ namespace Lander
 An instant is one control cycle of the flight software (10 ms). Each
 phenomenon is a Boolean. -/
 
-inductive Phen where
+/-- The domains of the lander. A domain controls its phenomena. -/
+inductive Dom where
+  /-- The lander and the surface of Mars. -/
+  | body
+  /-- The landing legs, with the touchdown sensors. -/
+  | legs
+  /-- The radar altimeter. -/
+  | radar
+  /-- The descent engines, with their valves. -/
+  | engine
+  /-- The flight software: the function `step`. -/
+  | software
+  /-- The flight computer. It runs the software and can read its global
+  variables. It controls no phenomenon of the model. -/
+  | computer
+  deriving DecidableEq, Repr
+
+instance : Fintype Dom :=
+  ⟨{.body, .legs, .radar, .engine, .software, .computer}, by intro d; cases d <;> decide⟩
+
+instance : KeyName Dom := .ofRepr
+
+inductive BodyPhen where
   | landed
+  deriving DecidableEq, Repr
+
+inductive LegsPhen where
   | deploying
-  | low
   | sensor
+  deriving DecidableEq, Repr
+
+inductive RadarPhen where
+  | low
+  deriving DecidableEq, Repr
+
+inductive EnginePhen where
   | cutoff
+  deriving DecidableEq, Repr
+
+inductive SoftwarePhen where
   | cmd
   | indicated
   deriving DecidableEq, Repr
 
-instance : Fintype Phen :=
-  ⟨{.landed, .deploying, .low, .sensor, .cutoff, .cmd, .indicated},
-    by intro p; cases p <;> decide⟩
+instance : Fintype BodyPhen := ⟨{.landed}, by intro p; cases p; decide⟩
+instance : Fintype LegsPhen := ⟨{.deploying, .sensor}, by intro p; cases p <;> decide⟩
+instance : Fintype RadarPhen := ⟨{.low}, by intro p; cases p; decide⟩
+instance : Fintype EnginePhen := ⟨{.cutoff}, by intro p; cases p; decide⟩
+instance : Fintype SoftwarePhen := ⟨{.cmd, .indicated}, by intro p; cases p <;> decide⟩
 
-abbrev Val : Phen → Type := fun _ => Bool
+/-- The phenomena that a domain controls. -/
+abbrev PhenOf : Dom → Type
+  | .body => BodyPhen
+  | .legs => LegsPhen
+  | .radar => RadarPhen
+  | .engine => EnginePhen
+  | .software => SoftwarePhen
+  | .computer => Empty
 
-abbrev Sig : Signature where
-  Phenomenon := Phen
-  phenomenonName
-    | .landed => "landed"
-    | .deploying => "deploying"
-    | .low => "low"
-    | .sensor => "sensor"
-    | .cutoff => "cutoff"
-    | .cmd => "cmd"
-    | .indicated => "indicated"
-  denotation := Val
-  designation
-    | .landed => ⟨"the lander rests on the surface of Mars, on its legs"⟩
-    | .deploying => ⟨"the landing legs move from the stowed position to the deployed position"⟩
-    | .low => ⟨"the radar altimeter has sensed an altitude of 40 m, in this cycle or before (the radar is powered off then, and the software keeps the event)"⟩
-    | .sensor => ⟨"the touchdown sensor of one of the three legs (a Hall-effect switch) reads contact in this cycle and in the cycle before"⟩
-    | .cutoff => ⟨"the descent engines are shut down"⟩
-    | .cmd => ⟨"the flight software commands the shutdown of the descent engines in this cycle"⟩
-    | .indicated => ⟨"the global variable indicated of latch.c is true at the end of this cycle"⟩
+instance : (d : Dom) → Fintype (PhenOf d)
+  | .body => inferInstanceAs (Fintype BodyPhen)
+  | .legs => inferInstanceAs (Fintype LegsPhen)
+  | .radar => inferInstanceAs (Fintype RadarPhen)
+  | .engine => inferInstanceAs (Fintype EnginePhen)
+  | .software => inferInstanceAs (Fintype SoftwarePhen)
+  | .computer => inferInstanceAs (Fintype Empty)
+
+instance : (d : Dom) → DecidableEq (PhenOf d)
+  | .body => inferInstanceAs (DecidableEq BodyPhen)
+  | .legs => inferInstanceAs (DecidableEq LegsPhen)
+  | .radar => inferInstanceAs (DecidableEq RadarPhen)
+  | .engine => inferInstanceAs (DecidableEq EnginePhen)
+  | .software => inferInstanceAs (DecidableEq SoftwarePhen)
+  | .computer => inferInstanceAs (DecidableEq Empty)
+
+def phenName : (d : Dom) → PhenOf d → String
+  | .body, .landed => "landed"
+  | .legs, .deploying => "deploying"
+  | .legs, .sensor => "sensor"
+  | .radar, .low => "low"
+  | .engine, .cutoff => "cutoff"
+  | .software, .cmd => "cmd"
+  | .software, .indicated => "indicated"
+
+def phenDesignation : (d : Dom) → PhenOf d → Designation
+  | .body, .landed => ⟨"the lander rests on the surface of Mars, on its legs"⟩
+  | .legs, .deploying => ⟨"the landing legs move from the stowed position to the deployed position"⟩
+  | .legs, .sensor => ⟨"the touchdown sensor of one of the three legs (a Hall-effect switch) reads contact in this cycle and in the cycle before"⟩
+  | .radar, .low => ⟨"the radar altimeter has sensed an altitude of 40 m, in this cycle or before (the radar is powered off then, and the software keeps the event)"⟩
+  | .engine, .cutoff => ⟨"the descent engines are shut down"⟩
+  | .software, .cmd => ⟨"the flight software commands the shutdown of the descent engines in this cycle"⟩
+  | .software, .indicated => ⟨"the global variable indicated of latch.c is true at the end of this cycle"⟩
+
+/-- The signature of each domain. Each phenomenon is a Boolean. -/
+abbrev domain : Table Dom Signature := fun d =>
+  { Phenomenon := PhenOf d
+    phenomenonName := phenName d
+    denotation := fun _ => Bool
+    designation := phenDesignation d }
+
+/-- The context diagram. Each interface gives the domains that it connects
+and the phenomena that they share.
+
+    body ──cutoff── engine ──cmd── software ──sensor── legs
+                                      │  └──low── radar
+                                  indicated
+                                      │
+                                   computer
+-/
+abbrev ctx : Context where
+  Dom := Dom
+  domain := domain
+  interfaces := [
+    { domains := {.legs, .software}, phenomena := {⟨.legs, .sensor⟩}, inside := by decide },
+    { domains := {.radar, .software}, phenomena := {⟨.radar, .low⟩}, inside := by decide },
+    { domains := {.software, .engine}, phenomena := {⟨.software, .cmd⟩}, inside := by decide },
+    { domains := {.engine, .body}, phenomena := {⟨.engine, .cutoff⟩}, inside := by decide },
+    { domains := {.software, .computer}, phenomena := {⟨.software, .indicated⟩},
+      inside := by decide }]
+
+/-- The signature of the development: calculated from the domains. -/
+abbrev Sig : Signature := ctx.signature
+
+/-- The phenomena. Each one is a domain and a phenomenon of the domain. -/
+abbrev Phen : Type := Sig.Phenomenon
+
+@[match_pattern] abbrev landed : Phen := ⟨.body, .landed⟩
+@[match_pattern] abbrev deploying : Phen := ⟨.legs, .deploying⟩
+@[match_pattern] abbrev low : Phen := ⟨.radar, .low⟩
+@[match_pattern] abbrev sensor : Phen := ⟨.legs, .sensor⟩
+@[match_pattern] abbrev cutoff : Phen := ⟨.engine, .cutoff⟩
+@[match_pattern] abbrev cmd : Phen := ⟨.software, .cmd⟩
+@[match_pattern] abbrev indicated : Phen := ⟨.software, .indicated⟩
 
 /-- The text of a statement, with the place in the report that is the reason
 for the statement. "JPL D-18709" is the report of the JPL Special Review
@@ -159,44 +257,44 @@ def stmt (φ : Ltl Sig) (text : String) : Stmt Sig (Ltl Sig) :=
 
 /-- At contact, the sensor reports contact. -/
 def contactReads : Ltl Sig :=
-  .always (.action (atom% fun s => s .landed = true → s .sensor = true))
+  .always (.action (atom% fun s => s landed = true → s sensor = true))
 
 /-- On the surface, the radar has sensed 40 m. -/
 def landedIsLow : Ltl Sig :=
-  .always (.action (atom% fun s => s .landed = true → s .low = true))
+  .always (.action (atom% fun s => s landed = true → s low = true))
 
 /-- The lander does not leave the surface. -/
 def staysLanded : Ltl Sig :=
-  .always (.action (action% fun s s' => s .landed = true → s' .landed = true))
+  .always (.action (action% fun s s' => s landed = true → s' landed = true))
 
 /-- The radar does not sense 40 m a second time: the event stays. -/
 def lowStays : Ltl Sig :=
-  .always (.action (action% fun s s' => s .low = true → s' .low = true))
+  .always (.action (action% fun s s' => s low = true → s' low = true))
 
 /-- **Naive.** The sensor reports contact only at contact. -/
 def readsOnlyOnContact : Ltl Sig :=
-  .always (.action (atom% fun s => s .sensor = true → s .landed = true))
+  .always (.action (atom% fun s => s sensor = true → s landed = true))
 
 /-- **Reviewed.** A report without contact happens only while the legs
 deploy. -/
 def spuriousAtDeploy : Ltl Sig :=
-  .always (.action (atom% fun s => s .sensor = true ∧ s .landed = false → s .deploying = true))
+  .always (.action (atom% fun s => s sensor = true ∧ s landed = false → s deploying = true))
 
 /-- **Reviewed.** The legs deploy above 40 m. -/
 def deploysHigh : Ltl Sig :=
-  .always (.action (atom% fun s => s .deploying = true → s .low = false))
+  .always (.action (atom% fun s => s deploying = true → s low = false))
 
 /-! ## R: the requirements of the mission -/
 
 /-- The engines are not shut down before the lander is on the surface. -/
 def noEarlyCutoff : Ltl Sig :=
-  .always (.action (atom% fun s => s .cutoff = true → s .landed = true))
+  .always (.action (atom% fun s => s cutoff = true → s landed = true))
 
 /-- When the lander is on the surface, the engines are shut down at some
 instant. -/
 def cutoffAfterLanding : Ltl Sig :=
-  .always (.implies (.action (atom% fun s => s .landed = true))
-    (.eventually (.action (atom% fun s => s .cutoff = true))))
+  .always (.implies (.action (atom% fun s => s landed = true))
+    (.eventually (.action (atom% fun s => s cutoff = true))))
 
 /-! ## S, latching design: what the flight computer does
 
@@ -206,16 +304,16 @@ it below 40 m. -/
 /-- After a report of the sensor, the engines are shut down at each instant
 below 40 m. -/
 def cutsAfterReading : Ltl Sig :=
-  .always (.implies (.action (atom% fun s => s .sensor = true))
-    (.always (.action (atom% fun s => s .low = true → s .cutoff = true))))
+  .always (.implies (.action (atom% fun s => s sensor = true))
+    (.always (.action (atom% fun s => s low = true → s cutoff = true))))
 
 /-- The engines are shut down only below 40 m. -/
 def cutsOnlyLow : Ltl Sig :=
-  .always (.action (atom% fun s => s .cutoff = true → s .low = true))
+  .always (.action (atom% fun s => s cutoff = true → s low = true))
 
 /-- The engines are not shut down until the sensor reports contact. -/
 def waitsForReading : Ltl Sig :=
-  .weakUntil (.action (atom% fun s => s .cutoff = false)) (.action (atom% fun s => s .sensor = true))
+  .weakUntil (.action (atom% fun s => s cutoff = false)) (.action (atom% fun s => s sensor = true))
 
 /-! ## S, filtering design
 
@@ -224,12 +322,12 @@ cycle only, and only below 40 m. -/
 
 /-- Below 40 m, a report of the sensor shuts the engines down. -/
 def cutsOnReading : Ltl Sig :=
-  .always (.action (atom% fun s => s .low = true ∧ s .sensor = true → s .cutoff = true))
+  .always (.action (atom% fun s => s low = true ∧ s sensor = true → s cutoff = true))
 
 /-- The engines are shut down only below 40 m and with a report of the
 sensor in the same cycle. -/
 def cutsOnlyOnReading : Ltl Sig :=
-  .always (.action (atom% fun s => s .cutoff = true → s .low = true ∧ s .sensor = true))
+  .always (.action (atom% fun s => s cutoff = true → s low = true ∧ s sensor = true))
 
 /-! # Level 2: the software -/
 
@@ -238,7 +336,7 @@ def cutsOnlyOnReading : Ltl Sig :=
 /-- The engines are shut down in the cycle in which the software commands it,
 and only then. -/
 def valve : Ltl Sig :=
-  .always (.action (atom% fun s => s .cutoff = true ↔ s .cmd = true))
+  .always (.action (atom% fun s => s cutoff = true ↔ s cmd = true))
 
 /-! # Observations -/
 
@@ -246,7 +344,7 @@ def valve : Ltl Sig :=
 contact, and the lander is not on the surface. -/
 def deployTest : Ltl Sig :=
   .eventually (.action (atom% fun s =>
-    s .deploying = true ∧ s .sensor = true ∧ s .landed = false))
+    s deploying = true ∧ s sensor = true ∧ s landed = false))
 
 /-! # The statements -/
 
@@ -386,19 +484,19 @@ def Tool.stmt : Table Tool (Stmt Sig (Ltl Sig))
   | .harness =>
     ⟨(cited "The platform calls step one time in each control cycle, and nothing else. In the call for instant n, the ghost predicate cycle(n, c) holds the value c of cmd at instant n, and sensor_at(n) and low_at(n) are the values of sensor and low at instant n."
       "Not from the report: it describes harness.h of this example. The report gives the rate: p. 118, 'The touchdown sensors shall be sampled at 100-Hz rate.'"),
-     .atom (.informal ⟨"harness", ⟨"harness.h"⟩, {.cmd, .sensor, .low}⟩)⟩
+     .atom (.informal ⟨"harness", ⟨"harness.h"⟩, {cmd, sensor, low}⟩)⟩
   | .drivers =>
     ⟨(cited "In a control cycle, read_sensor() returns the value of sensor, and below_40m() returns the value of low."
       "Not from the report: it describes the two driver functions of harness.h. The report says that the software reads the sensors from the input/output card (p. 116)."),
-     .atom (.informal ⟨"drivers", ⟨"read_sensor and below_40m in harness.h"⟩, {.sensor, .low}⟩)⟩
+     .atom (.informal ⟨"drivers", ⟨"read_sensor and below_40m in harness.h"⟩, {sensor, low}⟩)⟩
   | .latch_init =>
     ⟨(cited "At the first call of step, the global variable indicated of latch.c is false, and only step writes it."
       "Not from the report: it describes latch.c of this example. It agrees with the report, p. 116: at the start of the sequence 'Indicator State is set to False'."),
-     .atom (.informal ⟨"latch_init", ⟨"the global indicated in latch.c"⟩, {.cmd}⟩)⟩
+     .atom (.informal ⟨"latch_init", ⟨"the global indicated in latch.c"⟩, {cmd}⟩)⟩
   | .c_semantics =>
     ⟨(cited "The flight computer runs C as VeriFast models it."
       "Not from the report: it is the trust in VeriFast."),
-     .atom (.informal ⟨"c_semantics", ⟨"VeriFast 26.10, symbolic execution of C"⟩, {.cmd}⟩)⟩
+     .atom (.informal ⟨"c_semantics", ⟨"VeriFast 26.10, symbolic execution of C"⟩, {cmd}⟩)⟩
 
 /-! # Level 2: the software, its specification
 
@@ -411,20 +509,20 @@ In `spec.gh`, the postcondition of `step` in `latch.c` is
 
 /-- `seen_upto(zero) = sensor_at(zero)`. -/
 def latchFirst : Ltl Sig :=
-  .action (atom% fun s => s .indicated = true ↔ s .sensor = true)
+  .action (atom% fun s => s indicated = true ↔ s sensor = true)
 
 /-- `seen_upto(succ(m)) = sensor_at(succ(m)) || seen_upto(m)`. -/
 def latchStep : Ltl Sig :=
   .always (.action (action% fun s s' =>
-    s' .indicated = true ↔ (s' .sensor = true ∨ s .indicated = true)))
+    s' indicated = true ↔ (s' sensor = true ∨ s indicated = true)))
 
 /-- `latch_cmd(n) = low_at(n) && seen_upto(n)`. -/
 def latchCommand : Ltl Sig :=
-  .always (.action (atom% fun s => s .cmd = true ↔ (s .low = true ∧ s .indicated = true)))
+  .always (.action (atom% fun s => s cmd = true ↔ (s low = true ∧ s indicated = true)))
 
 /-- `filter_cmd(n) = low_at(n) && sensor_at(n)`. -/
 def filterCommand : Ltl Sig :=
-  .always (.action (atom% fun s => s .cmd = true ↔ (s .low = true ∧ s .sensor = true)))
+  .always (.action (atom% fun s => s cmd = true ↔ (s low = true ∧ s sensor = true)))
 
 /-- The contracts of `step`. A person compares each one with `spec.gh` and
 with the annotation of `step` in the C file. -/
@@ -459,33 +557,47 @@ abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=
   Landing.stmt ⊕ₜ Mission.stmt ⊕ₜ Latch.stmt ⊕ₜ Filter.stmt ⊕ₜ Engine.stmt ⊕ₜ
     Observation.stmt ⊕ₜ Tool.stmt ⊕ₜ Contract.stmt
 
-/-! # Classes -/
+/-! # The machines -/
 
 /-- At the level of the system, the machine is the flight computer with its
-software. It cannot see that the lander is on the surface, or that the legs
-deploy. It sees the sensor and the radar. It controls the engines. The
-command of the software is inside it. -/
-def systemClass : Phen → Class
-  | .landed => .eh
-  | .deploying => .eh
-  | .low => .ev
-  | .sensor => .ev
-  | .cutoff => .sv
-  | .cmd => .sh
-  | .indicated => .sh
+software and the engines. It cannot see that the lander is on the surface, or
+that the legs deploy. It sees the sensor and the radar. It controls the
+engines. The command of the software is inside it. -/
+abbrev systemMachine : Finset Dom := {.software, .computer, .engine}
 
 /-- At the level of the software, the machine is the function `step`. The
-engine valve is in the environment: it controls the engines, and the
-software does not see them. The command is between the software and the
-valve. The latch is a global variable, so the platform can read it. -/
+engines are in the environment, and the software does not see them. The
+command is between the software and the engines. The latch is a global
+variable, so the flight computer can read it. -/
+abbrev softwareMachine : Finset Dom := {.software}
+
+/-- The classes that the context gives at the level of the system. -/
+def systemClass : Phen → Class
+  | landed => .eh
+  | deploying => .eh
+  | low => .ev
+  | sensor => .ev
+  | cutoff => .sv
+  | cmd => .sh
+  | indicated => .sh
+
+/-- The classes that the context gives at the level of the software. -/
 def softwareClass : Phen → Class
-  | .landed => .eh
-  | .deploying => .eh
-  | .low => .ev
-  | .sensor => .ev
-  | .cutoff => .eh
-  | .cmd => .sv
-  | .indicated => .sv
+  | landed => .eh
+  | deploying => .eh
+  | low => .ev
+  | sensor => .ev
+  | cutoff => .eh
+  | cmd => .sv
+  | indicated => .sv
+
+/-- Lean calculates the classes from the context. They are those of the
+table. -/
+theorem systemClass_eq : ctx.classOf systemMachine = systemClass := by
+  decide
+
+theorem softwareClass_eq : ctx.classOf softwareMachine = softwareClass := by
+  decide
 
 /-! # Evidence -/
 
@@ -507,11 +619,11 @@ abbrev W : Finset K :=
   {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
     ↑Landing.low_stays, ↑Landing.reads_only_on_contact}
 
-def system : Problem stmts where
+def system : Problem ctx stmts where
   name := "naive_system"
+  machine := systemMachine
   W := W
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
-  phenomenonClass := systemClass
 
 /-- The specification of `system`. -/
 def system.solution : Solution K where
@@ -520,11 +632,11 @@ def system.solution : Solution K where
 
 /-- The software level. The specification is the contract of `step`. With
 the valve, it gives the specification of `system`. -/
-def software : Problem stmts where
+def software : Problem ctx stmts where
   name := "naive_software"
+  machine := softwareMachine
   W := {↑Engine.valve}
   R := {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading}
-  phenomenonClass := softwareClass
 
 /-- The specification of `software`. -/
 def software.solution : Solution K where
@@ -558,11 +670,11 @@ abbrev W : Finset K :=
   {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
     ↑Landing.low_stays, ↑Landing.spurious_at_deploy, ↑Landing.deploys_high}
 
-def system : Problem stmts where
+def system : Problem ctx stmts where
   name := "reviewed_system"
+  machine := systemMachine
   W := W
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
-  phenomenonClass := systemClass
 
 /-- The specification of `system`. -/
 def system.solution : Solution K where
@@ -571,11 +683,11 @@ def system.solution : Solution K where
 
 /-- The software level. The specification is the contract of `step`. With
 the valve, it gives the specification of `system`. -/
-def software : Problem stmts where
+def software : Problem ctx stmts where
   name := "reviewed_software"
+  machine := softwareMachine
   W := {↑Engine.valve}
   R := {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading}
-  phenomenonClass := softwareClass
 
 /-- The specification of `software`. -/
 def software.solution : Solution K where
@@ -611,11 +723,11 @@ two developments use two of them. These are the other two.
 namespace Candidate
 
 /-- The reviewed domain knowledge with the design that flew. -/
-def latchReviewed : Problem stmts where
+def latchReviewed : Problem ctx stmts where
   name := "latch_reviewed"
+  machine := systemMachine
   W := Reviewed.W
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
-  phenomenonClass := systemClass
 
 /-- The specification of `latchReviewed`. -/
 def latchReviewed.solution : Solution K where
@@ -623,11 +735,11 @@ def latchReviewed.solution : Solution K where
   S := {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading}
 
 /-- The naive domain knowledge with the design after the review. -/
-def filterNaive : Problem stmts where
+def filterNaive : Problem ctx stmts where
   name := "filter_naive"
+  machine := systemMachine
   W := Naive.W
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
-  phenomenonClass := systemClass
 
 /-- The specification of `filterNaive`. -/
 def filterNaive.solution : Solution K where

@@ -36,37 +36,106 @@ namespace HelloWorld
 
 /-! ## Phenomena -/
 
-inductive Phen where
+/-- The domains. A domain controls its phenomena. -/
+inductive Dom where
+  /-- The terminal, with the library function `putchar`. -/
+  | console
+  /-- The program. -/
+  | program
+  /-- The platform that runs the program. -/
+  | platform
+  deriving DecidableEq, Repr
+
+instance : Fintype Dom :=
+  ⟨{.console, .program, .platform}, by intro d; cases d <;> decide⟩
+
+instance : KeyName Dom := .ofRepr
+
+inductive ConsolePhen where
   | terminal
   | ok
+  deriving DecidableEq, Repr
+
+inductive ProgramPhen where
   | req
+  deriving DecidableEq, Repr
+
+inductive PlatformPhen where
   | pc
   deriving DecidableEq, Repr
 
-instance : Fintype Phen :=
-  ⟨{.terminal, .ok, .req, .pc}, by intro p; cases p <;> decide⟩
+instance : Fintype ConsolePhen := ⟨{.terminal, .ok}, by intro p; cases p <;> decide⟩
+instance : Fintype ProgramPhen := ⟨{.req}, by intro p; cases p; decide⟩
+instance : Fintype PlatformPhen := ⟨{.pc}, by intro p; cases p; decide⟩
 
-abbrev Val : Phen → Type
-  | .terminal => List Char
-  | .ok => Bool
-  | .req => Option Char
-  | .pc => Nat
+/-- The phenomena that a domain controls. -/
+abbrev PhenOf : Dom → Type
+  | .console => ConsolePhen
+  | .program => ProgramPhen
+  | .platform => PlatformPhen
 
-/-- `req` is an event: `some c` means that the program calls `putchar(c)` at
+instance : (d : Dom) → Fintype (PhenOf d)
+  | .console => inferInstanceAs (Fintype ConsolePhen)
+  | .program => inferInstanceAs (Fintype ProgramPhen)
+  | .platform => inferInstanceAs (Fintype PlatformPhen)
+
+instance : (d : Dom) → DecidableEq (PhenOf d)
+  | .console => inferInstanceAs (DecidableEq ConsolePhen)
+  | .program => inferInstanceAs (DecidableEq ProgramPhen)
+  | .platform => inferInstanceAs (DecidableEq PlatformPhen)
+
+abbrev Val : (d : Dom) → PhenOf d → Type
+  | .console, .terminal => List Char
+  | .console, .ok => Bool
+  | .program, .req => Option Char
+  | .platform, .pc => Nat
+
+def phenName : (d : Dom) → PhenOf d → String
+  | .console, .terminal => "terminal"
+  | .console, .ok => "ok"
+  | .program, .req => "req"
+  | .platform, .pc => "pc"
+
+def phenDesignation : (d : Dom) → PhenOf d → Designation
+  | .console, .terminal => ⟨"the characters that the terminal shows; the program cannot read them"⟩
+  | .console, .ok => ⟨"the result of the previous call of putchar, as the program gets it"⟩
+  | .program, .req => ⟨"the character that the program gives to putchar at this instant, if there is a call"⟩
+  | .platform, .pc => ⟨"the program counter"⟩
+
+/-- The signature of each domain. -/
+abbrev domain : Table Dom Signature := fun d =>
+  { Phenomenon := PhenOf d
+    phenomenonName := phenName d
+    denotation := Val d
+    designation := phenDesignation d }
+
+/-- The context diagram. Each interface gives the domains that it connects
+and the phenomena that they share.
+
+    console ──req, ok── program ──pc── platform
+
+The terminal is in no interface: only the console sees it. -/
+abbrev ctx : Context where
+  Dom := Dom
+  domain := domain
+  interfaces := [
+    { domains := {.console, .program},
+      phenomena := {⟨.program, .req⟩, ⟨.console, .ok⟩}, inside := by decide },
+    { domains := {.platform, .program}, phenomena := {⟨.platform, .pc⟩}, inside := by decide }]
+
+/-- The signature of the development: calculated from the domains.
+
+`req` is an event: `some c` means that the program calls `putchar(c)` at
 this instant. `ok` at the next instant is the result of that call. -/
-abbrev Sig : Signature where
-  Phenomenon := Phen
-  phenomenonName
-    | .terminal => "terminal"
-    | .ok => "ok"
-    | .req => "req"
-    | .pc => "pc"
-  denotation := Val
-  designation
-    | .terminal => ⟨"the characters that the terminal shows; the program cannot read them"⟩
-    | .ok => ⟨"the result of the previous call of putchar, as the program gets it"⟩
-    | .req => ⟨"the character that the program gives to putchar at this instant, if there is a call"⟩
-    | .pc => ⟨"the program counter"⟩
+abbrev Sig : Signature := ctx.signature
+
+/-- The phenomena. Each one is a domain and a phenomenon of the domain. -/
+abbrev Phen : Type := Sig.Phenomenon
+
+@[match_pattern] abbrev terminal : Phen := ⟨.console, .terminal⟩
+@[match_pattern] abbrev ok : Phen := ⟨.console, .ok⟩
+@[match_pattern] abbrev req : Phen := ⟨.program, .req⟩
+@[match_pattern] abbrev pc : Phen := ⟨.platform, .pc⟩
 
 /-- A statement that is a formula. -/
 def stmt (φ : Ltl Sig) (text : String) : Stmt Sig (Ltl Sig) :=
@@ -77,20 +146,20 @@ def stmt (φ : Ltl Sig) (text : String) : Stmt Sig (Ltl Sig) :=
 /-! ## W: the terminal and `putchar` -/
 
 def startsEmpty : Action Sig := atom% fun s =>
-  s .terminal = []
+  s terminal = []
 
 /-- If there is no call, the terminal does not change. -/
 def idleKeeps : Action Sig := action% fun s s' =>
-  s .req = none → s' .terminal = s .terminal
+  s req = none → s' terminal = s terminal
 
 /-- A call of `putchar(c)` succeeds and adds `c` to the terminal, or it fails
 and the terminal does not change. -/
 def putchar : Action Sig := action% fun s s' =>
-  ∀ c, s .req = some c →
-    (s' .ok = true ∧ s' .terminal = s .terminal ++ [c]) ∨
-    (s' .ok = false ∧ s' .terminal = s .terminal)
+  ∀ c, s req = some c →
+    (s' ok = true ∧ s' terminal = s terminal ++ [c]) ∨
+    (s' ok = false ∧ s' terminal = s terminal)
 
-/-- info: (=> (= req none) (= terminal' terminal)) -/
+/-- info: (=> (= program.req none) (= console.terminal' console.terminal)) -/
 #guard_msgs in #export idleKeeps
 
 def stdout : Ltl Sig :=
@@ -101,28 +170,28 @@ def stdout : Ltl Sig :=
 /-! ## S: the calls that the program makes -/
 
 def writesH : Ltl Sig :=
-  .action (atom% fun s => s .req = some 'h')
+  .action (atom% fun s => s req = some 'h')
 
 def thenI : Ltl Sig :=
-  .next (.action (atom% fun s => s .req = some 'i'))
+  .next (.action (atom% fun s => s req = some 'i'))
 
 def thenStops : Ltl Sig :=
-  .next (.next (.always (.action (atom% fun s => s .req = none))))
+  .next (.next (.always (.action (atom% fun s => s req = none))))
 
 /-! ## R: what the terminal shows -/
 
 /-- The terminal always shows a part of "hi". -/
 def subseqOfHi : Ltl Sig :=
   .always (.action (atom% fun s =>
-    s .terminal = [] ∨ s .terminal = ['h'] ∨ s .terminal = ['i'] ∨ s .terminal = ['h', 'i']))
+    s terminal = [] ∨ s terminal = ['h'] ∨ s terminal = ['i'] ∨ s terminal = ['h', 'i']))
 
 /-- Each call of `putchar` succeeds. -/
 def outputWorks : Ltl Sig :=
-  .always (.action (action% fun s s' => s .req ≠ none → s' .ok = true))
+  .always (.action (action% fun s s' => s req ≠ none → s' ok = true))
 
 /-- From some instant, the terminal shows "hi". -/
 def showsHi : Ltl Sig :=
-  .eventually (.always (.action (atom% fun s => s .terminal = ['h', 'i'])))
+  .eventually (.always (.action (atom% fun s => s terminal = ['h', 'i'])))
 
 /-! ## The statements -/
 
@@ -168,11 +237,19 @@ def Shown.stmt : Table Shown (Stmt Sig (Ltl Sig))
 
 /-- At this level the machine is the program together with its platform. The
 program counter is inside the machine. -/
+abbrev systemMachine : Finset Dom := {.program, .platform}
+
+/-- The classes that the context gives at this level. -/
 def systemClass : Phen → Class
-  | .terminal => .eh
-  | .ok => .ev
-  | .req => .sv
-  | .pc => .sh
+  | terminal => .eh
+  | ok => .ev
+  | req => .sv
+  | pc => .sh
+
+/-- Lean calculates the classes from the context. They are those of the
+table. -/
+theorem systemClass_eq : ctx.classOf systemMachine = systemClass := by
+  decide
 
 /-! # Level 2: the program -/
 
@@ -180,11 +257,11 @@ def systemClass : Phen → Class
 
 /-- The platform starts the program at statement 0. -/
 def startsAtZero : Action Sig := atom% fun s =>
-  s .pc = 0
+  s pc = 0
 
 /-- The platform executes one statement at each instant, in order. -/
 def advances : Action Sig := action% fun s s' =>
-  s' .pc = s .pc + 1
+  s' pc = s pc + 1
 
 def platform : Ltl Sig :=
   .and (.action startsAtZero) (.always (.action advances))
@@ -193,25 +270,31 @@ def platform : Ltl Sig :=
 
 /-- Statement 0 is `putchar('h')`. -/
 def statement0 : Ltl Sig :=
-  .always (.action (atom% fun s => s .pc = 0 → s .req = some 'h'))
+  .always (.action (atom% fun s => s pc = 0 → s req = some 'h'))
 
 /-- Statement 1 is `putchar('i')`. -/
 def statement1 : Ltl Sig :=
-  .always (.action (atom% fun s => s .pc = 1 → s .req = some 'i'))
+  .always (.action (atom% fun s => s pc = 1 → s req = some 'i'))
 
 /-- After statement 1, the program makes no call. -/
 def noMoreCalls : Ltl Sig :=
-  .always (.action (atom% fun s => 2 ≤ s .pc → s .req = none))
+  .always (.action (atom% fun s => 2 ≤ s pc → s req = none))
 
 /-! ## The problem -/
 
 /-- At this level the machine is the program only. The platform is in the
 environment: it controls the program counter, and the program reads it. -/
+abbrev programMachine : Finset Dom := {.program}
+
+/-- The classes that the context gives at this level. -/
 def programClass : Phen → Class
-  | .terminal => .eh
-  | .ok => .ev
-  | .req => .sv
-  | .pc => .ev
+  | terminal => .eh
+  | ok => .ev
+  | req => .sv
+  | pc => .ev
+
+theorem programClass_eq : ctx.classOf programMachine = programClass := by
+  decide
 
 /-! ## The statements -/
 
@@ -260,10 +343,10 @@ instance : KeyName Tool := .ofRepr
 def Tool.stmt : Table Tool (Stmt Sig (Ltl Sig))
   | .harness =>
     ⟨"One instant is one call of putchar. The ghost predicate world holds the program counter of the current instant. After hello returns, the program makes no call.",
-     .atom (.informal ⟨"harness", ⟨"harness.h and stop.gh"⟩, {.pc, .req}⟩)⟩
+     .atom (.informal ⟨"harness", ⟨"harness.h and stop.gh"⟩, {pc, req}⟩)⟩
   | .c_semantics =>
     ⟨"The platform runs C as VeriFast models it.",
-     .atom (.informal ⟨"c_semantics", ⟨"VeriFast 26.10, symbolic execution of C"⟩, {.req}⟩)⟩
+     .atom (.informal ⟨"c_semantics", ⟨"VeriFast 26.10, symbolic execution of C"⟩, {req}⟩)⟩
 
 /-! # The table of the development -/
 
@@ -286,11 +369,11 @@ abbrev Cert : Type := VerifierCertificate K
 /-! # The problems -/
 
 /-- Level 1. -/
-def system : Problem stmts where
+def system : Problem ctx stmts where
   name := "system"
+  machine := systemMachine
   W := {↑Terminal.stdout}
   R := {↑Shown.subseq_of_hi, ↑Shown.shows_hi}
-  phenomenonClass := systemClass
   W_scope := by decide
   R_scope := by decide
 
@@ -301,11 +384,11 @@ def system.solution : Solution K where
 
 /-- Level 2. The requirements of this problem are the specifications of
 `system`. Its evidence is a proof in Lean. -/
-def program : Problem stmts where
+def program : Problem ctx stmts where
   name := "program"
+  machine := programMachine
   W := {↑Platform.starts_at_zero, ↑Platform.advances}
   R := {↑Calls.writes_h, ↑Calls.then_i, ↑Calls.then_stops}
-  phenomenonClass := programClass
   W_scope := by decide
   R_scope := by decide
 

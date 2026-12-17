@@ -32,37 +32,37 @@ local macro "unfold_lander" : tactic => `(tactic|
 
 /-- The statements about the lander that the two `W` share. -/
 structure Surface (t : Trace Sig) : Prop where
-  contact : ∀ n, t n .landed = true → t n .sensor = true
-  low : ∀ n, t n .landed = true → t n .low = true
-  stays : ∀ n, t n .landed = true → t (n + 1) .landed = true
-  lowStays : ∀ n, t n .low = true → t (n + 1) .low = true
+  contact : ∀ n, t n landed = true → t n sensor = true
+  low : ∀ n, t n landed = true → t n Lander.low = true
+  stays : ∀ n, t n landed = true → t (n + 1) landed = true
+  lowStays : ∀ n, t n Lander.low = true → t (n + 1) Lander.low = true
 
 structure NaiveWorld (t : Trace Sig) : Prop where
   surface : Surface t
-  onlyContact : ∀ n, t n .sensor = true → t n .landed = true
+  onlyContact : ∀ n, t n sensor = true → t n landed = true
 
 structure ReviewedWorld (t : Trace Sig) : Prop where
   surface : Surface t
-  spurious : ∀ n, t n .sensor = true ∧ t n .landed = false → t n .deploying = true
-  high : ∀ n, t n .deploying = true → t n .low = false
+  spurious : ∀ n, t n sensor = true ∧ t n landed = false → t n deploying = true
+  high : ∀ n, t n deploying = true → t n low = false
 
 /-- The latching design, for the output `o` (`cutoff` or `cmd`). -/
 structure Latching (t : Trace Sig) (o : Phen) : Prop where
-  after : ∀ n, t n .sensor = true → ∀ k, t (n + k) .low = true → t (n + k) o = true
-  onlyLow : ∀ n, t n o = true → t n .low = true
-  waits : ∀ n, (∀ k ≤ n, ¬t k .sensor = true) → t n o = false
+  after : ∀ n, t n sensor = true → ∀ k, t (n + k) low = true → t (n + k) o = true
+  onlyLow : ∀ n, t n o = true → t n low = true
+  waits : ∀ n, (∀ k ≤ n, ¬t k sensor = true) → t n o = false
 
 /-- The filtering design, for the output `o` (`cutoff` or `cmd`). -/
 structure Filtering (t : Trace Sig) (o : Phen) : Prop where
-  on : ∀ n, t n .low = true ∧ t n .sensor = true → t n o = true
-  only : ∀ n, t n o = true → t n .low = true ∧ t n .sensor = true
+  on : ∀ n, t n low = true ∧ t n sensor = true → t n o = true
+  only : ∀ n, t n o = true → t n low = true ∧ t n sensor = true
 
 def Valve (t : Trace Sig) : Prop :=
-  ∀ n, t n .cutoff = true ↔ t n .cmd = true
+  ∀ n, t n cutoff = true ↔ t n cmd = true
 
 structure Requirements (t : Trace Sig) : Prop where
-  noEarly : ∀ n, t n .cutoff = true → t n .landed = true
-  after : ∀ n, t n .landed = true → ∃ k, t (n + k) .cutoff = true
+  noEarly : ∀ n, t n cutoff = true → t n landed = true
+  after : ∀ n, t n landed = true → ∃ k, t (n + k) cutoff = true
 
 section
 variable (m : M)
@@ -77,13 +77,13 @@ theorem reviewedW_iff : Holds m stmts Reviewed.W ↔ ReviewedWorld m.behavior :=
 
 theorem latch_iff :
     Holds m stmts {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading} ↔
-      Latching m.behavior .cutoff := by
+      Latching m.behavior cutoff := by
   unfold_lander
   exact ⟨fun ⟨a, o, w⟩ => ⟨a, o, w⟩, fun ⟨a, o, w⟩ => ⟨a, o, w⟩⟩
 
 theorem filter_iff :
     Holds m stmts {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading} ↔
-      Filtering m.behavior .cutoff := by
+      Filtering m.behavior cutoff := by
   unfold_lander
   exact ⟨fun ⟨a, o⟩ => ⟨a, o⟩, fun ⟨a, o⟩ => ⟨a, o⟩⟩
 
@@ -100,7 +100,7 @@ theorem mission_iff :
 end
 
 /-- A problem is adequate if, in each behavior, `W` and `S` give all of `R`. -/
-theorem adequate_of_holds {P : Problem stmts} {S : Solution K}
+theorem adequate_of_holds {P : Problem ctx stmts} {S : Solution K}
     (h : ∀ m : M, Holds m stmts (P.W ∪ S.S) → Holds m stmts P.R) :
     S.Adequate (B := Trace Sig) P :=
   fun i r hr b hm => h ⟨i, b⟩ hm r hr
@@ -109,7 +109,7 @@ theorem adequate_of_holds {P : Problem stmts} {S : Solution K}
 
 /-- A lander on the surface stays there. -/
 theorem Surface.landed_of_le {t : Trace Sig} (w : Surface t) {k n : Nat}
-    (hk : t k .landed = true) (h : k ≤ n) : t n .landed = true := by
+    (hk : t k landed = true) (h : k ≤ n) : t n landed = true := by
   induction h with
   | refl => exact hk
   | step _ ih => exact w.stays _ ih
@@ -117,7 +117,7 @@ theorem Surface.landed_of_le {t : Trace Sig} (w : Surface t) {k n : Nat}
 /-- In the latching design, a shutdown has a report of the sensor at that
 instant or before. -/
 theorem Latching.seen {t : Trace Sig} {o : Phen} (s : Latching t o) {n : Nat}
-    (h : t n o = true) : ∃ k ≤ n, t k .sensor = true := by
+    (h : t n o = true) : ∃ k ≤ n, t k sensor = true := by
   by_contra hne
   push Not at hne
   have := s.waits n hne
@@ -125,7 +125,7 @@ theorem Latching.seen {t : Trace Sig} {o : Phen} (s : Latching t o) {n : Nat}
 
 /-- **The design that flew is correct, if the sensor reports contact only at
 contact.** -/
-theorem latching_naive {t : Trace Sig} (w : NaiveWorld t) (s : Latching t .cutoff) :
+theorem latching_naive {t : Trace Sig} (w : NaiveWorld t) (s : Latching t cutoff) :
     Requirements t where
   noEarly n h := by
     obtain ⟨k, hk, hs⟩ := s.seen h
@@ -134,26 +134,26 @@ theorem latching_naive {t : Trace Sig} (w : NaiveWorld t) (s : Latching t .cutof
 
 /-- The filtering design is correct with the reviewed `W`. A report below
 40 m is a report at contact. -/
-theorem filtering_reviewed {t : Trace Sig} (w : ReviewedWorld t) (s : Filtering t .cutoff) :
+theorem filtering_reviewed {t : Trace Sig} (w : ReviewedWorld t) (s : Filtering t cutoff) :
     Requirements t where
   noEarly n h := by
     obtain ⟨hl, hs⟩ := s.only n h
-    rcases Bool.eq_false_or_eq_true (t n .landed) with hland | hland
+    rcases Bool.eq_false_or_eq_true (t n landed) with hland | hland
     · exact hland
     · have := w.high n (w.spurious n ⟨hs, hland⟩)
       simp_all
   after n h := ⟨0, s.on n ⟨w.surface.low n h, w.surface.contact n h⟩⟩
 
 /-- The filtering design is also correct with the naive `W`. -/
-theorem filtering_naive {t : Trace Sig} (w : NaiveWorld t) (s : Filtering t .cutoff) :
+theorem filtering_naive {t : Trace Sig} (w : NaiveWorld t) (s : Filtering t cutoff) :
     Requirements t where
   noEarly n h := w.onlyContact n (s.only n h).2
   after n h := ⟨0, s.on n ⟨w.surface.low n h, w.surface.contact n h⟩⟩
 
 /-- Through the valve, the commands of the latching design are its
 shutdowns. -/
-theorem Latching.through_valve {t : Trace Sig} (v : Valve t) (s : Latching t .cmd) :
-    Latching t .cutoff where
+theorem Latching.through_valve {t : Trace Sig} (v : Valve t) (s : Latching t cmd) :
+    Latching t cutoff where
   after n h k hl := (v (n + k)).mpr (s.after n h k hl)
   onlyLow n h := s.onlyLow n ((v n).mp h)
   waits n h := by
@@ -165,8 +165,8 @@ theorem Latching.through_valve {t : Trace Sig} (v : Valve t) (s : Latching t .cm
 
 /-- Through the valve, the commands of the filtering design are its
 shutdowns. -/
-theorem Filtering.through_valve {t : Trace Sig} (v : Valve t) (s : Filtering t .cmd) :
-    Filtering t .cutoff where
+theorem Filtering.through_valve {t : Trace Sig} (v : Valve t) (s : Filtering t cmd) :
+    Filtering t cutoff where
   on n h := (v n).mpr (s.on n h)
   only n h := s.only n ((v n).mp h)
 
@@ -182,49 +182,49 @@ instant 1. The lander is on the surface from instant 3, and the engines stop
 then. -/
 def calm : Trace Sig := fun n p =>
   match p with
-  | .landed => decide (3 ≤ n)
-  | .deploying => false
-  | .low => decide (1 ≤ n)
-  | .sensor => decide (3 ≤ n)
-  | .cutoff => decide (3 ≤ n)
-  | .cmd => decide (3 ≤ n)
-  | .indicated => decide (3 ≤ n)
+  | landed => decide (3 ≤ n)
+  | deploying => false
+  | low => decide (1 ≤ n)
+  | sensor => decide (3 ≤ n)
+  | cutoff => decide (3 ≤ n)
+  | cmd => decide (3 ≤ n)
+  | indicated => decide (3 ≤ n)
 
 /-- A descent with the false report of the legs at instant 0, above 40 m.
 The filtering design ignores it. -/
 def descent : Trace Sig := fun n p =>
   match p with
-  | .landed => decide (3 ≤ n)
-  | .deploying => decide (n = 0)
-  | .low => decide (1 ≤ n)
-  | .sensor => decide (n = 0 ∨ 3 ≤ n)
-  | .cutoff => decide (3 ≤ n)
-  | .cmd => decide (3 ≤ n)
-  | .indicated => true
+  | landed => decide (3 ≤ n)
+  | deploying => decide (n = 0)
+  | low => decide (1 ≤ n)
+  | sensor => decide (n = 0 ∨ 3 ≤ n)
+  | cutoff => decide (3 ≤ n)
+  | cmd => decide (3 ≤ n)
+  | indicated => true
 
 /-- **The loss.** The same descent, with the latching design. The false
 report at instant 0 is kept. At instant 1 the radar has sensed 40 m, and
 the engines stop. The lander is not on the surface. -/
 def loss : Trace Sig := fun n p =>
   match p with
-  | .landed => decide (3 ≤ n)
-  | .deploying => decide (n = 0)
-  | .low => decide (1 ≤ n)
-  | .sensor => decide (n = 0 ∨ 3 ≤ n)
-  | .cutoff => decide (1 ≤ n)
-  | .cmd => decide (1 ≤ n)
-  | .indicated => true
+  | landed => decide (3 ≤ n)
+  | deploying => decide (n = 0)
+  | low => decide (1 ≤ n)
+  | sensor => decide (n = 0 ∨ 3 ≤ n)
+  | cutoff => decide (1 ≤ n)
+  | cmd => decide (1 ≤ n)
+  | indicated => true
 
 /-- The lander is on the surface, and the engines never stop. -/
 def hover : Trace Sig := fun _ p =>
   match p with
-  | .landed => true
-  | .deploying => false
-  | .low => true
-  | .sensor => true
-  | .cutoff => false
-  | .cmd => false
-  | .indicated => true
+  | landed => true
+  | deploying => false
+  | low => true
+  | sensor => true
+  | cutoff => false
+  | cmd => false
+  | indicated => true
 
 theorem surface_calm : Surface calm :=
   ⟨by intro n; simp [calm], by intro n; simp [calm]; omega, by intro n; simp [calm]; omega,
@@ -245,7 +245,7 @@ theorem reviewed_loss : ReviewedWorld loss :=
       by intro n; simp [loss]⟩,
     by intro n; simp [loss]; omega, by intro n; simp [loss]⟩
 
-theorem latching_loss : Latching loss .cutoff :=
+theorem latching_loss : Latching loss cutoff :=
   ⟨by intro n _ k; simp [loss], by intro n; simp [loss],
     by intro n h; exact absurd (by simp [loss]) (h 0 (Nat.zero_le n))⟩
 
@@ -266,12 +266,12 @@ theorem hover_not_requirements : ¬ Requirements hover := fun r => by
   obtain ⟨k, hk⟩ := r.after 0 rfl
   simp [hover] at hk
 
-theorem hover_not_latching (o : Phen) (ho : o = .cutoff ∨ o = .cmd) : ¬ Latching hover o := by
+theorem hover_not_latching (o : Phen) (ho : o = cutoff ∨ o = cmd) : ¬ Latching hover o := by
   rcases ho with rfl | rfl <;> exact fun s => by
     have := s.after 0 rfl 0 rfl
     simp [hover] at this
 
-theorem hover_not_filtering (o : Phen) (ho : o = .cutoff ∨ o = .cmd) : ¬ Filtering hover o := by
+theorem hover_not_filtering (o : Phen) (ho : o = cutoff ∨ o = cmd) : ¬ Filtering hover o := by
   rcases ho with rfl | rfl <;> exact fun s => by
     have := s.on 0 ⟨rfl, rfl⟩
     simp [hover] at this
@@ -309,12 +309,12 @@ theorem latch_reviewed_not_adequate : ¬ Candidate.latchReviewed.solution.Adequa
 
 /-! ## Not vacuous -/
 
-theorem latching_calm (o : Phen) (ho : o = .cutoff ∨ o = .cmd) : Latching calm o := by
+theorem latching_calm (o : Phen) (ho : o = cutoff ∨ o = cmd) : Latching calm o := by
   rcases ho with rfl | rfl <;>
   exact ⟨by intro n; simp [calm]; omega, by intro n; simp [calm]; omega,
     by intro n h; have := h n le_rfl; simp [calm] at this ⊢; omega⟩
 
-theorem filtering_descent (o : Phen) (ho : o = .cutoff ∨ o = .cmd) : Filtering descent o := by
+theorem filtering_descent (o : Phen) (ho : o = cutoff ∨ o = cmd) : Filtering descent o := by
   rcases ho with rfl | rfl <;>
   exact ⟨by intro n; simp [descent]; omega, by intro n; simp [descent]; omega⟩
 
@@ -349,15 +349,15 @@ gives the design. The proofs for the software level use them. -/
 /-- The sensor has reported contact at instant `n` or before. In
 `spec.gh` it is `seen_upto(n)`. -/
 def seenBy (t : Trace Sig) (n : Nat) : Bool :=
-  (List.range (n + 1)).any fun k => t k .sensor
+  (List.range (n + 1)).any fun k => t k sensor
 
 theorem seenBy_iff (t : Trace Sig) (n : Nat) :
-    seenBy t n = true ↔ ∃ k ≤ n, t k .sensor = true := by
+    seenBy t n = true ↔ ∃ k ≤ n, t k sensor = true := by
   simp [seenBy, List.any_eq_true, List.mem_range, Nat.lt_succ_iff]
 
 /-- The postcondition of `step` in `latch.c` gives the latching design. -/
 theorem latching_of_eq {t : Trace Sig} {o : Phen}
-    (h : ∀ n, t n o = (t n .low && seenBy t n)) : Latching t o where
+    (h : ∀ n, t n o = (t n low && seenBy t n)) : Latching t o where
   after n hs k hl := by
     rw [h, hl, Bool.true_and, seenBy_iff]
     exact ⟨n, Nat.le_add_right n k, hs⟩
@@ -375,7 +375,7 @@ theorem latching_of_eq {t : Trace Sig} {o : Phen}
 
 /-- The postcondition of `step` in `filter.c` gives the filtering design. -/
 theorem filtering_of_eq {t : Trace Sig} {o : Phen}
-    (h : ∀ n, t n o = (t n .low && t n .sensor)) : Filtering t o where
+    (h : ∀ n, t n o = (t n low && t n sensor)) : Filtering t o where
   on n hs := by rw [h, hs.1, hs.2]; rfl
   only n ho := by rw [h, Bool.and_eq_true] at ho; exact ho
 
@@ -419,7 +419,7 @@ theorem formula_agree (i : Interpretation Sig (Trace Sig))
 /-- If `W` reads only phenomena that the environment controls, the machine
 cannot make `W` false. The hidden phenomena are those of `b`, and the
 others are those of the machine's behavior. -/
-theorem envFeasible_of_scope (P : Problem stmts) {S : Solution K}
+theorem envFeasible_of_scope (P : Problem ctx stmts) {S : Solution K}
     (i : Interpretation Sig (Trace Sig))
     (b : Trace Sig)
     (hscope : ∀ k ∈ P.W, ∀ p ∈ (Scope.scope (stmts k) : PhenSet Sig),
@@ -444,18 +444,18 @@ theorem envFeasible_of_scope (P : Problem stmts) {S : Solution K}
       exact hag n p (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hev⟩)
 
 /-- What the latching design outputs at instant `n`. -/
-def latchOut (t : Trace Sig) (n : Nat) : Bool := t n .low && seenBy t n
+def latchOut (t : Trace Sig) (n : Nat) : Bool := t n low && seenBy t n
 
 /-- What the filtering design outputs at instant `n`. -/
-def filterOut (t : Trace Sig) (n : Nat) : Bool := t n .low && t n .sensor
+def filterOut (t : Trace Sig) (n : Nat) : Bool := t n low && t n sensor
 
-theorem latching_put (t : Trace Sig) (o : Phen) (hl : o ≠ .low) (hs : o ≠ .sensor) :
+theorem latching_put (t : Trace Sig) (o : Phen) (hl : o ≠ low) (hs : o ≠ sensor) :
     Latching (setPhen t o (latchOut t)) o :=
   latching_of_eq fun n => by
     simp only [setPhen_same, latchOut, setPhen_other _ _ _ _ _ (Ne.symm hl), seenBy,
       setPhen_other _ _ _ _ _ (Ne.symm hs)]
 
-theorem filtering_put (t : Trace Sig) (o : Phen) (hl : o ≠ .low) (hs : o ≠ .sensor) :
+theorem filtering_put (t : Trace Sig) (o : Phen) (hl : o ≠ low) (hs : o ≠ sensor) :
     Filtering (setPhen t o (filterOut t)) o :=
   filtering_of_eq fun n => by
     simp only [setPhen_same, filterOut, setPhen_other _ _ _ _ _ (Ne.symm hl),
@@ -463,7 +463,7 @@ theorem filtering_put (t : Trace Sig) (o : Phen) (hl : o ≠ .low) (hs : o ≠ .
 
 /-- `put` on a phenomenon that the environment does not control keeps what
 the machine sees of the environment. -/
-theorem agree_put (P : Problem stmts) (t : Trace Sig) (o : Phen) (f : Nat → Bool)
+theorem agree_put (P : Problem ctx stmts) (t : Trace Sig) (o : Phen) (f : Nat → Bool)
     (ho : P.phenomenonClass o ≠ .ev) :
     Behavior.agree P.envVisible t (setPhen t o f) := by
   intro n p hp
@@ -472,45 +472,46 @@ theorem agree_put (P : Problem stmts) (t : Trace Sig) (o : Phen) (f : Nat → Bo
 
 theorem naive_system_realizable (i : Interpretation Sig (Trace Sig)) :
     Naive.system.solution.RealizableAt Naive.system i := fun b hW =>
-  ⟨⟨_, agree_put _ b .cutoff _ (by decide),
-      (latch_iff _).mpr (latching_put b .cutoff (by decide) (by decide))⟩,
+  ⟨⟨_, agree_put _ b cutoff _ (by decide),
+      (latch_iff _).mpr (latching_put b cutoff (by decide) (by decide))⟩,
     envFeasible_of_scope _ i b (by decide) hW⟩
 
 theorem reviewed_system_realizable (i : Interpretation Sig (Trace Sig)) :
     Reviewed.system.solution.RealizableAt Reviewed.system i := fun b hW =>
-  ⟨⟨_, agree_put _ b .cutoff _ (by decide),
-      (filter_iff _).mpr (filtering_put b .cutoff (by decide) (by decide))⟩,
+  ⟨⟨_, agree_put _ b cutoff _ (by decide),
+      (filter_iff _).mpr (filtering_put b cutoff (by decide) (by decide))⟩,
     envFeasible_of_scope _ i b (by decide) hW⟩
 
 /-- The valve can follow each command of the software. -/
-theorem software_envFeasible (P : Problem stmts) {S : Solution K} (hW : P.W = {↑Engine.valve})
-    (hc : P.phenomenonClass .cutoff = .eh) (i : Interpretation Sig (Trace Sig))
+theorem software_envFeasible (P : Problem ctx stmts) {S : Solution K} (hW : P.W = {↑Engine.valve})
+    (hc : P.phenomenonClass cutoff = .eh) (i : Interpretation Sig (Trace Sig))
     (b : Trace Sig) : S.EnvFeasibleAt P i b := by
   intro b' _ _
-  refine ⟨setPhen b' .cutoff (fun n => b' n .cmd), ?_, ?_⟩
+  refine ⟨setPhen b' cutoff (fun n => b' n cmd), ?_, ?_⟩
   · intro n p hp
-    have : p ≠ .cutoff := fun e => (Finset.mem_filter.mp hp).2 (e ▸ hc)
+    have : p ≠ cutoff := fun e => (Finset.mem_filter.mp hp).2 (e ▸ hc)
     simp [this]
   · rw [hW]
-    exact (valve_iff _).mpr fun n => by simp
+    exact (valve_iff _).mpr fun n => by
+      simp [setPhen_other _ _ _ _ _ (show cmd ≠ cutoff by decide)]
 
 /-- For a cut on the valve: the machine cannot make the domain knowledge of
 the two levels false. `W₀` reads only what the environment controls, and it
 does not read the engines. The hidden phenomena are those of `b`, and the
 valve follows each command. -/
-theorem cut_envFeasible (P : Problem stmts) {S : Solution K} (W₀ : Finset K)
+theorem cut_envFeasible (P : Problem ctx stmts) {S : Solution K} (W₀ : Finset K)
     (hW : P.W = W₀ ∪ {↑Engine.valve})
-    (hc : P.phenomenonClass .cutoff = .eh) (hcmd : P.phenomenonClass .cmd ≠ .eh)
+    (hc : P.phenomenonClass cutoff = .eh) (hcmd : P.phenomenonClass cmd ≠ .eh)
     (hscope : ∀ k ∈ W₀, ∀ p ∈ (Scope.scope (stmts k) : PhenSet Sig),
-      P.phenomenonClass p ∈ envControls ∧ p ≠ .cutoff)
+      P.phenomenonClass p ∈ envControls ∧ p ≠ cutoff)
     (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
     (hb : Holds (⟨i, b⟩ : M) stmts W₀) : S.EnvFeasibleAt P i b := by
   intro b' hag _
   let b₀ : Trace Sig := fun n p => if P.phenomenonClass p = .eh then b n p else b' n p
-  refine ⟨setPhen b₀ .cutoff (fun n => b' n .cmd), ?_, ?_⟩
+  refine ⟨setPhen b₀ cutoff (fun n => b' n cmd), ?_, ?_⟩
   · intro n p hp
     have hne : P.phenomenonClass p ≠ .eh := (Finset.mem_filter.mp hp).2
-    have : p ≠ .cutoff := fun e => hne (e ▸ hc)
+    have : p ≠ cutoff := fun e => hne (e ▸ hc)
     simp [setPhen, this, b₀, hne]
   · rw [hW, holds_union]
     refine ⟨?_, (valve_iff _).mpr fun n => by simp [setPhen, b₀, hcmd]⟩
@@ -553,12 +554,12 @@ say that the contract, through the valve, gives the specification of
 `system`, and that a machine can satisfy the contract. -/
 
 structure LatchContract (t : Trace Sig) : Prop where
-  first : t 0 .indicated = true ↔ t 0 .sensor = true
-  step : ∀ n, t (n + 1) .indicated = true ↔ (t (n + 1) .sensor = true ∨ t n .indicated = true)
-  cmd : ∀ n, t n .cmd = true ↔ (t n .low = true ∧ t n .indicated = true)
+  first : t 0 indicated = true ↔ t 0 sensor = true
+  step : ∀ n, t (n + 1) indicated = true ↔ (t (n + 1) sensor = true ∨ t n indicated = true)
+  cmd : ∀ n, t n cmd = true ↔ (t n low = true ∧ t n indicated = true)
 
 def FilterContract (t : Trace Sig) : Prop :=
-  ∀ n, t n .cmd = true ↔ (t n .low = true ∧ t n .sensor = true)
+  ∀ n, t n cmd = true ↔ (t n low = true ∧ t n sensor = true)
 
 theorem latchContract_iff (m : M) :
     Holds m stmts {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd} ↔
@@ -571,11 +572,11 @@ theorem filterContract_iff (m : M) :
   unfold_lander
   exact Iff.rfl
 
-theorem seenBy_zero (t : Trace Sig) : seenBy t 0 = t 0 .sensor := by
+theorem seenBy_zero (t : Trace Sig) : seenBy t 0 = t 0 sensor := by
   simp [seenBy]
 
 theorem seenBy_succ (t : Trace Sig) (n : Nat) :
-    seenBy t (n + 1) = (t (n + 1) .sensor || seenBy t n) := by
+    seenBy t (n + 1) = (t (n + 1) sensor || seenBy t n) := by
   rw [Bool.eq_iff_iff, Bool.or_eq_true, seenBy_iff, seenBy_iff]
   constructor
   · rintro ⟨k, hk, hs⟩
@@ -588,18 +589,18 @@ theorem seenBy_succ (t : Trace Sig) (n : Nat) :
 
 /-- With the contract of `latch.c`, the latch is `seen_upto`. -/
 theorem LatchContract.indicated_eq {t : Trace Sig} (c : LatchContract t) (n : Nat) :
-    t n .indicated = seenBy t n := by
+    t n indicated = seenBy t n := by
   induction n with
   | zero => rw [Bool.eq_iff_iff, c.first, seenBy_zero]
   | succ n ih => rw [Bool.eq_iff_iff, c.step, ih, seenBy_succ, Bool.or_eq_true]
 
 /-- The contract of `latch.c` gives the latching design. -/
-theorem LatchContract.latching {t : Trace Sig} (c : LatchContract t) : Latching t .cmd :=
+theorem LatchContract.latching {t : Trace Sig} (c : LatchContract t) : Latching t Lander.cmd :=
   latching_of_eq fun n => by
     rw [Bool.eq_iff_iff, c.cmd, c.indicated_eq, Bool.and_eq_true]
 
 /-- The contract of `filter.c` gives the filtering design. -/
-theorem FilterContract.filtering {t : Trace Sig} (c : FilterContract t) : Filtering t .cmd :=
+theorem FilterContract.filtering {t : Trace Sig} (c : FilterContract t) : Filtering t cmd :=
   filtering_of_eq fun n => by
     rw [Bool.eq_iff_iff, c n, Bool.and_eq_true]
 
@@ -654,12 +655,12 @@ theorem reviewed_software_nonVacuous : Reviewed.software.NonVacuous (B := Trace 
 /-- A machine that satisfies the contract of `latch.c`: the latch is
 `seen_upto`, and the command is `latch_cmd`. -/
 theorem latchContract_put (t : Trace Sig) :
-    LatchContract (setPhen (setPhen t .indicated (seenBy t)) .cmd (latchOut t)) :=
+    LatchContract (setPhen (setPhen t indicated (seenBy t)) cmd (latchOut t)) :=
   ⟨by simp [setPhen, seenBy_zero], by intro n; simp [setPhen, seenBy_succ],
     by intro n; simp [setPhen, latchOut]⟩
 
 theorem filterContract_put (t : Trace Sig) :
-    FilterContract (setPhen t .cmd (filterOut t)) := by
+    FilterContract (setPhen t cmd (filterOut t)) := by
   intro n
   simp [setPhen, filterOut]
 
@@ -668,15 +669,15 @@ theorem naive_software_realizable (i : Interpretation Sig (Trace Sig)) :
   ⟨⟨_, by
       intro n p hp
       have hc : Naive.software.phenomenonClass p = .ev := (Finset.mem_filter.mp hp).2
-      have h₁ : p ≠ .cmd := fun e => by rw [e] at hc; exact absurd hc (by decide)
-      have h₂ : p ≠ .indicated := fun e => by rw [e] at hc; exact absurd hc (by decide)
+      have h₁ : p ≠ cmd := fun e => by rw [e] at hc; exact absurd hc (by decide)
+      have h₂ : p ≠ indicated := fun e => by rw [e] at hc; exact absurd hc (by decide)
       exact ((setPhen_other _ _ _ _ _ h₁).trans (setPhen_other _ _ _ _ _ h₂)).symm,
       (latchContract_iff _).mpr (latchContract_put b)⟩,
     software_envFeasible _ rfl rfl i b⟩
 
 theorem reviewed_software_realizable (i : Interpretation Sig (Trace Sig)) :
     Reviewed.software.solution.RealizableAt Reviewed.software i := fun b _ =>
-  ⟨⟨_, agree_put _ b .cmd _ (by decide),
+  ⟨⟨_, agree_put _ b cmd _ (by decide),
       (filterContract_iff _).mpr (filterContract_put b)⟩,
     software_envFeasible _ rfl rfl i b⟩
 

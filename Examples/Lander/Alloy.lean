@@ -27,7 +27,7 @@ The modules are a tool to look at behaviors. They are not evidence.
 
 open Lander
 
-instance : Alloy.Typed Sig := ⟨fun p => by cases p <;> infer_instance⟩
+instance : Alloy.Typed Sig := ⟨fun _ => inferInstanceAs (Alloy.HasTy Bool)⟩
 
 def problems : List (AdequacyClaim stmts) :=
   [⟨Naive.system, Naive.system.solution⟩, ⟨Naive.software, Naive.software.solution⟩,
@@ -40,7 +40,7 @@ def main (args : List String) : IO UInt32 := do
   IO.FS.createDirAll dir
   let mut failed := false
   let modules : List (String × Except String String) :=
-    problems.map (fun P => (P.problem.name, Alloy.problem P.problem P.solution)) ++
+    problems.map (fun P => (P.problem.name, Alloy.problem (ctx := ctx) P.problem P.solution)) ++
     [("test_naive", Alloy.statements stmts "The naive W and the test of the legs"
         (Naive.W ∪ {↑Observation.deploy_test})),
      ("test_reviewed", Alloy.statements stmts "The reviewed W and the test of the legs"

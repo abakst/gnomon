@@ -59,6 +59,19 @@ def collectReads (s s' : FVarId) (e : Expr) : MetaM (Array Name) := do
       | _ => throwError "action%: the phenomenon in a read must be a constant, not{indentExpr p}"
   reads.get
 
+/-- The name of a phenomenon that is the constant `c`. For a phenomenon of a
+context, the constant is a pair of a domain and a phenomenon of the domain:
+the name is `domain.phenomenon`, as `Context.signature` gives it. -/
+def readName (c : Name) : MetaM String := do
+  let some info := (← getEnv).find? c | return c.getString!
+  let some v := info.value? | return c.getString!
+  match_expr v.consumeMData with
+  | Sigma.mk _ _ d p =>
+    match d.consumeMData, p.consumeMData with
+    | .const d _, .const p _ => return s!"{d.getString!}.{p.getString!}"
+    | _, _ => return c.getString!
+  | _ => return c.getString!
+
 /-- A type as data: `Char`, `Nat`, `Bool`, `List α`, `Option α`. A different
 type is a literal with its Lean text. -/
 partial def typeIR (t : Expr) : MetaM IR := do
@@ -107,7 +120,8 @@ partial def toIR (s s' : FVarId) (e : Expr) : MetaM IR := do
       return .lit (repr str).pretty
     -- a read of a phenomenon; a read of the next state has a prime
     if let some (x, .const c _) := read? s s' e then
-      return .var (if x == s' then c.getString! ++ "'" else c.getString!)
+      let n ← readName c
+      return .var (if x == s' then n ++ "'" else n)
     -- a constructor of an inductive type, without its type parameters
     if let .const c _ := e.getAppFn then
       if let some (.ctorInfo cv) := (← getEnv).find? c then

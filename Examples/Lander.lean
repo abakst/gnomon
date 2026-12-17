@@ -57,16 +57,15 @@ theorem requirement_is_not_a_spec :
 
 namespace Naive
 
-/-- From `system` to `software`: the engines move to the environment (the
-valve controls them), and the command and the latch move from inside the
-machine to the boundary. -/
-theorem inward : system.Subproblem software := by
-  intro p
-  cases p <;> decide
+/-- From `system` to `software`: the machine is smaller. The engines and the
+flight computer move to the environment, so the command and the latch move
+from inside the machine to the boundary. -/
+theorem inward : system.Subproblem software :=
+  Problem.subproblem_of_machine (by decide)
 
 /-- The two levels together: the lander and the valve (W), the contract of
 `step` (S), the requirements of the mission (R). -/
-abbrev endToEnd : Problem stmts := Problem.cut "naive" system software inward
+abbrev endToEnd : Problem ctx stmts := Problem.cut "naive" system software inward
 
 /-- The specification of the end-to-end problem: the contract of `step`. -/
 abbrev endToEnd.solution : Solution K := software.solution
@@ -227,13 +226,12 @@ adequate (`latch_reviewed_not_adequate`): `loss` is a behavior that satisfies
 
 namespace Reviewed
 
-theorem inward : system.Subproblem software := by
-  intro p
-  cases p <;> decide
+theorem inward : system.Subproblem software :=
+  Problem.subproblem_of_machine (by decide)
 
 /-- The two levels together: the lander and the valve (W), the contract of
 `step` (S), the requirements of the mission (R). -/
-abbrev endToEnd : Problem stmts := Problem.cut "reviewed" system software inward
+abbrev endToEnd : Problem ctx stmts := Problem.cut "reviewed" system software inward
 
 /-- The specification of the end-to-end problem: the contract of `step`. -/
 abbrev endToEnd.solution : Solution K := software.solution

@@ -22,7 +22,8 @@ development does not use them.
 open HelloWorld
 
 /-- The types of the phenomena, for the export. -/
-instance : Alloy.Typed Sig := ⟨fun p => by cases p <;> infer_instance⟩
+instance : Alloy.Typed Sig :=
+  ⟨fun p => by obtain ⟨d, q⟩ := p; cases d <;> cases q <;> infer_instance⟩
 
 /-- The problems to export: the two levels, and the cut. -/
 def problems : List (AdequacyClaim stmts) :=
@@ -33,7 +34,7 @@ def main (args : List String) : IO UInt32 := do
   IO.FS.createDirAll dir
   let mut failed := false
   for P in problems do
-    match Alloy.problem P.problem P.solution with
+    match Alloy.problem (ctx := ctx) P.problem P.solution with
     | .ok text =>
       let file := dir / s!"{P.problem.name}.als"
       IO.FS.writeFile file text
