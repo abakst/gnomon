@@ -15,8 +15,8 @@ section
 variable {Sig : Signature} {A B K : Type} [DecidableEq K] [Scope Sig A] [Behavior Sig B]
 variable [Models B A] {stmts : Table K (Stmt Sig A)}
 
-def ByProof.ofAdequate {P : Problem stmts} (h : P.Adequate (B := B)) :
-    ByProof (Structure Sig B) P where
+def ByProof.ofAdequate {P : Problem stmts} {S : Solution P} (h : S.Adequate (B := B)) :
+    ByProof (Structure Sig B) (⟨P, S⟩ : AdequacyClaim stmts) where
   valid := fun m hyps r hr => h r hr m hyps
 
 end

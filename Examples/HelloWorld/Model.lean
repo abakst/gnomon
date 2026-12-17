@@ -304,7 +304,7 @@ abbrev Trust : Type := ToolResult stmts Cert
 
 /-- The evidence for a problem of this example is a proof in Lean, or a
 certificate of the verifier. -/
-abbrev J : Justification (Problem stmts) :=
+abbrev J : Justification (AdequacyClaim stmts) :=
   fun P => ByProof (Structure Sig (Trace Sig)) P ⊕ ByCertificate Cert P
 
 /-- The evidence that a problem of this example is realizable is a proof in
@@ -319,24 +319,32 @@ abbrev JR : Justification (RealizabilityClaim stmts) :=
 def system : Problem stmts where
   name := "system"
   W := {↑Terminal.stdout}
-  S := {↑Calls.writes_h, ↑Calls.then_i, ↑Calls.then_stops}
   R := {↑Shown.subseq_of_hi, ↑Shown.shows_hi}
   phenomenonClass := systemClass
   W_scope := by decide
   R_scope := by decide
-  S_scope := by decide
+
+/-- The specification of `system`. -/
+def system.solution : Solution system where
+  name := "system"
+  S := {↑Calls.writes_h, ↑Calls.then_i, ↑Calls.then_stops}
+  specification_scope := by decide
 
 /-- Level 2. The requirements of this problem are the specifications of
 `system`. Its evidence is a proof in Lean. -/
 def program : Problem stmts where
   name := "program"
   W := {↑Platform.starts_at_zero, ↑Platform.advances}
-  S := {↑Steps.statement_0, ↑Steps.statement_1, ↑Steps.no_more_calls}
   R := {↑Calls.writes_h, ↑Calls.then_i, ↑Calls.then_stops}
   phenomenonClass := programClass
   W_scope := by decide
   R_scope := by decide
-  S_scope := by decide
+
+/-- The specification of `program`. -/
+def program.solution : Solution program where
+  name := "program"
+  S := {↑Steps.statement_0, ↑Steps.statement_1, ↑Steps.no_more_calls}
+  specification_scope := by decide
 
 /-- Level 3. The requirements of this problem are the specifications of
 `program`.
@@ -349,12 +357,16 @@ The evidence is the certificate `vfHello`. -/
 def code : Problem stmts where
   name := "code"
   W := {↑Platform.starts_at_zero, ↑Platform.advances, ↑Tool.harness, ↑Tool.c_semantics}
-  S := {↑Code.hello_c}
   R := {↑Steps.statement_0, ↑Steps.statement_1, ↑Steps.no_more_calls}
   phenomenonClass := programClass
   W_scope := by decide
   R_scope := by decide
-  S_scope := by decide
+
+/-- The specification of `code`. -/
+def code.solution : Solution code where
+  name := "code"
+  S := {↑Code.hello_c}
+  specification_scope := by decide
 
 /-! # The certificate -/
 

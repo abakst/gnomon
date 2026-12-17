@@ -20,7 +20,7 @@ namespace HelloWorld
 /-- Unfold the formulas of this file: the sets of keys of a problem, the
 tables, and the formulas. -/
 local macro "unfold_hello" : tactic => `(tactic|
-  unfold_ltl [system, program, code,
+  unfold_ltl [system, program, code, system.solution, program.solution, code.solution,
     holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
     stmts, Table.sum, Terminal.stmt, Calls.stmt, Shown.stmt, Platform.stmt, Steps.stmt,
@@ -44,7 +44,7 @@ structure Run (t : Trace Sig) : Prop where
   stops : ∀ n, t (n + 2) .req = none
 
 theorem run_iff (m : Structure Sig (Trace Sig)) :
-    Holds m stmts (system.W ∪ system.S) ↔ Run m.behavior := by
+    Holds m stmts (system.W ∪ system.solution.S) ↔ Run m.behavior := by
   unfold_hello
   constructor
   · rintro ⟨starts, step, h, i, stops⟩
@@ -144,7 +144,7 @@ def silent : Trace Sig := fun n p =>
 
 /-! ## Level 1: the claim -/
 
-theorem system_consistent : system.Consistent (B := Trace Sig) :=
+theorem system_consistent : system.solution.Consistent (B := Trace Sig) :=
   ⟨⟨noInformal, happy⟩, (run_iff _).mpr happy_run⟩
 
 /-- `W` alone does not give `R`: in `silent` the output works, but the
@@ -156,7 +156,7 @@ theorem system_nonVacuous : system.NonVacuous (B := Trace Sig) := by
   · unfold_hello
     simp [silent]
 
-theorem system_adequate : system.Adequate (B := Trace Sig) := by
+theorem system_adequate : system.solution.Adequate (B := Trace Sig) := by
   intro q hq m hm
   have r := (run_iff m).mp hm
   simp only [system, Finset.mem_insert, Finset.mem_singleton] at hq
@@ -178,7 +178,7 @@ structure Exec (t : Trace Sig) : Prop where
   noMoreCalls : ∀ n, 2 ≤ t n .pc → t n .req = none
 
 theorem exec_iff (m : Structure Sig (Trace Sig)) :
-    Holds m stmts (program.W ∪ program.S) ↔ Exec m.behavior := by
+    Holds m stmts (program.W ∪ program.solution.S) ↔ Exec m.behavior := by
   unfold_hello
   constructor
   · rintro ⟨starts, advances, s0, s1, s2⟩
@@ -210,7 +210,7 @@ theorem happy_exec : Exec happy where
 
 /-! ## Level 2: the claim -/
 
-theorem program_consistent : program.Consistent (B := Trace Sig) :=
+theorem program_consistent : program.solution.Consistent (B := Trace Sig) :=
   ⟨⟨noInformal, happy⟩, (exec_iff _).mpr happy_exec⟩
 
 /-- `W` alone does not give `R`: in `silent` the platform runs, but the
@@ -222,7 +222,7 @@ theorem program_nonVacuous : program.NonVacuous (B := Trace Sig) := by
   · unfold_hello
     simp [silent]
 
-theorem program_adequate : program.Adequate (B := Trace Sig) := by
+theorem program_adequate : program.solution.Adequate (B := Trace Sig) := by
   intro q hq m hm
   have e := (exec_iff m).mp hm
   simp only [program, Finset.mem_insert, Finset.mem_singleton] at hq
@@ -243,11 +243,11 @@ Lean checks only that the problem agrees with the certificate. -/
 /-- The happy run satisfies what the tool assumed, and the informal statement
 for the code. -/
 theorem code_consistent_happy :
-    Holds (⟨noInformal, happy⟩ : Structure Sig (Trace Sig)) stmts (code.W ∪ code.S) := by
+    Holds (⟨noInformal, happy⟩ : Structure Sig (Trace Sig)) stmts (code.W ∪ code.solution.S) := by
   unfold_hello
   simp [happy, noInformal]
 
-theorem code_consistent : code.Consistent (B := Trace Sig) :=
+theorem code_consistent : code.solution.Consistent (B := Trace Sig) :=
   ⟨⟨noInformal, happy⟩, code_consistent_happy⟩
 
 /-- `W` alone does not give `R`: in `silent` each assumption of the tool is
@@ -306,7 +306,7 @@ def withTerminal (t : Trace Sig) : Trace Sig := fun n p =>
 /-- `system` is realizable at each interpretation. The terminal is hidden from
 the machine, so it is selected again: it shows what the machine wrote. -/
 theorem system_realizable (i : Interpretation Sig (Trace Sig)) :
-    system.RealizableAt i := by
+    system.solution.RealizableAt i := by
   intro b _
   constructor
   · refine ⟨sayHi b, ?_, ?_⟩
@@ -338,7 +338,7 @@ def obey (t : Trace Sig) : Trace Sig := fun n p =>
 /-- `program` is realizable at each interpretation. `W` is about the program
 counter only, and the machine sees the program counter, so `W` stays true. -/
 theorem program_realizable (i : Interpretation Sig (Trace Sig)) :
-    program.RealizableAt i := by
+    program.solution.RealizableAt i := by
   intro b hW
   constructor
   · refine ⟨obey b, ?_, ?_⟩
@@ -370,7 +370,7 @@ def noHello : Interpretation Sig (Trace Sig) :=
 the code. Thus the claim for `code` has no proof in Lean. A person accepts it
 for the real interpretation. -/
 theorem code_not_realizable_everywhere :
-    ¬ ∀ i : Interpretation Sig (Trace Sig), code.RealizableAt i := by
+    ¬ ∀ i : Interpretation Sig (Trace Sig), code.solution.RealizableAt i := by
   intro h
   obtain ⟨⟨b', _, hS⟩, _⟩ := h noHello happy (by
     unfold_hello

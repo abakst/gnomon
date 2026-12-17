@@ -39,6 +39,10 @@ specification of `system`. -/
 abbrev implementation : Problem stmts :=
   Problem.cut "implementation" program code toCode
 
+/-- The specification of `implementation`: the code. -/
+abbrev implementation.solution : Solution implementation :=
+  code.solution.cut "implementation" toCode
+
 /-- From `system` to `implementation`: the two steps, one after the other.
 `implementation` has the classes of `code`. -/
 theorem toImplementation : system.Subproblem implementation :=
@@ -51,6 +55,10 @@ are in `W` one time. -/
 abbrev endToEnd : Problem stmts :=
   Problem.cut "hello_world" system implementation toImplementation
 
+/-- The specification of the end-to-end problem: the code. -/
+abbrev endToEnd.solution : Solution endToEnd :=
+  implementation.solution.cut "hello_world" toImplementation
+
 /-- The development starts at `system` and proves `endToEnd`. It has three
 levels, from the highest to the lowest: each cut has one level, and then the
 development of the levels below it. The first two levels have proofs in Lean,
@@ -59,16 +67,16 @@ verifier for adequacy, and a text for realizability.
 
 The names of the two cuts come from the type: `endToEnd` and
 `implementation` have them. -/
-def development : Development (Trace Sig) J JR system endToEnd :=
+def development : Development (Trace Sig) J JR system endToEnd endToEnd.solution :=
   .expand _ system implementation rfl toImplementation
-    (.claim system system_nonVacuous system_consistent
+    (.claim system system.solution system_nonVacuous system_consistent
       (.inl ⟨system_realizable⟩)
       (.inl (ByProof.ofAdequate system_adequate)))
     (.expand _ program code rfl toCode
-      (.claim program program_nonVacuous program_consistent
+      (.claim program program.solution program_nonVacuous program_consistent
         (.inl ⟨program_realizable⟩)
         (.inl (ByProof.ofAdequate program_adequate)))
-      (.claim code code_nonVacuous code_consistent
+      (.claim code code.solution code_nonVacuous code_consistent
         (.inr "The specification of this level is the code itself. Code that exists is realizable.")
         (.inr ⟨vfHello, rfl, code_assumed, code_proved⟩)))
 
@@ -104,7 +112,7 @@ true: if the behavior satisfies `W` and the code, it satisfies the
 requirements on the terminal. -/
 theorem final (m : Structure Sig (Trace Sig))
     (result : Models.satisfies m (⟨vfHello⟩ : Trust)) :
-    Models.satisfies m endToEnd :=
+    Models.satisfies m (⟨endToEnd, endToEnd.solution⟩ : AdequacyClaim stmts) :=
   development.sound Trust m (by
     intro t ht
     rw [trusted] at ht
@@ -117,7 +125,7 @@ theorem final (m : Structure Sig (Trace Sig))
 /-- The claim is not empty: the happy run satisfies the result of the tool,
 `W`, and the code. -/
 theorem final_consistent : ∃ m : Structure Sig (Trace Sig),
-    Models.satisfies m (⟨vfHello⟩ : Trust) ∧ Holds m stmts (endToEnd.W ∪ endToEnd.S) := by
+    Models.satisfies m (⟨vfHello⟩ : Trust) ∧ Holds m stmts (endToEnd.W ∪ endToEnd.solution.S) := by
   refine ⟨⟨noInformal, happy⟩, ?_, ?_⟩
   · -- the tool proved the specification of `program`, and the happy run satisfies it
     intro _ _
@@ -128,7 +136,7 @@ theorem final_consistent : ∃ m : Structure Sig (Trace Sig),
     exact hP.2
   · have hSys := (run_iff ⟨noInformal, happy⟩).mpr happy_run
     rw [holds_union] at hSys
-    have part : endToEnd.W ∪ endToEnd.S ⊆ system.W ∪ (code.W ∪ code.S) := by decide
+    have part : endToEnd.W ∪ endToEnd.solution.S ⊆ system.W ∪ (code.W ∪ code.solution.S) := by decide
     exact Holds.mono part ((holds_union _ _ _ _).mpr ⟨hSys.1, code_consistent_happy⟩)
 
 /-! ## Realizability: what the development trusts
@@ -141,32 +149,32 @@ at the real interpretation. -/
 
 /-- For realizability, the development trusts one claim: `code` is
 realizable. -/
-theorem trustedRealizable : development.trustedRealizable = {⟨code⟩} := by
+theorem trustedRealizable : development.trustedRealizable = {⟨code, code.solution⟩} := by
   simp [development, Development.trustedRealizable, Justifies.trusted]
 
 /-- At each interpretation at which `code` is realizable, each level is
 realizable. -/
 theorem levels_realizable (i : Interpretation Sig (Trace Sig))
-    (codeRealizable : code.RealizableAt i) :
-    system.RealizableAt i ∧
-    program.RealizableAt i ∧
-    code.RealizableAt i := by
+    (codeRealizable : code.solution.RealizableAt i) :
+    system.solution.RealizableAt i ∧
+    program.solution.RealizableAt i ∧
+    code.solution.RealizableAt i := by
   have h := development.leaves_realizable i (by
     intro c hc
     rw [trustedRealizable] at hc
     rw [Finset.mem_singleton.mp hc]
     exact codeRealizable)
-  exact ⟨h system (by simp [development, Development.leaves]),
-    h program (by simp [development, Development.leaves]),
-    h code (by simp [development, Development.leaves])⟩
+  exact ⟨h ⟨system, system.solution⟩ (by simp [development, Development.leafClaims]),
+    h ⟨program, program.solution⟩ (by simp [development, Development.leafClaims]),
+    h ⟨code, code.solution⟩ (by simp [development, Development.leafClaims])⟩
 
 /-- At each interpretation at which `code` is realizable: for each behavior
 that satisfies `W` of the end-to-end problem, the machine can satisfy its
 specification with the same visible behavior of the environment. -/
 theorem final_spec_feasible (i : Interpretation Sig (Trace Sig))
-    (codeRealizable : code.RealizableAt i) (b : Trace Sig)
+    (codeRealizable : code.solution.RealizableAt i) (b : Trace Sig)
     (hW : Holds (⟨i, b⟩ : Structure Sig (Trace Sig)) stmts endToEnd.W) :
-    endToEnd.SpecFeasibleAt i b :=
+    endToEnd.solution.SpecFeasibleAt i b :=
   development.spec_feasible i (by
     intro c hc
     rw [trustedRealizable] at hc
@@ -184,7 +192,8 @@ the evidence of a claim. So all of `S` stays a hypothesis of the end-to-end
 claim. The lander example has the other form. -/
 
 /-- **The development, as one object for a review.** -/
-def completed : CompletedDevelopment (Trace Sig) Trust J JR Cert system endToEnd where
+def completed : CompletedDevelopment (Trace Sig) Trust J JR Cert system endToEnd
+    endToEnd.solution where
   development := development
   implementations := []
   consistent := by
@@ -196,13 +205,13 @@ def completed : CompletedDevelopment (Trace Sig) Trust J JR Cert system endToEnd
       exact tool
     · simp
     · have part : endToEnd.W ∪ (Implementation.platforms ([] : List (Implementation stmts Cert)) ∪
-          (endToEnd.S \ Implementation.specifications ([] : List (Implementation stmts Cert)))) ⊆
-            endToEnd.W ∪ endToEnd.S := by
+          (endToEnd.solution.S \ Implementation.specifications ([] : List (Implementation stmts Cert)))) ⊆
+            endToEnd.W ∪ endToEnd.solution.S := by
         decide
       exact Holds.mono part holds
 
 /-- No statement of the specification has an implementation. -/
-theorem completed_unimplemented : completed.unimplemented = endToEnd.S := by
+theorem completed_unimplemented : completed.unimplemented = endToEnd.solution.S := by
   decide
 
 end HelloWorld

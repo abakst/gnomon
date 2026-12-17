@@ -29,16 +29,18 @@ open Lander
 
 instance : Alloy.Typed Sig := ⟨fun p => by cases p <;> infer_instance⟩
 
-def problems : List (Problem stmts) :=
-  [Naive.system, Naive.software, Reviewed.system, Reviewed.software,
-   Candidate.latchReviewed, Candidate.filterNaive]
+def problems : List (AdequacyClaim stmts) :=
+  [⟨Naive.system, Naive.system.solution⟩, ⟨Naive.software, Naive.software.solution⟩,
+   ⟨Reviewed.system, Reviewed.system.solution⟩, ⟨Reviewed.software, Reviewed.software.solution⟩,
+   ⟨Candidate.latchReviewed, Candidate.latchReviewed.solution⟩,
+   ⟨Candidate.filterNaive, Candidate.filterNaive.solution⟩]
 
 def main (args : List String) : IO UInt32 := do
   let dir := System.FilePath.mk (args.headD "alloy/lander")
   IO.FS.createDirAll dir
   let mut failed := false
   let modules : List (String × Except String String) :=
-    problems.map (fun P => (P.name, Alloy.problem P)) ++
+    problems.map (fun P => (P.problem.name, Alloy.problem P.problem P.solution)) ++
     [("test_naive", Alloy.statements stmts "The naive W and the test of the legs"
         (Naive.W ∪ {↑Observation.deploy_test})),
      ("test_reviewed", Alloy.statements stmts "The reviewed W and the test of the legs"

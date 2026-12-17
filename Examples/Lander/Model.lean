@@ -494,7 +494,7 @@ abbrev Cert : Type := VerifierCertificate K
 abbrev Trust : Type := ToolResult stmts Cert
 
 /-- The evidence for adequacy of a level: a proof in Lean. -/
-abbrev J : Justification (Problem stmts) :=
+abbrev J : Justification (AdequacyClaim stmts) :=
   fun P => ByProof (Structure Sig (Trace Sig)) P
 
 /-- The evidence for realizability of a level: a proof in Lean. -/
@@ -513,24 +513,32 @@ abbrev W : Finset K :=
 def system : Problem stmts where
   name := "naive_system"
   W := W
-  S := {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading}
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
   phenomenonClass := systemClass
   W_scope := by decide
   R_scope := by decide
-  S_scope := by decide
+
+/-- The specification of `system`. -/
+def system.solution : Solution system where
+  name := "naive_system"
+  S := {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading}
+  specification_scope := by decide
 
 /-- The software level. The specification is the contract of `step`. With
 the valve, it gives the specification of `system`. -/
 def software : Problem stmts where
   name := "naive_software"
   W := {↑Engine.valve}
-  S := {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd}
   R := {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading}
   phenomenonClass := softwareClass
   W_scope := by decide
   R_scope := by decide
-  S_scope := by decide
+
+/-- The specification of `software`. -/
+def software.solution : Solution software where
+  name := "naive_software"
+  S := {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd}
+  specification_scope := by decide
 
 /-- The certificate of VeriFast for `latch.c`, with the contract as the
 reading of `step`. What the tool proved is the postcondition, not a
@@ -562,24 +570,32 @@ abbrev W : Finset K :=
 def system : Problem stmts where
   name := "reviewed_system"
   W := W
-  S := {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading}
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
   phenomenonClass := systemClass
   W_scope := by decide
   R_scope := by decide
-  S_scope := by decide
+
+/-- The specification of `system`. -/
+def system.solution : Solution system where
+  name := "reviewed_system"
+  S := {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading}
+  specification_scope := by decide
 
 /-- The software level. The specification is the contract of `step`. With
 the valve, it gives the specification of `system`. -/
 def software : Problem stmts where
   name := "reviewed_software"
   W := {↑Engine.valve}
-  S := {↑Contract.filter_cmd}
   R := {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading}
   phenomenonClass := softwareClass
   W_scope := by decide
   R_scope := by decide
-  S_scope := by decide
+
+/-- The specification of `software`. -/
+def software.solution : Solution software where
+  name := "reviewed_software"
+  S := {↑Contract.filter_cmd}
+  specification_scope := by decide
 
 /-- The certificate of VeriFast for `filter.c`, with the contract as the
 reading of `step`. -/
@@ -613,23 +629,31 @@ namespace Candidate
 def latchReviewed : Problem stmts where
   name := "latch_reviewed"
   W := Reviewed.W
-  S := {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading}
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
   phenomenonClass := systemClass
   W_scope := by decide
   R_scope := by decide
-  S_scope := by decide
+
+/-- The specification of `latchReviewed`. -/
+def latchReviewed.solution : Solution latchReviewed where
+  name := "latch_reviewed"
+  S := {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading}
+  specification_scope := by decide
 
 /-- The naive domain knowledge with the design after the review. -/
 def filterNaive : Problem stmts where
   name := "filter_naive"
   W := Naive.W
-  S := {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading}
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
   phenomenonClass := systemClass
   W_scope := by decide
   R_scope := by decide
-  S_scope := by decide
+
+/-- The specification of `filterNaive`. -/
+def filterNaive.solution : Solution filterNaive where
+  name := "filter_naive"
+  S := {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading}
+  specification_scope := by decide
 
 end Candidate
 

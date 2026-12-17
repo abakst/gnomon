@@ -49,13 +49,13 @@ variable {stmts : Table K (Stmt Sig A)}
 specification of `result`. -/
 structure CompletedDevelopment (B : Type) [Behavior Sig B] [Models B A]
     (T : Type) [DecidableEq T] [Models (Structure Sig B) T]
-    (Jₚ : Justification (Problem stmts)) [Justifies (B := Structure Sig B) T Jₚ]
+    (Jₚ : Justification (AdequacyClaim stmts)) [Justifies (B := Structure Sig B) T Jₚ]
     (Jᵣ : Justification (RealizabilityClaim stmts))
     [Justifies (B := Interpretation Sig B) (RealizabilityClaim stmts) Jᵣ]
     (C : Type) [Certificate K C]
-    (top result : Problem stmts) where
+    (top result : Problem stmts) (solution : Solution result) where
   /-- `W, S ⊢ R`, from `top` down to `result`. -/
-  development : Development B Jₚ Jᵣ top result
+  development : Development B Jₚ Jᵣ top result solution
   /-- `M, P ⊢ S`, each for a part of the specification of `result`. -/
   implementations : List (Implementation stmts C)
   /-- The end-to-end claim is not empty: a behavior satisfies what the
@@ -65,47 +65,47 @@ structure CompletedDevelopment (B : Type) [Behavior Sig B] [Models B A]
     (∀ t ∈ development.trusted T, Models.satisfies m t) ∧
       (∀ I ∈ implementations, Models.satisfies m I.result) ∧
         Holds m stmts (result.W ∪ (Implementation.platforms implementations ∪
-          (result.S \ Implementation.specifications implementations)))
+          (solution.S \ Implementation.specifications implementations)))
 
 namespace CompletedDevelopment
 
 variable {B : Type} [Behavior Sig B] [Models B A]
 variable {T : Type} [DecidableEq T] [Models (Structure Sig B) T]
-variable {Jₚ : Justification (Problem stmts)} [Justifies (B := Structure Sig B) T Jₚ]
+variable {Jₚ : Justification (AdequacyClaim stmts)} [Justifies (B := Structure Sig B) T Jₚ]
 variable {Jᵣ : Justification (RealizabilityClaim stmts)}
 variable [Justifies (B := Interpretation Sig B) (RealizabilityClaim stmts) Jᵣ]
 variable {C : Type} [Certificate K C]
-variable {top result : Problem stmts}
+variable {top result : Problem stmts} {solution : Solution result}
 
 /-- The platform statements: what the tools assumed about what the programs
 run on. -/
-def platform (X : CompletedDevelopment B T Jₚ Jᵣ C top result) : Finset K :=
+def platform (X : CompletedDevelopment B T Jₚ Jᵣ C top result solution) : Finset K :=
   Implementation.platforms X.implementations
 
 /-- The statements of the specification that an implementation gives. -/
-def implemented (X : CompletedDevelopment B T Jₚ Jᵣ C top result) : Finset K :=
+def implemented (X : CompletedDevelopment B T Jₚ Jᵣ C top result solution) : Finset K :=
   Implementation.specifications X.implementations
 
 /-- The statements of the specification that no implementation gives. They
 stay a hypothesis of the end-to-end claim. -/
-def unimplemented (X : CompletedDevelopment B T Jₚ Jᵣ C top result) : Finset K :=
-  result.S \ X.implemented
+def unimplemented (X : CompletedDevelopment B T Jₚ Jᵣ C top result solution) : Finset K :=
+  solution.S \ X.implemented
 
 /-- The results of the tools that the implementations trust. -/
-def toolResults (X : CompletedDevelopment B T Jₚ Jᵣ C top result) :
+def toolResults (X : CompletedDevelopment B T Jₚ Jᵣ C top result solution) :
     List (ToolResult stmts C) :=
   X.implementations.map Implementation.result
 
 /-- The result refines the start: the same requirements, the domain knowledge
 of the start and more, and a boundary that is the same or inside. -/
-theorem refines (X : CompletedDevelopment B T Jₚ Jᵣ C top result) : result.Refines top :=
+theorem refines (X : CompletedDevelopment B T Jₚ Jᵣ C top result solution) : result.Refines top :=
   X.development.refines
 
 /-- **The end-to-end claim.** In each behavior that satisfies what the
 development trusts, the result of each tool and the platform: the domain
 knowledge and the part of the specification that is not implemented give the
 requirements. -/
-theorem sound (X : CompletedDevelopment B T Jₚ Jᵣ C top result) (m : Structure Sig B)
+theorem sound (X : CompletedDevelopment B T Jₚ Jᵣ C top result solution) (m : Structure Sig B)
     (trust : ∀ t ∈ X.development.trusted T, Models.satisfies m t)
     (tools : ∀ I ∈ X.implementations, Models.satisfies m I.result)
     (hM : Holds m stmts X.platform)
@@ -113,7 +113,7 @@ theorem sound (X : CompletedDevelopment B T Jₚ Jᵣ C top result) (m : Structu
     Holds m stmts result.R := by
   rw [holds_union] at hW
   have given : Holds m stmts X.implemented := Implementation.give X.implementations m tools hM
-  have hS : Holds m stmts result.S := fun k hk => by
+  have hS : Holds m stmts solution.S := fun k hk => by
     by_cases h : k ∈ X.implemented
     · exact given k h
     · exact hW.2 k (Finset.mem_sdiff.mpr ⟨hk, h⟩)
@@ -121,20 +121,20 @@ theorem sound (X : CompletedDevelopment B T Jₚ Jᵣ C top result) (m : Structu
 
 /-- At each interpretation that satisfies the trusted realizability claims,
 each level of the development is realizable. -/
-theorem levels_realizable (X : CompletedDevelopment B T Jₚ Jᵣ C top result)
+theorem levels_realizable (X : CompletedDevelopment B T Jₚ Jᵣ C top result solution)
     (i : Interpretation Sig B)
     (trust : ∀ c ∈ X.development.trustedRealizable, Models.satisfies i c) :
-    ∀ L ∈ X.development.leaves, L.RealizableAt i :=
+    ∀ c ∈ X.development.leafClaims, c.solution.RealizableAt i :=
   X.development.leaves_realizable i trust
 
 /-- At each interpretation that satisfies the trusted realizability claims:
 for each behavior that satisfies `W` of the result, the machine can satisfy
 its specification with the same visible behavior of the environment. -/
-theorem spec_feasible (X : CompletedDevelopment B T Jₚ Jᵣ C top result)
+theorem spec_feasible (X : CompletedDevelopment B T Jₚ Jᵣ C top result solution)
     (i : Interpretation Sig B)
     (trust : ∀ c ∈ X.development.trustedRealizable, Models.satisfies i c)
     (b : B) (hW : Holds (⟨i, b⟩ : Structure Sig B) stmts result.W) :
-    result.SpecFeasibleAt i b :=
+    solution.SpecFeasibleAt i b :=
   X.development.spec_feasible i trust b hW
 
 end CompletedDevelopment

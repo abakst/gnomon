@@ -8,32 +8,33 @@ variable {Sig : Signature} {A B : Type} {K : Type} [DecidableEq K]
 variable [Scope Sig A] [Behavior Sig B] [Models B A]
 variable {stmts : Table K (Stmt Sig A)}
 variable (T : Type) [DecidableEq T] [Models (Structure Sig B) T]
-variable {Jₚ : Justification (Problem stmts)} [Justifies (B := Structure Sig B) T Jₚ]
+variable {Jₚ : Justification (AdequacyClaim stmts)} [Justifies (B := Structure Sig B) T Jₚ]
 variable {Jᵣ : Justification (RealizabilityClaim stmts)}
 
 /-- In each behavior that satisfies the trusted items of a development of
-`P`, `P` is true: if the behavior satisfies `W` and `S`, it satisfies `R`. -/
+`P` with the solution `S`, the solution is true: if the behavior satisfies `W`
+and `S`, it satisfies `R`. -/
 theorem Development.sound
 
-  {top P : Problem stmts}
-  (D : Development B Jₚ Jᵣ top P)
+  {top P : Problem stmts} {S : Solution P}
+  (D : Development B Jₚ Jᵣ top P S)
   (m : Structure Sig B)
   (trust : ∀ t ∈ D.trusted T, Models.satisfies m t):
   -- ---------------------------
-  Models.satisfies m P
+  Models.satisfies m (⟨P, S⟩ : AdequacyClaim stmts)
 
 := by induction D with
-      | claim P _ _ _ adequate => exact Justifies.sound (T := T) adequate m trust
+      | claim P S _ _ _ adequate => exact Justifies.sound (T := T) adequate m trust
 
-      | expand name HigherP LowerP Cut subproblem D₁ D₂ ih₁ ih₂ =>
-        -- Each trusted item holds, so both `HigherP` and `LowerP` hold in `m`.
-        -- Then `H.W, L.W, L.S` give `L.R = H.S` by `LowerP`, and `H.W, H.S` give
-        -- `H.R` by `HigherP`.
-        have hH : Holds m stmts (HigherP.W ∪ HigherP.S) → Holds m stmts HigherP.R :=
+      | @expand top top₂ name HigherP LowerP S₁ S₂ Cut subproblem D₁ D₂ ih₁ ih₂ =>
+        -- Each trusted item holds, so both levels hold in `m`.
+        -- Then `H.W, L.W, S₂` give `L.R = S₁` by the lower level, and `H.W, S₁`
+        -- give `H.R` by the higher level.
+        have hH : Holds m stmts (HigherP.W ∪ S₁.S) → Holds m stmts HigherP.R :=
           ih₁ fun t ht => trust t (Finset.mem_union_left _ ht)
-        have hL : Holds m stmts (LowerP.W ∪ LowerP.S) → Holds m stmts LowerP.R :=
+        have hL : Holds m stmts (LowerP.W ∪ S₂.S) → Holds m stmts LowerP.R :=
           ih₂ fun t ht => trust t (Finset.mem_union_right _ ht)
-        change Holds m stmts ((HigherP.W ∪ LowerP.W) ∪ LowerP.S) → Holds m stmts HigherP.R
+        change Holds m stmts ((HigherP.W ∪ LowerP.W) ∪ S₂.S) → Holds m stmts HigherP.R
         intro hWS
         rw [holds_union, holds_union] at hWS
         apply hH
@@ -46,40 +47,40 @@ starts: the same requirements, the domain knowledge of the start and more,
 and a boundary that is the same or inside. -/
 theorem Development.refines
 
-  {top P : Problem stmts}
-  (D : Development B Jₚ Jᵣ top P):
+  {top P : Problem stmts} {S : Solution P}
+  (D : Development B Jₚ Jᵣ top P S):
   -- ---------------------------
   P.Refines top
 
 := by induction D with
-      | claim P _ _ _ _ => exact ⟨rfl, Finset.Subset.refl _, Problem.Subproblem.refl P⟩
+      | claim P _ _ _ _ _ => exact ⟨rfl, Finset.Subset.refl _, Problem.Subproblem.refl P⟩
 
-      | expand name HigherP LowerP Cut subproblem D₁ D₂ ih₁ ih₂ =>
+      | @expand top top₂ name HigherP LowerP S₁ S₂ Cut subproblem D₁ D₂ ih₁ ih₂ =>
         exact ⟨ih₁.requirements,
           ih₁.knowledge.trans Finset.subset_union_left,
           ih₁.inward.trans subproblem⟩
 
-/-- A problem that is true in each behavior is adequate. -/
-theorem Problem.adequate_of_valid
+/-- A solution that is true in each behavior is adequate. -/
+theorem Solution.adequate_of_valid
 
-  (P : Problem stmts)
-  (h : ∀ m : Structure Sig B, Models.satisfies m P):
+  {P : Problem stmts}
+  (S : Solution P)
+  (h : ∀ m : Structure Sig B, Models.satisfies m (⟨P, S⟩ : AdequacyClaim stmts)):
   -- ----------------------------
-  P.Adequate (B := B)
+  S.Adequate (B := B)
 
 := fun r hr m hyps => h m hyps r hr
 
 /-- With no trust, a development proves that its problem is adequate. -/
 theorem Development.no_trust_is_adequacy
 
-  {top : Problem stmts}
-  (P : Problem stmts)
-  (D : Development B Jₚ Jᵣ top P)
+  {top P : Problem stmts} {S : Solution P}
+  (D : Development B Jₚ Jᵣ top P S)
   (h : D.trusted T = ∅):
   -- ----------------------------
-  P.Adequate (B := B)
+  S.Adequate (B := B)
 
-:= by apply Problem.adequate_of_valid
+:= by apply Solution.adequate_of_valid
       intro m
       apply D.sound T
       rw [h]
@@ -89,14 +90,13 @@ theorem Development.no_trust_is_adequacy
 the problem is adequate. -/
 theorem Development.discharge_trust
 
-  {top : Problem stmts}
-  (P : Problem stmts)
-  (D : Development B Jₚ Jᵣ top P)
+  {top P : Problem stmts} {S : Solution P}
+  (D : Development B Jₚ Jᵣ top P S)
   (h : ∀ t ∈ D.trusted T, ∀ m : Structure Sig B, Models.satisfies m t):
   -- ----------------------------------------------
-  P.Adequate (B := B)
+  S.Adequate (B := B)
 
-:= by apply Problem.adequate_of_valid
+:= by apply Solution.adequate_of_valid
       intro m
       apply D.sound T
       exact fun t ht => h t ht m
@@ -113,7 +113,7 @@ for adequacy is for each behavior. -/
 variable {Sig : Signature} {A B : Type} {K : Type} [DecidableEq K]
 variable [Scope Sig A] [Behavior Sig B] [Models B A]
 variable {stmts : Table K (Stmt Sig A)}
-variable {Jₚ : Justification (Problem stmts)}
+variable {Jₚ : Justification (AdequacyClaim stmts)}
 variable {Jᵣ : Justification (RealizabilityClaim stmts)}
 variable [Justifies (B := Interpretation Sig B) (RealizabilityClaim stmts) Jᵣ]
 
@@ -121,20 +121,20 @@ variable [Justifies (B := Interpretation Sig B) (RealizabilityClaim stmts) Jᵣ]
 each leaf of a development is realizable. -/
 theorem Development.leaves_realizable
 
-  {top P : Problem stmts}
-  (D : Development B Jₚ Jᵣ top P)
+  {top P : Problem stmts} {S : Solution P}
+  (D : Development B Jₚ Jᵣ top P S)
   (i : Interpretation Sig B)
   (trust : ∀ c ∈ D.trustedRealizable, Models.satisfies i c):
   -- ---------------------------
-  ∀ L ∈ D.leaves, L.RealizableAt i
+  ∀ c ∈ D.leafClaims, c.solution.RealizableAt i
 
 := by induction D with
-      | claim P _ _ realizable _ =>
+      | claim P S _ _ realizable _ =>
         intro L hL
         rw [List.mem_singleton.mp hL]
         exact Justifies.sound (T := RealizabilityClaim stmts) realizable i trust
 
-      | expand name HigherP LowerP Cut subproblem D₁ D₂ ih₁ ih₂ =>
+      | @expand top top₂ name HigherP LowerP S₁ S₂ Cut subproblem D₁ D₂ ih₁ ih₂ =>
         intro L hL
         rcases List.mem_append.mp hL with h | h
         · exact ih₁ (fun c hc => trust c (Finset.mem_union_left _ hc)) L h
@@ -143,11 +143,11 @@ theorem Development.leaves_realizable
 /-- With no trust, each leaf is realizable at each interpretation. -/
 theorem Development.no_trust_is_realizability
 
-  {top P : Problem stmts}
-  (D : Development B Jₚ Jᵣ top P)
+  {top P : Problem stmts} {S : Solution P}
+  (D : Development B Jₚ Jᵣ top P S)
   (h : D.trustedRealizable = ∅):
   -- ----------------------------
-  ∀ i : Interpretation Sig B, ∀ L ∈ D.leaves, L.RealizableAt i
+  ∀ i : Interpretation Sig B, ∀ c ∈ D.leafClaims, c.solution.RealizableAt i
 
 := by intro i
       apply D.leaves_realizable
@@ -163,20 +163,20 @@ of two levels can be about the same hidden phenomena, and then each level
 alone does not say that the two can be true together. -/
 theorem Development.spec_feasible
 
-  {top P : Problem stmts}
-  (D : Development B Jₚ Jᵣ top P)
+  {top P : Problem stmts} {S : Solution P}
+  (D : Development B Jₚ Jᵣ top P S)
   (i : Interpretation Sig B)
   (trust : ∀ c ∈ D.trustedRealizable, Models.satisfies i c)
   (b : B)
   (hW : Holds (⟨i, b⟩ : Structure Sig B) stmts P.W):
   -- ---------------------------
-  P.SpecFeasibleAt i b
+  S.SpecFeasibleAt i b
 
 := by induction D with
-      | claim P _ _ realizable _ =>
+      | claim P S _ _ realizable _ =>
         exact (Justifies.sound (T := RealizabilityClaim stmts) realizable i trust b hW).1
 
-      | expand name HigherP LowerP Cut subproblem D₁ D₂ ih₁ ih₂ =>
+      | @expand top top₂ name HigherP LowerP S₁ S₂ Cut subproblem D₁ D₂ ih₁ ih₂ =>
         exact ih₂ (fun c hc => trust c (Finset.mem_union_right _ hc))
           (hW.mono (Finset.subset_union_right (s₁ := HigherP.W)))
 

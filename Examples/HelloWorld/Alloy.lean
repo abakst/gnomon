@@ -25,20 +25,21 @@ open HelloWorld
 instance : Alloy.Typed Sig := ⟨fun p => by cases p <;> infer_instance⟩
 
 /-- The problems to export: the three levels, and the two cuts. -/
-def problems : List (Problem stmts) :=
-  [system, program, code, implementation, endToEnd]
+def problems : List (AdequacyClaim stmts) :=
+  [⟨system, system.solution⟩, ⟨program, program.solution⟩, ⟨code, code.solution⟩,
+    ⟨implementation, implementation.solution⟩, ⟨endToEnd, endToEnd.solution⟩]
 
 def main (args : List String) : IO UInt32 := do
   let dir := System.FilePath.mk (args.headD "alloy")
   IO.FS.createDirAll dir
   let mut failed := false
   for P in problems do
-    match Alloy.problem P with
+    match Alloy.problem P.problem P.solution with
     | .ok text =>
-      let file := dir / s!"{P.name}.als"
+      let file := dir / s!"{P.problem.name}.als"
       IO.FS.writeFile file text
       IO.println s!"wrote {file}"
     | .error e =>
       failed := true
-      IO.eprintln s!"{P.name}: {e}"
+      IO.eprintln s!"{P.problem.name}: {e}"
   return if failed then 1 else 0

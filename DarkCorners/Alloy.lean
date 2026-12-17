@@ -304,12 +304,12 @@ def statements (stmts : Table K (Stmt Sig A)) (title : String) (ks : Finset K)
   let ks := Report.keys ks
   moduleText stmts title ks [] [⟨"run", "all_true", conj ks⟩] bounds
 
-/-- A problem as an Alloy module, with three commands: `consistent`,
+/-- A problem with a solution as an Alloy module, with three commands: `consistent`,
 `nonvacuous` and `adequate`. -/
-def problem {stmts : Table K (Stmt Sig A)} (P : Problem stmts) (bounds : Bounds := {}) :
-    Except String String :=
+def problem {stmts : Table K (Stmt Sig A)} (P : Problem stmts) (Sol : Solution P)
+    (bounds : Bounds := {}) : Except String String :=
   let W := Report.keys P.W
-  let S := Report.keys P.S
+  let S := Report.keys Sol.S
   let R := Report.keys P.R
   moduleText stmts s!"The problem {P.name}" (W ++ S ++ R).eraseDups
     [s!"pred W \{ {conj W} }", s!"pred S \{ {conj S} }", s!"pred R \{ {conj R} }"]

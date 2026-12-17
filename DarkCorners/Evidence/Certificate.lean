@@ -41,23 +41,23 @@ def ToolResult.holdsIn (r : ToolResult stmts C) (m : Structure Sig B) : Prop :=
 instance : Models (Structure Sig B) (ToolResult stmts C) where
   satisfies := fun m r => r.holdsIn m
 
-/-- Evidence for a problem from a tool. The problem agrees with the
-certificate: `W` has each statement that the tool assumed, and the tool proved
-each statement of `R`. Lean can decide the two conditions. -/
-structure ByCertificate (C : Type) [Certificate K C] (P : Problem stmts) where
+/-- Evidence for a problem with a solution from a tool. The problem agrees
+with the certificate: `W` has each statement that the tool assumed, and the
+tool proved each statement of `R`. Lean can decide the two conditions. -/
+structure ByCertificate (C : Type) [Certificate K C] (P : AdequacyClaim stmts) where
   certificate : C
   complete : Certificate.complete certificate = true
-  assumed : Certificate.assumed certificate ⊆ P.W
-  proved : P.R ⊆ Certificate.proved certificate
+  assumed : Certificate.assumed certificate ⊆ P.problem.W
+  proved : P.problem.R ⊆ Certificate.proved certificate
 
 /-- The evidence trusts only the result of the tool. The statements that the
 tool assumed are in `W` of the problem. -/
-def ByCertificate.trusted {P : Problem stmts} (j : ByCertificate C P) :
+def ByCertificate.trusted {P : AdequacyClaim stmts} (j : ByCertificate C P) :
     Finset (ToolResult stmts C) :=
   {⟨j.certificate⟩}
 
 theorem Certificate.sound
-  {P : Problem stmts}
+  {P : AdequacyClaim stmts}
   (j : ByCertificate C P)
   (m : Structure Sig B)
   (hyp : ∀ t ∈ j.trusted, Models.satisfies m t):
