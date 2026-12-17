@@ -1,5 +1,5 @@
 import DarkCorners.Core
-import DarkCorners.Problems.Basic
+import DarkCorners.Problems.Development
 
 open DarkCorners
 
