@@ -265,6 +265,35 @@ variable {stmts}
 def sequent (P : Problem ctx stmts) (S : Solution K) : String :=
   s!"{names P.W}, {names S.S} ⊢ {names P.R}"
 
+/-- The machine of a problem: the names of its domains. -/
+def machineNames (P : Problem ctx stmts) : String :=
+  ", ".intercalate ((keys P.machine).map KeyName.name)
+
+/-- The machine of a problem. -/
+def machineLine (P : Problem ctx stmts) : String :=
+  "machine: " ++ machineNames P
+
+/-- The phenomena that a domain controls, each with its designation. The
+name is that of the phenomenon in its domain. -/
+def domainRows (ctx : Context) (d : ctx.Dom) : List (String × String) :=
+  ((phenomena ctx.signature).filter fun p => p.1 = d).map fun p =>
+    ((ctx.domain p.1).phenomenonName p.2, (ctx.signature.designation p).description)
+
+/-- The domains of a context. Each domain opens to its phenomena. -/
+def domainsDoc (ctx : Context) : Doc :=
+  let ds := keys (Finset.univ : Finset ctx.Dom)
+  .part "Domains" "" "" (some ds.length) true (ds.map fun d =>
+    let rows := domainRows ctx d
+    .part (KeyName.name d) "" "" (some rows.length) true
+      (if rows.isEmpty then [.note "(no phenomena)"] else [.table rows]))
+
+/-- The interfaces of a context: the domains that each one connects and the
+phenomena that they share. -/
+def interfaceRows (ctx : Context) : List (String × String) :=
+  ctx.interfaces.map fun I =>
+    (" — ".intercalate ((keys I.domains).map KeyName.name),
+      ", ".intercalate ((keys I.phenomena).map fun p => ctx.signature.phenomenonName p))
+
 /-- The class of each phenomenon in a problem. -/
 def classesLine (P : Problem ctx stmts) : String :=
   "phenomena: " ++ ", ".intercalate ((phenomena ctx.signature).map fun p =>
@@ -308,6 +337,7 @@ def stmtsJson (ks : List K) : Json :=
 def problemJson (P : Problem ctx stmts) (S : Solution K) : Json :=
   Json.mkObj [
     ("name", P.name),
+    ("machine", Json.arr ((keys P.machine).map fun d => Json.str (KeyName.name d)).toArray),
     ("classes", Json.arr ((phenomena ctx.signature).map fun p => Json.mkObj [
       ("phenomenon", ctx.signature.phenomenonName p),
       ("class", className (P.phenomenonClass p))]).toArray),
@@ -401,7 +431,7 @@ namespace Report
 
 /-- A problem with a solution, in full. -/
 def leafLines (P : Problem ctx stmts) (S : Solution K) : List String :=
-  [classesLine P] ++ stmtSection stmts "W" P.W ++ stmtSection stmts "S" S.S ++
+  [machineLine P, classesLine P] ++ stmtSection stmts "W" P.W ++ stmtSection stmts "S" S.S ++
     stmtSection stmts "R" P.R
 
 /-- The obligations of a node as text: each claim with its evidence, the items
@@ -560,12 +590,14 @@ def reviewDoc (X : CompletedDevelopment B T J C P) : Doc :=
   let uses := X.development.trustUses T X.solutions X.evidence
   let none_ (ds : List Doc) := if ds.isEmpty then [Doc.note "(none)"] else ds
   let model : Doc := .part "Model" "" "" none true (
-    [.part "Designations" "" "" none true
-      [.table ((phenomena ctx.signature).map fun p =>
-        (ctx.signature.phenomenonName p, (ctx.signature.designation p).description))],
+    [.part "Context" "" "" none true [
+       domainsDoc ctx,
+       .part "Interfaces" "" "" (some (interfaceRows ctx).length) true
+         [.table (interfaceRows ctx)]],
      stmtsDoc stmts "Requirements" "" "R" true P.R] ++
     X.levelKnowledge.map fun (L, W) =>
-      stmtsDoc stmts "Environment" L.name "W" true W "(none)" [classesDoc L])
+      stmtsDoc stmts "Environment" L.name "W" true W "(none)"
+        [.note (machineLine L), classesDoc L])
   let specification : Doc := .part "Specification" "" "S" (some (keys X.solution.S).length) true (
     (X.implementations.map fun I => stmtsDoc stmts I.program "" "" true I.specification) ++
     (if (keys X.unimplemented).isEmpty then []
