@@ -9,23 +9,23 @@ A C program calls `putchar('h')`, then `putchar('i')`, then stops. The
 requirement is about the terminal. The program cannot read the terminal: it
 sees only the result of each call.
 
-The development has three levels:
+The development has two levels:
 
 - `system`: the terminal and `putchar` (W), the calls that the program makes
   (S), and what the terminal shows (R).
 - `program`: the platform that runs the program (W), the statements of the
   program (S), and the calls that the program makes (R). Its R is the S of
   `system`.
-- `code`: what the verifier assumed (W), the file `hello.c` (S), and the
-  statements of the program (R). Its R is the S of `program`. The evidence for
-  this level is the certificate of the verifier, not a proof in Lean.
+
+The file `hello.c` is not a level. It is an implementation of the
+specification of `program`: the verifier proved the statements of the program
+from statements about the platform (`vfHello`).
 
 This file has the definitions that a reviewer must read: the phenomena, the
-statements, the three problems, and the certificate. It has no proofs.
+statements, the two problems, and the certificate. It has no proofs.
 
 The statements are in tables, one table for each subject: the terminal, the
-calls, what the terminal shows, the platform, the program, the tool, the
-code. The key of a statement is its identity and its name. The table of the
+calls, what the terminal shows, the platform, the program, the tool. The key of a statement is its identity and its name. The table of the
 development is the join of these tables (`stmts`). A problem and a
 certificate hold keys.
 -/
@@ -245,9 +245,7 @@ def Steps.stmt : Table Steps (Stmt Sig (Ltl Sig))
   | .no_more_calls => HelloWorld.stmt noMoreCalls
       "When the program counter is 2 or more, the program makes no call."
 
-/-! # Level 3: the code -/
-
-/-! ## The statements -/
+/-! # The tool -/
 
 /-- What connects the model to the tool. The two statements are informal. -/
 inductive Tool where
@@ -267,51 +265,23 @@ def Tool.stmt : Table Tool (Stmt Sig (Ltl Sig))
     ⟨"The platform runs C as VeriFast models it.",
      .atom (.informal ⟨"c_semantics", ⟨"VeriFast 26.10, symbolic execution of C"⟩, {.req}⟩)⟩
 
-/-- The code. The specification of the last level is the file itself. The
-model has no semantics of C, so this statement is informal. -/
-inductive Code where
-  | hello_c
-  deriving DecidableEq, Repr
-
-instance : KeyName Code := .ofRepr
-
-def Code.stmt : Table Code (Stmt Sig (Ltl Sig))
-  | .hello_c =>
-    ⟨"The machine runs the function hello of hello.c.",
-     .atom (.informal ⟨"hello_c", ⟨"hello.c"⟩, {.pc, .req}⟩)⟩
-
 /-! # The table of the development -/
 
 /-- The keys of all statements: the sum of the keys of each subject. -/
-abbrev K : Type := Terminal ⊕ Calls ⊕ Shown ⊕ Platform ⊕ Steps ⊕ Tool ⊕ Code
+abbrev K : Type := Terminal ⊕ Calls ⊕ Shown ⊕ Platform ⊕ Steps ⊕ Tool
 
 /-- Lean can decide if two keys are the same. -/
 instance : DecidableEq K := KeyEq.dec
 
 /-- The table of the development: the join of the tables of each subject. -/
 abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=
-  Terminal.stmt ⊕ₜ Calls.stmt ⊕ₜ Shown.stmt ⊕ₜ Platform.stmt ⊕ₜ Steps.stmt ⊕ₜ Tool.stmt ⊕ₜ Code.stmt
+  Terminal.stmt ⊕ₜ Calls.stmt ⊕ₜ Shown.stmt ⊕ₜ Platform.stmt ⊕ₜ Steps.stmt ⊕ₜ Tool.stmt
 
 /-! # Evidence -/
 
 /-- The certificates of this example come from a verifier of function
 contracts. -/
 abbrev Cert : Type := VerifierCertificate K
-
-/-- What evidence for adequacy can trust in this example: the result of the
-verifier. -/
-abbrev Trust : Type := ToolResult stmts Cert
-
-/-- The evidence for a problem of this example is a proof in Lean, or a
-certificate of the verifier. -/
-abbrev J : Justification (AdequacyClaim stmts) :=
-  fun P => ByProof (Structure Sig (Trace Sig)) P ⊕ ByCertificate Cert P
-
-/-- The evidence that a problem of this example is realizable is a proof in
-Lean for each interpretation of the informal statements, or a text. A text
-trusts the claim itself. -/
-abbrev JR : Justification (RealizabilityClaim stmts) :=
-  fun c => ByProof (Interpretation Sig (Trace Sig)) c ⊕ ByText c
 
 /-! # The problems -/
 
@@ -344,27 +314,6 @@ def program.solution : Solution K where
   name := "program"
   S := {↑Steps.statement_0, ↑Steps.statement_1, ↑Steps.no_more_calls}
 
-/-- Level 3. The requirements of this problem are the specifications of
-`program`.
-
-- `W` has each statement that the tool assumed.
-- `S` is the code.
-- `R` has the statements that the tool proved.
-
-The evidence is the certificate `vfHello`. -/
-def code : Problem stmts where
-  name := "code"
-  W := {↑Platform.starts_at_zero, ↑Platform.advances, ↑Tool.harness, ↑Tool.c_semantics}
-  R := {↑Steps.statement_0, ↑Steps.statement_1, ↑Steps.no_more_calls}
-  phenomenonClass := programClass
-  W_scope := by decide
-  R_scope := by decide
-
-/-- The specification of `code`. -/
-def code.solution : Solution K where
-  name := "code"
-  S := {↑Code.hello_c}
-
 /-! # The certificate -/
 
 /-- The certificate of the verifier for `hello.c`. A person writes the
@@ -385,12 +334,17 @@ def vfHello : Cert where
   context := [Tool.harness, Tool.c_semantics]
   description := "VeriFast 26.10 on hello.c, with harness.h, stop.gh and spec.gh"
 
-/-- What the tool assumed. These statements are `W` of `code`. -/
-theorem vfHello_assumed : Certificate.assumed vfHello = code.W := by
+/-- The platform `M`: what the verifier assumed about what the program runs
+on. Two statements are also in `W` of `program`. -/
+abbrev platformStatements : Finset K :=
+  {↑Platform.starts_at_zero, ↑Platform.advances, ↑Tool.harness, ↑Tool.c_semantics}
+
+/-- What the tool assumed: the platform. -/
+theorem vfHello_assumed : Certificate.assumed vfHello = platformStatements := by
   decide
 
-/-- What the tool proved. These statements are `R` of `code`. -/
-theorem vfHello_proved : Certificate.proved vfHello = code.R := by
+/-- What the tool proved: the specification of `program`. -/
+theorem vfHello_proved : Certificate.proved vfHello = program.solution.S := by
   decide
 
 end HelloWorld

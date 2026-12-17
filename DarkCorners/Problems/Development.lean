@@ -1,14 +1,76 @@
 import DarkCorners.Core
-import DarkCorners.Problems.Basic
+import DarkCorners.Problems.Rule
 
 /-!
 # Developments
 
-A development is a tree. A leaf is a problem with a solution and evidence. An
-inner node is a cut of two developments.
+A development is a tree of problems and rules. It has no solution and no
+evidence. A leaf is an open problem: a problem that a solution must solve.
+
+From a development `D`, these are definitions:
+
+- `D.Solutions`: a solution for each leaf;
+- `D.solution s`: the solution of the problem of `D`, from the solutions `s`;
+- `D.Holds s i`: each obligation is true at the interpretation `i`;
+- `D.Evidence J s`: evidence for each obligation.
+
+`DarkCorners.Evidence.Completed` puts a development together with its
+solutions and its evidence.
 -/
 
 open DarkCorners
+
+/-! ## Evidence for a list of claims -/
+
+section
+variable {O : Type}
+
+/-- Evidence for each claim of a list, in the order of the list. -/
+inductive Evidence (J : Justification O) : List O -> Type where
+  | nil : Evidence J []
+  | cons {o : O} {os : List O} (j : J o) (rest : Evidence J os) : Evidence J (o :: os)
+
+/-- Each claim with its evidence. -/
+def Evidence.toList {J : Justification O} {os : List O} : Evidence J os -> List (Σ o, J o)
+  | .nil => []
+  | .cons j rest => ⟨_, j⟩ :: rest.toList
+
+variable {M : Type} [Models M O] (T : Type) [DecidableEq T] [Models M T]
+variable {J : Justification O} [Justifies (B := M) T J]
+
+/-- The items that the evidence trusts. -/
+def Evidence.trusted {os : List O} : Evidence J os -> Finset T
+  | .nil => ∅
+  | .cons j rest => Justifies.trusted (B := M) (T := T) j ∪ rest.trusted
+
+/-- Where the trusted items are true, each claim is true. -/
+theorem Evidence.sound {os : List O} (e : Evidence J os) (m : M)
+    (trust : ∀ t ∈ e.trusted T, Models.satisfies m t) :
+    ∀ o ∈ os, Models.satisfies m o := by
+  induction e with
+  | nil => intro o ho; cases ho
+  | cons j rest ih =>
+    intro o ho
+    rcases List.mem_cons.mp ho with rfl | h
+    · exact Justifies.sound (T := T) j m fun t ht => trust t (Finset.mem_union_left _ ht)
+    · exact ih (fun t ht => trust t (Finset.mem_union_right _ ht)) o h
+
+end
+
+/-- The union of a set for each element of a list. -/
+def unionOver {ι T : Type} [DecidableEq T] (l : List ι) (f : ι -> Finset T) : Finset T :=
+  l.foldr (fun j acc => f j ∪ acc) ∅
+
+theorem mem_unionOver {ι T : Type} [DecidableEq T] {l : List ι} {f : ι -> Finset T} {j : ι}
+    (hj : j ∈ l) {t : T} (ht : t ∈ f j) : t ∈ unionOver l f := by
+  induction l with
+  | nil => cases hj
+  | cons a l ih =>
+    rcases List.mem_cons.mp hj with rfl | h
+    · exact Finset.mem_union_left _ ht
+    · exact Finset.mem_union_right _ (ih h)
+
+/-! ## Developments -/
 
 section
 variable {Sig : Signature} {A : Type} [Scope Sig A] {K : Type} [DecidableEq K]
@@ -16,77 +78,87 @@ variable {stmts : Table K (Stmt Sig A)}
 variable {B : Type} [Behavior Sig B] [Models B A]
 
 variable (B) in
-/-- A development, over behaviors of the type `B`. It has two problems:
+/-- A development of the problem `P`, over behaviors of the type `B`. -/
+inductive Development : Problem stmts -> Type where
+  /-- An open problem. It is not vacuous: `W` alone does not give `R`. -/
+  | leaf (P : Problem stmts) (nonvacuous : P.NonVacuous (B := B)) : Development P
+  /-- One use of a rule, with a development for each subproblem. -/
+  | apply (r : Rule (B := B) (Claim stmts) stmts)
+      (subs : ∀ j, Development (r.subproblem j)) : Development r.goal
 
-- `top`: the problem at which the development starts;
-- `result`: the problem that the development proves.
+/-- A cut of `H` and `L`, with a development of `L`. -/
+def Development.cut (name : String) (H L : Problem stmts) (inward : H.Subproblem L)
+    (D : Development B L) : Development B (Problem.cut name H L inward) :=
+  .apply (Rule.cut name H L inward) (fun _ => D)
 
-`result` refines `top` (`Development.refines`): the same requirements, with
-the specification of the lowest level and the domain knowledge of all
-levels. -/
-inductive Development {stmts : Table K (Stmt Sig A)}
-    (Jₚ : Justification (AdequacyClaim stmts))
-    (Jᵣ : Justification (RealizabilityClaim stmts)) :
-    (top result : Problem stmts) -> Solution K -> Type where
-  /-- A problem with evidence. -/
-  | claim
-    (P : Problem stmts)
-    (S : Solution K)
-    (scope : S.ScopeOK P)
-    (nonvacuous : P.NonVacuous (B := B))
-    (realizable : Jᵣ ⟨P, S⟩)
-    (adequate : Jₚ ⟨P, S⟩) : Development Jₚ Jᵣ P P S
-  /-- A cut. The development starts where its higher part starts. The start
-  of the lower part, `top₂`, is an intermediate problem. -/
-  | expand
-    {top top₂ : Problem stmts}
-    (name : String)
-    (P₁ P₂ : Problem stmts)
-    {S₁ S₂ : Solution K}
-    -- P₁.W, S₁ ⊢ P₁.R
-    -- P₂.W, S₂ ⊢ S₁
-    (Cut : S₁.S = P₂.R)
-    (subproblem : P₁.Subproblem P₂)
-    (D₁ : Development Jₚ Jᵣ top P₁ S₁)
-    (D₂ : Development Jₚ Jᵣ top₂ P₂ S₂) :
-    Development Jₚ Jᵣ top (Problem.cut name P₁ P₂ subproblem) S₂
+/-- The open problems of a development. -/
+def Development.leaves {P : Problem stmts} : Development B P -> List (Problem stmts)
+  | .leaf P _ => [P]
+  | .apply r subs => (List.finRange r.arity).flatMap fun j => (subs j).leaves
 
-section
-variable {Jₚ : Justification (AdequacyClaim stmts)} {Jᵣ : Justification (RealizabilityClaim stmts)}
+/-- A solution for each open problem of a development. -/
+def Development.Solutions {P : Problem stmts} : Development B P -> Type
+  | .leaf _ _ => Solution K
+  | .apply r subs => ∀ j : Fin r.arity, (subs j).Solutions
 
-/-- The problems at the leaves of a development: those that have a claim. -/
-def Development.leaves {top P : Problem stmts} {S : Solution K} (d : Development B Jₚ  Jᵣ top P S) : List (Problem stmts) :=
-  match d with
-  | Development.claim P _ _ _ _ _ => [P]
-  | Development.expand _ _ _ _ _ d₁ d₂ => d₁.leaves ++ d₂.leaves
+/-- The solution of the problem of a development: each rule combines the
+solutions of its subproblems. -/
+def Development.solution {P : Problem stmts} : (D : Development B P) -> D.Solutions -> Solution K
+  | .leaf _ _, s => s
+  | .apply r subs, s => r.combine fun j => (subs j).solution (s j)
 
-/-- The leaves of a development, each with its solution. -/
-def Development.leafClaims {top P : Problem stmts} {S : Solution K}
-    (d : Development B Jₚ Jᵣ top P S) : List (RealizabilityClaim stmts) :=
-  match d with
-  | Development.claim P S _ _ _ _ => [⟨P, S⟩]
-  | Development.expand _ _ _ _ _ d₁ d₂ => d₁.leafClaims ++ d₂.leafClaims
+/-- Each solution is in the scope of its open problem. Lean can decide it. -/
+def Development.ScopeOK {P : Problem stmts} : (D : Development B P) -> D.Solutions -> Prop
+  | .leaf P _, s => Solution.ScopeOK P s
+  | .apply _ subs, s => ∀ j, (subs j).ScopeOK (s j)
 
-/-- The items of the type `T` that the evidence for adequacy trusts. With
-proofs in Lean only, the set is empty. -/
-def Development.trusted (T : Type) [DecidableEq T] [Models (Structure Sig B) T]
-    [Justifies (B := Structure Sig B) T Jₚ] {top P : Problem stmts} {S : Solution K}
-    (d : Development B Jₚ Jᵣ top P S) : Finset T :=
-  match d with
-  | Development.claim _ _ _ _ _ adequate =>
-    Justifies.trusted (B := Structure Sig B) (T := T) adequate
-  | Development.expand _ _ _ _ _ d₁ d₂ => d₁.trusted T ∪ d₂.trusted T
+/-- The claims about an open problem with a solution. -/
+def Claim.ofLeaf (P : Problem stmts) (S : Solution K) : List (Claim stmts) :=
+  [.adequate P S, .consistent P S, .realizable P S]
 
-/-- The realizability claims that the evidence for realizability trusts. With
-proofs in Lean only, the set is empty. -/
-def Development.trustedRealizable {top P : Problem stmts} {S : Solution K}
-    [Justifies (B := Interpretation Sig B) (RealizabilityClaim stmts) Jᵣ]
-    (d : Development B Jₚ Jᵣ top P S) : Finset (RealizabilityClaim stmts) :=
-  match d with
-  | Development.claim _ _ _ _ realizable _ =>
-    Justifies.trusted (B := Interpretation Sig B) (T := RealizabilityClaim stmts) realizable
-  | Development.expand _ _ _ _ _ d₁ d₂ => d₁.trustedRealizable ∪ d₂.trustedRealizable
+/-- Each obligation of a development is true at the interpretation `i`: the
+claims about each open problem, and the obligations of each rule. -/
+def Development.Holds {P : Problem stmts} :
+    (D : Development B P) -> D.Solutions -> Interpretation Sig B -> Prop
+  | .leaf P _, s, i => ∀ o ∈ Claim.ofLeaf P s, Models.satisfies i o
+  | .apply r subs, s, i =>
+    (∀ o ∈ r.obligations (fun j => (subs j).solution (s j)), Models.satisfies i o) ∧
+      ∀ j, (subs j).Holds (s j) i
 
-end
+/-- Evidence for each obligation of a development. -/
+def Development.Evidence (J : Justification (Claim stmts)) {P : Problem stmts} :
+    (D : Development B P) -> D.Solutions -> Type
+  | .leaf P _, s => _root_.Evidence J (Claim.ofLeaf P s)
+  | .apply r subs, s =>
+    _root_.Evidence J (r.obligations fun j => (subs j).solution (s j)) ×
+      ∀ j, (subs j).Evidence J (s j)
+
+/-- Evidence for an open problem. -/
+def Development.Evidence.leaf {J : Justification (Claim stmts)} {P : Problem stmts}
+    {S : Solution K}
+    (adequate : J (.adequate P S)) (consistent : J (.consistent P S))
+    (realizable : J (.realizable P S)) : _root_.Evidence J (Claim.ofLeaf P S) :=
+  .cons adequate (.cons consistent (.cons realizable .nil))
+
+/-- Evidence for a cut: for its three obligations, and for the development
+below it. -/
+def Development.Evidence.cut {J : Justification (Claim stmts)} {name : String}
+    {H L : Problem stmts} {inward : H.Subproblem L} {D : Development B L} {s : D.Solutions}
+    (adequate : J (.adequate H (H.cutOn L)))
+    (consistent : J (.consistent (Problem.cut name H L inward) (D.solution s)))
+    (envFeasible : J (.envFeasible (Problem.cut name H L inward) (D.solution s)))
+    (below : D.Evidence J s) :
+    (Development.cut name H L inward D).Evidence J (fun _ => s) :=
+  (.cons adequate (.cons consistent (.cons envFeasible .nil)), fun _ => below)
+
+/-- The items of the type `T` that the evidence trusts. With proofs in Lean
+only, the set is empty. -/
+def Development.trusted (T : Type) [DecidableEq T] [Models (Interpretation Sig B) T]
+    {J : Justification (Claim stmts)} [Justifies (B := Interpretation Sig B) T J]
+    {P : Problem stmts} : (D : Development B P) -> (s : D.Solutions) -> D.Evidence J s -> Finset T
+  | .leaf _ _, _, e => _root_.Evidence.trusted T e
+  | .apply r subs, s, e =>
+    _root_.Evidence.trusted T e.1 ∪
+      unionOver (List.finRange r.arity) fun j => (subs j).trusted T (s j) (e.2 j)
 
 end

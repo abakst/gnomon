@@ -10,6 +10,7 @@ two types: a text trusts the claim itself, and a certificate trusts the
 result of the tool. The evidence trusts items of the sum of the two types. -/
 example {Sig : Signature} {A B K C : Type} [DecidableEq K] [DecidableEq C] [Scope Sig A]
     [Behavior Sig B] [Models B A] [Certificate K C] (stmts : Table K (Stmt Sig A)) :
-    Justifies (B := Structure Sig B) (AdequacyClaim stmts ⊕ ToolResult stmts C)
-      (fun P : AdequacyClaim stmts => ByText P ⊕ ByCertificate C P) :=
+    Justifies (B := Interpretation Sig B)
+      (Claim stmts ⊕ InEachBehavior (ToolResult stmts C))
+      (fun c : Claim stmts => ByText c ⊕ ByCertificate C c) :=
   inferInstance

@@ -3,8 +3,8 @@ import Examples.Lander.Model
 /-!
 # lander: the proofs
 
-The proofs of the claims of each problem: adequate (or not), not vacuous, and
-realizable. A reviewer does not need to read this file.
+The proofs of the claims of each problem: adequate (or not), consistent, not
+vacuous, and realizable. A reviewer does not need to read this file.
 
 The statements have a meaning in ordinary Lean (`Surface`, `NaiveWorld`,
 `ReviewedWorld`, `Latching`, `Filtering`, `Valve`, `Requirements`). A theorem
@@ -309,6 +309,27 @@ theorem latch_reviewed_not_adequate : ¬ Candidate.latchReviewed.solution.Adequa
 
 /-! ## Not vacuous -/
 
+theorem latching_calm (o : Phen) (ho : o = .cutoff ∨ o = .cmd) : Latching calm o := by
+  rcases ho with rfl | rfl <;>
+  exact ⟨by intro n; simp [calm]; omega, by intro n; simp [calm]; omega,
+    by intro n h; have := h n le_rfl; simp [calm] at this ⊢; omega⟩
+
+theorem filtering_descent (o : Phen) (ho : o = .cutoff ∨ o = .cmd) : Filtering descent o := by
+  rcases ho with rfl | rfl <;>
+  exact ⟨by intro n; simp [descent]; omega, by intro n; simp [descent]; omega⟩
+
+/-- In the calm, `W` and `S` are true together. -/
+theorem naive_system_consistent (i : Interpretation Sig (Trace Sig)) :
+    Naive.system.solution.ConsistentAt Naive.system i :=
+  ⟨calm, (holds_union _ _ _ _).mpr
+    ⟨(naiveW_iff _).mpr naive_calm, (latch_iff _).mpr (latching_calm _ (.inl rfl))⟩⟩
+
+/-- In the descent, `W` and `S` are true together. -/
+theorem reviewed_system_consistent (i : Interpretation Sig (Trace Sig)) :
+    Reviewed.system.solution.ConsistentAt Reviewed.system i :=
+  ⟨descent, (holds_union _ _ _ _).mpr
+    ⟨(reviewedW_iff _).mpr reviewed_descent, (filter_iff _).mpr (filtering_descent _ (.inl rfl))⟩⟩
+
 /-- `W` alone does not give `R`: in `hover` the engines never stop. -/
 theorem naive_system_nonVacuous : Naive.system.NonVacuous (B := Trace Sig) :=
   ⟨⟨noInformal, hover⟩, (naiveW_iff _).mpr naive_hover,
@@ -473,6 +494,38 @@ theorem software_envFeasible (P : Problem stmts) {S : Solution K} (hW : P.W = {�
   · rw [hW]
     exact (valve_iff _).mpr fun n => by simp
 
+/-- For a cut on the valve: the machine cannot make the domain knowledge of
+the two levels false. `W₀` reads only what the environment controls, and it
+does not read the engines. The hidden phenomena are those of `b`, and the
+valve follows each command. -/
+theorem cut_envFeasible (P : Problem stmts) {S : Solution K} (W₀ : Finset K)
+    (hW : P.W = W₀ ∪ {↑Engine.valve})
+    (hc : P.phenomenonClass .cutoff = .eh) (hcmd : P.phenomenonClass .cmd ≠ .eh)
+    (hscope : ∀ k ∈ W₀, ∀ p ∈ (Scope.scope (stmts k) : PhenSet Sig),
+      P.phenomenonClass p ∈ envControls ∧ p ≠ .cutoff)
+    (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
+    (hb : Holds (⟨i, b⟩ : M) stmts W₀) : S.EnvFeasibleAt P i b := by
+  intro b' hag _
+  let b₀ : Trace Sig := fun n p => if P.phenomenonClass p = .eh then b n p else b' n p
+  refine ⟨setPhen b₀ .cutoff (fun n => b' n .cmd), ?_, ?_⟩
+  · intro n p hp
+    have hne : P.phenomenonClass p ≠ .eh := (Finset.mem_filter.mp hp).2
+    have : p ≠ .cutoff := fun e => hne (e ▸ hc)
+    simp [setPhen, this, b₀, hne]
+  · rw [hW, holds_union]
+    refine ⟨?_, (valve_iff _).mpr fun n => by simp [setPhen, b₀, hcmd]⟩
+    intro k hk
+    refine (formula_agree i (stmts k).statement b _ ?_).mp (hb k hk)
+    intro n p hp
+    obtain ⟨hc', hne⟩ := hscope k hk p hp
+    by_cases he : P.phenomenonClass p = .eh
+    · simp [setPhen, hne, b₀, he]
+    · have hev : P.phenomenonClass p = .ev := by
+        simp only [envControls, Finset.mem_insert, Finset.mem_singleton] at hc'
+        tauto
+      have := hag n p (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hev⟩)
+      simp [setPhen, hne, b₀, he, this]
+
 /-! ## The test of the legs -/
 
 /-- The test of the legs falsifies the naive `W`. -/
@@ -569,6 +622,26 @@ theorem reviewed_software_adequate : Reviewed.software.solution.Adequate (B := T
     rw [holds_union] at h
     exact (filter_iff m).mpr
       (((filterContract_iff m).mp h.2).filtering.through_valve ((valve_iff m).mp h.1))
+
+/-- The calm satisfies the valve and the contract. -/
+theorem naive_software_calm (i : Interpretation Sig (Trace Sig)) :
+    Holds (⟨i, calm⟩ : M) stmts (Naive.software.W ∪ Naive.software.solution.S) :=
+  (holds_union _ _ _ _).mpr
+    ⟨(valve_iff _).mpr valve_calm, (latchContract_iff _).mpr latchContract_calm⟩
+
+/-- The descent satisfies the valve and the contract. -/
+theorem reviewed_software_descent (i : Interpretation Sig (Trace Sig)) :
+    Holds (⟨i, descent⟩ : M) stmts (Reviewed.software.W ∪ Reviewed.software.solution.S) :=
+  (holds_union _ _ _ _).mpr
+    ⟨(valve_iff _).mpr valve_descent, (filterContract_iff _).mpr filterContract_descent⟩
+
+theorem naive_software_consistent (i : Interpretation Sig (Trace Sig)) :
+    Naive.software.solution.ConsistentAt Naive.software i :=
+  ⟨calm, naive_software_calm i⟩
+
+theorem reviewed_software_consistent (i : Interpretation Sig (Trace Sig)) :
+    Reviewed.software.solution.ConsistentAt Reviewed.software i :=
+  ⟨descent, reviewed_software_descent i⟩
 
 theorem naive_software_nonVacuous : Naive.software.NonVacuous (B := Trace Sig) :=
   ⟨⟨noInformal, hover⟩, (valve_iff _).mpr valve_hover,

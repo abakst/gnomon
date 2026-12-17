@@ -10,9 +10,9 @@ requirement is about the terminal.
 
 Read in this order:
 
-1. `Model.lean`: the phenomena, the tables of statements, the three
-   problems (`system`, `program`, `code`), and the certificate.
-2. This file: the development, what it trusts, and the end-to-end claim.
+1. `Model.lean`: the phenomena, the tables of statements, the two problems
+   (`system`, `program`), and the certificate.
+2. This file: the development, the implementation, and the end-to-end claim.
 
 `Proofs.lean` has the proofs only.
 -/
@@ -28,188 +28,155 @@ theorem inward : system.Subproblem program := by
   intro p
   cases p <;> decide
 
-/-- From `program` to `code`, the phenomena have the same classes. -/
-theorem toCode : program.Subproblem code := by
-  intro p
-  cases p <;> decide
-
-/-- The two lower levels together: the platform and what the tool assumed
-(W), the code (S), the calls that the program makes (R). The code gives the
-specification of `system`. -/
-abbrev implementation : Problem stmts :=
-  Problem.cut "implementation" program code toCode
-
-/-- The specification of `implementation`: the code. -/
-abbrev implementation.solution : Solution K := code.solution
-
-/-- From `system` to `implementation`: the two steps, one after the other.
-`implementation` has the classes of `code`. -/
-theorem toImplementation : system.Subproblem implementation :=
-  inward.trans toCode
-
-/-- The end-to-end problem: the terminal, `putchar`, the platform and what the
-tool assumed (W), the code (S), what the terminal shows (R). `W` is a set:
-the two statements of the platform are in `program` and in `code`, and they
-are in `W` one time. -/
+/-- The end-to-end problem: the terminal, `putchar` and the platform (W), the
+statements of the program (S), what the terminal shows (R). -/
 abbrev endToEnd : Problem stmts :=
-  Problem.cut "hello_world" system implementation toImplementation
+  Problem.cut "hello_world" system program inward
 
-/-- The specification of the end-to-end problem: the code. -/
-abbrev endToEnd.solution : Solution K := code.solution
+/-- The specification of the end-to-end problem: the statements of the
+program. -/
+abbrev endToEnd.solution : Solution K := program.solution
 
-/-- The development starts at `system` and proves `endToEnd`. It has three
-levels, from the highest to the lowest: each cut has one level, and then the
-development of the levels below it. The first two levels have proofs in Lean,
-for adequacy and for realizability. The third has the certificate of the
-verifier for adequacy, and a text for realizability.
+/-- The evidence for a claim: a proof in Lean at each interpretation of the
+informal statements. -/
+abbrev J : Justification (Claim stmts) :=
+  fun c => ByProof (Interpretation Sig (Trace Sig)) c
 
-The names of the two cuts come from the type: `endToEnd` and
-`implementation` have them. -/
-def development : Development (Trace Sig) J JR system endToEnd endToEnd.solution :=
-  .expand _ system implementation rfl toImplementation
-    (.claim system system.solution (by decide) system_nonVacuous
-      (.inl ⟨system_realizable⟩)
-      (.inl (ByProof.ofAdequate system_adequate)))
-    (.expand _ program code rfl toCode
-      (.claim program program.solution (by decide) program_nonVacuous
-        (.inl ⟨program_realizable⟩)
-        (.inl (ByProof.ofAdequate program_adequate)))
-      (.claim code code.solution (by decide) code_nonVacuous
-        (.inr "The specification of this level is the code itself. Code that exists is realizable.")
-        (.inr ⟨vfHello, rfl, code_assumed, code_proved⟩)))
+/-- The domain knowledge of the two levels and the statements of the program
+can be true together: the happy run satisfies them. -/
+theorem endToEnd_consistent (i : Interpretation Sig (Trace Sig)) :
+    endToEnd.solution.ConsistentAt endToEnd i := by
+  have hSys := (run_iff ⟨i, happy⟩).mpr happy_run
+  rw [holds_union] at hSys
+  have part : endToEnd.W ∪ endToEnd.solution.S ⊆
+      system.W ∪ (program.W ∪ program.solution.S) := by
+    decide
+  exact ⟨happy, Holds.mono part ((holds_union _ _ _ _).mpr
+    ⟨hSys.1, (exec_iff ⟨i, happy⟩).mpr happy_exec⟩)⟩
+
+/-- The machine cannot make the domain knowledge of the two levels false. -/
+theorem endToEnd_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
+    (hW : Holds (⟨i, b⟩ : Structure Sig (Trace Sig)) stmts endToEnd.W) :
+    endToEnd.solution.EnvFeasibleAt endToEnd i b :=
+  cut_envFeasible endToEnd (by decide) rfl i b (hW.mono (by decide))
+
+/-- The development of `endToEnd`: a cut on the requirements of `program`, and
+one open problem, `program`. It has no solution and no evidence. -/
+def development : Development (Trace Sig) endToEnd :=
+  .cut _ system program inward (.leaf program program_nonVacuous)
+
+/-- The solution of the open problem: the statements of the program. -/
+def solutions : development.Solutions := fun _ => program.solution
+
+/-- The evidence: each obligation has a proof in Lean. -/
+def evidence : development.Evidence J solutions :=
+  Development.Evidence.cut
+    (ByProof.ofAdequate system_adequate) ⟨endToEnd_consistent⟩ ⟨endToEnd_envFeasible⟩
+    (Development.Evidence.leaf
+      (ByProof.ofAdequate program_adequate)
+      ⟨program_consistent⟩
+      ⟨program_realizable⟩)
 
 /-- The end-to-end problem refines `system`: the same requirements, the domain
 knowledge of `system` and more, and a boundary that is the same or inside. -/
 theorem refines : endToEnd.Refines system :=
-  development.refines
+  Problem.cut_refines _ _ _ _
 
 /-- The domain knowledge that the end-to-end problem adds to `system`: the
-platform, and what connects the model to the tool. -/
+platform. `W` has no statement about the tool. -/
 theorem added : endToEnd.addedKnowledge system =
-    {↑Platform.starts_at_zero, ↑Platform.advances, ↑Tool.harness, ↑Tool.c_semantics} := by
+    {↑Platform.starts_at_zero, ↑Platform.advances} := by
   decide
 
-/-- `W` of the end-to-end problem has five statements. -/
-theorem endToEnd_W : endToEnd.W =
-    {↑Terminal.stdout, ↑Platform.starts_at_zero, ↑Platform.advances, ↑Tool.harness,
-      ↑Tool.c_semantics} := by
+/-- The evidence trusts nothing. -/
+theorem trusted : development.trusted (Claim stmts) solutions evidence = ∅ := by
   decide
 
-/-! ## What the development trusts
+/-- At each interpretation of the informal statements, the statements of the
+program solve the end-to-end problem: they are adequate, consistent and
+realizable. -/
+theorem solves (i : Interpretation Sig (Trace Sig)) :
+    endToEnd.solution.SolvesAt endToEnd i :=
+  development.solves solutions (by decide) i
+    (development.holds_of_evidence (Claim stmts) solutions evidence i (by rw [trusted]; simp))
 
-A person accepts `W` of `endToEnd`, and one more item: the result of the
-tool. That item is not in `W`. It is not about the environment. It says that
-what the tool assumed gives what the tool proved. -/
+/-! ## The implementation
 
-/-- The development trusts one item: the result of the verifier. -/
-theorem trusted : development.trusted Trust = {⟨vfHello⟩} := by
-  simp [development, Development.trusted, Justifies.trusted, ByCertificate.trusted]
+`hello.c` is not a level of the development. The verifier proved the
+statements of the program from the platform statements. The result of the
+verifier is the one item that a person must trust. -/
 
-/-- The end-to-end claim. In each behavior in which the result of the tool is
-true: if the behavior satisfies `W` and the code, it satisfies the
-requirements on the terminal. -/
+/-- `M, P ⊢ S`: `hello.c` on the platform implements the statements of the
+program. Lean decides that the tool assumed only statements of the platform,
+and that it proved each statement of the specification. -/
+def implementation : Implementation stmts Cert where
+  program := "hello.c"
+  specification := endToEnd.solution.S
+  platform := platformStatements
+  certificate := vfHello
+  complete := rfl
+  assumed := by decide
+  proved := by decide
+
+/-- The happy run satisfies the result of the verifier, `W`, and the
+platform. -/
+theorem consistent : ∃ m : Structure Sig (Trace Sig),
+    (∀ I ∈ [implementation], Models.satisfies m I.result) ∧
+      Holds m stmts (endToEnd.W ∪ (Implementation.platforms [implementation] ∪
+        (endToEnd.solution.S \ Implementation.specifications [implementation]))) := by
+  have hSys := (run_iff ⟨noInformal, happy⟩).mpr happy_run
+  have hProg := (exec_iff ⟨noInformal, happy⟩).mpr happy_exec
+  rw [holds_union] at hSys hProg
+  refine ⟨⟨noInformal, happy⟩, ?_, ?_⟩
+  · intro I hI
+    rw [List.mem_singleton.mp hI]
+    intro _ _
+    change Holds _ stmts (Certificate.proved vfHello)
+    rw [vfHello_proved]
+    exact hProg.2
+  · have part : endToEnd.W ∪ (Implementation.platforms [implementation] ∪
+        (endToEnd.solution.S \ Implementation.specifications [implementation])) ⊆
+          system.W ∪ (program.W ∪ {↑Tool.harness, ↑Tool.c_semantics}) := by
+      decide
+    exact Holds.mono part ((holds_union _ _ _ _).mpr
+      ⟨hSys.1, (holds_union _ _ _ _).mpr ⟨hProg.1, tool_happy⟩⟩)
+
+/-- **The development, with its implementation.** All that a person must
+review is reachable from this object. -/
+def completed : CompletedDevelopment (Trace Sig) (Claim stmts) J Cert endToEnd where
+  development := development
+  solutions := solutions
+  evidence := evidence
+  implementations := [implementation]
+  consistent := consistent
+
+/-- The platform of the completed development is `platformStatements`. -/
+theorem completed_platform : completed.platform = platformStatements := by
+  decide
+
+/-- Each statement of the program has an implementation: no statement of `S`
+stays a hypothesis. -/
+theorem completed_unimplemented : completed.unimplemented = ∅ := by
+  decide
+
+/-- **The end-to-end claim.** In each behavior in which the result of the
+verifier and the platform statements are true: the domain knowledge about the
+terminal gives the requirements. No statement about the code is a
+hypothesis. -/
 theorem final (m : Structure Sig (Trace Sig))
-    (result : Models.satisfies m (⟨vfHello⟩ : Trust)) :
-    Models.satisfies m (⟨endToEnd, endToEnd.solution⟩ : AdequacyClaim stmts) :=
-  development.sound Trust m (by
-    intro t ht
-    rw [trusted] at ht
-    rw [Finset.mem_singleton.mp ht]
-    exact result)
+    (tool : Models.satisfies m (⟨vfHello⟩ : ToolResult stmts Cert))
+    (hM : Holds m stmts platformStatements) (hW : Holds m stmts system.W) :
+    Holds m stmts system.R :=
+  completed.sound m
+    (by change ∀ t ∈ development.trusted (Claim stmts) solutions evidence, _; rw [trusted]; simp)
+    (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)
+    (completed_platform ▸ hM)
+    (by
+      rw [completed_unimplemented, Finset.union_empty]
+      have part : endToEnd.W ⊆ system.W ∪ platformStatements := by decide
+      exact Holds.mono part ((holds_union _ _ _ _).mpr ⟨hW, hM⟩))
 
 /-- info: 'HelloWorld.final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms final
-
-/-- The claim is not empty: the happy run satisfies the result of the tool,
-`W`, and the code. -/
-theorem final_consistent : ∃ m : Structure Sig (Trace Sig),
-    Models.satisfies m (⟨vfHello⟩ : Trust) ∧ Holds m stmts (endToEnd.W ∪ endToEnd.solution.S) := by
-  refine ⟨⟨noInformal, happy⟩, ?_, ?_⟩
-  · -- the tool proved the specification of `program`, and the happy run satisfies it
-    intro _ _
-    have hP := (exec_iff ⟨noInformal, happy⟩).mpr happy_exec
-    rw [holds_union] at hP
-    change Holds _ stmts (Certificate.proved vfHello)
-    rw [vfHello_proved]
-    exact hP.2
-  · have hSys := (run_iff ⟨noInformal, happy⟩).mpr happy_run
-    rw [holds_union] at hSys
-    have part : endToEnd.W ∪ endToEnd.solution.S ⊆ system.W ∪ (code.W ∪ code.solution.S) := by decide
-    exact Holds.mono part ((holds_union _ _ _ _).mpr ⟨hSys.1, code_consistent_happy⟩)
-
-/-! ## Realizability: what the development trusts
-
-`system` and `program` are realizable at each interpretation of the informal
-statements. The proofs are in Lean. `code` is not: its specification is an
-informal statement, and the model does not know the code
-(`code_not_realizable_everywhere`). A person accepts that `code` is realizable
-at the real interpretation. -/
-
-/-- For realizability, the development trusts one claim: `code` is
-realizable. -/
-theorem trustedRealizable : development.trustedRealizable = {⟨code, code.solution⟩} := by
-  simp [development, Development.trustedRealizable, Justifies.trusted]
-
-/-- At each interpretation at which `code` is realizable, each level is
-realizable. -/
-theorem levels_realizable (i : Interpretation Sig (Trace Sig))
-    (codeRealizable : code.solution.RealizableAt code i) :
-    system.solution.RealizableAt system i ∧
-    program.solution.RealizableAt program i ∧
-    code.solution.RealizableAt code i := by
-  have h := development.leaves_realizable i (by
-    intro c hc
-    rw [trustedRealizable] at hc
-    rw [Finset.mem_singleton.mp hc]
-    exact codeRealizable)
-  exact ⟨h ⟨system, system.solution⟩ (by simp [development, Development.leafClaims]),
-    h ⟨program, program.solution⟩ (by simp [development, Development.leafClaims]),
-    h ⟨code, code.solution⟩ (by simp [development, Development.leafClaims])⟩
-
-/-- At each interpretation at which `code` is realizable: for each behavior
-that satisfies `W` of the end-to-end problem, the machine can satisfy its
-specification with the same visible behavior of the environment. -/
-theorem final_spec_feasible (i : Interpretation Sig (Trace Sig))
-    (codeRealizable : code.solution.RealizableAt code i) (b : Trace Sig)
-    (hW : Holds (⟨i, b⟩ : Structure Sig (Trace Sig)) stmts endToEnd.W) :
-    endToEnd.solution.SpecFeasibleAt endToEnd i b :=
-  development.spec_feasible i (by
-    intro c hc
-    rw [trustedRealizable] at hc
-    rw [Finset.mem_singleton.mp hc]
-    exact codeRealizable) b hW
-
-/-- info: 'HelloWorld.levels_realizable' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms levels_realizable
-
-/-! ## The completed development
-
-This development has no implementation outside the tree: its lowest level is
-the code, as an informal statement, and the certificate of the verifier is
-the evidence of a claim. So all of `S` stays a hypothesis of the end-to-end
-claim. The lander example has the other form. -/
-
-/-- **The development, as one object for a review.** -/
-def completed : CompletedDevelopment (Trace Sig) Trust J JR Cert system endToEnd
-    endToEnd.solution where
-  development := development
-  implementations := []
-  consistent := by
-    obtain ⟨m, tool, holds⟩ := final_consistent
-    refine ⟨m, ?_, ?_, ?_⟩
-    · intro t ht
-      rw [trusted] at ht
-      rw [Finset.mem_singleton.mp ht]
-      exact tool
-    · simp
-    · have part : endToEnd.W ∪ (Implementation.platforms ([] : List (Implementation stmts Cert)) ∪
-          (endToEnd.solution.S \ Implementation.specifications ([] : List (Implementation stmts Cert)))) ⊆
-            endToEnd.W ∪ endToEnd.solution.S := by
-        decide
-      exact Holds.mono part holds
-
-/-- No statement of the specification has an implementation. -/
-theorem completed_unimplemented : completed.unimplemented = endToEnd.solution.S := by
-  decide
 
 end HelloWorld

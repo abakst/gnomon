@@ -1,4 +1,3 @@
-import Mathlib.Data.Fin.VecNotation
 import DarkCorners.Core
 import DarkCorners.Problems.Basic
 
@@ -20,6 +19,7 @@ obligation.
 and each solution solves its subproblem at `i`, then the combined solution
 solves the goal at `i`. -/
 structure Rule (O : Type) [Models (Interpretation Sig B) O] (stmts : Table K (Stmt Sig A)) where
+  /-- The name of the reasoning step, for example "cut". -/
   name : String
   goal : Problem stmts
   arity : Nat
@@ -32,8 +32,8 @@ structure Rule (O : Type) [Models (Interpretation Sig B) O] (stmts : Table K (St
       (∀ j, Solution.SolvesAt (S j) (subproblem j) i) ->
       Solution.SolvesAt (combine S) goal i
 
-/-- The claims that the rules of this file use as obligations. Each claim is
-about a problem and a solution. -/
+/-- The claims that a development uses as obligations. Each claim is about a
+problem and a solution. -/
 inductive Claim (stmts : Table K (Stmt Sig A)) where
   /-- In each behavior, `W` and `S` give `R`. -/
   | adequate (P : Problem stmts) (S : Solution K)
@@ -44,20 +44,28 @@ inductive Claim (stmts : Table K (Stmt Sig A)) where
   /-- The machine cannot make `W` false. This is the second part of
   `realizable`. -/
   | envFeasible (P : Problem stmts) (S : Solution K)
-  /-- The statements of `S` are the requirements of `P`. This claim does not
-  change with the interpretation. -/
-  | link (P : Problem stmts) (S : Solution K)
-  deriving DecidableEq
 
 variable {stmts : Table K (Stmt Sig A)}
 
 /-- The problem of a claim. -/
 def Claim.problem : Claim stmts -> Problem stmts
-  | adequate P _ | consistent P _ | realizable P _ | envFeasible P _ | link P _ => P
+  | adequate P _ | consistent P _ | realizable P _ | envFeasible P _ => P
 
 /-- The solution of a claim. -/
 def Claim.solution : Claim stmts -> Solution K
-  | adequate _ S | consistent _ S | realizable _ S | envFeasible _ S | link _ S => S
+  | adequate _ S | consistent _ S | realizable _ S | envFeasible _ S => S
+
+/-- The kind of a claim, as a number. -/
+def Claim.tag : Claim stmts -> Nat
+  | adequate _ _ => 0 | consistent _ _ => 1 | realizable _ _ => 2
+  | envFeasible _ _ => 3
+
+/-- Lean can decide if two claims are the same. -/
+instance : DecidableEq (Claim stmts) := fun c d =>
+  decidable_of_iff (c.tag = d.tag ∧ c.problem = d.problem ∧ c.solution = d.solution)
+    ⟨fun h => by
+      cases c <;> cases d <;> simp_all [Claim.tag, Claim.problem, Claim.solution],
+     fun h => h ▸ ⟨rfl, rfl, rfl⟩⟩
 
 /-- The meaning of a claim at the interpretation `i`. -/
 def Claim.holdsAt (i : Interpretation Sig B) : Claim stmts -> Prop
@@ -66,79 +74,61 @@ def Claim.holdsAt (i : Interpretation Sig B) : Claim stmts -> Prop
   | realizable P S => S.RealizableAt P i
   | envFeasible P S =>
       ∀ b, Holds (⟨i, b⟩ : Structure Sig B) stmts P.W -> S.EnvFeasibleAt P i b
-  | link P S => S.S = P.R
 
 instance : Models (Interpretation Sig B) (Claim stmts) where
   satisfies := Claim.holdsAt
 
-/-- The rule for a leaf: the claim that `S` solves `P`. It has no subproblems.
-It is the analogue of an axiom of a proof calculus, but its obligations need
-evidence.
+/-- The solution of the higher problem of a cut: the requirements of the
+lower problem. -/
+def Problem.cutOn (H L : Problem stmts) : Solution K := ⟨H.name, L.R⟩
 
-Lean decides the scope. The proof that `P` is not vacuous does not change
-with the interpretation, so it is an argument of the rule. -/
-def Rule.claim (P : Problem stmts) (S : Solution K)
-    (scope : S.ScopeOK P) (_nonvacuous : P.NonVacuous (B := B)) :
-    Rule (B := B) (Claim stmts) stmts where
-  name := P.name
-  goal := P
-  arity := 0
-  subproblem := Fin.elim0
-  combine := fun _ => S
-  obligations := fun _ => [.adequate P S, .consistent P S, .realizable P S]
-  solvesAt := fun _ _ side _ =>
-    ⟨scope, side (.adequate P S) (by simp), side (.consistent P S) (by simp),
-      side (.realizable P S) (by simp)⟩
+/-- The cut as a rule: a progression of the requirements.
 
-/-- The cut as a rule.
+    H.W, Δ ⊢ H.R        L.W, S ⊢ Δ        (Δ = L.R)
+    ─────────────────────────────────────
+              H.W ∪ L.W, S ⊢ H.R
 
-    H.W, S₁ ⊢ H.R        L.W, S₂ ⊢ L.R        (S₁ = L.R)
-    ───────────────────────────────────────────
-              H.W ∪ L.W, S₂ ⊢ H.R
-
-The subproblems are `H`, then `L`. The solution of the goal is the solution
+The rule has one subproblem, `L`. The higher problem `H` is not a subproblem:
+its solution is not free, it is `Δ`. The solution of the goal is the solution
 of `L`. The obligations are:
 
-- `link`: the solution of `H` is the requirement of `L`;
-- `consistent`: the domain knowledge of the two levels and `S₂` can be true
+- `adequate`: in `H`, the domain knowledge and `Δ` give the requirements;
+- `consistent`: the domain knowledge of the two levels and `S` can be true
   together;
 - `envFeasible`: the machine cannot make the domain knowledge of the two
   levels false.
 
-The two levels do not give the last two. Each level has its own behavior that
-shows them, and the domain knowledge of the two levels can be about the same
-hidden phenomena. -/
+`L` alone does not give the last two: the domain knowledge of the two levels
+can be about the same hidden phenomena. -/
 def Rule.cut (name : String) (H L : Problem stmts) (inward : H.Subproblem L) :
     Rule (B := B) (Claim stmts) stmts where
-  name := name
+  name := "cut"
   goal := Problem.cut name H L inward
-  arity := 2
-  subproblem := ![H, L]
-  combine := fun S => S 1
+  arity := 1
+  subproblem := fun _ => L
+  combine := fun S => S 0
   obligations := fun S =>
-    [.link L (S 0),
-     .consistent (Problem.cut name H L inward) (S 1),
-     .envFeasible (Problem.cut name H L inward) (S 1)]
+    [.adequate H (H.cutOn L),
+     .consistent (Problem.cut name H L inward) (S 0),
+     .envFeasible (Problem.cut name H L inward) (S 0)]
   solvesAt := by
     intro i S side hsub
-    have hH : (S 0).SolvesAt H i := hsub 0
-    have hL : (S 1).SolvesAt L i := hsub 1
-    have link : (S 0).S = L.R := side (.link L (S 0)) (by simp)
-    have consistent : (S 1).ConsistentAt (Problem.cut name H L inward) i :=
-      side (.consistent (Problem.cut name H L inward) (S 1)) (by simp)
+    have hL : (S 0).SolvesAt L i := hsub 0
+    have hH : (H.cutOn L).AdequateAt H i := side (.adequate H (H.cutOn L)) (by simp)
+    have consistent : (S 0).ConsistentAt (Problem.cut name H L inward) i :=
+      side (.consistent (Problem.cut name H L inward) (S 0)) (by simp)
     have envFeasible : ∀ b, Holds (⟨i, b⟩ : Structure Sig B) stmts (H.W ∪ L.W) ->
-        (S 1).EnvFeasibleAt (Problem.cut name H L inward) i b :=
-      side (.envFeasible (Problem.cut name H L inward) (S 1)) (by simp)
+        (S 0).EnvFeasibleAt (Problem.cut name H L inward) i b :=
+      side (.envFeasible (Problem.cut name H L inward) (S 0)) (by simp)
     refine ⟨hL.1, ?_, consistent, fun b hW => ⟨?_, envFeasible b hW⟩⟩
-    · -- `H.W, L.W, S₂` give `L.R = S₁` by the lower level, and `H.W, S₁` give
-      -- `H.R` by the higher level.
+    · -- `L.W, S` give `Δ` by the lower level, and `H.W, Δ` give `H.R`.
       intro r hr b hWS
-      change Holds ⟨i, b⟩ stmts ((H.W ∪ L.W) ∪ (S 1).S) at hWS
+      change Holds ⟨i, b⟩ stmts ((H.W ∪ L.W) ∪ (S 0).S) at hWS
       rw [holds_union, holds_union] at hWS
-      apply hH.2.1 r hr b
-      rw [holds_union, link]
+      apply hH r hr b
+      rw [holds_union]
       exact ⟨hWS.1.1, fun k hk =>
         hL.2.1 k hk b ((holds_union _ _ _ _).mpr ⟨hWS.1.2, hWS.2⟩)⟩
     · -- The goal has the boundary of `L`, so the lower level shows that the
-      -- machine can satisfy `S₂`.
+      -- machine can satisfy `S`.
       exact (hL.2.2.2 b (hW.mono (Finset.subset_union_right (s₁ := H.W)))).1

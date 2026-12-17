@@ -5,7 +5,7 @@ import Examples.HelloWorld.Model
 
 The proofs of the claims of each level: not vacuous, and the evidence. A reviewer does not need to read this file. Lean checks it, and
 `Examples.HelloWorld` uses only the theorems with the names `system_…`,
-`program_…` and `code_…`.
+and `program_…`.
 
 Each level has a structure (`Run`, `Exec`) that says what its `W` and `S`
 mean for a trace in ordinary Lean. A theorem (`run_iff`, `exec_iff`) proves
@@ -19,11 +19,11 @@ namespace HelloWorld
 /-- Unfold the formulas of this file: the sets of keys of a problem, the
 tables, and the formulas. -/
 local macro "unfold_hello" : tactic => `(tactic|
-  unfold_ltl [system, program, code, system.solution, program.solution, code.solution,
+  unfold_ltl [system, program, system.solution, program.solution,
     holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
     stmts, Table.sum, Terminal.stmt, Calls.stmt, Shown.stmt, Platform.stmt, Steps.stmt,
-    Tool.stmt, Code.stmt, stmt,
+    Tool.stmt, stmt,
     stdout, startsEmpty, idleKeeps, putchar, writesH, thenI, thenStops,
     subseqOfHi, outputWorks, showsHi,
     platform, startsAtZero, advances, statement0, statement1, noMoreCalls,
@@ -143,6 +143,10 @@ def silent : Trace Sig := fun n p =>
 
 /-! ## Level 1: the claim -/
 
+theorem system_consistent (i : Interpretation Sig (Trace Sig)) :
+    system.solution.ConsistentAt system i :=
+  ⟨happy, (run_iff _).mpr happy_run⟩
+
 /-- `W` alone does not give `R`: in `silent` the output works, but the
 terminal does not show "hi". -/
 theorem system_nonVacuous : system.NonVacuous (B := Trace Sig) := by
@@ -206,6 +210,10 @@ theorem happy_exec : Exec happy where
 
 /-! ## Level 2: the claim -/
 
+theorem program_consistent (i : Interpretation Sig (Trace Sig)) :
+    program.solution.ConsistentAt program i :=
+  ⟨happy, (exec_iff _).mpr happy_exec⟩
+
 /-- `W` alone does not give `R`: in `silent` the platform runs, but the
 program makes no call. -/
 theorem program_nonVacuous : program.NonVacuous (B := Trace Sig) := by
@@ -228,35 +236,15 @@ theorem program_adequate : program.solution.Adequate (B := Trace Sig) program :=
     intro n
     exact e.noMoreCalls (n + 2) (by rw [e.pc_eq]; exact Nat.le_add_left 2 n)
 
-/-! ## Level 3: the claim
+/-! ## The platform in the happy run -/
 
-This level has no proof of adequacy in Lean. Its evidence is the certificate.
-Lean checks only that the problem agrees with the certificate. -/
-
-/-- The happy run satisfies what the tool assumed, and the informal statement
-for the code. -/
-theorem code_consistent_happy :
-    Holds (⟨noInformal, happy⟩ : Structure Sig (Trace Sig)) stmts (code.W ∪ code.solution.S) := by
+/-- With each informal statement read as true, the happy run satisfies the
+statements that connect the model to the tool. -/
+theorem tool_happy :
+    Holds (⟨noInformal, happy⟩ : Structure Sig (Trace Sig)) stmts
+      {↑Tool.harness, ↑Tool.c_semantics} := by
   unfold_hello
-  simp [happy, noInformal]
-
-/-- `W` alone does not give `R`: in `silent` each assumption of the tool is
-true, but the program makes no call. The model does not know the code. -/
-theorem code_nonVacuous : code.NonVacuous (B := Trace Sig) := by
-  refine ⟨⟨noInformal, silent⟩, ?_, ?_⟩
-  · unfold_hello
-    simp [silent, noInformal]
-  · unfold_hello
-    simp [silent]
-
-/-- Each statement that the tool assumed is in `W` of `code`. Lean decides
-it. -/
-theorem code_assumed : Certificate.assumed vfHello ⊆ code.W := by
-  decide
-
-/-- The tool proved each statement of `R` of `code`. Lean decides it. -/
-theorem code_proved : code.R ⊆ Certificate.proved vfHello := by
-  decide
+  simp [noInformal]
 
 /-! ## Realizability
 
@@ -317,6 +305,53 @@ theorem system_realizable (i : Interpretation Sig (Trace Sig)) :
         have h' : b' n .req = some c := h
         by_cases hok : b' (n + 1) .ok = true <;> simp [withTerminal, shown, h', hok]
 
+/-! ## The cuts: the machine cannot make the domain knowledge false -/
+
+/-- The terminal of `withTerminal t` obeys `stdout`. -/
+theorem stdout_withTerminal (i : Interpretation Sig (Trace Sig)) (t : Trace Sig) :
+    Holds (⟨i, withTerminal t⟩ : Structure Sig (Trace Sig)) stmts system.W := by
+  unfold_hello
+  refine ⟨rfl, fun n => ⟨?_, ?_⟩⟩
+  · intro h
+    have h' : t n .req = none := h
+    simp [withTerminal, shown, h']
+  · intro c h
+    have h' : t n .req = some c := h
+    by_cases hok : t (n + 1) .ok = true <;> simp [withTerminal, shown, h', hok]
+
+/-- The statements of the platform read the program counter only. -/
+theorem platform_of_pc (i : Interpretation Sig (Trace Sig)) (t t' : Trace Sig)
+    (h : ∀ n, t' n .pc = t n .pc)
+    (ht : Holds (⟨i, t⟩ : Structure Sig (Trace Sig)) stmts program.W) :
+    Holds (⟨i, t'⟩ : Structure Sig (Trace Sig)) stmts program.W := by
+  unfold_hello
+  simpa [h] using ht
+
+/-- For a problem with the classes of `program` and a part of the domain
+knowledge of the two levels: the machine cannot make the domain knowledge
+false.
+
+The machine sees the program counter, so the statements of the platform stay
+true. The terminal is hidden from the machine, so it is selected again: it
+shows what the machine wrote. -/
+theorem cut_envFeasible (P : Problem stmts) {S : Solution K}
+    (hW : P.W ⊆ system.W ∪ program.W)
+    (hclass : P.phenomenonClass = programClass)
+    (i : Interpretation Sig (Trace Sig))
+    (b : Trace Sig)
+    (hb : Holds (⟨i, b⟩ : Structure Sig (Trace Sig)) stmts program.W) :
+    S.EnvFeasibleAt P i b := by
+  intro b' hag _
+  refine ⟨withTerminal b', ?_, ?_⟩
+  · intro n p hp
+    have hne : P.phenomenonClass p ≠ .eh := (Finset.mem_filter.mp hp).2
+    rw [hclass] at hne
+    cases p <;> first | rfl | exact absurd rfl hne
+  · have hpc : ∀ n, withTerminal b' n .pc = b n .pc := fun n =>
+      (hag n .pc (Finset.mem_filter.mpr ⟨Finset.mem_univ _, by rw [hclass]; rfl⟩)).symm
+    exact Holds.mono hW ((holds_union _ _ _ _).mpr
+      ⟨stdout_withTerminal i b', platform_of_pc i b _ hpc hb⟩)
+
 /-- `t`, in which the machine executes the statements of the program. -/
 def obey (t : Trace Sig) : Trace Sig := fun n p =>
   match p with
@@ -350,22 +385,5 @@ theorem program_realizable (i : Interpretation Sig (Trace Sig)) :
       hagree n .pc (Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩)
     unfold_hello
     simpa [hpc] using hW
-
-/-- An interpretation in which the informal statement for the code is false,
-and each other informal statement is true. -/
-def noHello : Interpretation Sig (Trace Sig) :=
-  fun i => ⟨fun _ => i.name ≠ "hello_c", fun _ _ _ => Iff.rfl⟩
-
-/-- `code` is not realizable at each interpretation: the model does not know
-the code. Thus the claim for `code` has no proof in Lean. A person accepts it
-for the real interpretation. -/
-theorem code_not_realizable_everywhere :
-    ¬ ∀ i : Interpretation Sig (Trace Sig), code.solution.RealizableAt code i := by
-  intro h
-  obtain ⟨⟨b', _, hS⟩, _⟩ := h noHello happy (by
-    unfold_hello
-    simp [happy, noHello])
-  unfold_hello
-  simp [noHello] at hS
 
 end HelloWorld

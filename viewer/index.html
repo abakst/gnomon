@@ -207,10 +207,10 @@ function certificateDetail(d) {
   return frag;
 }
 
-// A trusted item: a realizability claim, or the result of a tool.
+// A trusted item: a claim about a problem, or the result of a tool.
 function trustedItem(x) {
-  if (x.kind === "realizable") {
-    const f = fold([span("tag trust", "trusted"), span("kind", "realizable: " + x.problem.name), span("seq", sequent(x.problem))], false);
+  if (x.problem) {
+    const f = fold([span("tag trust", "trusted"), span("kind", x.kind + ": " + x.problem.name), span("seq", sequent(x.problem))], false);
     f.body.append(problem(x.problem, false));
     return f.details;
   }
@@ -228,14 +228,20 @@ function trustedItem(x) {
   return f.details;
 }
 
-// One item of evidence of a claim. `what` is "adequate" or "realizable".
+// One obligation of a rule with its evidence. `what` is the kind of the claim.
 function evidence(what, e) {
   const ev = e.evidence;
   let label = ev.source;
   if (ev.source === "proof") label = "proof in Lean";
   if (ev.source === "certificate") label = "certificate: " + ev.description;
   if (ev.source === "text") label = "text";
-  const f = fold([span("tag ev", what), span(null, label)], false);
+  const head = [span("tag ev", what)];
+  if (e.claim && e.claim.problem) {
+    head.push(span("kind", e.claim.problem.name));
+    head.push(span("seq", sequent(e.claim.problem)));
+  }
+  head.push(span(null, label));
+  const f = fold(head, false);
   if (ev.source === "text") f.body.append(el("div", "note", ev.text));
   if (ev.source === "proof") f.body.append(el("div", "note", "Lean checked the proof. It trusts nothing."));
   if (ev.source === "certificate") {
@@ -252,18 +258,30 @@ function evidence(what, e) {
   return f.details;
 }
 
+// The obligations of the rule of a node, each with its evidence.
+function obligations(n) {
+  const frag = document.createDocumentFragment();
+  for (const o of n.obligations) frag.append(evidence(o.claim.kind || o.name, o));
+  return frag;
+}
+
+// A node is one use of a rule. A node with no children is a leaf.
+function isLeaf(n) { return n.children.length === 0; }
+
 function node(n, depth) {
-  if (n.kind === "claim") {
-    const f = fold([span("tag ev", "claim"), span("kind", n.problem.name), span("seq", sequent(n.problem))], false);
+  if (isLeaf(n)) {
+    const f = fold([span("tag ev", n.kind), span("kind", n.problem.name), span("seq", sequent(n.problem))], false);
     f.body.append(problem(n.problem, false));
-    f.body.append(evidence("adequate", n.adequate));
-    f.body.append(evidence("realizable", n.realizable));
+    f.body.append(obligations(n));
     return f.details;
   }
-  const f = fold([span("tag ev", "cut"), span("kind", n.problem.name), span("text", "on " + names(n.on)), span("seq", sequent(n.problem))], depth < 2);
-  const p = fold([span("kind", "the problem after the cut")], false);
+  const f = fold([span("tag ev", n.kind), span("kind", n.problem.name), span("text", "on " + names(n.children[0].problem.R)), span("seq", sequent(n.problem))], depth < 2);
+  const p = fold([span("kind", "the problem of this rule")], false);
   p.body.append(problem(n.problem, false));
   f.body.append(p.details);
+  const o = fold([span("kind", "the obligations of this rule"), span("count", "(" + n.obligations.length + ")")], false);
+  o.body.append(obligations(n));
+  f.body.append(o.details);
   for (const c of n.children) f.body.append(node(c, depth + 1));
   return f.details;
 }
@@ -273,12 +291,12 @@ function node(n, depth) {
 // specification of a level is the requirements of the next level. The cuts
 // are only the parentheses of the chain.
 function levelsOf(n) {
-  return n.kind === "claim" ? [n] : n.children.flatMap(levelsOf);
+  return isLeaf(n) ? [n] : n.children.flatMap(levelsOf);
 }
 
 // For each cut: the first and the last level that it joins.
 function cutsOf(n, first, out) {
-  if (n.kind === "claim") return 1;
+  if (isLeaf(n)) return 1;
   let count = 0;
   for (const c of n.children) count += cutsOf(c, first + count, out);
   out.push({ node: n, first: first, last: first + count - 1 });
@@ -315,8 +333,7 @@ function level(levels, cuts, i) {
     for (const x of added) a.body.append(statement(x));
     f.body.append(a.details);
   }
-  f.body.append(evidence("adequate", n.adequate));
-  f.body.append(evidence("realizable", n.realizable));
+  f.body.append(obligations(n));
   if (i > 0) {
     const p = downTo(levels, cuts, i);
     const head = [span("kind", "proved down to this level")];
@@ -414,8 +431,8 @@ function render(report) {
 
 // ---- loading ----
 function show(report) {
-  if (!report || report.schema !== "dark-corners-report/6") {
-    alert("This file is not a report with the schema dark-corners-report/6.");
+  if (!report || report.schema !== "dark-corners-report/7") {
+    alert("This file is not a report with the schema dark-corners-report/7.");
     return;
   }
   render(report);

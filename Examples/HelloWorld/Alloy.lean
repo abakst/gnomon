@@ -24,10 +24,9 @@ open HelloWorld
 /-- The types of the phenomena, for the export. -/
 instance : Alloy.Typed Sig := ⟨fun p => by cases p <;> infer_instance⟩
 
-/-- The problems to export: the three levels, and the two cuts. -/
+/-- The problems to export: the two levels, and the cut. -/
 def problems : List (AdequacyClaim stmts) :=
-  [⟨system, system.solution⟩, ⟨program, program.solution⟩, ⟨code, code.solution⟩,
-    ⟨implementation, implementation.solution⟩, ⟨endToEnd, endToEnd.solution⟩]
+  [⟨system, system.solution⟩, ⟨program, program.solution⟩, ⟨endToEnd, endToEnd.solution⟩]
 
 def main (args : List String) : IO UInt32 := do
   let dir := System.FilePath.mk (args.headD "alloy")

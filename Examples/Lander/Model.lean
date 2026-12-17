@@ -493,12 +493,9 @@ abbrev Cert : Type := VerifierCertificate K
 
 abbrev Trust : Type := ToolResult stmts Cert
 
-/-- The evidence for adequacy of a level: a proof in Lean. -/
-abbrev J : Justification (AdequacyClaim stmts) :=
-  fun P => ByProof (Structure Sig (Trace Sig)) P
-
-/-- The evidence for realizability of a level: a proof in Lean. -/
-abbrev JR : Justification (RealizabilityClaim stmts) :=
+/-- The evidence for a claim: a proof in Lean at each interpretation of the
+informal statements. -/
+abbrev J : Justification (Claim stmts) :=
   fun c => ByProof (Interpretation Sig (Trace Sig)) c
 
 /-! # The naive development -/

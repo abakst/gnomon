@@ -41,37 +41,50 @@ def ToolResult.holdsIn (r : ToolResult stmts C) (m : Structure Sig B) : Prop :=
 instance : Models (Structure Sig B) (ToolResult stmts C) where
   satisfies := fun m r => r.holdsIn m
 
-/-- Evidence for a problem with a solution from a tool. The problem agrees
-with the certificate: `W` has each statement that the tool assumed, and the
-tool proved each statement of `R`. Lean can decide the two conditions. -/
-structure ByCertificate (C : Type) [Certificate K C] (P : AdequacyClaim stmts) where
+/-- An item that is true in each behavior at an interpretation. A tool makes
+a claim about each run of a program, so the result of a tool is trusted in
+this form. -/
+structure InEachBehavior (T : Type) where
+  item : T
+  deriving DecidableEq
+
+instance {T : Type} [Models (Structure Sig B) T] :
+    Models (Interpretation Sig B) (InEachBehavior T) where
+  satisfies := fun i t => ∀ b : B, Models.satisfies (⟨i, b⟩ : Structure Sig B) t.item
+
+/-- Evidence from a tool. It is evidence for a claim of adequacy only. The
+problem agrees with the certificate: `W` has each statement that the tool
+assumed, and the tool proved each statement of `R`. Lean can decide the two
+conditions. -/
+structure ByCertificate (C : Type) [Certificate K C] (c : Claim stmts) where
   certificate : C
   complete : Certificate.complete certificate = true
-  assumed : Certificate.assumed certificate ⊆ P.problem.W
-  proved : P.problem.R ⊆ Certificate.proved certificate
+  adequacy : c = .adequate c.problem c.solution
+  assumed : Certificate.assumed certificate ⊆ c.problem.W
+  proved : c.problem.R ⊆ Certificate.proved certificate
 
-/-- The evidence trusts only the result of the tool. The statements that the
-tool assumed are in `W` of the problem. -/
-def ByCertificate.trusted {P : AdequacyClaim stmts} (j : ByCertificate C P) :
-    Finset (ToolResult stmts C) :=
-  {⟨j.certificate⟩}
+/-- The evidence trusts only the result of the tool. -/
+def ByCertificate.trusted {c : Claim stmts} (j : ByCertificate C c) :
+    Finset (InEachBehavior (ToolResult stmts C)) :=
+  {⟨⟨j.certificate⟩⟩}
 
 theorem Certificate.sound
-  {P : AdequacyClaim stmts}
-  (j : ByCertificate C P)
-  (m : Structure Sig B)
-  (hyp : ∀ t ∈ j.trusted, Models.satisfies m t):
+  {c : Claim stmts}
+  (j : ByCertificate C c)
+  (i : Interpretation Sig B)
+  (hyp : ∀ t ∈ j.trusted, Models.satisfies i t):
   ------------------------
-  Models.satisfies m P := by
-  intro hWS
-  have result : (⟨j.certificate⟩ : ToolResult stmts C).holdsIn m :=
-    hyp ⟨j.certificate⟩ (Finset.mem_singleton_self _)
+  Models.satisfies i c := by
+  rw [j.adequacy]
+  intro r hr b hWS
+  have result : (⟨j.certificate⟩ : ToolResult stmts C).holdsIn ⟨i, b⟩ :=
+    hyp ⟨⟨j.certificate⟩⟩ (Finset.mem_singleton_self _) b
   have proved := result j.complete
     (hWS.mono (j.assumed.trans Finset.subset_union_left))
-  exact proved.mono j.proved
+  exact proved r (j.proved hr)
 
-instance [DecidableEq C] : Justifies (B := Structure Sig B) (ToolResult stmts C)
-    (ByCertificate (stmts := stmts) C) where
+instance [DecidableEq C] : Justifies (B := Interpretation Sig B)
+    (InEachBehavior (ToolResult stmts C)) (ByCertificate (stmts := stmts) C) where
   trusted := ByCertificate.trusted
   sound := Certificate.sound
 

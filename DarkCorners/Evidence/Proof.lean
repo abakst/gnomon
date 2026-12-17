@@ -15,8 +15,9 @@ section
 variable {Sig : Signature} {A B K : Type} [DecidableEq K] [Scope Sig A] [Behavior Sig B]
 variable [Models B A] {stmts : Table K (Stmt Sig A)}
 
+/-- A proof of adequacy at each interpretation, as evidence. -/
 def ByProof.ofAdequate {P : Problem stmts} {S : Solution K} (h : S.Adequate (B := B) P) :
-    ByProof (Structure Sig B) (⟨P, S⟩ : AdequacyClaim stmts) where
-  valid := fun m hyps r hr => h m.interpretation r hr m.behavior hyps
+    ByProof (Interpretation Sig B) (Claim.adequate P S) where
+  valid := h
 
 end

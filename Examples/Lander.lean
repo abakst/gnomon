@@ -71,45 +71,63 @@ abbrev endToEnd : Problem stmts := Problem.cut "naive" system software inward
 /-- The specification of the end-to-end problem: the contract of `step`. -/
 abbrev endToEnd.solution : Solution K := software.solution
 
-/-- `W, S ⊢ R`, from `system` to `endToEnd`. Each claim has a proof in
-Lean. -/
-def development : Development (Trace Sig) J JR system endToEnd endToEnd.solution :=
-  .expand _ system software rfl inward
-    (.claim system system.solution (by decide) naive_system_nonVacuous
-      ⟨naive_system_realizable⟩
-      (ByProof.ofAdequate naive_system_adequate))
-    (.claim software software.solution (by decide) naive_software_nonVacuous
-      ⟨naive_software_realizable⟩
-      (ByProof.ofAdequate naive_software_adequate))
+/-- The domain knowledge of the two levels and the contract can be true
+together: the calm satisfies them. -/
+theorem endToEnd_consistent (i : Interpretation Sig (Trace Sig)) :
+    endToEnd.solution.ConsistentAt endToEnd i := by
+  have part : endToEnd.W ∪ endToEnd.solution.S ⊆ W ∪ (software.W ∪ software.solution.S) := by
+    decide
+  exact ⟨calm, Holds.mono part ((holds_union _ _ _ _).mpr ⟨(naiveW_iff _).mpr naive_calm, naive_software_calm i⟩)⟩
+
+/-- The machine cannot make the domain knowledge of the two levels false: the
+domain knowledge of `system` does not read the engines, and the valve follows
+each command. -/
+theorem endToEnd_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
+    (hW : Holds (⟨i, b⟩ : M) stmts endToEnd.W) :
+    endToEnd.solution.EnvFeasibleAt endToEnd i b :=
+  cut_envFeasible endToEnd W rfl rfl (by decide) (by decide) i b
+    (hW.mono Finset.subset_union_left)
+
+/-- The development of `endToEnd`: a cut on the requirements of `software`,
+and one open problem, `software`. It has no solution and no evidence. -/
+def development : Development (Trace Sig) endToEnd :=
+  .cut _ system software inward (.leaf software naive_software_nonVacuous)
+
+/-- The solution of the open problem: the contract of `step`. -/
+def solutions : development.Solutions := fun _ => software.solution
+
+/-- The evidence: each obligation has a proof in Lean. -/
+def evidence : development.Evidence J solutions :=
+  Development.Evidence.cut
+    (ByProof.ofAdequate naive_system_adequate) ⟨endToEnd_consistent⟩ ⟨endToEnd_envFeasible⟩
+    (Development.Evidence.leaf
+      (ByProof.ofAdequate naive_software_adequate)
+      ⟨naive_software_consistent⟩
+      ⟨naive_software_realizable⟩)
 
 theorem refines : endToEnd.Refines system :=
-  development.refines
+  Problem.cut_refines _ _ _ _
 
 /-- What a person must accept about the environment: the lander and the
 valve. `W` has no statement about the tool. -/
 theorem endToEnd_W : endToEnd.W = W ∪ {↑Engine.valve} := by
   decide
 
-/-- The development trusts nothing for adequacy. -/
-theorem trusted : development.trusted Trust = ∅ := by
-  simp [development, Development.trusted, Justifies.trusted]
+/-- The evidence trusts nothing. -/
+theorem trusted : development.trusted (Claim stmts) solutions evidence = ∅ := by
+  decide
 
-/-- The development trusts nothing for realizability. -/
-theorem trustedRealizable : development.trustedRealizable = ∅ := by
-  simp [development, Development.trustedRealizable, Justifies.trusted]
+/-- At each interpretation of the informal statements, the contract solves
+the end-to-end problem: it is adequate, consistent and realizable. -/
+theorem solves (i : Interpretation Sig (Trace Sig)) :
+    endToEnd.solution.SolvesAt endToEnd i :=
+  development.solves solutions (by decide) i
+    (development.holds_of_evidence (Claim stmts) solutions evidence i (by rw [trusted]; simp))
 
 /-- So `endToEnd` is adequate, with no condition: the domain knowledge and
 the contract give the requirements of the mission. -/
 theorem adequate : endToEnd.solution.Adequate (B := Trace Sig) endToEnd :=
-  development.no_trust_is_adequacy Trust trusted
-
-/-- And each level is realizable at each interpretation of the informal
-statements. -/
-theorem realizable (i : Interpretation Sig (Trace Sig)) :
-    system.solution.RealizableAt system i ∧ software.solution.RealizableAt software i := by
-  have h := development.no_trust_is_realizability trustedRealizable i
-  exact ⟨h ⟨system, system.solution⟩ (by simp [development, Development.leafClaims]),
-    h ⟨software, software.solution⟩ (by simp [development, Development.leafClaims])⟩
+  fun i => (solves i).2.1
 
 /-- The platform `M`: what VeriFast assumed about what the program runs
 on. -/
@@ -130,13 +148,10 @@ def implementation : Implementation stmts Cert where
 
 /-- The calm satisfies the result of VeriFast, `W`, and the platform. -/
 theorem consistent : ∃ m : M,
-    (∀ t ∈ development.trusted Trust, Models.satisfies m t) ∧
-      (∀ I ∈ [implementation], Models.satisfies m I.result) ∧
-        Holds m stmts (endToEnd.W ∪ (Implementation.platforms [implementation] ∪
-          (endToEnd.solution.S \ Implementation.specifications [implementation]))) := by
-  refine ⟨⟨noInformal, calm⟩, ?_, ?_, ?_⟩
-  · rw [trusted]
-    simp
+    (∀ I ∈ [implementation], Models.satisfies m I.result) ∧
+      Holds m stmts (endToEnd.W ∪ (Implementation.platforms [implementation] ∪
+        (endToEnd.solution.S \ Implementation.specifications [implementation]))) := by
+  refine ⟨⟨noInformal, calm⟩, ?_, ?_⟩
   · intro I hI
     rw [List.mem_singleton.mp hI]
     intro _ _
@@ -160,9 +175,10 @@ theorem consistent : ∃ m : M,
 
 /-- **The naive development, with its implementation.** All that a person
 must review is reachable from this object. -/
-def completed : CompletedDevelopment (Trace Sig) Trust J JR Cert system endToEnd
-    endToEnd.solution where
+def completed : CompletedDevelopment (Trace Sig) (Claim stmts) J Cert endToEnd where
   development := development
+  solutions := solutions
+  evidence := evidence
   implementations := [implementation]
   consistent := consistent
 
@@ -183,7 +199,7 @@ theorem final (m : M) (tool : Models.satisfies m (⟨vf⟩ : Trust))
     (hM : Holds m stmts platform) (hW : Holds m stmts (W ∪ {↑Engine.valve})) :
     Holds m stmts system.R :=
   completed.sound m
-    (by change ∀ t ∈ development.trusted Trust, _; rw [trusted]; simp)
+    (by change ∀ t ∈ development.trusted (Claim stmts) solutions evidence, _; rw [trusted]; simp)
     (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)
     (completed_platform ▸ hM)
     (by rw [completed_unimplemented, Finset.union_empty, endToEnd_W]; exact hW)
@@ -222,45 +238,63 @@ abbrev endToEnd : Problem stmts := Problem.cut "reviewed" system software inward
 /-- The specification of the end-to-end problem: the contract of `step`. -/
 abbrev endToEnd.solution : Solution K := software.solution
 
-/-- `W, S ⊢ R`, from `system` to `endToEnd`. Each claim has a proof in
-Lean. -/
-def development : Development (Trace Sig) J JR system endToEnd endToEnd.solution :=
-  .expand _ system software rfl inward
-    (.claim system system.solution (by decide) reviewed_system_nonVacuous
-      ⟨reviewed_system_realizable⟩
-      (ByProof.ofAdequate reviewed_system_adequate))
-    (.claim software software.solution (by decide) reviewed_software_nonVacuous
-      ⟨reviewed_software_realizable⟩
-      (ByProof.ofAdequate reviewed_software_adequate))
+/-- The domain knowledge of the two levels and the contract can be true
+together: the descent satisfies them. -/
+theorem endToEnd_consistent (i : Interpretation Sig (Trace Sig)) :
+    endToEnd.solution.ConsistentAt endToEnd i := by
+  have part : endToEnd.W ∪ endToEnd.solution.S ⊆ W ∪ (software.W ∪ software.solution.S) := by
+    decide
+  exact ⟨descent, Holds.mono part ((holds_union _ _ _ _).mpr ⟨(reviewedW_iff _).mpr reviewed_descent, reviewed_software_descent i⟩)⟩
+
+/-- The machine cannot make the domain knowledge of the two levels false: the
+domain knowledge of `system` does not read the engines, and the valve follows
+each command. -/
+theorem endToEnd_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
+    (hW : Holds (⟨i, b⟩ : M) stmts endToEnd.W) :
+    endToEnd.solution.EnvFeasibleAt endToEnd i b :=
+  cut_envFeasible endToEnd W rfl rfl (by decide) (by decide) i b
+    (hW.mono Finset.subset_union_left)
+
+/-- The development of `endToEnd`: a cut on the requirements of `software`,
+and one open problem, `software`. It has no solution and no evidence. -/
+def development : Development (Trace Sig) endToEnd :=
+  .cut _ system software inward (.leaf software reviewed_software_nonVacuous)
+
+/-- The solution of the open problem: the contract of `step`. -/
+def solutions : development.Solutions := fun _ => software.solution
+
+/-- The evidence: each obligation has a proof in Lean. -/
+def evidence : development.Evidence J solutions :=
+  Development.Evidence.cut
+    (ByProof.ofAdequate reviewed_system_adequate) ⟨endToEnd_consistent⟩ ⟨endToEnd_envFeasible⟩
+    (Development.Evidence.leaf
+      (ByProof.ofAdequate reviewed_software_adequate)
+      ⟨reviewed_software_consistent⟩
+      ⟨reviewed_software_realizable⟩)
 
 theorem refines : endToEnd.Refines system :=
-  development.refines
+  Problem.cut_refines _ _ _ _
 
 /-- What a person must accept about the environment: the lander and the
 valve. `W` has no statement about the tool. -/
 theorem endToEnd_W : endToEnd.W = W ∪ {↑Engine.valve} := by
   decide
 
-/-- The development trusts nothing for adequacy. -/
-theorem trusted : development.trusted Trust = ∅ := by
-  simp [development, Development.trusted, Justifies.trusted]
+/-- The evidence trusts nothing. -/
+theorem trusted : development.trusted (Claim stmts) solutions evidence = ∅ := by
+  decide
 
-/-- The development trusts nothing for realizability. -/
-theorem trustedRealizable : development.trustedRealizable = ∅ := by
-  simp [development, Development.trustedRealizable, Justifies.trusted]
+/-- At each interpretation of the informal statements, the contract solves
+the end-to-end problem: it is adequate, consistent and realizable. -/
+theorem solves (i : Interpretation Sig (Trace Sig)) :
+    endToEnd.solution.SolvesAt endToEnd i :=
+  development.solves solutions (by decide) i
+    (development.holds_of_evidence (Claim stmts) solutions evidence i (by rw [trusted]; simp))
 
 /-- So `endToEnd` is adequate, with no condition: the domain knowledge and
 the contract give the requirements of the mission. -/
 theorem adequate : endToEnd.solution.Adequate (B := Trace Sig) endToEnd :=
-  development.no_trust_is_adequacy Trust trusted
-
-/-- And each level is realizable at each interpretation of the informal
-statements. -/
-theorem realizable (i : Interpretation Sig (Trace Sig)) :
-    system.solution.RealizableAt system i ∧ software.solution.RealizableAt software i := by
-  have h := development.no_trust_is_realizability trustedRealizable i
-  exact ⟨h ⟨system, system.solution⟩ (by simp [development, Development.leafClaims]),
-    h ⟨software, software.solution⟩ (by simp [development, Development.leafClaims])⟩
+  fun i => (solves i).2.1
 
 /-- The platform `M`: what VeriFast assumed about what the program runs
 on. `filter.c` has no latch, so the
@@ -282,13 +316,10 @@ def implementation : Implementation stmts Cert where
 
 /-- The descent satisfies the result of VeriFast, `W`, and the platform. -/
 theorem consistent : ∃ m : M,
-    (∀ t ∈ development.trusted Trust, Models.satisfies m t) ∧
-      (∀ I ∈ [implementation], Models.satisfies m I.result) ∧
-        Holds m stmts (endToEnd.W ∪ (Implementation.platforms [implementation] ∪
-          (endToEnd.solution.S \ Implementation.specifications [implementation]))) := by
-  refine ⟨⟨noInformal, descent⟩, ?_, ?_, ?_⟩
-  · rw [trusted]
-    simp
+    (∀ I ∈ [implementation], Models.satisfies m I.result) ∧
+      Holds m stmts (endToEnd.W ∪ (Implementation.platforms [implementation] ∪
+        (endToEnd.solution.S \ Implementation.specifications [implementation]))) := by
+  refine ⟨⟨noInformal, descent⟩, ?_, ?_⟩
   · intro I hI
     rw [List.mem_singleton.mp hI]
     intro _ _
@@ -311,9 +342,10 @@ theorem consistent : ∃ m : M,
 
 /-- **The reviewed development, with its implementation.** All that a person
 must review is reachable from this object. -/
-def completed : CompletedDevelopment (Trace Sig) Trust J JR Cert system endToEnd
-    endToEnd.solution where
+def completed : CompletedDevelopment (Trace Sig) (Claim stmts) J Cert endToEnd where
   development := development
+  solutions := solutions
+  evidence := evidence
   implementations := [implementation]
   consistent := consistent
 
@@ -334,7 +366,7 @@ theorem final (m : M) (tool : Models.satisfies m (⟨vf⟩ : Trust))
     (hM : Holds m stmts platform) (hW : Holds m stmts (W ∪ {↑Engine.valve})) :
     Holds m stmts system.R :=
   completed.sound m
-    (by change ∀ t ∈ development.trusted Trust, _; rw [trusted]; simp)
+    (by change ∀ t ∈ development.trusted (Claim stmts) solutions evidence, _; rw [trusted]; simp)
     (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)
     (completed_platform ▸ hM)
     (by rw [completed_unimplemented, Finset.union_empty, endToEnd_W]; exact hW)

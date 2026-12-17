@@ -219,24 +219,6 @@ instance : Models (Structure Sig B) (AdequacyClaim stmts) where
   satisfies := fun m a =>
     Holds m stmts (a.problem.W ∪ a.solution.S) -> Holds m stmts a.problem.R
 
-/-- The claim that a problem is realizable. It is true or false at an
-interpretation of the informal statements. -/
-structure RealizabilityClaim (stmts : Table K (Stmt Sig A)) where
-  problem : Problem stmts
-  solution : Solution K
-
-/-- Lean can decide if two claims are the same. -/
-instance : DecidableEq (RealizabilityClaim stmts)
-  | ⟨P, S⟩, ⟨P', S'⟩ =>
-    if hP : P = P' then by
-      subst hP
-      exact if hS : S = S' then isTrue (hS ▸ rfl)
-        else isFalse fun h => hS (RealizabilityClaim.mk.inj h).2
-    else isFalse fun h => hP (congrArg RealizabilityClaim.problem h)
-
-instance : Models (Interpretation Sig B) (RealizabilityClaim stmts) where
-  satisfies := fun i c => c.solution.RealizableAt c.problem i
-
 def Problem.Subproblem (P P' : Problem stmts) :=
     ∀ p,
       (P.phenomenonClass p ∈ envControls -> P'.phenomenonClass p ∈ envControls)
