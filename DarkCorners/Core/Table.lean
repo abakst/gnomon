@@ -55,11 +55,13 @@ sum.
 
 namespace DarkCorners
 
+universe u
+
 /-- A table of `α` with keys in `K`. -/
-abbrev Table (K α : Type) := K → α
+abbrev Table (K : Type) (α : Type u) := K → α
 
 /-- The join of two tables. A key is a key of the first or of the second. -/
-abbrev Table.sum {K₁ K₂ α : Type} (t₁ : Table K₁ α) (t₂ : Table K₂ α) : Table (K₁ ⊕ K₂) α :=
+abbrev Table.sum {K₁ K₂ : Type} {α : Type u} (t₁ : Table K₁ α) (t₂ : Table K₂ α) : Table (K₁ ⊕ K₂) α :=
   Sum.elim t₁ t₂
 
 @[inherit_doc] infixr:30 " ⊕ₜ " => Table.sum
@@ -158,24 +160,24 @@ enumeration that derives `Repr`: `instance : KeyName K := .ofRepr`. -/
 /-! ## Tables of a part -/
 
 /-- `t₁` is a part of `t₂`: a key of `t₁` has the same value in `t₂`. -/
-class Table.Sub {K₁ K₂ α : Type} [KeyIn K₁ K₂] (t₁ : Table K₁ α) (t₂ : Table K₂ α) : Prop where
+class Table.Sub {K₁ K₂ : Type} {α : Type u} [KeyIn K₁ K₂] (t₁ : Table K₁ α) (t₂ : Table K₂ α) : Prop where
   get : ∀ k : K₁, t₂ (KeyIn.lift k) = t₁ k
 
 namespace Table.Sub
 
-instance refl {K α : Type} (t : Table K α) : Table.Sub t t where
+instance refl {K : Type} {α : Type u} (t : Table K α) : Table.Sub t t where
   get := fun _ => rfl
 
-instance left {K₁ K₂ K₃ α : Type} [KeyIn K₁ K₂] (t₁ : Table K₁ α) (t₂ : Table K₂ α)
+instance left {K₁ K₂ K₃ : Type} {α : Type u} [KeyIn K₁ K₂] (t₁ : Table K₁ α) (t₂ : Table K₂ α)
     (t₃ : Table K₃ α) [Table.Sub t₁ t₂] : Table.Sub t₁ (t₂ ⊕ₜ t₃) where
   get := fun k => Table.Sub.get (t₂ := t₂) k
 
-instance right {K₁ K₂ K₃ α : Type} [KeyIn K₁ K₃] (t₁ : Table K₁ α) (t₂ : Table K₂ α)
+instance right {K₁ K₂ K₃ : Type} {α : Type u} [KeyIn K₁ K₃] (t₁ : Table K₁ α) (t₂ : Table K₂ α)
     (t₃ : Table K₃ α) [Table.Sub t₁ t₃] : Table.Sub t₁ (t₂ ⊕ₜ t₃) where
   get := fun k => Table.Sub.get (t₂ := t₃) k
 
 /-- The values of a list of keys of a part are the same in the whole. -/
-theorem map_lift {K₁ K₂ α : Type} [KeyIn K₁ K₂] (t₁ : Table K₁ α) (t₂ : Table K₂ α)
+theorem map_lift {K₁ K₂ : Type} {α : Type u} [KeyIn K₁ K₂] (t₁ : Table K₁ α) (t₂ : Table K₂ α)
     [Table.Sub t₁ t₂] (ks : List K₁) : (ks.map KeyIn.lift).map t₂ = ks.map t₁ := by
   simp [Function.comp_def, Table.Sub.get (t₁ := t₁) (t₂ := t₂)]
 

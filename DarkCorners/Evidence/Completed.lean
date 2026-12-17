@@ -35,18 +35,18 @@ about one behavior, so it does not speak about them.
 open DarkCorners
 
 section
-variable {Sig : Signature} {A : Type} {K : Type} [DecidableEq K]
-variable [Scope Sig A]
-variable {stmts : Table K (Stmt Sig A)}
+variable {ctx : Context} {A : Type} {K : Type} [DecidableEq K]
+variable [Scope ctx.signature A]
+variable {stmts : Table K (Stmt ctx.signature A)}
 
 /-- A development of `result` with its solutions, its evidence, and the
 implementations of its specification. `T` is the type of the items that the
 evidence trusts. -/
-structure CompletedDevelopment (B : Type) [Behavior Sig B] [Models B A]
-    (T : Type) [DecidableEq T] [Models (Interpretation Sig B) T]
-    (J : Justification (Claim stmts)) [Justifies (B := Interpretation Sig B) T J]
+structure CompletedDevelopment (B : Type) [Behavior ctx.signature B] [Models B A]
+    (T : Type) [DecidableEq T] [Models (Interpretation ctx.signature B) T]
+    (J : Justification (Claim stmts)) [Justifies (B := Interpretation ctx.signature B) T J]
     (C : Type) [Certificate K C]
-    (result : Problem stmts) where
+    (result : Problem ctx stmts) where
   /-- The tree of problems and rules. -/
   development : Development B result
   /-- A solution for each open problem. -/
@@ -60,7 +60,7 @@ structure CompletedDevelopment (B : Type) [Behavior Sig B] [Models B A]
   /-- The end-to-end claim is not empty: a behavior satisfies the result of
   each tool, the domain knowledge, the platform, and the part of the
   specification that is not implemented. -/
-  consistent : ∃ m : Structure Sig B,
+  consistent : ∃ m : Structure ctx.signature B,
     (∀ I ∈ implementations, Models.satisfies m I.result) ∧
       Holds m stmts (result.W ∪ (Implementation.platforms implementations ∪
         ((development.solution solutions).S \
@@ -68,11 +68,11 @@ structure CompletedDevelopment (B : Type) [Behavior Sig B] [Models B A]
 
 namespace CompletedDevelopment
 
-variable {B : Type} [Behavior Sig B] [Models B A]
-variable {T : Type} [DecidableEq T] [Models (Interpretation Sig B) T]
-variable {J : Justification (Claim stmts)} [Justifies (B := Interpretation Sig B) T J]
+variable {B : Type} [Behavior ctx.signature B] [Models B A]
+variable {T : Type} [DecidableEq T] [Models (Interpretation ctx.signature B) T]
+variable {J : Justification (Claim stmts)} [Justifies (B := Interpretation ctx.signature B) T J]
 variable {C : Type} [Certificate K C]
-variable {result : Problem stmts}
+variable {result : Problem ctx stmts}
 
 /-- The solution of `result`. -/
 def solution (X : CompletedDevelopment B T J C result) : Solution K :=
@@ -102,7 +102,7 @@ def toolResults (X : CompletedDevelopment B T J C result) : List (ToolResult stm
 
 /-- At each interpretation at which the trusted items are true, the solution
 solves the result. -/
-theorem solves (X : CompletedDevelopment B T J C result) (i : Interpretation Sig B)
+theorem solves (X : CompletedDevelopment B T J C result) (i : Interpretation ctx.signature B)
     (trust : ∀ t ∈ X.trusted, Models.satisfies i t) :
     X.solution.SolvesAt result i :=
   X.development.solves X.solutions X.scope i
@@ -112,7 +112,7 @@ theorem solves (X : CompletedDevelopment B T J C result) (i : Interpretation Sig
 are true, in each behavior that satisfies the result of each tool and the
 platform: the domain knowledge and the part of the specification that is not
 implemented give the requirements. -/
-theorem sound (X : CompletedDevelopment B T J C result) (m : Structure Sig B)
+theorem sound (X : CompletedDevelopment B T J C result) (m : Structure ctx.signature B)
     (trust : ∀ t ∈ X.trusted, Models.satisfies m.interpretation t)
     (tools : ∀ I ∈ X.implementations, Models.satisfies m I.result)
     (hM : Holds m stmts X.platform)

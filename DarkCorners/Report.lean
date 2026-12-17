@@ -241,9 +241,9 @@ instance {T₁ T₂ : Type} [Trusted T₁] [Trusted T₂] : Trusted (T₁ ⊕ T�
     | .inr t₂ => Trusted.json t₂
 
 section
-variable {Sig : Signature} {A : Type} [Scope Sig A] [Render A]
+variable {ctx : Context} {A : Type} [Scope ctx.signature A] [Render A]
 variable {K : Type} [DecidableEq K] [KeyName K]
-variable (stmts : Table K (Stmt Sig A))
+variable (stmts : Table K (Stmt ctx.signature A))
 
 /-- The names of a set of statements. -/
 def names (ks : Finset K) : String :=
@@ -262,13 +262,13 @@ def stmtSection (title : String) (ks : Finset K) : List String :=
 variable {stmts}
 
 /-- A problem with a solution on one line. -/
-def sequent (P : Problem stmts) (S : Solution K) : String :=
+def sequent (P : Problem ctx stmts) (S : Solution K) : String :=
   s!"{names P.W}, {names S.S} ⊢ {names P.R}"
 
 /-- The class of each phenomenon in a problem. -/
-def classesLine (P : Problem stmts) : String :=
-  "phenomena: " ++ ", ".intercalate ((phenomena Sig).map fun p =>
-    s!"{Sig.phenomenonName p} {className (P.phenomenonClass p)}")
+def classesLine (P : Problem ctx stmts) : String :=
+  "phenomena: " ++ ", ".intercalate ((phenomena ctx.signature).map fun p =>
+    s!"{ctx.signature.phenomenonName p} {className (P.phenomenonClass p)}")
 
 /-! ### Parts of a document -/
 
@@ -287,9 +287,9 @@ def stmtsDoc (title subtitle tag : String) (opened : Bool) (ks : Finset K)
     (before ++ if list.isEmpty then [.note empty] else list.map (stmtDoc stmts ""))
 
 /-- The class of each phenomenon in a problem. -/
-def classesDoc (P : Problem stmts) : Doc :=
-  .classes ((phenomena Sig).map fun p =>
-    (Sig.phenomenonName p, className (P.phenomenonClass p)))
+def classesDoc (P : Problem ctx stmts) : Doc :=
+  .classes ((phenomena ctx.signature).map fun p =>
+    (ctx.signature.phenomenonName p, className (P.phenomenonClass p)))
 
 /-! ### JSON -/
 
@@ -305,11 +305,11 @@ variable (stmts) in
 def stmtsJson (ks : List K) : Json :=
   Json.arr (ks.map (stmtJson stmts)).toArray
 
-def problemJson (P : Problem stmts) (S : Solution K) : Json :=
+def problemJson (P : Problem ctx stmts) (S : Solution K) : Json :=
   Json.mkObj [
     ("name", P.name),
-    ("classes", Json.arr ((phenomena Sig).map fun p => Json.mkObj [
-      ("phenomenon", Sig.phenomenonName p),
+    ("classes", Json.arr ((phenomena ctx.signature).map fun p => Json.mkObj [
+      ("phenomenon", ctx.signature.phenomenonName p),
       ("class", className (P.phenomenonClass p))]).toArray),
     ("W", stmtsJson stmts (keys P.W)),
     ("S", stmtsJson stmts (keys S.S)),
@@ -390,17 +390,17 @@ end Report
 `T` is the type of the items that the evidence trusts. -/
 
 section
-variable {Sig : Signature} {A B : Type} [Scope Sig A] [Behavior Sig B] [Models B A]
-variable {K : Type} [DecidableEq K] [KeyName K] {stmts : Table K (Stmt Sig A)}
+variable {ctx : Context} {A B : Type} [Scope ctx.signature A] [Behavior ctx.signature B] [Models B A]
+variable {K : Type} [DecidableEq K] [KeyName K] {stmts : Table K (Stmt ctx.signature A)}
 variable {J : Justification (Claim stmts)}
 variable [Report.Render A] [Report.Described J]
-variable (T : Type) [DecidableEq T] [Models (Interpretation Sig B) T] [Report.Trusted T]
-variable [Justifies (B := Interpretation Sig B) T J]
+variable (T : Type) [DecidableEq T] [Models (Interpretation ctx.signature B) T] [Report.Trusted T]
+variable [Justifies (B := Interpretation ctx.signature B) T J]
 
 namespace Report
 
 /-- A problem with a solution, in full. -/
-def leafLines (P : Problem stmts) (S : Solution K) : List String :=
+def leafLines (P : Problem ctx stmts) (S : Solution K) : List String :=
   [classesLine P] ++ stmtSection stmts "W" P.W ++ stmtSection stmts "S" S.S ++
     stmtSection stmts "R" P.R
 
@@ -409,10 +409,10 @@ that the evidence trusts, and the problem of the claim in full. A problem
 with its solution is in full one time in a node. `shown` has those that the
 node shows before its obligations. -/
 def obligationLines {os : List (Claim stmts)} (e : Evidence J os)
-    (shown : List (Problem stmts × Solution K) := []) : List String :=
+    (shown : List (Problem ctx stmts × Solution K) := []) : List String :=
   (e.toList.foldl
-    (fun (acc : List String × List (Problem stmts × Solution K)) ⟨o, j⟩ =>
-      let trusted := keys (Justifies.trusted (B := Interpretation Sig B) (T := T) j)
+    (fun (acc : List String × List (Problem ctx stmts × Solution K)) ⟨o, j⟩ =>
+      let trusted := keys (Justifies.trusted (B := Interpretation ctx.signature B) (T := T) j)
       let here := (o.problem, o.solution)
       let lines :=
         [s!"{Trusted.name o}: {Described.describe j}", s!"    {sequent o.problem o.solution}"] ++
@@ -432,13 +432,13 @@ def obligationsJson {os : List (Claim stmts)} (e : Evidence J os) : Json :=
       ("name", Trusted.name o),
       ("evidence", Described.json j),
       ("trusted", Json.arr ((keys
-        (Justifies.trusted (B := Interpretation Sig B) (T := T) j)).map
+        (Justifies.trusted (B := Interpretation ctx.signature B) (T := T) j)).map
           Trusted.json).toArray)]).toArray
 
 /-- Each obligation with its name and the items that its evidence trusts. -/
 def obligationUses {os : List (Claim stmts)} (e : Evidence J os) : List (String × List T) :=
   e.toList.map fun ⟨o, j⟩ =>
-    (Trusted.name o, keys (Justifies.trusted (B := Interpretation Sig B) (T := T) j))
+    (Trusted.name o, keys (Justifies.trusted (B := Interpretation ctx.signature B) (T := T) j))
 
 end Report
 
@@ -446,7 +446,7 @@ open Report in
 /-- The tree of a development with its solutions and its evidence. Each node
 has the name of its rule and of its problem, and each obligation with its
 evidence. -/
-def Development.tree {P : Problem stmts} :
+def Development.tree {P : Problem ctx stmts} :
     (D : Development B P) → (s : D.Solutions) → D.Evidence J s → Tree
   | .leaf P _, s, e =>
     .node s!"open {P.name}: {sequent P s}" (leafLines P s ++ obligationLines T e [(P, s)]) []
@@ -458,7 +458,7 @@ def Development.tree {P : Problem stmts} :
 
 open Report Lean in
 /-- The tree of a development as JSON. -/
-def Development.treeJson {P : Problem stmts} :
+def Development.treeJson {P : Problem ctx stmts} :
     (D : Development B P) → (s : D.Solutions) → D.Evidence J s → Json
   | .leaf P _, s, e =>
     Json.mkObj [
@@ -476,7 +476,7 @@ def Development.treeJson {P : Problem stmts} :
 
 /-- The obligations of a development, each with its name and the items that
 its evidence trusts. -/
-def Development.trustUses {P : Problem stmts} :
+def Development.trustUses {P : Problem ctx stmts} :
     (D : Development B P) → (s : D.Solutions) → D.Evidence J s → List (String × List T)
   | .leaf _ _, _, e => Report.obligationUses T e
   | .apply r subs, s, e =>
@@ -487,8 +487,8 @@ omit [KeyName K] [Report.Render A] in
 /-- The levels of a development, from the highest to the lowest: for each
 rule, the problems of its obligations that are not its goal, and then the
 levels of its subproblems. -/
-def Development.levels {P : Problem stmts} :
-    (D : Development B P) → D.Solutions → List (Problem stmts)
+def Development.levels {P : Problem ctx stmts} :
+    (D : Development B P) → D.Solutions → List (Problem ctx stmts)
   | .leaf P _, _ => [P]
   | .apply r subs, s =>
     (((r.obligations fun j => (subs j).solution (s j)).map Claim.problem).eraseDups.filter
@@ -500,14 +500,14 @@ end
 /-! ## The report of a completed development -/
 
 section
-variable {Sig : Signature} {A B : Type} [Scope Sig A] [Behavior Sig B] [Models B A]
-variable {K : Type} [DecidableEq K] [KeyName K] {stmts : Table K (Stmt Sig A)}
+variable {ctx : Context} {A B : Type} [Scope ctx.signature A] [Behavior ctx.signature B] [Models B A]
+variable {K : Type} [DecidableEq K] [KeyName K] {stmts : Table K (Stmt ctx.signature A)}
 variable {J : Justification (Claim stmts)}
 variable [Report.Render A] [Report.Described J]
-variable {T : Type} [DecidableEq T] [Models (Interpretation Sig B) T] [Report.Trusted T]
-variable [Justifies (B := Interpretation Sig B) T J]
+variable {T : Type} [DecidableEq T] [Models (Interpretation ctx.signature B) T] [Report.Trusted T]
+variable [Justifies (B := Interpretation ctx.signature B) T J]
 variable {C : Type} [Certificate K C] [Report.Detailed K C]
-variable {P : Problem stmts}
+variable {P : Problem ctx stmts}
 
 namespace CompletedDevelopment
 
@@ -517,9 +517,9 @@ open Report
 domain knowledge that no higher level has. Each statement of `W` is thus at
 one level only. -/
 def levelKnowledge (X : CompletedDevelopment B T J C P) :
-    List (Problem stmts × Finset K) :=
+    List (Problem ctx stmts × Finset K) :=
   ((X.development.levels X.solutions).foldl
-    (fun (acc : List (Problem stmts × Finset K) × Finset K) L =>
+    (fun (acc : List (Problem ctx stmts × Finset K) × Finset K) L =>
       (acc.1 ++ [(L, L.W \ acc.2)], acc.2 ∪ L.W))
     ([], ∅)).1
 
@@ -561,8 +561,8 @@ def reviewDoc (X : CompletedDevelopment B T J C P) : Doc :=
   let none_ (ds : List Doc) := if ds.isEmpty then [Doc.note "(none)"] else ds
   let model : Doc := .part "Model" "" "" none true (
     [.part "Designations" "" "" none true
-      [.table ((phenomena Sig).map fun p =>
-        (Sig.phenomenonName p, (Sig.designation p).description))],
+      [.table ((phenomena ctx.signature).map fun p =>
+        (ctx.signature.phenomenonName p, (ctx.signature.designation p).description))],
      stmtsDoc stmts "Requirements" "" "R" true P.R] ++
     X.levelKnowledge.map fun (L, W) =>
       stmtsDoc stmts "Environment" L.name "W" true W "(none)" [classesDoc L])

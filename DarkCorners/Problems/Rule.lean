@@ -3,9 +3,9 @@ import DarkCorners.Problems.Basic
 
 open DarkCorners
 
-variable {Sig : Signature} {A : Type} {K : Type} [DecidableEq K]
-variable {B : Type} [Behavior Sig B] [Models B A]
-variable [Scope Sig A]
+variable {ctx : Context} {A : Type} {K : Type} [DecidableEq K]
+variable {B : Type} [Behavior ctx.signature B] [Models B A]
+variable [Scope ctx.signature A]
 
 /-- A rule changes a problem (the goal) into subproblems. It gives a function
 that makes a solution of the goal from solutions of the subproblems.
@@ -18,37 +18,37 @@ obligation.
 `solvesAt` is at one interpretation `i`: if the obligations are true at `i`
 and each solution solves its subproblem at `i`, then the combined solution
 solves the goal at `i`. -/
-structure Rule (O : Type) [Models (Interpretation Sig B) O] (stmts : Table K (Stmt Sig A)) where
+structure Rule (O : Type) [Models (Interpretation ctx.signature B) O] (stmts : Table K (Stmt ctx.signature A)) where
   /-- The name of the reasoning step, for example "cut". -/
   name : String
-  goal : Problem stmts
+  goal : Problem ctx stmts
   arity : Nat
-  subproblem : Fin arity -> Problem stmts
+  subproblem : Fin arity -> Problem ctx stmts
   combine : (Fin arity -> Solution K) -> Solution K
   obligations : (Fin arity -> Solution K) -> List O
   solvesAt :
-    ∀ (i : Interpretation Sig B) (S : Fin arity -> Solution K),
+    ∀ (i : Interpretation ctx.signature B) (S : Fin arity -> Solution K),
       (∀ o ∈ obligations S, Models.satisfies i o) ->
       (∀ j, Solution.SolvesAt (S j) (subproblem j) i) ->
       Solution.SolvesAt (combine S) goal i
 
 /-- The claims that a development uses as obligations. Each claim is about a
 problem and a solution. -/
-inductive Claim (stmts : Table K (Stmt Sig A)) where
+inductive Claim (stmts : Table K (Stmt ctx.signature A)) where
   /-- In each behavior, `W` and `S` give `R`. -/
-  | adequate (P : Problem stmts) (S : Solution K)
+  | adequate (P : Problem ctx stmts) (S : Solution K)
   /-- `W` and `S` can be true together. -/
-  | consistent (P : Problem stmts) (S : Solution K)
+  | consistent (P : Problem ctx stmts) (S : Solution K)
   /-- The machine can satisfy `S`, and it cannot make `W` false. -/
-  | realizable (P : Problem stmts) (S : Solution K)
+  | realizable (P : Problem ctx stmts) (S : Solution K)
   /-- The machine cannot make `W` false. This is the second part of
   `realizable`. -/
-  | envFeasible (P : Problem stmts) (S : Solution K)
+  | envFeasible (P : Problem ctx stmts) (S : Solution K)
 
-variable {stmts : Table K (Stmt Sig A)}
+variable {stmts : Table K (Stmt ctx.signature A)}
 
 /-- The problem of a claim. -/
-def Claim.problem : Claim stmts -> Problem stmts
+def Claim.problem : Claim stmts -> Problem ctx stmts
   | adequate P _ | consistent P _ | realizable P _ | envFeasible P _ => P
 
 /-- The solution of a claim. -/
@@ -68,19 +68,19 @@ instance : DecidableEq (Claim stmts) := fun c d =>
      fun h => h ▸ ⟨rfl, rfl, rfl⟩⟩
 
 /-- The meaning of a claim at the interpretation `i`. -/
-def Claim.holdsAt (i : Interpretation Sig B) : Claim stmts -> Prop
+def Claim.holdsAt (i : Interpretation ctx.signature B) : Claim stmts -> Prop
   | adequate P S => S.AdequateAt P i
   | consistent P S => S.ConsistentAt P i
   | realizable P S => S.RealizableAt P i
   | envFeasible P S =>
-      ∀ b, Holds (⟨i, b⟩ : Structure Sig B) stmts P.W -> S.EnvFeasibleAt P i b
+      ∀ b, Holds (⟨i, b⟩ : Structure ctx.signature B) stmts P.W -> S.EnvFeasibleAt P i b
 
-instance : Models (Interpretation Sig B) (Claim stmts) where
+instance : Models (Interpretation ctx.signature B) (Claim stmts) where
   satisfies := Claim.holdsAt
 
 /-- The solution of the higher problem of a cut: the requirements of the
 lower problem. -/
-def Problem.cutOn (H L : Problem stmts) : Solution K := ⟨H.name, L.R⟩
+def Problem.cutOn (H L : Problem ctx stmts) : Solution K := ⟨H.name, L.R⟩
 
 /-- The cut as a rule: a progression of the requirements.
 
@@ -100,7 +100,7 @@ of `L`. The obligations are:
 
 `L` alone does not give the last two: the domain knowledge of the two levels
 can be about the same hidden phenomena. -/
-def Rule.cut (name : String) (H L : Problem stmts) (inward : H.Subproblem L) :
+def Rule.cut (name : String) (H L : Problem ctx stmts) (inward : H.Subproblem L) :
     Rule (B := B) (Claim stmts) stmts where
   name := "cut"
   goal := Problem.cut name H L inward
@@ -117,7 +117,7 @@ def Rule.cut (name : String) (H L : Problem stmts) (inward : H.Subproblem L) :
     have hH : (H.cutOn L).AdequateAt H i := side (.adequate H (H.cutOn L)) (by simp)
     have consistent : (S 0).ConsistentAt (Problem.cut name H L inward) i :=
       side (.consistent (Problem.cut name H L inward) (S 0)) (by simp)
-    have envFeasible : ∀ b, Holds (⟨i, b⟩ : Structure Sig B) stmts (H.W ∪ L.W) ->
+    have envFeasible : ∀ b, Holds (⟨i, b⟩ : Structure ctx.signature B) stmts (H.W ∪ L.W) ->
         (S 0).EnvFeasibleAt (Problem.cut name H L inward) i b :=
       side (.envFeasible (Problem.cut name H L inward) (S 0)) (by simp)
     refine ⟨hL.1, ?_, consistent, fun b hW => ⟨?_, envFeasible b hW⟩⟩

@@ -73,60 +73,60 @@ theorem mem_unionOver {ι T : Type} [DecidableEq T] {l : List ι} {f : ι -> Fin
 /-! ## Developments -/
 
 section
-variable {Sig : Signature} {A : Type} [Scope Sig A] {K : Type} [DecidableEq K]
-variable {stmts : Table K (Stmt Sig A)}
-variable {B : Type} [Behavior Sig B] [Models B A]
+variable {ctx : Context} {A : Type} [Scope ctx.signature A] {K : Type} [DecidableEq K]
+variable {stmts : Table K (Stmt ctx.signature A)}
+variable {B : Type} [Behavior ctx.signature B] [Models B A]
 
 variable (B) in
 /-- A development of the problem `P`, over behaviors of the type `B`. -/
-inductive Development : Problem stmts -> Type where
+inductive Development : Problem ctx stmts -> Type where
   /-- An open problem. It is not vacuous: `W` alone does not give `R`. -/
-  | leaf (P : Problem stmts) (nonvacuous : P.NonVacuous (B := B)) : Development P
+  | leaf (P : Problem ctx stmts) (nonvacuous : P.NonVacuous (B := B)) : Development P
   /-- One use of a rule, with a development for each subproblem. -/
   | apply (r : Rule (B := B) (Claim stmts) stmts)
       (subs : ∀ j, Development (r.subproblem j)) : Development r.goal
 
 /-- A cut of `H` and `L`, with a development of `L`. -/
-def Development.cut (name : String) (H L : Problem stmts) (inward : H.Subproblem L)
+def Development.cut (name : String) (H L : Problem ctx stmts) (inward : H.Subproblem L)
     (D : Development B L) : Development B (Problem.cut name H L inward) :=
   .apply (Rule.cut name H L inward) (fun _ => D)
 
 /-- The open problems of a development. -/
-def Development.leaves {P : Problem stmts} : Development B P -> List (Problem stmts)
+def Development.leaves {P : Problem ctx stmts} : Development B P -> List (Problem ctx stmts)
   | .leaf P _ => [P]
   | .apply r subs => (List.finRange r.arity).flatMap fun j => (subs j).leaves
 
 /-- A solution for each open problem of a development. -/
-def Development.Solutions {P : Problem stmts} : Development B P -> Type
+def Development.Solutions {P : Problem ctx stmts} : Development B P -> Type
   | .leaf _ _ => Solution K
   | .apply r subs => ∀ j : Fin r.arity, (subs j).Solutions
 
 /-- The solution of the problem of a development: each rule combines the
 solutions of its subproblems. -/
-def Development.solution {P : Problem stmts} : (D : Development B P) -> D.Solutions -> Solution K
+def Development.solution {P : Problem ctx stmts} : (D : Development B P) -> D.Solutions -> Solution K
   | .leaf _ _, s => s
   | .apply r subs, s => r.combine fun j => (subs j).solution (s j)
 
 /-- Each solution is in the scope of its open problem. Lean can decide it. -/
-def Development.ScopeOK {P : Problem stmts} : (D : Development B P) -> D.Solutions -> Prop
+def Development.ScopeOK {P : Problem ctx stmts} : (D : Development B P) -> D.Solutions -> Prop
   | .leaf P _, s => Solution.ScopeOK P s
   | .apply _ subs, s => ∀ j, (subs j).ScopeOK (s j)
 
 /-- The claims about an open problem with a solution. -/
-def Claim.ofLeaf (P : Problem stmts) (S : Solution K) : List (Claim stmts) :=
+def Claim.ofLeaf (P : Problem ctx stmts) (S : Solution K) : List (Claim stmts) :=
   [.adequate P S, .consistent P S, .realizable P S]
 
 /-- Each obligation of a development is true at the interpretation `i`: the
 claims about each open problem, and the obligations of each rule. -/
-def Development.Holds {P : Problem stmts} :
-    (D : Development B P) -> D.Solutions -> Interpretation Sig B -> Prop
+def Development.Holds {P : Problem ctx stmts} :
+    (D : Development B P) -> D.Solutions -> Interpretation ctx.signature B -> Prop
   | .leaf P _, s, i => ∀ o ∈ Claim.ofLeaf P s, Models.satisfies i o
   | .apply r subs, s, i =>
     (∀ o ∈ r.obligations (fun j => (subs j).solution (s j)), Models.satisfies i o) ∧
       ∀ j, (subs j).Holds (s j) i
 
 /-- Evidence for each obligation of a development. -/
-def Development.Evidence (J : Justification (Claim stmts)) {P : Problem stmts} :
+def Development.Evidence (J : Justification (Claim stmts)) {P : Problem ctx stmts} :
     (D : Development B P) -> D.Solutions -> Type
   | .leaf P _, s => _root_.Evidence J (Claim.ofLeaf P s)
   | .apply r subs, s =>
@@ -134,7 +134,7 @@ def Development.Evidence (J : Justification (Claim stmts)) {P : Problem stmts} :
       ∀ j, (subs j).Evidence J (s j)
 
 /-- Evidence for an open problem. -/
-def Development.Evidence.leaf {J : Justification (Claim stmts)} {P : Problem stmts}
+def Development.Evidence.leaf {J : Justification (Claim stmts)} {P : Problem ctx stmts}
     {S : Solution K}
     (adequate : J (.adequate P S)) (consistent : J (.consistent P S))
     (realizable : J (.realizable P S)) : _root_.Evidence J (Claim.ofLeaf P S) :=
@@ -143,7 +143,7 @@ def Development.Evidence.leaf {J : Justification (Claim stmts)} {P : Problem stm
 /-- Evidence for a cut: for its three obligations, and for the development
 below it. -/
 def Development.Evidence.cut {J : Justification (Claim stmts)} {name : String}
-    {H L : Problem stmts} {inward : H.Subproblem L} {D : Development B L} {s : D.Solutions}
+    {H L : Problem ctx stmts} {inward : H.Subproblem L} {D : Development B L} {s : D.Solutions}
     (adequate : J (.adequate H (H.cutOn L)))
     (consistent : J (.consistent (Problem.cut name H L inward) (D.solution s)))
     (envFeasible : J (.envFeasible (Problem.cut name H L inward) (D.solution s)))
@@ -153,9 +153,9 @@ def Development.Evidence.cut {J : Justification (Claim stmts)} {name : String}
 
 /-- The items of the type `T` that the evidence trusts. With proofs in Lean
 only, the set is empty. -/
-def Development.trusted (T : Type) [DecidableEq T] [Models (Interpretation Sig B) T]
-    {J : Justification (Claim stmts)} [Justifies (B := Interpretation Sig B) T J]
-    {P : Problem stmts} : (D : Development B P) -> (s : D.Solutions) -> D.Evidence J s -> Finset T
+def Development.trusted (T : Type) [DecidableEq T] [Models (Interpretation ctx.signature B) T]
+    {J : Justification (Claim stmts)} [Justifies (B := Interpretation ctx.signature B) T J]
+    {P : Problem ctx stmts} : (D : Development B P) -> (s : D.Solutions) -> D.Evidence J s -> Finset T
   | .leaf _ _, _, e => _root_.Evidence.trusted T e
   | .apply r subs, s, e =>
     _root_.Evidence.trusted T e.1 ∪
