@@ -82,8 +82,10 @@ structure Problem (stmts : Table K (Stmt Sig A)) where
   phenomenonClass : Sig.Phenomenon -> Class
   W_scope :
     ∀ k ∈ W, ∀ p ∈ (Scope.scope (stmts k) : PhenSet Sig), phenomenonClass p ∈ envReads
+    := by decide
   R_scope :
     ∀ k ∈ R, ∀ p ∈ (Scope.scope (stmts k) : PhenSet Sig), phenomenonClass p ∈ envReads
+    := by decide
 
 structure Solution K where
   name : String

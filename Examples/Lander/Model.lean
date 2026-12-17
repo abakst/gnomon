@@ -512,8 +512,6 @@ def system : Problem stmts where
   W := W
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
   phenomenonClass := systemClass
-  W_scope := by decide
-  R_scope := by decide
 
 /-- The specification of `system`. -/
 def system.solution : Solution K where
@@ -527,8 +525,6 @@ def software : Problem stmts where
   W := {↑Engine.valve}
   R := {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading}
   phenomenonClass := softwareClass
-  W_scope := by decide
-  R_scope := by decide
 
 /-- The specification of `software`. -/
 def software.solution : Solution K where
@@ -567,8 +563,6 @@ def system : Problem stmts where
   W := W
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
   phenomenonClass := systemClass
-  W_scope := by decide
-  R_scope := by decide
 
 /-- The specification of `system`. -/
 def system.solution : Solution K where
@@ -582,8 +576,6 @@ def software : Problem stmts where
   W := {↑Engine.valve}
   R := {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading}
   phenomenonClass := softwareClass
-  W_scope := by decide
-  R_scope := by decide
 
 /-- The specification of `software`. -/
 def software.solution : Solution K where
@@ -624,8 +616,6 @@ def latchReviewed : Problem stmts where
   W := Reviewed.W
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
   phenomenonClass := systemClass
-  W_scope := by decide
-  R_scope := by decide
 
 /-- The specification of `latchReviewed`. -/
 def latchReviewed.solution : Solution K where
@@ -638,8 +628,6 @@ def filterNaive : Problem stmts where
   W := Naive.W
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
   phenomenonClass := systemClass
-  W_scope := by decide
-  R_scope := by decide
 
 /-- The specification of `filterNaive`. -/
 def filterNaive.solution : Solution K where
