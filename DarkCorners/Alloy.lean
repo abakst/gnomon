@@ -304,6 +304,22 @@ def statements (stmts : Table K (Stmt Sig A)) (title : String) (ks : Finset K)
   let ks := Report.keys ks
   moduleText stmts title ks [] [⟨"run", "all_true", conj ks⟩] bounds
 
+/-- The difference of two sets of statements as an Alloy module, with two
+commands. `only_first` looks for a behavior that the first set permits and
+the second set does not. `only_second` is the reverse. `first` and `second`
+are the names of the two predicates. -/
+def difference (stmts : Table K (Stmt Sig A)) (title : String)
+    (first second : String) (ks₁ ks₂ : Finset K) (bounds : Bounds := {}) :
+    Except String String :=
+  let l₁ := Report.keys ks₁
+  let l₂ := Report.keys ks₂
+  let p₁ := sanitize first
+  let p₂ := sanitize second
+  moduleText stmts title (l₁ ++ l₂).eraseDups
+    [s!"pred {p₁} \{ {conj l₁} }", s!"pred {p₂} \{ {conj l₂} }"]
+    [⟨"run", s!"only_{p₁}", s!"{p₁} and not {p₂}"⟩,
+     ⟨"run", s!"only_{p₂}", s!"{p₂} and not {p₁}"⟩] bounds
+
 /-- A problem with a solution as an Alloy module, with three commands: `consistent`,
 `nonvacuous` and `adequate`. -/
 def problem {ctx : Context} {A : Type} [Scope ctx.signature A] [Report.Render A]
@@ -318,6 +334,25 @@ def problem {ctx : Context} {A : Type} [Scope ctx.signature A] [Report.Render A]
     [⟨"run", "consistent", "W and S"⟩,
      ⟨"run", "nonvacuous", "W and not R"⟩,
      ⟨"check", "adequate", "(W and S) implies R"⟩] bounds
+
+/-- The statements of `W` that a solution needs, as an Alloy module. The
+command `adequate` is the check with all of `W`. For each statement `w` of
+`W`, the command `needs_w` is the check without `w`: a counterexample shows
+that the solution needs `w`. No counterexample shows nothing outside the
+bounds. -/
+def dependence {ctx : Context} {A : Type} [Scope ctx.signature A] [Report.Render A]
+    [Typed ctx.signature] {stmts : Table K (Stmt ctx.signature A)}
+    (P : Problem ctx stmts) (Sol : Solution K)
+    (bounds : Bounds := {}) : Except String String :=
+  let W := Report.keys P.W
+  let S := Report.keys Sol.S
+  let R := Report.keys P.R
+  moduleText stmts s!"What the solution of {P.name} needs of W" (W ++ S ++ R).eraseDups
+    [s!"pred S \{ {conj S} }", s!"pred R \{ {conj R} }"]
+    (⟨"check", "adequate", s!"({conj W} and S) implies R"⟩ ::
+      W.map fun w =>
+        ⟨"check", s!"needs_{sanitize (KeyName.name w)}",
+          s!"({conj (W.filter (· ≠ w))} and S) implies R"⟩) bounds
 
 end
 

@@ -22,6 +22,12 @@ What to look for:
   legs. `test_reviewed.als`: a behavior satisfies the reviewed `W` and the
   test.
 
+- `naive_vs_reviewed.als`: `only_reviewed` gives a behavior that the reviewed
+  `W` permits and the naive `W` does not: a report of the sensor while the
+  legs deploy, without contact. `only_naive` gives the reverse.
+- `needs_….als`: for each statement `w` of `W`, the command `needs_w` checks
+  adequacy without `w`. A counterexample shows that the design needs `w`.
+
 The modules are a tool to look at behaviors. They are not evidence.
 -/
 
@@ -44,7 +50,13 @@ def main (args : List String) : IO UInt32 := do
     [("test_naive", Alloy.statements stmts "The naive W and the test of the legs"
         (Naive.W ∪ {↑Observation.deploy_test})),
      ("test_reviewed", Alloy.statements stmts "The reviewed W and the test of the legs"
-        (Reviewed.W ∪ {↑Observation.deploy_test}))]
+        (Reviewed.W ∪ {↑Observation.deploy_test})),
+     ("naive_vs_reviewed", Alloy.difference stmts "The naive W and the reviewed W"
+        "naive" "reviewed" Naive.W Reviewed.W)] ++
+    [(Naive.system, Naive.system.solution),
+     (Candidate.filterNaive, Candidate.filterNaive.solution),
+     (Reviewed.system, Reviewed.system.solution)].map (fun (P, S) =>
+      (s!"needs_{P.name}", Alloy.dependence (ctx := ctx) P S))
   for (name, m) in modules do
     match m with
     | .ok text =>
