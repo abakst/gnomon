@@ -47,6 +47,9 @@
   section.top { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
     padding: 8px 12px 8px 22px; margin: 12px 0; }
 
+  .diagram { --diagram-bg: var(--panel); overflow-x: auto; padding: 6px 0; }
+  .diagram svg { display: block; max-width: 100%; height: auto; }
+
   .kind { font-weight: 600; }
   .kind + .name { margin-left: 6px; }
   .seq { color: var(--muted); font-size: 13px; margin-left: 6px; }
@@ -416,6 +419,12 @@ function doc(n, depth) {
     return table;
   }
   if (n.t === "classes") return classes({ classes: n.items });
+  if (n.t === "diagram") {
+    // The report has the picture. It is made by the report, not by a person.
+    const d = el("div", "diagram");
+    d.innerHTML = n.svg;
+    return d;
+  }
   if (n.t === "widget") return widget(n);
   return el("pre", "formula", JSON.stringify(n, null, 2));
 }
@@ -431,8 +440,8 @@ function render(report) {
 
 // ---- loading ----
 function show(report) {
-  if (!report || report.schema !== "dark-corners-report/7") {
-    alert("This file is not a report with the schema dark-corners-report/7.");
+  if (!report || report.schema !== "dark-corners-report/8") {
+    alert("This file is not a report with the schema dark-corners-report/8.");
     return;
   }
   render(report);

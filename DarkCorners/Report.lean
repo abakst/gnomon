@@ -4,6 +4,7 @@ import DarkCorners.Evidence
 import DarkCorners.Trace
 import DarkCorners.ContractVerifier
 import Lean.Data.Json
+import DarkCorners.Report.Diagram
 
 /-!
 # Reports
@@ -17,6 +18,9 @@ parts. Two functions show it, and they add no words:
   which shows it with levels that open and close.
 
 So a change of the report is one change, in `doc`, and the two forms get it.
+
+A diagram (`Report.Diagram`) is a graph. The text form has its edges, and the
+JSON has a picture of it in SVG, which the viewer shows as it is.
 
 Three parts of a document are widgets: a trusted item, the readings of a
 certificate, and the tree of the development. A widget has its text form and
@@ -106,6 +110,8 @@ inductive Doc where
   /-- A part that the viewer shows with its own code: `kind` selects the
   code, `lines` is the text form, and `data` is what the viewer gets. -/
   | widget (kind : String) (lines : List String) (data : Json)
+  /-- A picture of a graph. The text form has its edges. -/
+  | diagram (d : Diagram)
 
 /-- A document as lines of text. A part at depth 0, 1 or 2 has an empty line
 before it. -/
@@ -122,6 +128,7 @@ partial def Doc.lines (depth : Nat) : Doc → List String
   | .classes items =>
     ["phenomena: " ++ ", ".intercalate (items.map fun (p, c) => s!"{p} {c}")]
   | .widget _ lines _ => lines
+  | .diagram d => d.lines
 
 /-- A document as JSON. The field `t` has the kind of the part. -/
 partial def Doc.json : Doc → Json
@@ -142,6 +149,7 @@ partial def Doc.json : Doc → Json
       ("items", Json.arr (items.map fun (p, c) =>
         Json.mkObj [("phenomenon", p), ("class", c)]).toArray)]
   | .widget kind _ data => Json.mkObj [("t", "widget"), ("kind", kind), ("data", data)]
+  | .diagram d => d.json.mergeObj (Json.mkObj [("t", "diagram")])
 
 /-! ## Parts of a report -/
 
@@ -293,6 +301,49 @@ def interfaceRows (ctx : Context) : List (String × String) :=
   ctx.interfaces.map fun I =>
     (" — ".intercalate ((keys I.domains).map KeyName.name),
       ", ".intercalate ((keys I.phenomena).map fun p => ctx.signature.phenomenonName p))
+
+/-- The context as a diagram, in the notation of problem frames. Each domain
+is a box, and a domain of `machine` has two lines on its left side. Each
+interface is a line with its phenomena: `d!p` says that the domain `d`
+controls `p`. If `requirement` has a set of phenomena, the diagram has an
+oval for the requirement, with a dashed line to each domain that has one of
+those phenomena. -/
+def contextDiagram (ctx : Context) (machine : Finset ctx.Dom)
+    (requirement : Option (PhenSet ctx.signature)) : Diagram :=
+  let short (p : ctx.Phenomenon) : String := (ctx.domain p.1).phenomenonName p.2
+  let domains : List Diagram.Node := (keys (Finset.univ : Finset ctx.Dom)).map fun d =>
+    { id := KeyName.name d, label := KeyName.name d,
+      shape := if d ∈ machine then .striped else .box }
+  let interfaces : List (List Diagram.Node × List Diagram.Edge) :=
+    ctx.interfaces.zipIdx.map fun (I, i) =>
+      let labels := (keys I.phenomena).map fun p => s!"{KeyName.name p.1}!{short p}"
+      match (keys I.domains).map KeyName.name with
+      | [a, b] => ([], [{ source := a, target := b, labels := labels }])
+      | ds =>
+        -- An interface of three domains or more has a point in the middle.
+        let id := s!"interface {i}"
+        ([{ id := id, label := "", shape := .point }],
+          ds.zipIdx.map fun (d, j) =>
+            { source := d, target := id, labels := if j = 0 then labels else [] })
+  let reads : List (List Diagram.Node × List Diagram.Edge) :=
+    match requirement with
+    | none => []
+    | some scope =>
+      let ps := keys scope
+      [([{ id := "requirement", label := "requirement", shape := .oval }],
+        (keys (Finset.univ : Finset ctx.Dom)).filterMap fun d =>
+          match ps.filter fun p => p.1 = d with
+          | [] => none
+          | here => some { source := KeyName.name d, target := "requirement",
+                           labels := here.map short, dashed := true, ranks := false })]
+  let parts := interfaces ++ reads
+  { nodes := domains ++ parts.flatMap (·.1), edges := parts.flatMap (·.2) }
+
+/-- The diagram of a problem: the context with the machine of the problem,
+and the requirement with the phenomena that it reads. -/
+def problemDiagram (P : Problem ctx stmts) : Diagram :=
+  contextDiagram ctx P.machine
+    (some ((keys P.R).foldl (fun s k => s ∪ Scope.scope (stmts k)) ∅))
 
 /-- The class of each phenomenon in a problem. -/
 def classesLine (P : Problem ctx stmts) : String :=
@@ -591,13 +642,15 @@ def reviewDoc (X : CompletedDevelopment B T J C P) : Doc :=
   let none_ (ds : List Doc) := if ds.isEmpty then [Doc.note "(none)"] else ds
   let model : Doc := .part "Model" "" "" none true (
     [.part "Context" "" "" none true [
+       .part "Diagram" "" "" none true [.diagram (contextDiagram ctx ∅ none)],
        domainsDoc ctx,
        .part "Interfaces" "" "" (some (interfaceRows ctx).length) true
          [.table (interfaceRows ctx)]],
      stmtsDoc stmts "Requirements" "" "R" true P.R] ++
     X.levelKnowledge.map fun (L, W) =>
       stmtsDoc stmts "Environment" L.name "W" true W "(none)"
-        [.note (machineLine L), classesDoc L])
+        [.note (machineLine L), classesDoc L,
+         .part "Diagram" "" "" none true [.diagram (problemDiagram L)]])
   let specification : Doc := .part "Specification" "" "S" (some (keys X.solution.S).length) true (
     (X.implementations.map fun I => stmtsDoc stmts I.program "" "" true I.specification) ++
     (if (keys X.unimplemented).isEmpty then []
@@ -634,7 +687,7 @@ open Lean in
 /-- A completed development as JSON, for `viewer/index.html`. -/
 def reportJson (X : CompletedDevelopment B T J C P) (title : String) : Json :=
   Json.mkObj [
-    ("schema", "dark-corners-report/7"),
+    ("schema", "dark-corners-report/8"),
     ("title", title),
     ("body", Json.arr (X.doc.map Doc.json).toArray)]
 
