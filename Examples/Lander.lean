@@ -70,14 +70,6 @@ abbrev endToEnd : Problem ctx stmts := Problem.cut "naive" system software inwar
 /-- The specification of the end-to-end problem: the contract of `step`. -/
 abbrev endToEnd.solution : Solution K := software.solution
 
-/-- The domain knowledge of the two levels and the contract can be true
-together: the calm satisfies them. -/
-theorem endToEnd_consistent (i : Interpretation Sig (Trace Sig)) :
-    endToEnd.solution.ConsistentAt endToEnd i := by
-  have part : endToEnd.W ∪ endToEnd.solution.S ⊆ W ∪ (software.W ∪ software.solution.S) := by
-    decide
-  exact ⟨calm, Holds.mono part ((holds_union _ _ _ _).mpr ⟨(naiveW_iff _).mpr naive_calm, naive_software_calm i⟩)⟩
-
 /-- The machine cannot make the domain knowledge of the two levels false: the
 domain knowledge of `system` does not read the engines, and the valve follows
 each command. -/
@@ -98,10 +90,9 @@ def solutions : development.Solutions := fun _ => software.solution
 /-- The evidence: each obligation has a proof in Lean. -/
 def evidence : development.Evidence J solutions :=
   Development.Evidence.cut
-    (ByProof.ofAdequate naive_system_adequate) ⟨endToEnd_consistent⟩ ⟨endToEnd_envFeasible⟩
+    (ByProof.ofAdequate naive_system_adequate) ⟨endToEnd_envFeasible⟩
     (Development.Evidence.leaf
       (ByProof.ofAdequate naive_software_adequate)
-      ⟨naive_software_consistent⟩
       ⟨naive_software_realizable⟩)
 
 theorem refines : endToEnd.Refines system :=
@@ -117,7 +108,7 @@ theorem trusted : development.trusted (Claim stmts) solutions evidence = ∅ := 
   decide
 
 /-- At each interpretation of the informal statements, the contract solves
-the end-to-end problem: it is adequate, consistent and realizable. -/
+the end-to-end problem: it is in scope, adequate and realizable. -/
 theorem solves (i : Interpretation Sig (Trace Sig)) :
     endToEnd.solution.SolvesAt endToEnd i :=
   development.solves solutions (by decide) i
@@ -236,14 +227,6 @@ abbrev endToEnd : Problem ctx stmts := Problem.cut "reviewed" system software in
 /-- The specification of the end-to-end problem: the contract of `step`. -/
 abbrev endToEnd.solution : Solution K := software.solution
 
-/-- The domain knowledge of the two levels and the contract can be true
-together: the descent satisfies them. -/
-theorem endToEnd_consistent (i : Interpretation Sig (Trace Sig)) :
-    endToEnd.solution.ConsistentAt endToEnd i := by
-  have part : endToEnd.W ∪ endToEnd.solution.S ⊆ W ∪ (software.W ∪ software.solution.S) := by
-    decide
-  exact ⟨descent, Holds.mono part ((holds_union _ _ _ _).mpr ⟨(reviewedW_iff _).mpr reviewed_descent, reviewed_software_descent i⟩)⟩
-
 /-- The machine cannot make the domain knowledge of the two levels false: the
 domain knowledge of `system` does not read the engines, and the valve follows
 each command. -/
@@ -264,10 +247,9 @@ def solutions : development.Solutions := fun _ => software.solution
 /-- The evidence: each obligation has a proof in Lean. -/
 def evidence : development.Evidence J solutions :=
   Development.Evidence.cut
-    (ByProof.ofAdequate reviewed_system_adequate) ⟨endToEnd_consistent⟩ ⟨endToEnd_envFeasible⟩
+    (ByProof.ofAdequate reviewed_system_adequate) ⟨endToEnd_envFeasible⟩
     (Development.Evidence.leaf
       (ByProof.ofAdequate reviewed_software_adequate)
-      ⟨reviewed_software_consistent⟩
       ⟨reviewed_software_realizable⟩)
 
 theorem refines : endToEnd.Refines system :=
@@ -283,7 +265,7 @@ theorem trusted : development.trusted (Claim stmts) solutions evidence = ∅ := 
   decide
 
 /-- At each interpretation of the informal statements, the contract solves
-the end-to-end problem: it is adequate, consistent and realizable. -/
+the end-to-end problem: it is in scope, adequate and realizable. -/
 theorem solves (i : Interpretation Sig (Trace Sig)) :
     endToEnd.solution.SolvesAt endToEnd i :=
   development.solves solutions (by decide) i

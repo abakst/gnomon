@@ -41,18 +41,6 @@ informal statements. -/
 abbrev J : Justification (Claim stmts) :=
   fun c => ByProof (Interpretation Sig (Trace Sig)) c
 
-/-- The domain knowledge of the two levels and the statements of the program
-can be true together: the happy run satisfies them. -/
-theorem endToEnd_consistent (i : Interpretation Sig (Trace Sig)) :
-    endToEnd.solution.ConsistentAt endToEnd i := by
-  have hSys := (run_iff ⟨i, happy⟩).mpr happy_run
-  rw [holds_union] at hSys
-  have part : endToEnd.W ∪ endToEnd.solution.S ⊆
-      system.W ∪ (program.W ∪ program.solution.S) := by
-    decide
-  exact ⟨happy, Holds.mono part ((holds_union _ _ _ _).mpr
-    ⟨hSys.1, (exec_iff ⟨i, happy⟩).mpr happy_exec⟩)⟩
-
 /-- The machine cannot make the domain knowledge of the two levels false. -/
 theorem endToEnd_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
     (hW : Holds (⟨i, b⟩ : Structure Sig (Trace Sig)) stmts endToEnd.W) :
@@ -70,10 +58,9 @@ def solutions : development.Solutions := fun _ => program.solution
 /-- The evidence: each obligation has a proof in Lean. -/
 def evidence : development.Evidence J solutions :=
   Development.Evidence.cut
-    (ByProof.ofAdequate system_adequate) ⟨endToEnd_consistent⟩ ⟨endToEnd_envFeasible⟩
+    (ByProof.ofAdequate system_adequate) ⟨endToEnd_envFeasible⟩
     (Development.Evidence.leaf
       (ByProof.ofAdequate program_adequate)
-      ⟨program_consistent⟩
       ⟨program_realizable⟩)
 
 /-- The end-to-end problem refines `system`: the same requirements, the domain
@@ -92,7 +79,7 @@ theorem trusted : development.trusted (Claim stmts) solutions evidence = ∅ := 
   decide
 
 /-- At each interpretation of the informal statements, the statements of the
-program solve the end-to-end problem: they are adequate, consistent and
+program solve the end-to-end problem: they are in scope, adequate and
 realizable. -/
 theorem solves (i : Interpretation Sig (Trace Sig)) :
     endToEnd.solution.SolvesAt endToEnd i :=

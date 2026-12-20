@@ -427,7 +427,6 @@ instance {C : Type} [Certificate K C] : Trusted (ToolResult stmts C) where
 /-- The name of the kind of a claim. -/
 def claimKind : Claim stmts → String
   | .adequate _ _ => "adequate"
-  | .consistent _ _ => "consistent"
   | .realizable _ _ => "realizable"
   | .envFeasible _ _ => "environment feasible"
 
@@ -621,7 +620,8 @@ private def listDoc (title tag : String) (items : List String) : Doc :=
 
 /-- The end-to-end claim, by name: the five artifacts of the reference model
 (`W, S ⊢ R` and `M, P ⊢ S`), and what is trusted. A statement of the
-specification that no program implements has the mark "(no program)". -/
+specification that no program implements has the mark "(no program)".
+"Not empty" is the field `consistent`: it is always a proof in Lean. -/
 def claimDoc (X : CompletedDevelopment B T J C P) : Doc :=
   let trusted : List String :=
     (X.implementations.map fun I => Trusted.name I.result) ++
@@ -633,6 +633,8 @@ def claimDoc (X : CompletedDevelopment B T J C P) : Doc :=
       if k ∈ X.unimplemented then s!"{KeyName.name k} (no program)" else KeyName.name k),
     listDoc "Program" "" (X.implementations.map (·.program)),
     namesDoc "Platform" "" X.platform,
+    .part "Not empty" "" "" none true
+      [.note "proof in Lean: one behavior satisfies the result of each tool, the environment, the platform, and the part of the specification that has no program"],
     .part "Trusted" "" "trust" (some trusted.length) true
       (if trusted.isEmpty then [.note "(none)"] else trusted.map Doc.note)]
 

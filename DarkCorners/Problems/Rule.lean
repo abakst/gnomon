@@ -37,8 +37,6 @@ problem and a solution. -/
 inductive Claim (stmts : Table K (Stmt ctx.signature A)) where
   /-- In each behavior, `W` and `S` give `R`. -/
   | adequate (P : Problem ctx stmts) (S : Solution K)
-  /-- `W` and `S` can be true together. -/
-  | consistent (P : Problem ctx stmts) (S : Solution K)
   /-- The machine can satisfy `S`, and it cannot make `W` false. -/
   | realizable (P : Problem ctx stmts) (S : Solution K)
   /-- The machine cannot make `W` false. This is the second part of
@@ -49,16 +47,15 @@ variable {stmts : Table K (Stmt ctx.signature A)}
 
 /-- The problem of a claim. -/
 def Claim.problem : Claim stmts -> Problem ctx stmts
-  | adequate P _ | consistent P _ | realizable P _ | envFeasible P _ => P
+  | adequate P _ | realizable P _ | envFeasible P _ => P
 
 /-- The solution of a claim. -/
 def Claim.solution : Claim stmts -> Solution K
-  | adequate _ S | consistent _ S | realizable _ S | envFeasible _ S => S
+  | adequate _ S | realizable _ S | envFeasible _ S => S
 
 /-- The kind of a claim, as a number. -/
 def Claim.tag : Claim stmts -> Nat
-  | adequate _ _ => 0 | consistent _ _ => 1 | realizable _ _ => 2
-  | envFeasible _ _ => 3
+  | adequate _ _ => 0 | realizable _ _ => 1 | envFeasible _ _ => 2
 
 /-- Lean can decide if two claims are the same. -/
 instance : DecidableEq (Claim stmts) := fun c d =>
@@ -70,7 +67,6 @@ instance : DecidableEq (Claim stmts) := fun c d =>
 /-- The meaning of a claim at the interpretation `i`. -/
 def Claim.holdsAt (i : Interpretation ctx.signature B) : Claim stmts -> Prop
   | adequate P S => S.AdequateAt P i
-  | consistent P S => S.ConsistentAt P i
   | realizable P S => S.RealizableAt P i
   | envFeasible P S =>
       ∀ b, Holds (⟨i, b⟩ : Structure ctx.signature B) stmts P.W -> S.EnvFeasibleAt P i b
@@ -93,13 +89,14 @@ its solution is not free, it is `Δ`. The solution of the goal is the solution
 of `L`. The obligations are:
 
 - `adequate`: in `H`, the domain knowledge and `Δ` give the requirements;
-- `consistent`: the domain knowledge of the two levels and `S` can be true
-  together;
 - `envFeasible`: the machine cannot make the domain knowledge of the two
   levels false.
 
-`L` alone does not give the last two: the domain knowledge of the two levels
-can be about the same hidden phenomena. -/
+`L` alone does not give the second: the domain knowledge of the two levels
+can be about the same hidden phenomena.
+
+The rule has no obligation that the domain knowledge of the two levels and
+`S` can be true together. The witness of a `CompletedDevelopment` shows that. -/
 def Rule.cut (name : String) (H L : Problem ctx stmts) (inward : H.Subproblem L) :
     Rule (B := B) (Claim stmts) stmts where
   name := "cut"
@@ -109,18 +106,15 @@ def Rule.cut (name : String) (H L : Problem ctx stmts) (inward : H.Subproblem L)
   combine := fun S => S 0
   obligations := fun S =>
     [.adequate H (H.cutOn L),
-     .consistent (Problem.cut name H L inward) (S 0),
      .envFeasible (Problem.cut name H L inward) (S 0)]
   solvesAt := by
     intro i S side hsub
     have hL : (S 0).SolvesAt L i := hsub 0
     have hH : (H.cutOn L).AdequateAt H i := side (.adequate H (H.cutOn L)) (by simp)
-    have consistent : (S 0).ConsistentAt (Problem.cut name H L inward) i :=
-      side (.consistent (Problem.cut name H L inward) (S 0)) (by simp)
     have envFeasible : ∀ b, Holds (⟨i, b⟩ : Structure ctx.signature B) stmts (H.W ∪ L.W) ->
         (S 0).EnvFeasibleAt (Problem.cut name H L inward) i b :=
       side (.envFeasible (Problem.cut name H L inward) (S 0)) (by simp)
-    refine ⟨hL.1, ?_, consistent, fun b hW => ⟨?_, envFeasible b hW⟩⟩
+    refine ⟨hL.1, ?_, fun b hW => ⟨?_, envFeasible b hW⟩⟩
     · -- `L.W, S` give `Δ` by the lower level, and `H.W, Δ` give `H.R`.
       intro r hr b hWS
       change Holds ⟨i, b⟩ stmts ((H.W ∪ L.W) ∪ (S 0).S) at hWS
@@ -131,4 +125,4 @@ def Rule.cut (name : String) (H L : Problem ctx stmts) (inward : H.Subproblem L)
         hL.2.1 k hk b ((holds_union _ _ _ _).mpr ⟨hWS.1.2, hWS.2⟩)⟩
     · -- The goal has the boundary of `L`, so the lower level shows that the
       -- machine can satisfy `S`.
-      exact (hL.2.2.2 b (hW.mono (Finset.subset_union_right (s₁ := H.W)))).1
+      exact (hL.2.2 b (hW.mono (Finset.subset_union_right (s₁ := H.W)))).1

@@ -3,8 +3,10 @@ import Examples.Lander.Model
 /-!
 # lander: the proofs
 
-The proofs of the claims of each problem: adequate (or not), consistent, not
-vacuous, and realizable. A reviewer does not need to read this file.
+The proofs of the claims of each problem: adequate (or not), not vacuous, and
+realizable. The proofs that each problem is consistent are not obligations of
+a development: they are facts about the model. A reviewer does not need to
+read this file.
 
 The statements have a meaning in ordinary Lean (`Surface`, `NaiveWorld`,
 `ReviewedWorld`, `Latching`, `Filtering`, `Valve`, `Requirements`). A theorem

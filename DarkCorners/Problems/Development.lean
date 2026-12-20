@@ -114,7 +114,7 @@ def Development.ScopeOK {P : Problem ctx stmts} : (D : Development B P) -> D.Sol
 
 /-- The claims about an open problem with a solution. -/
 def Claim.ofLeaf (P : Problem ctx stmts) (S : Solution K) : List (Claim stmts) :=
-  [.adequate P S, .consistent P S, .realizable P S]
+  [.adequate P S, .realizable P S]
 
 /-- Each obligation of a development is true at the interpretation `i`: the
 claims about each open problem, and the obligations of each rule. -/
@@ -136,20 +136,19 @@ def Development.Evidence (J : Justification (Claim stmts)) {P : Problem ctx stmt
 /-- Evidence for an open problem. -/
 def Development.Evidence.leaf {J : Justification (Claim stmts)} {P : Problem ctx stmts}
     {S : Solution K}
-    (adequate : J (.adequate P S)) (consistent : J (.consistent P S))
-    (realizable : J (.realizable P S)) : _root_.Evidence J (Claim.ofLeaf P S) :=
-  .cons adequate (.cons consistent (.cons realizable .nil))
+    (adequate : J (.adequate P S)) (realizable : J (.realizable P S)) :
+    _root_.Evidence J (Claim.ofLeaf P S) :=
+  .cons adequate (.cons realizable .nil)
 
-/-- Evidence for a cut: for its three obligations, and for the development
+/-- Evidence for a cut: for its two obligations, and for the development
 below it. -/
 def Development.Evidence.cut {J : Justification (Claim stmts)} {name : String}
     {H L : Problem ctx stmts} {inward : H.Subproblem L} {D : Development B L} {s : D.Solutions}
     (adequate : J (.adequate H (H.cutOn L)))
-    (consistent : J (.consistent (Problem.cut name H L inward) (D.solution s)))
     (envFeasible : J (.envFeasible (Problem.cut name H L inward) (D.solution s)))
     (below : D.Evidence J s) :
     (Development.cut name H L inward D).Evidence J (fun _ => s) :=
-  (.cons adequate (.cons consistent (.cons envFeasible .nil)), fun _ => below)
+  (.cons adequate (.cons envFeasible .nil), fun _ => below)
 
 /-- The items of the type `T` that the evidence trusts. With proofs in Lean
 only, the set is empty. -/

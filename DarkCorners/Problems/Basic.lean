@@ -186,10 +186,16 @@ def Solution.RealizableAt (P : Problem C stmts) (Sol : Solution K) (i : Interpre
     Holds (⟨ i, b ⟩ : Structure C.signature B) stmts P.W ->
       Sol.SpecFeasibleAt P i b ∧ Sol.EnvFeasibleAt P i b
 
+/-- A solution solves a problem at the interpretation `i`: it is in scope,
+adequate and realizable.
+
+Consistency is not a part of this. One witness for the complete development
+shows that the end-to-end claim is not empty: see `CompletedDevelopment`. That
+witness satisfies the statements of each problem of a `cut`, because each
+problem has a subset of the statements of the result. -/
 def Solution.SolvesAt (Sol : Solution K) (P : Problem C stmts) (i : Interpretation C.signature B): Prop :=
     Sol.ScopeOK P
   ∧ Sol.AdequateAt P i
-  ∧ Sol.ConsistentAt P i
   ∧ Sol.RealizableAt P i
 
 def Problem.SolutionsAt (P : Problem C stmts) (i : Interpretation C.signature B): Type := { s: Solution K // s.SolvesAt P i }

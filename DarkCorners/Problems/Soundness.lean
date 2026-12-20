@@ -50,7 +50,6 @@ theorem Development.solves
 := by induction D with
       | leaf P _ =>
         exact ⟨scope, holds (.adequate P s) (by simp [Claim.ofLeaf]),
-          holds (.consistent P s) (by simp [Claim.ofLeaf]),
           holds (.realizable P s) (by simp [Claim.ofLeaf])⟩
       | apply r subs ih =>
         exact r.solvesAt i _ holds.1 fun j => ih j (s j) (scope j) (holds.2 j)
@@ -89,26 +88,23 @@ theorem Problem.cut_refines [DecidableEq K] (name : String) (H L : Problem ctx s
 /-! ## What the evidence of a leaf and of a cut trusts -/
 
 theorem Development.trusted_leaf (P : Problem ctx stmts) (nonvacuous : P.NonVacuous (B := B))
-    (S : Solution K) (adequate : J (.adequate P S)) (consistent : J (.consistent P S))
+    (S : Solution K) (adequate : J (.adequate P S))
     (realizable : J (.realizable P S)) :
     (Development.leaf P nonvacuous).trusted T S
-        (Development.Evidence.leaf adequate consistent realizable) =
+        (Development.Evidence.leaf adequate realizable) =
       Justifies.trusted (B := Interpretation ctx.signature B) (T := T) adequate ∪
-        (Justifies.trusted (B := Interpretation ctx.signature B) (T := T) consistent ∪
-          Justifies.trusted (B := Interpretation ctx.signature B) (T := T) realizable) := by
+        Justifies.trusted (B := Interpretation ctx.signature B) (T := T) realizable := by
   simp [Development.trusted, Development.Evidence.leaf, Evidence.trusted]
 
 theorem Development.trusted_cut (name : String) (H L : Problem ctx stmts) (inward : H.Subproblem L)
     (D : Development B L) (s : D.Solutions)
     (adequate : J (.adequate H (H.cutOn L)))
-    (consistent : J (.consistent (Problem.cut name H L inward) (D.solution s)))
     (envFeasible : J (.envFeasible (Problem.cut name H L inward) (D.solution s)))
     (below : D.Evidence J s) :
     (Development.cut name H L inward D).trusted T (fun _ => s)
-        (Development.Evidence.cut adequate consistent envFeasible below) =
+        (Development.Evidence.cut adequate envFeasible below) =
       (Justifies.trusted (B := Interpretation ctx.signature B) (T := T) adequate ∪
-        (Justifies.trusted (B := Interpretation ctx.signature B) (T := T) consistent ∪
-          Justifies.trusted (B := Interpretation ctx.signature B) (T := T) envFeasible)) ∪
+        Justifies.trusted (B := Interpretation ctx.signature B) (T := T) envFeasible) ∪
         D.trusted T s below := by
   simp [Development.cut, Development.trusted, Development.Evidence.cut, Evidence.trusted,
     unionOver, Rule.cut, List.finRange_succ]
