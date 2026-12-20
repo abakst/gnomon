@@ -63,29 +63,6 @@ def evidence : development.Evidence J solutions :=
       (ByProof.ofAdequate program_adequate)
       ⟨program_realizable⟩)
 
-/-- The end-to-end problem refines `system`: the same requirements, the domain
-knowledge of `system` and more, and a boundary that is the same or inside. -/
-theorem refines : endToEnd.Refines system :=
-  Problem.cut_refines _ _ _ _
-
-/-- The domain knowledge that the end-to-end problem adds to `system`: the
-platform. `W` has no statement about the tool. -/
-theorem added : endToEnd.addedKnowledge system =
-    {↑Platform.starts_at_zero, ↑Platform.advances} := by
-  decide
-
-/-- The evidence trusts nothing. -/
-theorem trusted : development.trusted (Claim stmts) solutions evidence = ∅ := by
-  decide
-
-/-- At each interpretation of the informal statements, the statements of the
-program solve the end-to-end problem: they are in scope, adequate and
-realizable. -/
-theorem solves (i : Interpretation Sig (Trace Sig)) :
-    endToEnd.solution.SolvesAt endToEnd i :=
-  development.solves solutions (by decide) i
-    (development.holds_of_evidence (Claim stmts) solutions evidence i (by rw [trusted]; simp))
-
 /-! ## The implementation
 
 `hello.c` is not a level of the development. The verifier proved the
@@ -136,6 +113,21 @@ def completed : CompletedDevelopment (Trace Sig) (Claim stmts) J Cert endToEnd w
   implementations := [implementation]
   consistent := consistent
 
+/-! ## What follows from the development
+
+`completed` is the result. The theorems below are consequences that a reader
+can want to see in Lean. The report shows the same sets. -/
+
+/-- The domain knowledge that the end-to-end problem adds to `system`: the
+platform. `W` has no statement about the tool. -/
+theorem added : endToEnd.addedKnowledge system =
+    {↑Platform.starts_at_zero, ↑Platform.advances} := by
+  decide
+
+/-- The evidence trusts no claim: each obligation has a proof in Lean. -/
+theorem trusted : completed.trusted = ∅ := by
+  decide
+
 /-- The platform of the completed development is `platformStatements`. -/
 theorem completed_platform : completed.platform = platformStatements := by
   decide
@@ -154,7 +146,7 @@ theorem final (m : Structure Sig (Trace Sig))
     (hM : Holds m stmts platformStatements) (hW : Holds m stmts system.W) :
     Holds m stmts system.R :=
   completed.sound m
-    (by change ∀ t ∈ development.trusted (Claim stmts) solutions evidence, _; rw [trusted]; simp)
+    (by rw [trusted]; simp)
     (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)
     (completed_platform ▸ hM)
     (by

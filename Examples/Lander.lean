@@ -23,9 +23,9 @@ Each of `Naive` and `Reviewed` has two parts:
 - `implementation`: `M, P ⊢ S`. The C file on the platform implements the
   contract. The evidence is the certificate of VeriFast.
 
-`completed` is the one object that has the two, and `final` is the
-end-to-end claim. All that a person must accept is reachable from
-`completed`:
+`completed` is the one object that has the two. The theorems after it are
+consequences of the development, and `final` is the end-to-end claim. All
+that a person must accept is reachable from `completed`:
 
 | What | Where | About |
 |---|---|---|
@@ -95,30 +95,6 @@ def evidence : development.Evidence J solutions :=
       (ByProof.ofAdequate naive_software_adequate)
       ⟨naive_software_realizable⟩)
 
-theorem refines : endToEnd.Refines system :=
-  Problem.cut_refines _ _ _ _
-
-/-- What a person must accept about the environment: the lander and the
-valve. `W` has no statement about the tool. -/
-theorem endToEnd_W : endToEnd.W = W ∪ {↑Engine.valve} := by
-  decide
-
-/-- The evidence trusts nothing. -/
-theorem trusted : development.trusted (Claim stmts) solutions evidence = ∅ := by
-  decide
-
-/-- At each interpretation of the informal statements, the contract solves
-the end-to-end problem: it is in scope, adequate and realizable. -/
-theorem solves (i : Interpretation Sig (Trace Sig)) :
-    endToEnd.solution.SolvesAt endToEnd i :=
-  development.solves solutions (by decide) i
-    (development.holds_of_evidence (Claim stmts) solutions evidence i (by rw [trusted]; simp))
-
-/-- So `endToEnd` is adequate, with no condition: the domain knowledge and
-the contract give the requirements of the mission. -/
-theorem adequate : endToEnd.solution.Adequate (B := Trace Sig) endToEnd :=
-  fun i => (solves i).2.1
-
 /-- The platform `M`: what VeriFast assumed about what the program runs
 on. -/
 abbrev platform : Finset K :=
@@ -172,6 +148,20 @@ def completed : CompletedDevelopment (Trace Sig) (Claim stmts) J Cert endToEnd w
   implementations := [implementation]
   consistent := consistent
 
+/-! ## What follows from the development
+
+`completed` is the result. The theorems below are consequences that a reader
+can want to see in Lean. The report shows the same sets. -/
+
+/-- What a person must accept about the environment: the lander and the
+valve. `W` has no statement about the tool. -/
+theorem endToEnd_W : endToEnd.W = W ∪ {↑Engine.valve} := by
+  decide
+
+/-- The evidence trusts no claim: each obligation has a proof in Lean. -/
+theorem trusted : completed.trusted = ∅ := by
+  decide
+
 /-- The platform of the completed development is `platform`. -/
 theorem completed_platform : completed.platform = platform := by
   decide
@@ -189,7 +179,7 @@ theorem final (m : M) (tool : Models.satisfies m (⟨vf⟩ : Trust))
     (hM : Holds m stmts platform) (hW : Holds m stmts (W ∪ {↑Engine.valve})) :
     Holds m stmts system.R :=
   completed.sound m
-    (by change ∀ t ∈ development.trusted (Claim stmts) solutions evidence, _; rw [trusted]; simp)
+    (by rw [trusted]; simp)
     (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)
     (completed_platform ▸ hM)
     (by rw [completed_unimplemented, Finset.union_empty, endToEnd_W]; exact hW)
@@ -252,30 +242,6 @@ def evidence : development.Evidence J solutions :=
       (ByProof.ofAdequate reviewed_software_adequate)
       ⟨reviewed_software_realizable⟩)
 
-theorem refines : endToEnd.Refines system :=
-  Problem.cut_refines _ _ _ _
-
-/-- What a person must accept about the environment: the lander and the
-valve. `W` has no statement about the tool. -/
-theorem endToEnd_W : endToEnd.W = W ∪ {↑Engine.valve} := by
-  decide
-
-/-- The evidence trusts nothing. -/
-theorem trusted : development.trusted (Claim stmts) solutions evidence = ∅ := by
-  decide
-
-/-- At each interpretation of the informal statements, the contract solves
-the end-to-end problem: it is in scope, adequate and realizable. -/
-theorem solves (i : Interpretation Sig (Trace Sig)) :
-    endToEnd.solution.SolvesAt endToEnd i :=
-  development.solves solutions (by decide) i
-    (development.holds_of_evidence (Claim stmts) solutions evidence i (by rw [trusted]; simp))
-
-/-- So `endToEnd` is adequate, with no condition: the domain knowledge and
-the contract give the requirements of the mission. -/
-theorem adequate : endToEnd.solution.Adequate (B := Trace Sig) endToEnd :=
-  fun i => (solves i).2.1
-
 /-- The platform `M`: what VeriFast assumed about what the program runs
 on. `filter.c` has no latch, so the
 platform has no statement about its initial value. -/
@@ -329,6 +295,20 @@ def completed : CompletedDevelopment (Trace Sig) (Claim stmts) J Cert endToEnd w
   implementations := [implementation]
   consistent := consistent
 
+/-! ## What follows from the development
+
+`completed` is the result. The theorems below are consequences that a reader
+can want to see in Lean. The report shows the same sets. -/
+
+/-- What a person must accept about the environment: the lander and the
+valve. `W` has no statement about the tool. -/
+theorem endToEnd_W : endToEnd.W = W ∪ {↑Engine.valve} := by
+  decide
+
+/-- The evidence trusts no claim: each obligation has a proof in Lean. -/
+theorem trusted : completed.trusted = ∅ := by
+  decide
+
 /-- The platform of the completed development is `platform`. -/
 theorem completed_platform : completed.platform = platform := by
   decide
@@ -346,7 +326,7 @@ theorem final (m : M) (tool : Models.satisfies m (⟨vf⟩ : Trust))
     (hM : Holds m stmts platform) (hW : Holds m stmts (W ∪ {↑Engine.valve})) :
     Holds m stmts system.R :=
   completed.sound m
-    (by change ∀ t ∈ development.trusted (Claim stmts) solutions evidence, _; rw [trusted]; simp)
+    (by rw [trusted]; simp)
     (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)
     (completed_platform ▸ hM)
     (by rw [completed_unimplemented, Finset.union_empty, endToEnd_W]; exact hW)
