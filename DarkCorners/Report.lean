@@ -320,24 +320,35 @@ def interfaceRows (ctx : Context) : List (String × String) :=
       ", ".intercalate ((keys I.phenomena).map fun p => ctx.signature.phenomenonName p))
 
 /-- The context as a diagram, in the notation of problem frames. Each domain
-is a box, and a domain of `machine` has two lines on its left side. Each
-interface is a line with its phenomena: `d!p` says that the domain `d`
-controls `p`. If `requirement` has a set of phenomena, the diagram has an
-oval for the requirement, with a dashed line to each domain that has one of
-those phenomena. -/
+is a box. The domains of `machine` are one box, with two lines on its left
+side and the label `machine: {d1, d2, ...}`. An interface between two domains
+of the machine is not in the diagram. Each other interface is a line with its
+phenomena: `d!p` says that the domain `d` controls `p`. If `requirement` has a
+set of phenomena, the diagram has an oval for the requirement, with a dashed
+line to each box that has one of those phenomena. -/
 def contextDiagram (ctx : Context) (machine : Finset ctx.Dom)
     (requirement : Option (PhenSet ctx.signature)) : Diagram :=
   let short (p : ctx.Phenomenon) : String := (ctx.domain p.1).phenomenonName p.2
-  let domains : List Diagram.Node := (keys (Finset.univ : Finset ctx.Dom)).map fun d =>
-    { id := KeyName.name d, label := KeyName.name d,
-      shape := if d ∈ machine then .striped else .box }
+  let all := keys (Finset.univ : Finset ctx.Dom)
+  -- The box of a domain: its own, or the one box of the machine.
+  let box (d : ctx.Dom) : String := if d ∈ machine then "machine" else KeyName.name d
+  let inMachine := keys machine
+  let machineBox : List Diagram.Node :=
+    if inMachine.isEmpty then [] else
+      [{ id := "machine",
+         label := "machine: {" ++ ", ".intercalate (inMachine.map KeyName.name) ++ "}",
+         shape := .striped }]
+  let domains : List Diagram.Node := machineBox ++
+    (all.filter (· ∉ machine)).map fun d =>
+      { id := KeyName.name d, label := KeyName.name d, shape := .box }
   let interfaces : List (List Diagram.Node × List Diagram.Edge) :=
     ctx.interfaces.zipIdx.map fun (I, i) =>
       let labels := (keys I.phenomena).map fun p => s!"{KeyName.name p.1}!{short p}"
-      match (keys I.domains).map KeyName.name with
+      match ((keys I.domains).map box).eraseDups with
+      | [] | [_] => ([], [])  -- inside the machine
       | [a, b] => ([], [{ source := a, target := b, labels := labels }])
       | ds =>
-        -- An interface of three domains or more has a point in the middle.
+        -- An interface of three boxes or more has a point in the middle.
         let id := s!"interface {i}"
         ([{ id := id, label := "", shape := .point }],
           ds.zipIdx.map fun (d, j) =>
@@ -348,10 +359,10 @@ def contextDiagram (ctx : Context) (machine : Finset ctx.Dom)
     | some scope =>
       let ps := keys scope
       [([{ id := "requirement", label := "requirement", shape := .oval }],
-        (keys (Finset.univ : Finset ctx.Dom)).filterMap fun d =>
-          match ps.filter fun p => p.1 = d with
+        (domains.map (·.id)).filterMap fun b =>
+          match ps.filter fun p => box p.1 = b with
           | [] => none
-          | here => some { source := KeyName.name d, target := "requirement",
+          | here => some { source := b, target := "requirement",
                            labels := here.map short, dashed := true, ranks := false })]
   let parts := interfaces ++ reads
   { nodes := domains ++ parts.flatMap (·.1), edges := parts.flatMap (·.2) }

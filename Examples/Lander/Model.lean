@@ -207,10 +207,10 @@ abbrev ctx : Context where
   Dom := Dom
   domain := domain
   interfaces := [
-    { domains := {.legs, .software}, phenomena := {⟨.legs, .sensor⟩}, inside := by decide },
-    { domains := {.radar, .software}, phenomena := {⟨.radar, .low⟩}, inside := by decide },
-    { domains := {.software, .engine}, phenomena := {⟨.software, .cmd⟩}, inside := by decide },
-    { domains := {.engine, .body}, phenomena := {⟨.engine, .cutoff⟩}, inside := by decide }]
+    { domains := {.legs, .software}, phenomena := {⟨.legs, .sensor⟩} },
+    { domains := {.radar, .software}, phenomena := {⟨.radar, .low⟩} },
+    { domains := {.software, .engine}, phenomena := {⟨.software, .cmd⟩} },
+    { domains := {.engine, .body}, phenomena := {⟨.engine, .cutoff⟩} }]
 
 /-- The signature of the development: calculated from the domains. -/
 abbrev Sig : Signature := ctx.signature
