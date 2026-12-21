@@ -17,9 +17,11 @@ VeriFast are in `Examples/Lander/vf`.
 
 Each of `Naive` and `Reviewed` has two parts:
 
-- `development`: `W, S ⊢ R`, with two levels: `system` and `software`. The
-  specification of `software` is the contract of the function `step`. Each
-  claim has a proof in Lean. The development trusts nothing.
+- `development`: `W, S ⊢ R`, for the problem `endToEnd`. A cut divides the
+  problem at a design for the engines: `system` is the higher step, and
+  `software` is the lower problem. The specification is the contract of the
+  function `step`. Each claim has a proof in Lean. The development trusts
+  nothing.
 - `implementation`: `M, P ⊢ S`. The C file on the platform implements the
   contract. The evidence is the certificate of VeriFast.
 
@@ -50,39 +52,36 @@ that the lander is on the surface. That is domain knowledge, and it goes into
 
 theorem requirement_is_not_a_spec :
     ¬ ∀ p ∈ (Scope.scope (stmts ↑Mission.no_early_cutoff) : PhenSet Sig),
-      systemClass p ∈ envReads ∩ machineReads := by
+      softwareClass p ∈ envReads ∩ machineReads := by
+  decide
+
+/-- The design for the engines is not a specification of the software: it
+reads `cutoff`, and the software does not see the engines. It is the
+statements at which the problem is cut. The contract of `step`, about the
+command, is the specification. -/
+theorem design_is_not_a_spec : ¬ Naive.system.solution.ScopeOK Naive.endToEnd := by
   decide
 
 /-! # The naive development -/
 
 namespace Naive
 
-/-- From `system` to `software`: the machine is smaller. The engines move to
-the environment, so the command moves from inside the machine to the
-boundary. -/
-theorem inward : system.Subproblem software :=
-  Problem.subproblem_of_machine (by decide)
-
-/-- The two levels together: the lander and the valve (W), the contract of
-`step` (S), the requirements of the mission (R). -/
-abbrev endToEnd : Problem ctx stmts := Problem.cut "naive" system software inward
-
 /-- The specification of the end-to-end problem: the contract of `step`. -/
 abbrev endToEnd.solution : Solution K := software.solution
 
-/-- The machine cannot make the domain knowledge of the two levels false: the
-domain knowledge of `system` does not read the engines, and the valve follows
-each command. -/
+/-- The machine cannot make the domain knowledge false: the statements about
+the lander do not read the engines, and the valve follows each command. -/
 theorem endToEnd_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
     (hW : Holds (⟨i, b⟩ : M) stmts endToEnd.W) :
     endToEnd.solution.EnvFeasibleAt endToEnd i b :=
   cut_envFeasible endToEnd W rfl rfl (by decide) (by decide) i b
     (hW.mono Finset.subset_union_left)
 
-/-- The development of `endToEnd`: a cut on the requirements of `software`,
-and one open problem, `software`. It has no solution and no evidence. -/
+/-- The development of `endToEnd`: a cut at the design for the engines, and
+one open problem, `software`. The higher step uses the lander only. The
+development has no solution and no evidence. -/
 def development : Development (Trace Sig) endToEnd :=
-  .cut _ system software inward (.leaf software naive_software_nonVacuous)
+  .cut endToEnd software (.leaf software naive_software_nonVacuous) W
 
 /-- The solution of the open problem: the contract of `step`. -/
 def solutions : development.Solutions := fun _ => software.solution
@@ -208,29 +207,22 @@ adequate (`latch_reviewed_not_adequate`): `loss` is a behavior that satisfies
 
 namespace Reviewed
 
-theorem inward : system.Subproblem software :=
-  Problem.subproblem_of_machine (by decide)
-
-/-- The two levels together: the lander and the valve (W), the contract of
-`step` (S), the requirements of the mission (R). -/
-abbrev endToEnd : Problem ctx stmts := Problem.cut "reviewed" system software inward
-
 /-- The specification of the end-to-end problem: the contract of `step`. -/
 abbrev endToEnd.solution : Solution K := software.solution
 
-/-- The machine cannot make the domain knowledge of the two levels false: the
-domain knowledge of `system` does not read the engines, and the valve follows
-each command. -/
+/-- The machine cannot make the domain knowledge false: the statements about
+the lander do not read the engines, and the valve follows each command. -/
 theorem endToEnd_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
     (hW : Holds (⟨i, b⟩ : M) stmts endToEnd.W) :
     endToEnd.solution.EnvFeasibleAt endToEnd i b :=
   cut_envFeasible endToEnd W rfl rfl (by decide) (by decide) i b
     (hW.mono Finset.subset_union_left)
 
-/-- The development of `endToEnd`: a cut on the requirements of `software`,
-and one open problem, `software`. It has no solution and no evidence. -/
+/-- The development of `endToEnd`: a cut at the design for the engines, and
+one open problem, `software`. The higher step uses the lander only. The
+development has no solution and no evidence. -/
 def development : Development (Trace Sig) endToEnd :=
-  .cut _ system software inward (.leaf software reviewed_software_nonVacuous)
+  .cut endToEnd software (.leaf software reviewed_software_nonVacuous) W
 
 /-- The solution of the open problem: the contract of `step`. -/
 def solutions : development.Solutions := fun _ => software.solution

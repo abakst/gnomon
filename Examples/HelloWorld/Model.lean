@@ -9,13 +9,15 @@ A C program calls `putchar('h')`, then `putchar('i')`, then stops. The
 requirement is about the terminal. The program cannot read the terminal: it
 sees only the result of each call.
 
-The development has two levels:
+The development starts from one problem, `endToEnd`: the terminal, `putchar`
+and the platform (W), and what the terminal shows (R). The machine is the
+program. A cut divides the problem at the calls that the program makes. It
+has two levels:
 
-- `system`: the terminal and `putchar` (W), the calls that the program makes
-  (S), and what the terminal shows (R).
-- `program`: the platform that runs the program (W), the statements of the
-  program (S), and the calls that the program makes (R). Its R is the S of
-  `system`.
+- `system`, the higher step: the terminal and `putchar` (W), with the calls
+  that the program makes, give what the terminal shows (R).
+- `program`, the lower problem: the platform that runs the program (W), the
+  statements of the program (S), and the calls that the program makes (R).
 
 The file `hello.c` is not a level. It is an implementation of the
 specification of `program`: the verifier proved the statements of the program
@@ -235,22 +237,6 @@ def Shown.stmt : Table Shown (Stmt Sig (Ltl Sig))
   | .shows_hi => HelloWorld.stmt (.implies outputWorks showsHi)
       "If each call of putchar succeeds, then from some instant the terminal shows \"hi\"."
 
-/-- At this level the machine is the program together with its platform. The
-program counter is inside the machine. -/
-abbrev systemMachine : Finset Dom := {.program, .platform}
-
-/-- The classes that the context gives at this level. -/
-def systemClass : Phen → Class
-  | terminal => .eh
-  | ok => .ev
-  | req => .sv
-  | pc => .sh
-
-/-- Lean calculates the classes from the context. They are those of the
-table. -/
-theorem systemClass_eq : ctx.classOf systemMachine = systemClass := by
-  decide
-
 /-! # Level 2: the program -/
 
 /-! ## W: the platform -/
@@ -282,11 +268,11 @@ def noMoreCalls : Ltl Sig :=
 
 /-! ## The problem -/
 
-/-- At this level the machine is the program only. The platform is in the
-environment: it controls the program counter, and the program reads it. -/
+/-- The machine is the program. The platform is in the environment: it
+controls the program counter, and the program reads it. -/
 abbrev programMachine : Finset Dom := {.program}
 
-/-- The classes that the context gives at this level. -/
+/-- The classes that the context gives. -/
 def programClass : Phen → Class
   | terminal => .eh
   | ok => .ev
@@ -368,22 +354,29 @@ abbrev Cert : Type := VerifierCertificate K
 
 /-! # The problems -/
 
-/-- Level 1. -/
-def system : Problem ctx stmts where
-  name := "system"
-  machine := systemMachine
-  W := {↑Terminal.stdout}
+/-- The problem: the terminal and the platform (`W`), and what the terminal
+shows (`R`). The machine is the program. -/
+def endToEnd : Problem ctx stmts where
+  name := "hello_world"
+  machine := programMachine
+  W := {↑Terminal.stdout, ↑Platform.starts_at_zero, ↑Platform.advances}
   R := {↑Shown.subseq_of_hi, ↑Shown.shows_hi}
   W_scope := by decide
   R_scope := by decide
 
-/-- The specification of `system`. -/
+/-- The higher step of the cut of `endToEnd`: the terminal (`W`), and what it
+shows (`R`). The step does not use the platform. -/
+abbrev system : Problem ctx stmts := endToEnd.above {↑Terminal.stdout} (by decide)
+
+/-- The statements at which `endToEnd` is cut: the calls of the program. With
+the terminal, they give what the terminal shows. They are the requirements of
+`program`. -/
 def system.solution : Solution K where
   name := "system"
   S := {↑Calls.writes_h, ↑Calls.then_i, ↑Calls.then_stops}
 
-/-- Level 2. The requirements of this problem are the specifications of
-`system`. Its evidence is a proof in Lean. -/
+/-- The lower problem of the cut: the platform (`W`), and the calls of the
+program (`R`). -/
 def program : Problem ctx stmts where
   name := "program"
   machine := programMachine

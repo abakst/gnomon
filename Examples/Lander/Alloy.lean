@@ -35,28 +35,33 @@ open Lander
 
 instance : Alloy.Typed Sig := ⟨fun _ => inferInstanceAs (Alloy.HasTy Bool)⟩
 
-def problems : List (AdequacyClaim stmts) :=
-  [⟨Naive.system, Naive.system.solution⟩, ⟨Naive.software, Naive.software.solution⟩,
-   ⟨Reviewed.system, Reviewed.system.solution⟩, ⟨Reviewed.software, Reviewed.software.solution⟩,
-   ⟨Candidate.latchReviewed, Candidate.latchReviewed.solution⟩,
-   ⟨Candidate.filterNaive, Candidate.filterNaive.solution⟩]
+/-- The problems to export, each with the name of its file. `system` is the
+higher step of a cut: it has the name of its problem, so the file has its own
+name. -/
+def problems : List (String × AdequacyClaim stmts) :=
+  [("naive_system", ⟨Naive.system, Naive.system.solution⟩),
+   ("naive_software", ⟨Naive.software, Naive.software.solution⟩),
+   ("reviewed_system", ⟨Reviewed.system, Reviewed.system.solution⟩),
+   ("reviewed_software", ⟨Reviewed.software, Reviewed.software.solution⟩),
+   ("latch_reviewed", ⟨Candidate.latchReviewed, Candidate.latchReviewed.solution⟩),
+   ("filter_naive", ⟨Candidate.filterNaive, Candidate.filterNaive.solution⟩)]
 
 def main (args : List String) : IO UInt32 := do
   let dir := System.FilePath.mk (args.headD "alloy/lander")
   IO.FS.createDirAll dir
   let mut failed := false
   let modules : List (String × Except String String) :=
-    problems.map (fun P => (P.problem.name, Alloy.problem (ctx := ctx) P.problem P.solution)) ++
+    problems.map (fun (name, P) => (name, Alloy.problem (ctx := ctx) P.problem P.solution)) ++
     [("test_naive", Alloy.statements stmts "The naive W and the test of the legs"
         (Naive.W ∪ {↑Observation.deploy_test})),
      ("test_reviewed", Alloy.statements stmts "The reviewed W and the test of the legs"
         (Reviewed.W ∪ {↑Observation.deploy_test})),
      ("naive_vs_reviewed", Alloy.difference stmts "The naive W and the reviewed W"
         "naive" "reviewed" Naive.W Reviewed.W)] ++
-    [(Naive.system, Naive.system.solution),
-     (Candidate.filterNaive, Candidate.filterNaive.solution),
-     (Reviewed.system, Reviewed.system.solution)].map (fun (P, S) =>
-      (s!"needs_{P.name}", Alloy.dependence (ctx := ctx) P S))
+    [("naive_system", Naive.system, Naive.system.solution),
+     ("filter_naive", Candidate.filterNaive, Candidate.filterNaive.solution),
+     ("reviewed_system", Reviewed.system, Reviewed.system.solution)].map (fun (name, P, S) =>
+      (s!"needs_{name}", Alloy.dependence (ctx := ctx) P S))
   for (name, m) in modules do
     match m with
     | .ok text =>

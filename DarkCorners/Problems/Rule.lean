@@ -99,58 +99,79 @@ def Claim.holdsAt (i : Interpretation ctx.signature B) : Claim stmts -> Prop
 instance : Models (Interpretation ctx.signature B) (Claim stmts) where
   satisfies := Claim.holdsAt
 
-/-- The solution of the higher problem of a cut: the requirements of the
-lower problem. -/
-def Problem.cutOn (H L : Problem ctx stmts) : Solution K := ⟨H.name, L.R⟩
+/-- The solution of the higher step of a cut: the requirements of the lower
+problem. -/
+def Problem.cutOn (G L : Problem ctx stmts) : Solution K := ⟨G.name, L.R⟩
 
-/-- The cut as a rule: a progression of the requirements.
+/-- The cut as a rule: a progression of the requirements of `G`.
 
-    H.W, Δ ⊢ H.R        L.W, S ⊢ Δ        (Δ = L.R)
-    ─────────────────────────────────────
-              H.W ∪ L.W, S ⊢ H.R
+    above, Δ ⊢ G.R        L.W, S ⊢ Δ        (Δ = L.R)
+    ───────────────────────────────────────
+                  G.W, S ⊢ G.R
 
-The rule has one subproblem, `L`. The higher problem `H` is not a subproblem:
-its solution is not free, it is `Δ`. The solution of the goal is the solution
-of `L`. The obligations are:
+`G` is the goal: a person states it before the cut. The rule has one
+subproblem, `L`. It has the same machine as `G`, a part of the domain
+knowledge of `G`, and the statements `Δ` as its requirements. The solution of
+the goal is the solution of `L`.
 
-- `adequate`: in `H`, the domain knowledge and `Δ` give the requirements;
-- `envFeasible`: the machine cannot make the domain knowledge of the two
-  levels false.
+`Δ` is not a specification of `G`. Its statements can be about phenomena that
+the machine does not see.
 
-`L` alone does not give the second: the domain knowledge of the two levels
-can be about the same hidden phenomena.
+`above` is the part of the domain knowledge of `G` that the higher step uses.
+The obligations are:
 
-The rule has no obligation that the domain knowledge of the two levels and
-`S` can be true together. The witness of a `CompletedDevelopment` shows that. -/
-def Rule.cut (name : String) (H L : Problem ctx stmts) (inward : H.Subproblem L) :
+- `adequate`: `above` and `Δ` give the requirements of `G`;
+- `envFeasible`: the machine cannot make the domain knowledge of `G` false.
+
+`L` alone does not give the second: `G` can have more domain knowledge, about
+the same hidden phenomena.
+
+The rule has no obligation that the domain knowledge and `S` can be true
+together. The witness of a `CompletedDevelopment` shows that. -/
+def Rule.cut (G L : Problem ctx stmts) (above : Finset K := G.W)
+    (machine : L.machine = G.machine := by decide)
+    (known : above ⊆ G.W := by decide)
+    (below : L.W ⊆ G.W := by decide) :
     Rule (B := B) (Claim stmts) stmts where
   name := "cut"
-  goal := Problem.cut name H L inward
+  goal := G
   arity := 1
   subproblem := fun _ => L
   combine := fun S => S 0
   obligations := fun S =>
-    [.adequate H (H.cutOn L),
-     .envFeasible (Problem.cut name H L inward) (S 0)]
+    [.adequate (G.above above known) (G.cutOn L),
+     .envFeasible G (S 0)]
   solvesAt := by
     intro i S side hsub
     have hL : (S 0).SolvesAt L i := hsub 0
-    have hH : (H.cutOn L).AdequateAt H i := side (.adequate H (H.cutOn L)) (by simp)
-    have envFeasible : ∀ b, Holds (⟨i, b⟩ : Structure ctx.signature B) stmts (H.W ∪ L.W) ->
-        (S 0).EnvFeasibleAt (Problem.cut name H L inward) i b :=
-      side (.envFeasible (Problem.cut name H L inward) (S 0)) (by simp)
-    refine ⟨hL.1, ?_, fun b hW => ⟨?_, envFeasible b hW⟩⟩
-    · -- `L.W, S` give `Δ` by the lower level, and `H.W, Δ` give `H.R`.
+    have hH : (G.cutOn L).AdequateAt (G.above above known) i :=
+      side (.adequate (G.above above known) (G.cutOn L)) (by simp)
+    have envFeasible : ∀ b, Holds (⟨i, b⟩ : Structure ctx.signature B) stmts G.W ->
+        (S 0).EnvFeasibleAt G i b :=
+      side (.envFeasible G (S 0)) (by simp)
+    -- The same machine gives the same class to each phenomenon.
+    have hc : L.phenomenonClass = G.phenomenonClass := by
+      unfold Problem.phenomenonClass
+      rw [machine]
+    have hv : L.envVisible = G.envVisible := by
+      unfold Problem.envVisible
+      rw [hc]
+    refine ⟨?_, ?_, fun b hW => ⟨?_, envFeasible b hW⟩⟩
+    · intro k hk p hp
+      rw [← hc]
+      exact hL.1 k hk p hp
+    · -- `L.W, S` give `Δ` by the lower level, and `above, Δ` give `G.R`.
       intro r hr b hWS
-      change Holds ⟨i, b⟩ stmts ((H.W ∪ L.W) ∪ (S 0).S) at hWS
-      rw [holds_union, holds_union] at hWS
+      rw [holds_union] at hWS
       apply hH r hr b
+      change Holds ⟨i, b⟩ stmts (above ∪ L.R)
       rw [holds_union]
-      exact ⟨hWS.1.1, fun k hk =>
-        hL.2.1 k hk b ((holds_union _ _ _ _).mpr ⟨hWS.1.2, hWS.2⟩)⟩
-    · -- The goal has the boundary of `L`, so the lower level shows that the
+      exact ⟨hWS.1.mono known, fun k hk =>
+        hL.2.1 k hk b ((holds_union _ _ _ _).mpr ⟨hWS.1.mono below, hWS.2⟩)⟩
+    · -- The goal has the machine of `L`, so the lower level shows that the
       -- machine can satisfy `S`.
-      exact (hL.2.2 b (hW.mono (Finset.subset_union_right (s₁ := H.W)))).1
+      obtain ⟨b', agree, hS⟩ := (hL.2.2 b (hW.mono below)).1
+      exact ⟨b', hv ▸ agree, hS⟩
 
 /-! ## Formalize -/
 

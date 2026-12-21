@@ -19,7 +19,7 @@ namespace HelloWorld
 /-- Unfold the formulas of this file: the sets of keys of a problem, the
 tables, and the formulas. -/
 local macro "unfold_hello" : tactic => `(tactic|
-  unfold_ltl [system, program, system.solution, program.solution,
+  unfold_ltl [system, Problem.above, endToEnd, program, system.solution, program.solution,
     holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
     stmts, Table.sum, Terminal.stmt, Calls.stmt, Shown.stmt, Platform.stmt, Steps.stmt,
@@ -159,7 +159,7 @@ theorem system_nonVacuous : system.NonVacuous (B := Trace Sig) := by
 theorem system_adequate : system.solution.Adequate (B := Trace Sig) system := by
   intro i q hq b hm
   have r := (run_iff ⟨i, b⟩).mp hm
-  simp only [system, Finset.mem_insert, Finset.mem_singleton] at hq
+  simp only [system, Problem.above, endToEnd, Finset.mem_insert, Finset.mem_singleton] at hq
   rcases hq with rfl | rfl
   · unfold_hello
     exact r.subseq

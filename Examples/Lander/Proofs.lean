@@ -278,7 +278,7 @@ theorem valve_calm : Valve calm := fun _ => Iff.rfl
 theorem valve_descent : Valve descent := fun _ => Iff.rfl
 theorem valve_hover : Valve hover := fun _ => Iff.rfl
 
-/-! ## The four candidates at the level of the system -/
+/-! ## The four candidates for the higher step -/
 
 theorem naive_system_adequate : Naive.system.solution.Adequate (B := Trace Sig) Naive.system :=
   adequate_of_holds fun m h => by
@@ -467,18 +467,6 @@ theorem agree_put (P : Problem ctx stmts) (t : Trace Sig) (o : Phen) (f : Nat �
   intro n p hp
   have : p ≠ o := fun e => ho (e ▸ (Finset.mem_filter.mp hp).2)
   simp [this]
-
-theorem naive_system_realizable (i : Interpretation Sig (Trace Sig)) :
-    Naive.system.solution.RealizableAt Naive.system i := fun b hW =>
-  ⟨⟨_, agree_put _ b cutoff _ (by decide),
-      (latch_iff _).mpr (latching_put b cutoff (by decide) (by decide))⟩,
-    envFeasible_of_scope _ i b (by decide) hW⟩
-
-theorem reviewed_system_realizable (i : Interpretation Sig (Trace Sig)) :
-    Reviewed.system.solution.RealizableAt Reviewed.system i := fun b hW =>
-  ⟨⟨_, agree_put _ b cutoff _ (by decide),
-      (filter_iff _).mpr (filtering_put b cutoff (by decide) (by decide))⟩,
-    envFeasible_of_scope _ i b (by decide) hW⟩
 
 /-- The valve can follow each command of the software. -/
 theorem software_envFeasible (P : Problem ctx stmts) {S : Solution K} (hW : P.W = {↑Engine.valve})

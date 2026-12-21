@@ -41,19 +41,22 @@ the domain knowledge `W` about the touchdown sensor.
   adequate (`Candidate.latchReviewed`). A design that uses the reading of
   the current cycle only is adequate.
 
-## Levels
+## The problem and its cut
 
-Each development has two levels:
+Each development starts from one problem, `endToEnd`: the lander, its legs,
+its radar and the engine valve (`W`), and the requirements of the mission
+(`R`). The machine is the flight software.
 
-- `system`: the lander, its legs and its radar (`W`), what the flight
-  software does with the engines (`S`), and the requirements of the mission
-  (`R`).
-- `software`: the engine valve (`W`), the contract of the function `step`
-  of the C file (`S`), and the `S` of `system` (`R`). The contract is the
-  postcondition of `step`, as formulas. It says what the software commands
-  in each cycle.
+A cut divides the problem at a design for the engines (`system.solution`):
 
-Each claim of the two levels has a proof in Lean.
+- `system`, the higher step: the lander, its legs and its radar (`W`), with
+  the design for the engines, give the requirements of the mission.
+- `software`, the lower problem: the engine valve (`W`), the contract of the
+  function `step` of the C file (`S`), and the design for the engines (`R`).
+  The contract is the postcondition of `step`, as formulas. It says what the
+  software commands in each cycle.
+
+Each claim of the two has a proof in Lean.
 
 ## The implementation
 
@@ -236,7 +239,7 @@ def cited (text source : String) : String :=
 def stmt (φ : Ltl Sig) (text : String) : Stmt Sig (Ltl Sig) :=
   ⟨text, .atom (.formal φ)⟩
 
-/-! # Level 1: the system -/
+/-! # Level 1: the higher step of the cut -/
 
 /-! ## W: the lander, its legs and its radar -/
 
@@ -314,7 +317,7 @@ sensor in the same cycle. -/
 def cutsOnlyOnReading : Ltl Sig :=
   .always (.action (atom% fun s => s cutoff = true → s low = true ∧ s sensor = true))
 
-/-! # Level 2: the software -/
+/-! # Level 2: the lower problem, the software -/
 
 /-! ## W: the engine valve -/
 
@@ -598,29 +601,15 @@ abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=
   Landing.stmt ⊕ₜ Mission.stmt ⊕ₜ Latch.stmt ⊕ₜ Filter.stmt ⊕ₜ Engine.stmt ⊕ₜ
     Observation.stmt ⊕ₜ Tool.stmt ⊕ₜ Contract.stmt ⊕ₜ Informal.stmt
 
-/-! # The machines -/
+/-! # The machine -/
 
-/-- At the level of the system, the machine is the flight software with the
-engines. It cannot see that the lander is on the surface, or
-that the legs deploy. It sees the sensor and the radar. It controls the
-engines. The command of the software is inside it. -/
-abbrev systemMachine : Finset Dom := {.software, .engine}
-
-/-- At the level of the software, the machine is the function `step`. The
-engines are in the environment, and the software does not see them. The
-command is between the software and the engines. -/
+/-- The machine is the flight software: the function `step`. It sees the
+sensor and the radar, and it controls the command. It cannot see that the
+lander is on the surface, that the legs deploy, or that the engines are shut
+down: the engines are in the environment. -/
 abbrev softwareMachine : Finset Dom := {.software}
 
-/-- The classes that the context gives at the level of the system. -/
-def systemClass : Phen → Class
-  | landed => .eh
-  | deploying => .eh
-  | low => .ev
-  | sensor => .ev
-  | cutoff => .sv
-  | cmd => .sh
-
-/-- The classes that the context gives at the level of the software. -/
+/-- The classes that the context gives. -/
 def softwareClass : Phen → Class
   | landed => .eh
   | deploying => .eh
@@ -631,9 +620,6 @@ def softwareClass : Phen → Class
 
 /-- Lean calculates the classes from the context. They are those of the
 table. -/
-theorem systemClass_eq : ctx.classOf systemMachine = systemClass := by
-  decide
-
 theorem softwareClass_eq : ctx.classOf softwareMachine = softwareClass := by
   decide
 
@@ -667,19 +653,28 @@ abbrev W : Finset K :=
   {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
     ↑Landing.low_stays, ↑Landing.reads_only_on_contact}
 
-def system : Problem ctx stmts where
-  name := "naive_system"
-  machine := systemMachine
-  W := W
+/-- The problem: the lander and the valve (`W`), and the requirements of the
+mission (`R`). The machine is the flight software. -/
+def endToEnd : Problem ctx stmts where
+  name := "naive"
+  machine := softwareMachine
+  W := W ∪ {↑Engine.valve}
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
 
-/-- The specification of `system`. -/
+/-- The higher step of the cut of `endToEnd`: the lander (`W`), and the
+requirements of the mission (`R`). The step does not use the valve. -/
+abbrev system : Problem ctx stmts := endToEnd.above W (by decide)
+
+/-- The statements at which `endToEnd` is cut: the latching design, for the
+engines. With the lander, they give the requirements of the mission. They are
+the requirements of `software`, and they are not a specification: the
+software does not see the engines. -/
 def system.solution : Solution K where
   name := "naive_system"
   S := {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading}
 
-/-- The software level. The specification is the contract of `step`. With
-the valve, it gives the specification of `system`. -/
+/-- The lower problem of the cut: the valve (`W`), and the design for the
+engines (`R`). Its specification is the contract of `step`. -/
 def software : Problem ctx stmts where
   name := "naive_software"
   machine := softwareMachine
@@ -738,19 +733,27 @@ abbrev W : Finset K :=
   {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
     ↑Landing.low_stays, ↑Landing.spurious_at_deploy, ↑Landing.deploys_high}
 
-def system : Problem ctx stmts where
-  name := "reviewed_system"
-  machine := systemMachine
-  W := W
+/-- The problem: the lander and the valve (`W`), and the requirements of the
+mission (`R`). The machine is the flight software. -/
+def endToEnd : Problem ctx stmts where
+  name := "reviewed"
+  machine := softwareMachine
+  W := W ∪ {↑Engine.valve}
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
 
-/-- The specification of `system`. -/
+/-- The higher step of the cut of `endToEnd`: the lander (`W`), and the
+requirements of the mission (`R`). The step does not use the valve. -/
+abbrev system : Problem ctx stmts := endToEnd.above W (by decide)
+
+/-- The statements at which `endToEnd` is cut: the filtering design, for the
+engines. With the lander, they give the requirements of the mission. They are
+the requirements of `software`. -/
 def system.solution : Solution K where
   name := "reviewed_system"
   S := {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading}
 
-/-- The software level. The specification is the contract of `step`. With
-the valve, it gives the specification of `system`. -/
+/-- The lower problem of the cut: the valve (`W`), and the design for the
+engines (`R`). Its specification is the contract of `step`. -/
 def software : Problem ctx stmts where
   name := "reviewed_software"
   machine := softwareMachine
@@ -798,8 +801,8 @@ end Reviewed
 
 /-! # The other two candidates
 
-Two `W` and two designs give four problems at the level of the system. The
-two developments use two of them. These are the other two.
+Two `W` and two designs give four higher steps. The two developments use two
+of them. These are the other two.
 
 | | latching design | filtering design |
 | --- | --- | --- |
@@ -812,7 +815,7 @@ namespace Candidate
 /-- The reviewed domain knowledge with the design that flew. -/
 def latchReviewed : Problem ctx stmts where
   name := "latch_reviewed"
-  machine := systemMachine
+  machine := softwareMachine
   W := Reviewed.W
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
 
@@ -824,7 +827,7 @@ def latchReviewed.solution : Solution K where
 /-- The naive domain knowledge with the design after the review. -/
 def filterNaive : Problem ctx stmts where
   name := "filter_naive"
-  machine := systemMachine
+  machine := softwareMachine
   W := Naive.W
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
 

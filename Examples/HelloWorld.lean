@@ -10,8 +10,9 @@ requirement is about the terminal.
 
 Read in this order:
 
-1. `Model.lean`: the phenomena, the tables of statements, the two problems
-   (`system`, `program`), and the certificate.
+1. `Model.lean`: the phenomena, the tables of statements, the problem
+   (`endToEnd`), the lower problem of its cut (`program`), and the
+   certificate.
 2. This file: the development, the implementation, and the end-to-end claim.
 
 `Proofs.lean` has the proofs only.
@@ -20,17 +21,6 @@ Read in this order:
 open DarkCorners
 
 namespace HelloWorld
-
-/-- From `system` to `program`: the machine is smaller. The platform moves to
-the environment, so the program counter moves from inside the machine to the
-boundary. -/
-theorem inward : system.Subproblem program :=
-  Problem.subproblem_of_machine (by decide)
-
-/-- The end-to-end problem: the terminal, `putchar` and the platform (W), the
-statements of the program (S), what the terminal shows (R). -/
-abbrev endToEnd : Problem ctx stmts :=
-  Problem.cut "hello_world" system program inward
 
 /-- The specification of the end-to-end problem: the statements of the
 program. -/
@@ -41,16 +31,17 @@ informal statements. -/
 abbrev J : Justification (Claim stmts) :=
   fun c => ByProof (Interpretation Sig (Trace Sig)) c
 
-/-- The machine cannot make the domain knowledge of the two levels false. -/
+/-- The machine cannot make the domain knowledge false. -/
 theorem endToEnd_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
     (hW : Holds (⟨i, b⟩ : Structure Sig (Trace Sig)) stmts endToEnd.W) :
     endToEnd.solution.EnvFeasibleAt endToEnd i b :=
   cut_envFeasible endToEnd (by decide) programClass_eq i b (hW.mono (by decide))
 
-/-- The development of `endToEnd`: a cut on the requirements of `program`, and
-one open problem, `program`. It has no solution and no evidence. -/
+/-- The development of `endToEnd`: a cut at the calls of the program, and one
+open problem, `program`. The higher step uses the terminal only. The
+development has no solution and no evidence. -/
 def development : Development (Trace Sig) endToEnd :=
-  .cut _ system program inward (.leaf program program_nonVacuous)
+  .cut endToEnd program (.leaf program program_nonVacuous) {↑Terminal.stdout}
 
 /-- The solution of the open problem: the statements of the program. -/
 def solutions : development.Solutions := fun _ => program.solution
@@ -118,9 +109,9 @@ def completed : CompletedDevelopment (Trace Sig) (Claim stmts) J Cert endToEnd w
 `completed` is the result. The theorems below are consequences that a reader
 can want to see in Lean. The report shows the same sets. -/
 
-/-- The domain knowledge that the end-to-end problem adds to `system`: the
+/-- The domain knowledge that the higher step of the cut does not use: the
 platform. `W` has no statement about the tool. -/
-theorem added : endToEnd.addedKnowledge system =
+theorem added : endToEnd.W \ system.W =
     {↑Platform.starts_at_zero, ↑Platform.advances} := by
   decide
 

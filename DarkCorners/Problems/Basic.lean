@@ -192,7 +192,7 @@ adequate and realizable.
 Consistency is not a part of this. One witness for the complete development
 shows that the end-to-end claim is not empty: see `CompletedDevelopment`. That
 witness satisfies the statements of each problem of a `cut`, because each
-problem has a subset of the statements of the result. -/
+problem has a subset of the statements of the goal. -/
 def Solution.SolvesAt (Sol : Solution K) (P : Problem C stmts) (i : Interpretation C.signature B): Prop :=
     Sol.ScopeOK P
   ∧ Sol.AdequateAt P i
@@ -217,70 +217,15 @@ instance : Models (Structure C.signature B) (AdequacyClaim stmts) where
   satisfies := fun m a =>
     Holds m stmts (a.problem.W ∪ a.solution.S) -> Holds m stmts a.problem.R
 
-def Problem.Subproblem (P P' : Problem C stmts) :=
-    ∀ p,
-      (P.phenomenonClass p ∈ envControls -> P'.phenomenonClass p ∈ envControls)
-    ∧ (P.phenomenonClass p ∈ envReads -> P'.phenomenonClass p ∈ envReads)
-    ∧ (P'.phenomenonClass p ∈ machineReads -> P.phenomenonClass p ∈ machineReads)
-
-/-- The end-to-end problem of a cut on the specification of `H`:
-
-    H.W, Δ ⊢ H.R        L.W, L.S ⊢ Δ        (Δ = H.S = L.R)
-    ──────────────────────────────────────────
-              H.W ∪ L.W, L.S ⊢ H.R
-
-`W` is a set, so a statement of the two levels is there one time.
-
-It is stated at the boundary of the lower problem, because its specification
-is the specification of the lower machine. The scope proofs need only that
-what the environment reads at `H`, it still reads at `L`. -/
-def Problem.cut (name : String) (H L : Problem C stmts) (inward : H.Subproblem L) :
-    Problem C stmts where
-  name := name
-  W := H.W ∪ L.W
-  R := H.R
-  machine := L.machine
-  W_scope := by
-    intro k hk p hp
-    rcases Finset.mem_union.mp hk with h | h
-    · exact ((inward p).2.1 (H.W_scope k h p hp))
-    · exact L.W_scope k h p hp
-  R_scope := by
-    intro k hk p hp
-    exact ((inward p).2.1 (H.R_scope k hk p hp))
-
-omit [DecidableEq K] in
-/-- A problem with a smaller machine is a subproblem. -/
-theorem Problem.subproblem_of_machine {H L : Problem C stmts} (h : L.machine ⊆ H.machine) :
-    H.Subproblem L :=
-  fun p => C.classOf_narrow h p
-
-omit [DecidableEq K] in
-/-- Each problem is a subproblem of itself. -/
-theorem Problem.Subproblem.refl (P : Problem C stmts) : P.Subproblem P :=
-  fun _ => ⟨id, id, id⟩
-
-omit [DecidableEq K] in
-/-- A subproblem of a subproblem is a subproblem. -/
-theorem Problem.Subproblem.trans {P₁ P₂ P₃ : Problem C stmts}
-    (h₁ : P₁.Subproblem P₂) (h₂ : P₂.Subproblem P₃) : P₁.Subproblem P₃ :=
-  fun p => ⟨fun h => (h₂ p).1 ((h₁ p).1 h), fun h => (h₂ p).2.1 ((h₁ p).2.1 h),
-    fun h => (h₁ p).2.2 ((h₂ p).2.2 h)⟩
-
-/-- `result` refines `top`: it has the same requirements, it keeps the domain
-knowledge of `top` (it can have more), and its boundary is that of `top` or
-inside it. The specification can be different: `result` is a problem for a
-different machine that gives the requirements of `top`. -/
-structure Problem.Refines (result top : Problem C stmts) : Prop where
-  requirements : result.R = top.R
-  knowledge : top.W ⊆ result.W
-  inward : top.Subproblem result
-
-/-- The domain knowledge that `result` has and `top` does not have. A person
-who accepts the domain knowledge of `top` must also accept these
-statements. -/
-def Problem.addedKnowledge (result top : Problem C stmts) : Finset K :=
-  result.W \ top.W
+/-- `G` with a part of its domain knowledge. It is the higher step of a cut
+of `G`: the statements `W` are those that the step uses. -/
+def Problem.above (G : Problem C stmts) (W : Finset K) (known : W ⊆ G.W) : Problem C stmts where
+  name := G.name
+  W := W
+  R := G.R
+  machine := G.machine
+  W_scope := fun k hk => G.W_scope k (known hk)
+  R_scope := G.R_scope
 
 end
 

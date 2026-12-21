@@ -97,10 +97,14 @@ inductive Development : Problem ctx stmts -> Type where
   | apply (r : Rule (B := B) (Claim stmts) stmts)
       (subs : ∀ j, Development (r.subproblem j)) : Development r.goal
 
-/-- A cut of `H` and `L`, with a development of `L`. -/
-def Development.cut (name : String) (H L : Problem ctx stmts) (inward : H.Subproblem L)
-    (D : Development B L) : Development B (Problem.cut name H L inward) :=
-  .apply (Rule.cut name H L inward) (fun _ => D)
+/-- A cut of the problem `G`, with a development of the lower problem `L`.
+`above` is the domain knowledge of `G` that the higher step uses. -/
+def Development.cut (G L : Problem ctx stmts) (D : Development B L)
+    (above : Finset K := G.W)
+    (machine : L.machine = G.machine := by decide)
+    (known : above ⊆ G.W := by decide)
+    (below : L.W ⊆ G.W := by decide) : Development B G :=
+  .apply (Rule.cut G L above machine known below) (fun _ => D)
 
 /-- `H` with each statement replaced by its reading, and a development of the
 problem `L` that has the readings. -/
@@ -166,12 +170,13 @@ def Development.Evidence.leaf {J : Justification (Claim stmts)} {P : Problem ctx
 
 /-- Evidence for a cut: for its two obligations, and for the development
 below it. -/
-def Development.Evidence.cut {J : Justification (Claim stmts)} {name : String}
-    {H L : Problem ctx stmts} {inward : H.Subproblem L} {D : Development B L} {s : D.Solutions}
-    (adequate : J (.adequate H (H.cutOn L)))
-    (envFeasible : J (.envFeasible (Problem.cut name H L inward) (D.solution s)))
+def Development.Evidence.cut {J : Justification (Claim stmts)}
+    {G L : Problem ctx stmts} {D : Development B L} {s : D.Solutions} {above : Finset K}
+    {machine : L.machine = G.machine} {known : above ⊆ G.W} {lower : L.W ⊆ G.W}
+    (adequate : J (.adequate (G.above above known) (G.cutOn L)))
+    (envFeasible : J (.envFeasible G (D.solution s)))
     (below : D.Evidence J s) :
-    (Development.cut name H L inward D).Evidence J (fun _ => s) :=
+    (Development.cut G L D above machine known lower).Evidence J (fun _ => s) :=
   (.cons adequate (.cons envFeasible .nil), fun _ => below)
 
 /-- Evidence for a use of `formalize`: evidence for each reading, and for the
