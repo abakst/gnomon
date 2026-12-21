@@ -17,11 +17,9 @@ VeriFast are in `Examples/Lander/vf`.
 
 Each of `Naive` and `Reviewed` has two parts:
 
-- `development`: `W, S ⊢ R`, for the problem `endToEnd`. A cut divides the
-  problem at a design for the engines: `system` is the higher step, and
-  `software` is the lower problem. The specification is the contract of the
-  function `step`. Each claim has a proof in Lean. The development trusts
-  nothing.
+- `development`: `W, S ⊢ R`, for the problem `endToEnd`. The specification
+  is the contract of the function `step`. Each claim has a proof in Lean.
+  The development trusts nothing.
 - `implementation`: `M, P ⊢ S`. The C file on the platform implements the
   contract. The evidence is the certificate of VeriFast.
 
@@ -56,9 +54,8 @@ theorem requirement_is_not_a_spec :
   decide
 
 /-- The design for the engines is not a specification of the software: it
-reads `cutoff`, and the software does not see the engines. It is the
-statements at which the problem is cut. The contract of `step`, about the
-command, is the specification. -/
+reads `cutoff`, and the software does not see the engines. The contract of
+`step`, about the command, is the specification. -/
 theorem design_is_not_a_spec : ¬ Naive.system.solution.ScopeOK Naive.endToEnd := by
   decide
 
@@ -101,25 +98,26 @@ the lander do not read the engines, and the valve follows each command. -/
 theorem endToEnd_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
     (hW : Holds (⟨i, b⟩ : M) stmts endToEnd.W) :
     endToEnd.solution.EnvFeasibleAt endToEnd i b :=
-  cut_envFeasible endToEnd lander (by decide) rfl (by decide) (by decide) i b
+  lander_envFeasible endToEnd lander (by decide) rfl (by decide) (by decide) i b
     (hW.mono (by decide))
 
-/-- The development of `endToEnd`: a cut at the design for the engines, and
-one open problem, `software`. The higher step uses the lander only. The
-development has no solution and no evidence. -/
+/-- The machine can satisfy the contract, and it cannot make the domain
+knowledge false. -/
+theorem endToEnd_realizable (i : Interpretation Sig (Trace Sig)) :
+    endToEnd.solution.RealizableAt endToEnd i := fun b hW =>
+  ⟨(naive_software_realizable i b (hW.mono (by decide))).1, endToEnd_envFeasible i b hW⟩
+
+/-- The development of `endToEnd`: one open problem. The development has no
+solution and no evidence. -/
 def development : Development (Trace Sig) endToEnd :=
-  .cut endToEnd software (.leaf software naive_software_nonVacuous) lander
+  .leaf endToEnd naive_nonVacuous
 
 /-- The solution of the open problem: the contract of `step`. -/
-def solutions : development.Solutions := fun _ => software.solution
+def solutions : development.Solutions := endToEnd.solution
 
 /-- The evidence: each obligation has a proof in Lean. -/
 def evidence : development.Evidence J solutions :=
-  Development.Evidence.cut
-    (ByProof.ofAdequate naive_system_adequate) ⟨endToEnd_envFeasible⟩
-    (Development.Evidence.leaf
-      (ByProof.ofAdequate naive_software_adequate)
-      ⟨naive_software_realizable⟩)
+  Development.Evidence.leaf (ByProof.ofAdequate naive_adequate) ⟨endToEnd_realizable⟩
 
 /-- The platform `M`: what VeriFast assumed about what the program runs
 on. -/
@@ -204,7 +202,7 @@ lander and the valve gives the requirements of the mission. No statement
 about the code is a hypothesis. -/
 theorem final (m : M) (tool : Models.satisfies m (⟨vf⟩ : Trust))
     (hM : Holds m stmts platform) (hW : Holds m stmts endToEnd.W) :
-    Holds m stmts system.R :=
+    Holds m stmts endToEnd.R :=
   completed.sound m
     (by rw [trusted]; simp)
     (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)
@@ -242,25 +240,26 @@ the lander do not read the engines, and the valve follows each command. -/
 theorem endToEnd_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
     (hW : Holds (⟨i, b⟩ : M) stmts endToEnd.W) :
     endToEnd.solution.EnvFeasibleAt endToEnd i b :=
-  cut_envFeasible endToEnd lander (by decide) rfl (by decide) (by decide) i b
+  lander_envFeasible endToEnd lander (by decide) rfl (by decide) (by decide) i b
     (hW.mono (by decide))
 
-/-- The development of `endToEnd`: a cut at the design for the engines, and
-one open problem, `software`. The higher step uses the lander only. The
-development has no solution and no evidence. -/
+/-- The machine can satisfy the contract, and it cannot make the domain
+knowledge false. -/
+theorem endToEnd_realizable (i : Interpretation Sig (Trace Sig)) :
+    endToEnd.solution.RealizableAt endToEnd i := fun b hW =>
+  ⟨(reviewed_software_realizable i b (hW.mono (by decide))).1, endToEnd_envFeasible i b hW⟩
+
+/-- The development of `endToEnd`: one open problem. The development has no
+solution and no evidence. -/
 def development : Development (Trace Sig) endToEnd :=
-  .cut endToEnd software (.leaf software reviewed_software_nonVacuous) lander
+  .leaf endToEnd reviewed_nonVacuous
 
 /-- The solution of the open problem: the contract of `step`. -/
-def solutions : development.Solutions := fun _ => software.solution
+def solutions : development.Solutions := endToEnd.solution
 
 /-- The evidence: each obligation has a proof in Lean. -/
 def evidence : development.Evidence J solutions :=
-  Development.Evidence.cut
-    (ByProof.ofAdequate reviewed_system_adequate) ⟨endToEnd_envFeasible⟩
-    (Development.Evidence.leaf
-      (ByProof.ofAdequate reviewed_software_adequate)
-      ⟨reviewed_software_realizable⟩)
+  Development.Evidence.leaf (ByProof.ofAdequate reviewed_adequate) ⟨endToEnd_realizable⟩
 
 /-- The platform `M`: what VeriFast assumed about what the program runs
 on. `filter.c` has no latch, so the
@@ -344,7 +343,7 @@ lander and the valve gives the requirements of the mission. No statement
 about the code is a hypothesis. -/
 theorem final (m : M) (tool : Models.satisfies m (⟨vf⟩ : Trust))
     (hM : Holds m stmts platform) (hW : Holds m stmts endToEnd.W) :
-    Holds m stmts system.R :=
+    Holds m stmts endToEnd.R :=
   completed.sound m
     (by rw [trusted]; simp)
     (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)

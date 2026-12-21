@@ -9,15 +9,15 @@ A C program calls `putchar('h')`, then `putchar('i')`, then stops. The
 requirement is about the terminal. The program cannot read the terminal: it
 sees only the result of each call.
 
-The development starts from one problem, `endToEnd`: the terminal, `putchar`
-and the platform (W), and what the terminal shows (R). The machine is the
-program. A cut divides the problem at the calls that the program makes. It
-has two levels:
+The development is one problem, `endToEnd`: the terminal, `putchar` and the
+platform (W), and what the terminal shows (R). The machine is the program.
+The specification is the statements of the program. The proof that it is
+adequate has two steps, at the calls that the program makes:
 
-- `system`, the higher step: the terminal and `putchar` (W), with the calls
-  that the program makes, give what the terminal shows (R).
-- `program`, the lower problem: the platform that runs the program (W), the
-  statements of the program (S), and the calls that the program makes (R).
+- `system`: the terminal and `putchar`, with the calls that the program
+  makes, give what the terminal shows.
+- `program`: the platform that runs the program, with the statements of the
+  program, gives the calls that the program makes.
 
 The file `hello.c` is not a level. It is an implementation of the
 specification of `program`: the verifier proved the statements of the program
@@ -364,19 +364,22 @@ def endToEnd : Problem ctx stmts where
   W_scope := by decide
   R_scope := by decide
 
-/-- The higher step of the cut of `endToEnd`: the terminal (`W`), and what it
-shows (`R`). The step does not use the platform. -/
-abbrev system : Problem ctx stmts := endToEnd.above {↑Terminal.stdout} (by decide)
+/-- `endToEnd` without the platform. With the calls of the program, it is a
+step of the proof that the statements of the program are adequate. -/
+def system : Problem ctx stmts where
+  name := "system"
+  machine := programMachine
+  W := {↑Terminal.stdout}
+  R := {↑Shown.subseq_of_hi, ↑Shown.shows_hi}
 
-/-- The statements at which `endToEnd` is cut: the calls of the program. With
-the terminal, they give what the terminal shows. They are the requirements of
-`program`. -/
+/-- The calls of the program. With the terminal, they give what the terminal
+shows. -/
 def system.solution : Solution K where
   name := "system"
   S := {↑Calls.writes_h, ↑Calls.then_i, ↑Calls.then_stops}
 
-/-- The lower problem of the cut: the platform (`W`), and the calls of the
-program (`R`). -/
+/-- The second step of the proof: the platform (`W`), and the calls of the
+program (`R`). The statements of the program give them. -/
 def program : Problem ctx stmts where
   name := "program"
   machine := programMachine

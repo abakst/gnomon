@@ -621,8 +621,7 @@ def Development.trustUses {P : Problem ctx stmts} :
 omit [KeyName K] [Report.Render A] in
 /-- The levels of a development, from the highest to the lowest. For each
 rule: the problem of each `adequate` obligation, and then the levels of its
-subproblems. For a cut, this is the higher step, with the domain knowledge
-that it uses. The goal of a rule with readings is a level
+subproblems. The goal of a rule with readings is a level
 also: it is the informal problem. A leaf is a level. -/
 def Development.levels {P : Problem ctx stmts} :
     (D : Development B P) → D.Solutions → List (Problem ctx stmts)

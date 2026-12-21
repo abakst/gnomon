@@ -190,9 +190,7 @@ def Solution.RealizableAt (P : Problem C stmts) (Sol : Solution K) (i : Interpre
 adequate and realizable.
 
 Consistency is not a part of this. One witness for the complete development
-shows that the end-to-end claim is not empty: see `CompletedDevelopment`. That
-witness satisfies the statements of each problem of a `cut`, because each
-problem has a subset of the statements of the goal. -/
+shows that the end-to-end claim is not empty: see `CompletedDevelopment`. -/
 def Solution.SolvesAt (Sol : Solution K) (P : Problem C stmts) (i : Interpretation C.signature B): Prop :=
     Sol.ScopeOK P
   ∧ Sol.AdequateAt P i
@@ -216,16 +214,6 @@ instance : DecidableEq (AdequacyClaim stmts)
 instance : Models (Structure C.signature B) (AdequacyClaim stmts) where
   satisfies := fun m a =>
     Holds m stmts (a.problem.W ∪ a.solution.S) -> Holds m stmts a.problem.R
-
-/-- `G` with a part of its domain knowledge. It is the higher step of a cut
-of `G`: the statements `W` are those that the step uses. -/
-def Problem.above (G : Problem C stmts) (W : Finset K) (known : W ⊆ G.W) : Problem C stmts where
-  name := G.name
-  W := W
-  R := G.R
-  machine := G.machine
-  W_scope := fun k hk => G.W_scope k (known hk)
-  R_scope := G.R_scope
 
 end
 

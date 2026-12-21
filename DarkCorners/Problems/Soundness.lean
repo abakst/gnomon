@@ -77,7 +77,7 @@ theorem Development.holds_of_evidence
           fun j => ih j (s j) (e.2 j) fun t ht => trust t (Finset.mem_union_right _
             (mem_unionOver (List.mem_finRange j) ht))⟩
 
-/-! ## What the evidence of a leaf and of a cut trusts -/
+/-! ## What the evidence of a leaf trusts -/
 
 theorem Development.trusted_leaf (P : Problem ctx stmts) (nonvacuous : P.NonVacuous (B := B))
     (S : Solution K) (adequate : J (.adequate P S))
@@ -87,19 +87,5 @@ theorem Development.trusted_leaf (P : Problem ctx stmts) (nonvacuous : P.NonVacu
       Justifies.trusted (B := Interpretation ctx.signature B) (T := T) adequate ∪
         Justifies.trusted (B := Interpretation ctx.signature B) (T := T) realizable := by
   simp [Development.trusted, Development.Evidence.leaf, Evidence.trusted]
-
-theorem Development.trusted_cut (G L : Problem ctx stmts) (D : Development B L)
-    (s : D.Solutions) (above : Finset K)
-    (machine : L.machine = G.machine) (known : above ⊆ G.W) (lower : L.W ⊆ G.W)
-    (adequate : J (.adequate (G.above above known) (G.cutOn L)))
-    (envFeasible : J (.envFeasible G (D.solution s)))
-    (below : D.Evidence J s) :
-    (Development.cut G L D above machine known lower).trusted T (fun _ => s)
-        (Development.Evidence.cut adequate envFeasible below) =
-      (Justifies.trusted (B := Interpretation ctx.signature B) (T := T) adequate ∪
-        Justifies.trusted (B := Interpretation ctx.signature B) (T := T) envFeasible) ∪
-        D.trusted T s below := by
-  simp [Development.cut, Development.trusted, Development.Evidence.cut, Evidence.trusted,
-    unionOver, Rule.cut, List.finRange_succ]
 
 end

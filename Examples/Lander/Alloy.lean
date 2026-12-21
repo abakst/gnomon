@@ -35,9 +35,7 @@ open Lander
 
 instance : Alloy.Typed Sig := ⟨fun _ => inferInstanceAs (Alloy.HasTy Bool)⟩
 
-/-- The problems to export, each with the name of its file. `system` is the
-higher step of a cut: it has the name of its problem, so the file has its own
-name. -/
+/-- The problems to export, each with the name of its file. -/
 def problems : List (String × AdequacyClaim stmts) :=
   [("naive_system", ⟨Naive.system, Naive.system.solution⟩),
    ("naive_software", ⟨Naive.software, Naive.software.solution⟩),

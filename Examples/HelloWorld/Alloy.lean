@@ -25,8 +25,8 @@ open HelloWorld
 instance : Alloy.Typed Sig :=
   ⟨fun p => by obtain ⟨d, q⟩ := p; cases d <;> cases q <;> infer_instance⟩
 
-/-- The problems to export, each with the name of its file: the higher step
-of the cut, the lower problem, and the problem with its specification. -/
+/-- The problems to export, each with the name of its file: the two steps of
+the proof, and the problem with its specification. -/
 def problems : List (String × AdequacyClaim stmts) :=
   [("system", ⟨system, system.solution⟩), ("program", ⟨program, program.solution⟩),
    ("hello_world", ⟨endToEnd, endToEnd.solution⟩)]

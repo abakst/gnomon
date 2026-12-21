@@ -11,8 +11,7 @@ requirement is about the terminal.
 Read in this order:
 
 1. `Model.lean`: the phenomena, the tables of statements, the problem
-   (`endToEnd`), the lower problem of its cut (`program`), and the
-   certificate.
+   (`endToEnd`) and the certificate.
 2. This file: the development, the implementation, and the end-to-end claim.
 
 `Proofs.lean` has the proofs only.
@@ -35,24 +34,25 @@ abbrev J : Justification (Claim stmts) :=
 theorem endToEnd_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
     (hW : Holds (⟨i, b⟩ : Structure Sig (Trace Sig)) stmts endToEnd.W) :
     endToEnd.solution.EnvFeasibleAt endToEnd i b :=
-  cut_envFeasible endToEnd (by decide) programClass_eq i b (hW.mono (by decide))
+  world_envFeasible endToEnd (by decide) programClass_eq i b (hW.mono (by decide))
 
-/-- The development of `endToEnd`: a cut at the calls of the program, and one
-open problem, `program`. The higher step uses the terminal only. The
-development has no solution and no evidence. -/
+/-- The machine can satisfy the statements of the program, and it cannot make
+the domain knowledge false. -/
+theorem endToEnd_realizable (i : Interpretation Sig (Trace Sig)) :
+    endToEnd.solution.RealizableAt endToEnd i := fun b hW =>
+  ⟨(program_realizable i b (hW.mono (by decide))).1, endToEnd_envFeasible i b hW⟩
+
+/-- The development of `endToEnd`: one open problem. The development has no
+solution and no evidence. -/
 def development : Development (Trace Sig) endToEnd :=
-  .cut endToEnd program (.leaf program program_nonVacuous) {↑Terminal.stdout}
+  .leaf endToEnd endToEnd_nonVacuous
 
 /-- The solution of the open problem: the statements of the program. -/
-def solutions : development.Solutions := fun _ => program.solution
+def solutions : development.Solutions := endToEnd.solution
 
 /-- The evidence: each obligation has a proof in Lean. -/
 def evidence : development.Evidence J solutions :=
-  Development.Evidence.cut
-    (ByProof.ofAdequate system_adequate) ⟨endToEnd_envFeasible⟩
-    (Development.Evidence.leaf
-      (ByProof.ofAdequate program_adequate)
-      ⟨program_realizable⟩)
+  Development.Evidence.leaf (ByProof.ofAdequate endToEnd_adequate) ⟨endToEnd_realizable⟩
 
 /-! ## The implementation
 
@@ -109,8 +109,8 @@ def completed : CompletedDevelopment (Trace Sig) (Claim stmts) J Cert endToEnd w
 `completed` is the result. The theorems below are consequences that a reader
 can want to see in Lean. The report shows the same sets. -/
 
-/-- The domain knowledge that the higher step of the cut does not use: the
-platform. `W` has no statement about the tool. -/
+/-- The domain knowledge that is about the platform. `W` has no statement
+about the tool. -/
 theorem added : endToEnd.W \ system.W =
     {↑Platform.starts_at_zero, ↑Platform.advances} := by
   decide

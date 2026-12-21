@@ -41,22 +41,24 @@ the domain knowledge `W` about the touchdown sensor.
   adequate (`Candidate.latchReviewed`). A design that uses the reading of
   the current cycle only is adequate.
 
-## The problem and its cut
+## The problem
 
-Each development starts from one problem, `endToEnd`: the lander, its legs,
-its radar and the engine valve (`W`), and the requirements of the mission
-(`R`). The machine is the flight software.
+Each development is one problem, `endToEnd`: the lander, its legs, its radar
+and the engine valve (`W`), and the requirements of the mission (`R`). The
+machine is the flight software. The specification is the contract of the
+function `step` of the C file: the postcondition of `step`, as formulas. It
+says what the software commands in each cycle.
 
-A cut divides the problem at a design for the engines (`system.solution`):
+The proof that the contract is adequate has two steps, at a design for the
+engines (`system.solution`):
 
-- `system`, the higher step: the lander, its legs and its radar (`W`), with
-  the design for the engines, give the requirements of the mission.
-- `software`, the lower problem: the engine valve (`W`), the contract of the
-  function `step` of the C file (`S`), and the design for the engines (`R`).
-  The contract is the postcondition of `step`, as formulas. It says what the
-  software commands in each cycle.
+- `system`: the lander, its legs and its radar, with the design for the
+  engines, give the requirements of the mission.
+- `software`: the engine valve, with the contract, gives the design for the
+  engines.
 
-Each claim of the two has a proof in Lean.
+The two are problems only to state these steps. They are not parts of the
+development.
 
 ## The implementation
 
@@ -244,7 +246,7 @@ def cited (text source : String) : String :=
 def stmt (φ : Ltl Sig) (text : String) : Stmt Sig (Ltl Sig) :=
   ⟨text, .atom (.formal φ)⟩
 
-/-! # Level 1: the higher step of the cut -/
+/-! # The design for the engines -/
 
 /-! ## W: the lander, its legs and its radar -/
 
@@ -322,7 +324,7 @@ sensor in the same cycle. -/
 def cutsOnlyOnReading : Ltl Sig :=
   .always (.action (atom% fun s => s cutoff = true → s low = true ∧ s sensor = true))
 
-/-! # Level 2: the lower problem, the software -/
+/-! # The software -/
 
 /-! ## W: the engine valve -/
 
@@ -672,25 +674,28 @@ def endToEnd : Problem ctx stmts where
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
 
 /-- The domain knowledge about the lander, before the review: `W` without
-the valve. The higher step of the cut uses these statements only. -/
+the valve. -/
 abbrev lander : Finset K :=
   {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
     ↑Landing.low_stays, ↑Landing.reads_only_on_contact}
 
-/-- The higher step of the cut of `endToEnd`: the lander (`W`), and the
-requirements of the mission (`R`). The step does not use the valve. -/
-abbrev system : Problem ctx stmts := endToEnd.above lander (by decide)
+/-- `endToEnd` without the valve. With the design for the engines, it is a
+step of the proof that the contract is adequate. -/
+def system : Problem ctx stmts where
+  name := "naive_system"
+  machine := softwareMachine
+  W := lander
+  R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
 
-/-- The statements at which `endToEnd` is cut: the latching design, for the
-engines. With the lander, they give the requirements of the mission. They are
-the requirements of `software`, and they are not a specification: the
-software does not see the engines. -/
+/-- The latching design, for the engines. With the lander, it gives the
+requirements of the mission. It is not a specification: the software does not
+see the engines. -/
 def system.solution : Solution K where
   name := "naive_system"
   S := {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading}
 
-/-- The lower problem of the cut: the valve (`W`), and the design for the
-engines (`R`). Its specification is the contract of `step`. -/
+/-- The second step of the proof: the valve (`W`), and the design for the
+engines (`R`). The contract of `step` gives it. -/
 def software : Problem ctx stmts where
   name := "naive_software"
   machine := softwareMachine
@@ -755,24 +760,27 @@ def endToEnd : Problem ctx stmts where
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
 
 /-- The domain knowledge about the lander, after the review: `W` without the
-valve. The higher step of the cut uses these statements only. -/
+valve. -/
 abbrev lander : Finset K :=
   {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
     ↑Landing.low_stays, ↑Landing.spurious_at_deploy, ↑Landing.deploys_high}
 
-/-- The higher step of the cut of `endToEnd`: the lander (`W`), and the
-requirements of the mission (`R`). The step does not use the valve. -/
-abbrev system : Problem ctx stmts := endToEnd.above lander (by decide)
+/-- `endToEnd` without the valve. With the design for the engines, it is a
+step of the proof that the contract is adequate. -/
+def system : Problem ctx stmts where
+  name := "reviewed_system"
+  machine := softwareMachine
+  W := lander
+  R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
 
-/-- The statements at which `endToEnd` is cut: the filtering design, for the
-engines. With the lander, they give the requirements of the mission. They are
-the requirements of `software`. -/
+/-- The filtering design, for the engines. With the lander, it gives the
+requirements of the mission. -/
 def system.solution : Solution K where
   name := "reviewed_system"
   S := {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading}
 
-/-- The lower problem of the cut: the valve (`W`), and the design for the
-engines (`R`). Its specification is the contract of `step`. -/
+/-- The second step of the proof: the valve (`W`), and the design for the
+engines (`R`). The contract of `step` gives it. -/
 def software : Problem ctx stmts where
   name := "reviewed_software"
   machine := softwareMachine
@@ -820,7 +828,7 @@ end Reviewed
 
 /-! # The other two candidates
 
-Two `W` and two designs give four higher steps. The two developments use two
+Two `W` and two designs give four problems. The two developments use two
 of them. These are the other two.
 
 | | latching design | filtering design |

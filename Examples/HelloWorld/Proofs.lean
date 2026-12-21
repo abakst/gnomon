@@ -19,7 +19,7 @@ namespace HelloWorld
 /-- Unfold the formulas of this file: the sets of keys of a problem, the
 tables, and the formulas. -/
 local macro "unfold_hello" : tactic => `(tactic|
-  unfold_ltl [system, Problem.above, endToEnd, program, system.solution, program.solution,
+  unfold_ltl [system, endToEnd, program, system.solution, program.solution,
     holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
     stmts, Table.sum, Terminal.stmt, Calls.stmt, Shown.stmt, Platform.stmt, Steps.stmt,
@@ -159,7 +159,7 @@ theorem system_nonVacuous : system.NonVacuous (B := Trace Sig) := by
 theorem system_adequate : system.solution.Adequate (B := Trace Sig) system := by
   intro i q hq b hm
   have r := (run_iff ⟨i, b⟩).mp hm
-  simp only [system, Problem.above, endToEnd, Finset.mem_insert, Finset.mem_singleton] at hq
+  simp only [system, Finset.mem_insert, Finset.mem_singleton] at hq
   rcases hq with rfl | rfl
   · unfold_hello
     exact r.subseq
@@ -305,7 +305,7 @@ theorem system_realizable (i : Interpretation Sig (Trace Sig)) :
         have h' : b' n req = some c := h
         by_cases hok : b' (n + 1) ok = true <;> simp [withTerminal, shown, h', hok]
 
-/-! ## The cuts: the machine cannot make the domain knowledge false -/
+/-! ## The machine cannot make the domain knowledge false -/
 
 /-- The terminal of `withTerminal t` obeys `stdout`. -/
 theorem stdout_withTerminal (i : Interpretation Sig (Trace Sig)) (t : Trace Sig) :
@@ -328,13 +328,13 @@ theorem platform_of_pc (i : Interpretation Sig (Trace Sig)) (t t' : Trace Sig)
   simpa [h] using ht
 
 /-- For a problem with the classes of `program` and a part of the domain
-knowledge of the two levels: the machine cannot make the domain knowledge
+knowledge of the two steps: the machine cannot make the domain knowledge
 false.
 
 The machine sees the program counter, so the statements of the platform stay
 true. The terminal is hidden from the machine, so it is selected again: it
 shows what the machine wrote. -/
-theorem cut_envFeasible (P : Problem ctx stmts) {S : Solution K}
+theorem world_envFeasible (P : Problem ctx stmts) {S : Solution K}
     (hW : P.W ⊆ system.W ∪ program.W)
     (hclass : P.phenomenonClass = programClass)
     (i : Interpretation Sig (Trace Sig))
@@ -385,5 +385,26 @@ theorem program_realizable (i : Interpretation Sig (Trace Sig)) :
       hagree n pc (Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩)
     unfold_hello
     simpa [hpc] using hW
+
+/-! ## The problem with the statements of the program -/
+
+/-- The statements of the program are adequate for `endToEnd`: with the
+platform they give the calls, and the calls with the terminal give what the
+terminal shows. -/
+theorem endToEnd_adequate : program.solution.Adequate (B := Trace Sig) endToEnd := by
+  intro i r hr b h
+  rw [holds_union] at h
+  exact system_adequate i r hr b ((holds_union _ _ _ _).mpr
+    ⟨h.1.mono (by decide), fun k hk => program_adequate i k hk b
+      ((holds_union _ _ _ _).mpr ⟨h.1.mono (by decide), h.2⟩)⟩)
+
+/-- `W` alone does not give `R`: in `silent` the output works and the
+platform runs, but the terminal does not show "hi". -/
+theorem endToEnd_nonVacuous : endToEnd.NonVacuous (B := Trace Sig) := by
+  refine ⟨⟨noInformal, silent⟩, ?_, ?_⟩
+  · unfold_hello
+    simp [silent]
+  · unfold_hello
+    simp [silent]
 
 end HelloWorld
