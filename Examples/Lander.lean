@@ -62,6 +62,21 @@ command, is the specification. -/
 theorem design_is_not_a_spec : ¬ Naive.system.solution.ScopeOK Naive.endToEnd := by
   decide
 
+/-- A statement about the latch of `latch.c` is not a specification either:
+it reads `indicated`, and the environment does not see the state of the
+machine. The contract says what the software commands, not how it keeps the
+report of the sensor. -/
+theorem latch_state_is_not_a_spec :
+    ¬ ∀ p ∈ (Scope.scope latchState : PhenSet Sig),
+      softwareClass p ∈ envReads ∩ machineReads := by
+  decide
+
+/-- It is also not domain knowledge and not a requirement: `W` and `R` are
+about what the environment can read. -/
+theorem latch_state_is_not_about_the_world :
+    ¬ ∀ p ∈ (Scope.scope latchState : PhenSet Sig), softwareClass p ∈ envReads := by
+  decide
+
 /-! # The naive development -/
 
 namespace Naive

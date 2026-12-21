@@ -14,7 +14,8 @@ fixpoint bool low_at(nat n);
 
 // The sensor has reported contact at instant n or before. Lean: `seenBy`.
 // It is the value of the variable `indicated` of latch.c at the end of
-// cycle n. The Lean model has no statement about that variable.
+// cycle n. In Lean, `indicated` is a phenomenon inside the machine: no
+// statement of W, R or S reads it.
 fixpoint bool seen_upto(nat n) {
   switch (n) {
     case zero: return sensor_at(zero);

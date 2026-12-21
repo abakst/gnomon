@@ -147,13 +147,14 @@ inductive EnginePhen where
 
 inductive SoftwarePhen where
   | cmd
+  | indicated
   deriving DecidableEq, Repr
 
 instance : Fintype BodyPhen := ⟨{.landed}, by intro p; cases p; decide⟩
 instance : Fintype LegsPhen := ⟨{.deploying, .sensor}, by intro p; cases p <;> decide⟩
 instance : Fintype RadarPhen := ⟨{.low}, by intro p; cases p; decide⟩
 instance : Fintype EnginePhen := ⟨{.cutoff}, by intro p; cases p; decide⟩
-instance : Fintype SoftwarePhen := ⟨{.cmd}, by intro p; cases p; decide⟩
+instance : Fintype SoftwarePhen := ⟨{.cmd, .indicated}, by intro p; cases p <;> decide⟩
 
 /-- The phenomena that a domain controls. -/
 abbrev PhenOf : Dom → Type
@@ -184,6 +185,7 @@ def phenName : (d : Dom) → PhenOf d → String
   | .radar, .low => "low"
   | .engine, .cutoff => "cutoff"
   | .software, .cmd => "cmd"
+  | .software, .indicated => "indicated"
 
 def phenDesignation : (d : Dom) → PhenOf d → Designation
   | .body, .landed => ⟨"the lander rests on the surface of Mars, on its legs"⟩
@@ -192,6 +194,7 @@ def phenDesignation : (d : Dom) → PhenOf d → Designation
   | .radar, .low => ⟨"the radar altimeter has sensed an altitude of 40 m, in this cycle or before (the radar is powered off then, and the software keeps the event)"⟩
   | .engine, .cutoff => ⟨"the descent engines are shut down"⟩
   | .software, .cmd => ⟨"the flight software commands the shutdown of the descent engines in this cycle"⟩
+  | .software, .indicated => ⟨"the global variable indicated of latch.c is true at the end of this cycle"⟩
 
 /-- The signature of each domain. Each phenomenon is a Boolean. -/
 abbrev domain : Table Dom Signature := fun d =>
@@ -227,6 +230,8 @@ abbrev Phen : Type := Sig.Phenomenon
 @[match_pattern] abbrev sensor : Phen := ⟨.legs, .sensor⟩
 @[match_pattern] abbrev cutoff : Phen := ⟨.engine, .cutoff⟩
 @[match_pattern] abbrev cmd : Phen := ⟨.software, .cmd⟩
+/-- The latch of `latch.c`. No interface has it: it is inside the software. -/
+@[match_pattern] abbrev indicated : Phen := ⟨.software, .indicated⟩
 
 /-- The text of a statement, with the place in the report that is the reason
 for the statement. "JPL D-18709" is the report of the JPL Special Review
@@ -480,7 +485,7 @@ def Tool.stmt : Table Tool (Stmt Sig (Ltl Sig))
   | .latch_init =>
     ⟨(cited "At the first call of step, the global variable indicated of latch.c is false, and only step writes it."
       "Not from the report: it describes latch.c of this example. It agrees with the report, p. 116: at the start of the sequence 'Indicator State is set to False'."),
-     .atom (.informal ⟨"latch_init", ⟨"the global indicated in latch.c"⟩, {cmd}⟩)⟩
+     .atom (.informal ⟨"latch_init", ⟨"the global indicated in latch.c"⟩, {indicated}⟩)⟩
   | .c_semantics =>
     ⟨(cited "The platform runs C as VeriFast models it."
       "Not from the report: it is the trust in VeriFast."),
@@ -496,8 +501,8 @@ In `spec.gh`, the command of `step` in `latch.c` at instant `n` is
 `latch_cmd(n) = low_at(n) && seen_upto(n)`: the radar has sensed 40 m, and the
 sensor has reported contact at instant `n` or before. The three statements of
 the latch say this about the command, and about nothing else. The global
-variable `indicated` of `latch.c` is inside the software: no statement is
-about it. `Latching.eq` and `latching_of_eq` show that the three statements
+variable `indicated` of `latch.c` is inside the software: a specification
+cannot read it (`Lander.latch_state_is_not_a_spec`). `Latching.eq` and `latching_of_eq` show that the three statements
 and the line of `spec.gh` say the same.
 
 The statements have the form of the latching design of `system`, with the
@@ -515,6 +520,13 @@ def latchOnlyLow : Ltl Sig :=
 /-- `latch_cmd(n)` only if `seen_upto(n)`. -/
 def latchWaitsForReading : Ltl Sig :=
   .weakUntil (.action (atom% fun s => s cmd = false)) (.action (atom% fun s => s sensor = true))
+
+/-- What `latch.c` does with its latch: `seen_upto(succ(m)) =
+sensor_at(succ(m)) || seen_upto(m)`. It is not a statement of the contract:
+it reads `indicated`, and `indicated` is inside the machine. -/
+def latchState : Ltl Sig :=
+  .always (.action (action% fun s s' =>
+    s' indicated = true ↔ (s' sensor = true ∨ s indicated = true)))
 
 /-- `filter_cmd(n) = low_at(n) && sensor_at(n)`. -/
 def filterCommand : Ltl Sig :=
@@ -606,7 +618,8 @@ abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=
 /-- The machine is the flight software: the function `step`. It sees the
 sensor and the radar, and it controls the command. It cannot see that the
 lander is on the surface, that the legs deploy, or that the engines are shut
-down: the engines are in the environment. -/
+down: the engines are in the environment. The latch `indicated` is inside the
+machine: the environment does not see it. -/
 abbrev softwareMachine : Finset Dom := {.software}
 
 /-- The classes that the context gives. -/
@@ -617,6 +630,7 @@ def softwareClass : Phen → Class
   | sensor => .ev
   | cutoff => .eh
   | cmd => .sv
+  | indicated => .sh
 
 /-- Lean calculates the classes from the context. They are those of the
 table. -/

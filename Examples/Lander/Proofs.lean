@@ -190,6 +190,7 @@ def calm : Trace Sig := fun n p =>
   | sensor => decide (3 ≤ n)
   | cutoff => decide (3 ≤ n)
   | cmd => decide (3 ≤ n)
+  | indicated => decide (3 ≤ n)
 
 /-- A descent with the false report of the legs at instant 0, above 40 m.
 The filtering design ignores it. -/
@@ -201,6 +202,7 @@ def descent : Trace Sig := fun n p =>
   | sensor => decide (n = 0 ∨ 3 ≤ n)
   | cutoff => decide (3 ≤ n)
   | cmd => decide (3 ≤ n)
+  | indicated => true
 
 /-- **The loss.** The same descent, with the latching design. The false
 report at instant 0 is kept. At instant 1 the radar has sensed 40 m, and
@@ -213,6 +215,7 @@ def loss : Trace Sig := fun n p =>
   | sensor => decide (n = 0 ∨ 3 ≤ n)
   | cutoff => decide (1 ≤ n)
   | cmd => decide (1 ≤ n)
+  | indicated => true
 
 /-- The lander is on the surface, and the engines never stop. -/
 def hover : Trace Sig := fun _ p =>
@@ -223,6 +226,7 @@ def hover : Trace Sig := fun _ p =>
   | sensor => true
   | cutoff => false
   | cmd => false
+  | indicated => true
 
 theorem surface_calm : Surface calm :=
   ⟨by intro n; simp [calm], by intro n; simp [calm]; omega, by intro n; simp [calm]; omega,
