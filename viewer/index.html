@@ -148,11 +148,12 @@ function classes(p) {
   return c;
 }
 
-function problem(p, open) {
+// `given` is the title of the statements `S`, if they are not a specification.
+function problem(p, open, given) {
   const frag = document.createDocumentFragment();
   frag.append(classes(p));
   frag.append(statements("domain knowledge", "W", p.W, open));
-  if (p.S.length > 0) frag.append(statements("specification", "S", p.S, open));
+  if (p.S.length > 0) frag.append(statements(given || "specification", "S", p.S, open));
   frag.append(statements("requirements", "R", p.R, open));
   return frag;
 }
@@ -317,91 +318,61 @@ function node(n, depth) {
 }
 
 // ---- the top-down view ----
-// A development is a chain of levels: its claims, from left to right. The
-// specification of a level is the requirements of the next level. The cuts
-// are only the parentheses of the chain.
-function levelsOf(n) {
-  return isLeaf(n) ? [n] : n.children.flatMap(levelsOf);
-}
-
-// For each cut: the first and the last level that it joins.
-function cutsOf(n, first, out) {
-  if (isLeaf(n)) return 1;
-  let count = 0;
-  for (const c of n.children) count += cutsOf(c, first + count, out);
-  out.push({ node: n, first: first, last: first + count - 1 });
-  return count;
-}
-
-// The problem that is proved from the first level down to level `i`: the
-// requirements of the first level, the domain knowledge of the levels 0..i,
-// and the specification and the classes of level `i`. If a cut joins exactly
-// these levels, the problem is that of the cut, with its name.
-function downTo(levels, cuts, i) {
-  const cut = cuts.find(c => c.first === 0 && c.last === i);
-  if (cut) return cut.node.problem;
-  const W = [], seen = new Set();
-  for (let k = 0; k <= i; k++)
-    for (const x of levels[k].problem.W)
-      if (!seen.has(x.name)) { seen.add(x.name); W.push(x); }
-  return { name: "", classes: levels[i].problem.classes, W: W,
-           S: levels[i].problem.S, R: levels[0].problem.R };
-}
-
-function level(levels, cuts, i) {
-  const n = levels[i];
-  const f = fold([span("tag ev", "level " + (i + 1)), span("kind", n.problem.name), span("seq", sequent(n.problem))], i === 0);
-  if (i > 0)
-    f.body.append(el("div", "note", "Its requirements are the specification of " + levels[i - 1].problem.name + "."));
-  f.body.append(problem(n.problem, false));
-  if (i > 0) {
-    const before = new Set();
-    for (let k = 0; k < i; k++) for (const x of levels[k].problem.W) before.add(x.name);
-    const added = n.problem.W.filter(x => !before.has(x.name));
-    const a = fold([span("tag W", "W"), span("kind", "domain knowledge that this level adds"), span("count", "(" + added.length + ")")], false);
-    if (added.length === 0) a.body.append(el("div", "note", "(none)"));
-    for (const x of added) a.body.append(statement(x));
-    f.body.append(a.details);
-  }
-  f.body.append(obligations(n));
-  if (i > 0) {
-    const p = downTo(levels, cuts, i);
-    const head = [span("kind", "proved down to this level")];
-    if (p.name) head.push(span("name", p.name));
-    head.push(span("seq", sequent(p)));
-    const d = fold(head, false);
-    d.body.append(el("div", "note", "The requirements of " + levels[0].problem.name + ", with the specification of this level and the domain knowledge of the levels down to it."));
-    d.body.append(problem(p, false));
-    f.body.append(d.details);
-  }
-  if (i + 1 < levels.length) {
-    f.body.append(el("div", "note", "The specification " + names(n.problem.S) + " is refined by:"));
-    f.body.append(level(levels, cuts, i + 1));
-  }
-  return f.details;
-}
-
-// A node is a use of `formalize` if its obligations are readings.
+// The tree from its root. A rule shows its goal first, then what the rule
+// needs, then the problems below it. A leaf is an open problem with its
+// specification. `count` gives a number to each step that has a proof that
+// its statements give its requirements.
 function isFormalize(n) {
   return n.obligations.length > 0 && n.obligations.every(o => o.claim && o.claim.told);
 }
 
-function topDown(tree) {
-  if (isFormalize(tree)) {
-    // The problem as it is told is above all the levels.
-    const f = fold([span("tag ev", "as told"), span("kind", tree.problem.name), span("seq", sequent(tree.problem))], true);
-    f.body.append(el("div", "note", "The problem in sentences only. No statement has a formula."));
-    f.body.append(problem(tree.problem, false));
-    const o = fold([span("kind", "the readings"), span("count", "(" + tree.obligations.length + ")")], false);
-    o.body.append(obligations(tree));
-    f.body.append(o.details);
-    f.body.append(el("div", "note", "With each sentence replaced by its reading, the problem is:"));
-    f.body.append(topDown(tree.children[0]));
+function topDown(n, count) {
+  count = count || { level: 0 };
+  if (isLeaf(n)) {
+    count.level++;
+    const f = fold([span("tag ev", "level " + count.level), span("kind", n.problem.name), span("seq", sequent(n.problem))], false);
+    f.body.append(el("div", "note", "An open problem, with its specification."));
+    f.body.append(problem(n.problem, false));
+    f.body.append(obligations(n));
     return f.details;
   }
-  const cuts = [];
-  cutsOf(tree, 0, cuts);
-  return level(levelsOf(tree), cuts, 0);
+  if (isFormalize(n)) {
+    // The informal problem is above all the levels.
+    const f = fold([span("tag ev", "informal"), span("kind", n.problem.name), span("seq", sequent(n.problem))], true);
+    f.body.append(el("div", "note", "The problem in informal statements only. No statement has a formula."));
+    f.body.append(problem(n.problem, false));
+    const o = fold([span("kind", "the readings"), span("count", "(" + n.obligations.length + ")")], false);
+    o.body.append(obligations(n));
+    f.body.append(o.details);
+    f.body.append(el("div", "note", "With each informal statement replaced by its reading, the problem is:"));
+    for (const c of n.children) f.body.append(topDown(c, count));
+    return f.details;
+  }
+  // A cut, or a different rule: the goal, the steps of the rule, and the
+  // problems below it.
+  const f = fold([span("tag ev", "problem"), span("kind", n.problem.name), span("seq", sequent(n.problem))], true);
+  f.body.append(el("div", "note", "The problem, with the specification that the levels below give. Rule: " + n.kind + "."));
+  f.body.append(problem(n.problem, false));
+  for (const o of n.obligations) {
+    const c = o.claim || {};
+    if (c.kind === "adequate" && c.problem) {
+      // The higher step of a cut: a part of the domain knowledge, with the
+      // statements of the cut, gives the requirements.
+      count.level++;
+      const g = fold([span("tag ev", "level " + count.level), span("kind", c.problem.name), span("seq", sequent(c.problem))], false);
+      g.body.append(el("div", "note", "The higher step of the " + n.kind + ". The domain knowledge that it uses, with the statements " + names(c.problem.S) + ", gives the requirements. These statements are not a specification: they are the requirements of the problem below."));
+      g.body.append(problem(c.problem, false, "statements of the " + n.kind));
+      g.body.append(evidence(c.kind, o));
+      f.body.append(g.details);
+    } else {
+      f.body.append(evidence(c.kind || o.name, o));
+    }
+  }
+  for (const c of n.children) {
+    f.body.append(el("div", "note", "The requirements " + names(c.problem.R) + " are those of:"));
+    f.body.append(topDown(c, count));
+  }
+  return f.details;
 }
 
 // ---- the document ----
