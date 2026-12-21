@@ -25,7 +25,7 @@ local macro "unfold_lander" : tactic => `(tactic|
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
     stmts, Table.sum, Landing.stmt, Mission.stmt, Latch.stmt, Filter.stmt, Engine.stmt,
     Observation.stmt, Tool.stmt, Contract.stmt, stmt,
-    latchFirst, latchStep, latchCommand, filterCommand,
+    latchAfterReading, latchOnlyLow, latchWaitsForReading, filterCommand,
     contactReads, landedIsLow, staysLanded, lowStays, readsOnlyOnContact, spuriousAtDeploy, deploysHigh,
     noEarlyCutoff, cutoffAfterLanding, cutsAfterReading, cutsOnlyLow, waitsForReading,
     cutsOnReading, cutsOnlyOnReading, valve, deployTest] at *)
@@ -190,7 +190,6 @@ def calm : Trace Sig := fun n p =>
   | sensor => decide (3 ≤ n)
   | cutoff => decide (3 ≤ n)
   | cmd => decide (3 ≤ n)
-  | indicated => decide (3 ≤ n)
 
 /-- A descent with the false report of the legs at instant 0, above 40 m.
 The filtering design ignores it. -/
@@ -202,7 +201,6 @@ def descent : Trace Sig := fun n p =>
   | sensor => decide (n = 0 ∨ 3 ≤ n)
   | cutoff => decide (3 ≤ n)
   | cmd => decide (3 ≤ n)
-  | indicated => true
 
 /-- **The loss.** The same descent, with the latching design. The false
 report at instant 0 is kept. At instant 1 the radar has sensed 40 m, and
@@ -215,7 +213,6 @@ def loss : Trace Sig := fun n p =>
   | sensor => decide (n = 0 ∨ 3 ≤ n)
   | cutoff => decide (1 ≤ n)
   | cmd => decide (1 ≤ n)
-  | indicated => true
 
 /-- The lander is on the surface, and the engines never stop. -/
 def hover : Trace Sig := fun _ p =>
@@ -226,7 +223,6 @@ def hover : Trace Sig := fun _ p =>
   | sensor => true
   | cutoff => false
   | cmd => false
-  | indicated => true
 
 theorem surface_calm : Surface calm :=
   ⟨by intro n; simp [calm], by intro n; simp [calm]; omega, by intro n; simp [calm]; omega,
@@ -555,19 +551,18 @@ The specification of `software` is the contract of `step`. These theorems
 say that the contract, through the valve, gives the specification of
 `system`, and that a machine can satisfy the contract. -/
 
-structure LatchContract (t : Trace Sig) : Prop where
-  first : t 0 indicated = true ↔ t 0 sensor = true
-  step : ∀ n, t (n + 1) indicated = true ↔ (t (n + 1) sensor = true ∨ t n indicated = true)
-  cmd : ∀ n, t n cmd = true ↔ (t n low = true ∧ t n indicated = true)
+/-- The contract of `latch.c`: the latching design, for the command. -/
+abbrev LatchContract (t : Trace Sig) : Prop := Latching t cmd
 
 def FilterContract (t : Trace Sig) : Prop :=
   ∀ n, t n cmd = true ↔ (t n low = true ∧ t n sensor = true)
 
 theorem latchContract_iff (m : M) :
-    Holds m stmts {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd} ↔
+    Holds m stmts {↑Contract.latch_after_reading, ↑Contract.latch_only_low,
+        ↑Contract.latch_waits_for_reading} ↔
       LatchContract m.behavior := by
   unfold_lander
-  exact ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
+  exact ⟨fun ⟨a, o, w⟩ => ⟨a, o, w⟩, fun ⟨a, o, w⟩ => ⟨a, o, w⟩⟩
 
 theorem filterContract_iff (m : M) :
     Holds m stmts {↑Contract.filter_cmd} ↔ FilterContract m.behavior := by
@@ -589,17 +584,26 @@ theorem seenBy_succ (t : Trace Sig) (n : Nat) :
     · exact ⟨n + 1, le_rfl, h⟩
     · exact ⟨k, by omega, hs⟩
 
-/-- With the contract of `latch.c`, the latch is `seen_upto`. -/
-theorem LatchContract.indicated_eq {t : Trace Sig} (c : LatchContract t) (n : Nat) :
-    t n indicated = seenBy t n := by
-  induction n with
-  | zero => rw [Bool.eq_iff_iff, c.first, seenBy_zero]
-  | succ n ih => rw [Bool.eq_iff_iff, c.step, ih, seenBy_succ, Bool.or_eq_true]
+/-- The latching design gives the line of `spec.gh`: the output at instant
+`n` is `low_at(n) && seen_upto(n)`. `latching_of_eq` is the other
+direction. -/
+theorem Latching.eq {t : Trace Sig} {o : Phen} (c : Latching t o) (n : Nat) :
+    t n o = (t n low && seenBy t n) := by
+  rw [Bool.eq_iff_iff, Bool.and_eq_true, seenBy_iff]
+  constructor
+  · intro ho
+    refine ⟨c.onlyLow n ho, ?_⟩
+    by_contra hs
+    have := c.waits n fun k hk hk' => hs ⟨k, hk, hk'⟩
+    rw [ho] at this
+    exact Bool.noConfusion this
+  · rintro ⟨hl, k, hk, hs⟩
+    obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hk
+    exact c.after k hs d hl
 
 /-- The contract of `latch.c` gives the latching design. -/
 theorem LatchContract.latching {t : Trace Sig} (c : LatchContract t) : Latching t Lander.cmd :=
-  latching_of_eq fun n => by
-    rw [Bool.eq_iff_iff, c.cmd, c.indicated_eq, Bool.and_eq_true]
+  c
 
 /-- The contract of `filter.c` gives the filtering design. -/
 theorem FilterContract.filtering {t : Trace Sig} (c : FilterContract t) : Filtering t cmd :=
@@ -607,7 +611,7 @@ theorem FilterContract.filtering {t : Trace Sig} (c : FilterContract t) : Filter
     rw [Bool.eq_iff_iff, c n, Bool.and_eq_true]
 
 theorem latchContract_calm : LatchContract calm :=
-  ⟨by simp [calm], by intro n; simp [calm]; omega, by intro n; simp [calm]; omega⟩
+  latching_calm _ (.inr rfl)
 
 theorem filterContract_descent : FilterContract descent := by
   intro n
@@ -654,12 +658,11 @@ theorem reviewed_software_nonVacuous : Reviewed.software.NonVacuous (B := Trace 
   ⟨⟨noInformal, hover⟩, (valve_iff _).mpr valve_hover,
     fun h => hover_not_filtering _ (.inl rfl) ((filter_iff _).mp h)⟩
 
-/-- A machine that satisfies the contract of `latch.c`: the latch is
-`seen_upto`, and the command is `latch_cmd`. -/
+/-- A machine that satisfies the contract of `latch.c`: the command is
+`latch_cmd`. -/
 theorem latchContract_put (t : Trace Sig) :
-    LatchContract (setPhen (setPhen t indicated (seenBy t)) cmd (latchOut t)) :=
-  ⟨by simp [setPhen, seenBy_zero], by intro n; simp [setPhen, seenBy_succ],
-    by intro n; simp [setPhen, latchOut]⟩
+    LatchContract (setPhen t cmd (latchOut t)) :=
+  latching_put t cmd (by decide) (by decide)
 
 theorem filterContract_put (t : Trace Sig) :
     FilterContract (setPhen t cmd (filterOut t)) := by
@@ -668,12 +671,7 @@ theorem filterContract_put (t : Trace Sig) :
 
 theorem naive_software_realizable (i : Interpretation Sig (Trace Sig)) :
     Naive.software.solution.RealizableAt Naive.software i := fun b _ =>
-  ⟨⟨_, by
-      intro n p hp
-      have hc : Naive.software.phenomenonClass p = .ev := (Finset.mem_filter.mp hp).2
-      have h₁ : p ≠ cmd := fun e => by rw [e] at hc; exact absurd hc (by decide)
-      have h₂ : p ≠ indicated := fun e => by rw [e] at hc; exact absurd hc (by decide)
-      exact ((setPhen_other _ _ _ _ _ h₁).trans (setPhen_other _ _ _ _ _ h₂)).symm,
+  ⟨⟨_, agree_put _ b cmd _ (by decide),
       (latchContract_iff _).mpr (latchContract_put b)⟩,
     software_envFeasible _ rfl rfl i b⟩
 

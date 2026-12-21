@@ -46,7 +46,7 @@ the domain knowledge `W` about the touchdown sensor.
 Each development has two levels:
 
 - `system`: the lander, its legs and its radar (`W`), what the flight
-  computer does with the engines (`S`), and the requirements of the mission
+  software does with the engines (`S`), and the requirements of the mission
   (`R`).
 - `software`: the engine valve (`W`), the contract of the function `step`
   of the C file (`S`), and the `S` of `system` (`R`). The contract is the
@@ -118,13 +118,10 @@ inductive Dom where
   | engine
   /-- The flight software: the function `step`. -/
   | software
-  /-- The flight computer. It runs the software and can read its global
-  variables. It controls no phenomenon of the model. -/
-  | computer
   deriving DecidableEq, Repr
 
 instance : Fintype Dom :=
-  ⟨{.body, .legs, .radar, .engine, .software, .computer}, by intro d; cases d <;> decide⟩
+  ⟨{.body, .legs, .radar, .engine, .software}, by intro d; cases d <;> decide⟩
 
 instance : KeyName Dom := .ofRepr
 
@@ -147,14 +144,13 @@ inductive EnginePhen where
 
 inductive SoftwarePhen where
   | cmd
-  | indicated
   deriving DecidableEq, Repr
 
 instance : Fintype BodyPhen := ⟨{.landed}, by intro p; cases p; decide⟩
 instance : Fintype LegsPhen := ⟨{.deploying, .sensor}, by intro p; cases p <;> decide⟩
 instance : Fintype RadarPhen := ⟨{.low}, by intro p; cases p; decide⟩
 instance : Fintype EnginePhen := ⟨{.cutoff}, by intro p; cases p; decide⟩
-instance : Fintype SoftwarePhen := ⟨{.cmd, .indicated}, by intro p; cases p <;> decide⟩
+instance : Fintype SoftwarePhen := ⟨{.cmd}, by intro p; cases p; decide⟩
 
 /-- The phenomena that a domain controls. -/
 abbrev PhenOf : Dom → Type
@@ -163,7 +159,6 @@ abbrev PhenOf : Dom → Type
   | .radar => RadarPhen
   | .engine => EnginePhen
   | .software => SoftwarePhen
-  | .computer => Empty
 
 instance : (d : Dom) → Fintype (PhenOf d)
   | .body => inferInstanceAs (Fintype BodyPhen)
@@ -171,7 +166,6 @@ instance : (d : Dom) → Fintype (PhenOf d)
   | .radar => inferInstanceAs (Fintype RadarPhen)
   | .engine => inferInstanceAs (Fintype EnginePhen)
   | .software => inferInstanceAs (Fintype SoftwarePhen)
-  | .computer => inferInstanceAs (Fintype Empty)
 
 instance : (d : Dom) → DecidableEq (PhenOf d)
   | .body => inferInstanceAs (DecidableEq BodyPhen)
@@ -179,7 +173,6 @@ instance : (d : Dom) → DecidableEq (PhenOf d)
   | .radar => inferInstanceAs (DecidableEq RadarPhen)
   | .engine => inferInstanceAs (DecidableEq EnginePhen)
   | .software => inferInstanceAs (DecidableEq SoftwarePhen)
-  | .computer => inferInstanceAs (DecidableEq Empty)
 
 def phenName : (d : Dom) → PhenOf d → String
   | .body, .landed => "landed"
@@ -188,7 +181,6 @@ def phenName : (d : Dom) → PhenOf d → String
   | .radar, .low => "low"
   | .engine, .cutoff => "cutoff"
   | .software, .cmd => "cmd"
-  | .software, .indicated => "indicated"
 
 def phenDesignation : (d : Dom) → PhenOf d → Designation
   | .body, .landed => ⟨"the lander rests on the surface of Mars, on its legs"⟩
@@ -197,7 +189,6 @@ def phenDesignation : (d : Dom) → PhenOf d → Designation
   | .radar, .low => ⟨"the radar altimeter has sensed an altitude of 40 m, in this cycle or before (the radar is powered off then, and the software keeps the event)"⟩
   | .engine, .cutoff => ⟨"the descent engines are shut down"⟩
   | .software, .cmd => ⟨"the flight software commands the shutdown of the descent engines in this cycle"⟩
-  | .software, .indicated => ⟨"the global variable indicated of latch.c is true at the end of this cycle"⟩
 
 /-- The signature of each domain. Each phenomenon is a Boolean. -/
 abbrev domain : Table Dom Signature := fun d =>
@@ -210,10 +201,7 @@ abbrev domain : Table Dom Signature := fun d =>
 and the phenomena that they share.
 
     body ──cutoff── engine ──cmd── software ──sensor── legs
-                                      │  └──low── radar
-                                  indicated
-                                      │
-                                   computer
+                                         └──low── radar
 -/
 abbrev ctx : Context where
   Dom := Dom
@@ -222,9 +210,7 @@ abbrev ctx : Context where
     { domains := {.legs, .software}, phenomena := {⟨.legs, .sensor⟩}, inside := by decide },
     { domains := {.radar, .software}, phenomena := {⟨.radar, .low⟩}, inside := by decide },
     { domains := {.software, .engine}, phenomena := {⟨.software, .cmd⟩}, inside := by decide },
-    { domains := {.engine, .body}, phenomena := {⟨.engine, .cutoff⟩}, inside := by decide },
-    { domains := {.software, .computer}, phenomena := {⟨.software, .indicated⟩},
-      inside := by decide }]
+    { domains := {.engine, .body}, phenomena := {⟨.engine, .cutoff⟩}, inside := by decide }]
 
 /-- The signature of the development: calculated from the domains. -/
 abbrev Sig : Signature := ctx.signature
@@ -238,7 +224,6 @@ abbrev Phen : Type := Sig.Phenomenon
 @[match_pattern] abbrev sensor : Phen := ⟨.legs, .sensor⟩
 @[match_pattern] abbrev cutoff : Phen := ⟨.engine, .cutoff⟩
 @[match_pattern] abbrev cmd : Phen := ⟨.software, .cmd⟩
-@[match_pattern] abbrev indicated : Phen := ⟨.software, .indicated⟩
 
 /-- The text of a statement, with the place in the report that is the reason
 for the statement. "JPL D-18709" is the report of the JPL Special Review
@@ -296,7 +281,7 @@ def cutoffAfterLanding : Ltl Sig :=
   .always (.implies (.action (atom% fun s => s landed = true))
     (.eventually (.action (atom% fun s => s cutoff = true))))
 
-/-! ## S, latching design: what the flight computer does
+/-! ## S, latching design: what the flight software does
 
 The design that flew. The software keeps each report of the sensor, and uses
 it below 40 m. -/
@@ -403,7 +388,7 @@ def Mission.stmt : Table Mission (Stmt Sig (Ltl Sig))
       (cited "When the lander is on the surface, the descent engines are shut down at that instant or later."
         "JPL D-18709, p. 114: 'It is important to get the engine thrust terminated within 50 milliseconds after touchdown to avoid overturning the lander.' This statement is weaker: it has no time limit.")
 
-/-- The latching design, for the flight computer. -/
+/-- The latching design, for the engines. -/
 inductive Latch where
   | cuts_after_reading
   | cuts_only_low
@@ -423,7 +408,7 @@ def Latch.stmt : Table Latch (Stmt Sig (Ltl Sig))
       (cited "The engines are not shut down before the touchdown sensor has reported contact."
         "JPL D-18709, p. 116: 'The logic asks if both the Last Touchdown Indicator and the Current Touchdown Indicator are in the True state. If they are, the Indicator State is set to True'. The command needs the Indicator State to be True.")
 
-/-- The filtering design, for the flight computer. -/
+/-- The filtering design, for the engines. -/
 inductive Filter where
   | cuts_on_reading
   | cuts_only_on_reading
@@ -494,7 +479,7 @@ def Tool.stmt : Table Tool (Stmt Sig (Ltl Sig))
       "Not from the report: it describes latch.c of this example. It agrees with the report, p. 116: at the start of the sequence 'Indicator State is set to False'."),
      .atom (.informal ⟨"latch_init", ⟨"the global indicated in latch.c"⟩, {cmd}⟩)⟩
   | .c_semantics =>
-    ⟨(cited "The flight computer runs C as VeriFast models it."
+    ⟨(cited "The platform runs C as VeriFast models it."
       "Not from the report: it is the trust in VeriFast."),
      .atom (.informal ⟨"c_semantics", ⟨"VeriFast 26.10, symbolic execution of C"⟩, {cmd}⟩)⟩
 
@@ -504,21 +489,29 @@ def Tool.stmt : Table Tool (Stmt Sig (Ltl Sig))
 Each formula is a transcription of a line of `Examples/Lander/vf/spec.gh`. The certificate names these
 statements as what VeriFast proved.
 
-In `spec.gh`, the postcondition of `step` in `latch.c` is
-`cycle(n, latch_cmd(n)) &*& indicated |-> seen_upto(n)`. -/
+In `spec.gh`, the command of `step` in `latch.c` at instant `n` is
+`latch_cmd(n) = low_at(n) && seen_upto(n)`: the radar has sensed 40 m, and the
+sensor has reported contact at instant `n` or before. The three statements of
+the latch say this about the command, and about nothing else. The global
+variable `indicated` of `latch.c` is inside the software: no statement is
+about it. `Latching.eq` and `latching_of_eq` show that the three statements
+and the line of `spec.gh` say the same.
 
-/-- `seen_upto(zero) = sensor_at(zero)`. -/
-def latchFirst : Ltl Sig :=
-  .action (atom% fun s => s indicated = true ↔ s sensor = true)
+The statements have the form of the latching design of `system`, with the
+command in the place of the shutdown of the engines. -/
 
-/-- `seen_upto(succ(m)) = sensor_at(succ(m)) || seen_upto(m)`. -/
-def latchStep : Ltl Sig :=
-  .always (.action (action% fun s s' =>
-    s' indicated = true ↔ (s' sensor = true ∨ s indicated = true)))
+/-- `latch_cmd(n)` if `low_at(n)` and `sensor_at(k)` for some `k ≤ n`. -/
+def latchAfterReading : Ltl Sig :=
+  .always (.implies (.action (atom% fun s => s sensor = true))
+    (.always (.action (atom% fun s => s low = true → s cmd = true))))
 
-/-- `latch_cmd(n) = low_at(n) && seen_upto(n)`. -/
-def latchCommand : Ltl Sig :=
-  .always (.action (atom% fun s => s cmd = true ↔ (s low = true ∧ s indicated = true)))
+/-- `latch_cmd(n)` only if `low_at(n)`. -/
+def latchOnlyLow : Ltl Sig :=
+  .always (.action (atom% fun s => s cmd = true → s low = true))
+
+/-- `latch_cmd(n)` only if `seen_upto(n)`. -/
+def latchWaitsForReading : Ltl Sig :=
+  .weakUntil (.action (atom% fun s => s cmd = false)) (.action (atom% fun s => s sensor = true))
 
 /-- `filter_cmd(n) = low_at(n) && sensor_at(n)`. -/
 def filterCommand : Ltl Sig :=
@@ -527,21 +520,21 @@ def filterCommand : Ltl Sig :=
 /-- The contracts of `step`. A person compares each one with `spec.gh` and
 with the annotation of `step` in the C file. -/
 inductive Contract where
-  | latch_first
-  | latch_step
-  | latch_cmd
+  | latch_after_reading
+  | latch_only_low
+  | latch_waits_for_reading
   | filter_cmd
   deriving DecidableEq, Repr
 
 instance : KeyName Contract := .ofRepr
 
 def Contract.stmt : Table Contract (Stmt Sig (Ltl Sig))
-  | .latch_first => Lander.stmt latchFirst
-      "At the end of the first cycle, indicated is true exactly when the touchdown sensor reports contact in that cycle. (latch.c: indicated |-> seen_upto(n), case zero)"
-  | .latch_step => Lander.stmt latchStep
-      "At the end of each later cycle, indicated is true exactly when the touchdown sensor reports contact in that cycle or indicated was true at the end of the cycle before. (latch.c: indicated |-> seen_upto(n), case succ)"
-  | .latch_cmd => Lander.stmt latchCommand
-      "In each cycle, the software commands the shutdown exactly when the radar has sensed 40 m and indicated is true at the end of the cycle. (latch.c: cycle(n, latch_cmd(n)))"
+  | .latch_after_reading => Lander.stmt latchAfterReading
+      "After the touchdown sensor has reported contact, the software commands the shutdown in each cycle in which the radar has sensed 40 m. (latch.c: cycle(n, latch_cmd(n)), with seen_upto(n))"
+  | .latch_only_low => Lander.stmt latchOnlyLow
+      "The software commands the shutdown only in a cycle in which the radar has sensed 40 m. (latch.c: cycle(n, latch_cmd(n)), with low_at(n))"
+  | .latch_waits_for_reading => Lander.stmt latchWaitsForReading
+      "The software does not command the shutdown before the touchdown sensor has reported contact. (latch.c: cycle(n, latch_cmd(n)), with seen_upto(n))"
   | .filter_cmd => Lander.stmt filterCommand
       "In each cycle, the software commands the shutdown exactly when the radar has sensed 40 m and the touchdown sensor reports contact. (filter.c: cycle(n, filter_cmd(n)))"
 
@@ -607,16 +600,15 @@ abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=
 
 /-! # The machines -/
 
-/-- At the level of the system, the machine is the flight computer with its
-software and the engines. It cannot see that the lander is on the surface, or
+/-- At the level of the system, the machine is the flight software with the
+engines. It cannot see that the lander is on the surface, or
 that the legs deploy. It sees the sensor and the radar. It controls the
 engines. The command of the software is inside it. -/
-abbrev systemMachine : Finset Dom := {.software, .computer, .engine}
+abbrev systemMachine : Finset Dom := {.software, .engine}
 
 /-- At the level of the software, the machine is the function `step`. The
 engines are in the environment, and the software does not see them. The
-command is between the software and the engines. The latch is a global
-variable, so the flight computer can read it. -/
+command is between the software and the engines. -/
 abbrev softwareMachine : Finset Dom := {.software}
 
 /-- The classes that the context gives at the level of the system. -/
@@ -627,7 +619,6 @@ def systemClass : Phen → Class
   | sensor => .ev
   | cutoff => .sv
   | cmd => .sh
-  | indicated => .sh
 
 /-- The classes that the context gives at the level of the software. -/
 def softwareClass : Phen → Class
@@ -637,7 +628,6 @@ def softwareClass : Phen → Class
   | sensor => .ev
   | cutoff => .eh
   | cmd => .sv
-  | indicated => .sv
 
 /-- Lean calculates the classes from the context. They are those of the
 table. -/
@@ -699,7 +689,8 @@ def software : Problem ctx stmts where
 /-- The specification of `software`. -/
 def software.solution : Solution K where
   name := "naive_software"
-  S := {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd}
+  S := {↑Contract.latch_after_reading, ↑Contract.latch_only_low,
+    ↑Contract.latch_waits_for_reading}
 
 /-- The domain knowledge as sentences, each with its reading. -/
 abbrev readings : List (K × K) :=
@@ -725,7 +716,8 @@ consequence of it. -/
 def vf : Cert where
   entry_proved := [
     ⟨"step", [Tool.latch_init],
-      [Contract.latch_first, Contract.latch_step, Contract.latch_cmd]⟩]
+      [Contract.latch_after_reading, Contract.latch_only_low,
+        Contract.latch_waits_for_reading]⟩]
   extern_assumed := [
     ⟨"read_sensor", [], [Tool.drivers]⟩,
     ⟨"below_40m", [], [Tool.drivers]⟩,

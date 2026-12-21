@@ -57,9 +57,9 @@ theorem requirement_is_not_a_spec :
 
 namespace Naive
 
-/-- From `system` to `software`: the machine is smaller. The engines and the
-flight computer move to the environment, so the command and the latch move
-from inside the machine to the boundary. -/
+/-- From `system` to `software`: the machine is smaller. The engines move to
+the environment, so the command moves from inside the machine to the
+boundary. -/
 theorem inward : system.Subproblem software :=
   Problem.subproblem_of_machine (by decide)
 
@@ -122,7 +122,8 @@ theorem consistent : ∃ m : M,
     rw [List.mem_singleton.mp hI]
     intro _ _
     have proved : Certificate.proved vf =
-        {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd} := by
+        {↑Contract.latch_after_reading, ↑Contract.latch_only_low,
+          ↑Contract.latch_waits_for_reading} := by
       decide
     change Holds _ stmts (Certificate.proved vf)
     rw [proved]
@@ -446,7 +447,8 @@ theorem informalWitness :
     rw [List.mem_singleton.mp hI]
     intro _ _
     have proved : Certificate.proved vf =
-        {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd} := by
+        {↑Contract.latch_after_reading, ↑Contract.latch_only_low,
+          ↑Contract.latch_waits_for_reading} := by
       decide
     change Holds _ stmts (Certificate.proved vf)
     rw [proved]

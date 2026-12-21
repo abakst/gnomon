@@ -13,8 +13,8 @@ fixpoint bool sensor_at(nat n);
 fixpoint bool low_at(nat n);
 
 // The sensor has reported contact at instant n or before. Lean: `seenBy`.
-// The two cases are the contract statements Contract.latch_first and
-// Contract.latch_step, for the value of `indicated` at the end of cycle n.
+// It is the value of the variable `indicated` of latch.c at the end of
+// cycle n. The Lean model has no statement about that variable.
 fixpoint bool seen_upto(nat n) {
   switch (n) {
     case zero: return sensor_at(zero);
@@ -31,8 +31,10 @@ fixpoint bool seen_before(nat n) {
 }
 
 // The command of the latching design at instant n. Lean: `latchOut`, and
-// the contract statement Contract.latch_cmd. By `LatchContract.latching`,
-// the contract gives the latching design for the command.
+// the contract statements Contract.latch_after_reading,
+// Contract.latch_only_low and Contract.latch_waits_for_reading. By
+// `Latching.eq` and `latching_of_eq`, the three statements say the same as
+// this line.
 fixpoint bool latch_cmd(nat n) { return low_at(n) && seen_upto(n); }
 
 // The command of the filtering design at instant n. Lean: `filterOut`, and
