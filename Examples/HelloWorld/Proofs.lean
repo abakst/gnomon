@@ -3,11 +3,11 @@ import Examples.HelloWorld.Model
 /-!
 # hello_world: the proofs
 
-The proofs of the claims of each level: not vacuous, and the evidence. A reviewer does not need to read this file. Lean checks it, and
-`Examples.HelloWorld` uses only the theorems with the names `system_…`,
+The proofs of the claims of each problem: not vacuous, and the evidence. A reviewer does not need to read this file. Lean checks it, and
+`Examples.HelloWorld` uses only the theorems with the names `calls_…`,
 and `program_…`.
 
-Each level has a structure (`Run`, `Exec`) that says what its `W` and `S`
+Each problem has a structure (`Run`, `Exec`) that says what its `W` and `S`
 mean for a trace in ordinary Lean. A theorem (`run_iff`, `exec_iff`) proves
 that the structure and the formulas are equivalent.
 -/
@@ -19,7 +19,7 @@ namespace HelloWorld
 /-- Unfold the formulas of this file: the sets of keys of a problem, the
 tables, and the formulas. -/
 local macro "unfold_hello" : tactic => `(tactic|
-  unfold_ltl [system, endToEnd, program, system.solution, program.solution,
+  unfold_ltl [endToEnd, program, Problem.narrow, calls, program.solution,
     holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
     stmts, Table.sum, Terminal.stmt, Calls.stmt, Shown.stmt, Platform.stmt, Steps.stmt,
@@ -29,9 +29,9 @@ local macro "unfold_hello" : tactic => `(tactic|
     platform, startsAtZero, advances, statement0, statement1, noMoreCalls,
     Nat.add_comm 2] at *)
 
-/-! ## Level 1: `W` and `S` in ordinary Lean -/
+/-! ## The computer: `W` and `S` in ordinary Lean -/
 
-/-- What `W` and `S` of `system` say about a trace, without LTL. -/
+/-- What `W` and `S` of `endToEnd` say about a trace, without LTL. -/
 structure Run (t : Trace Sig) : Prop where
   starts : t 0 terminal = []
   idle : ∀ n, t n req = none → t (n + 1) terminal = t n terminal
@@ -43,7 +43,7 @@ structure Run (t : Trace Sig) : Prop where
   stops : ∀ n, t (n + 2) req = none
 
 theorem run_iff (m : Structure Sig (Trace Sig)) :
-    Holds m stmts (system.W ∪ system.solution.S) ↔ Run m.behavior := by
+    Holds m stmts (endToEnd.W ∪ calls.S) ↔ Run m.behavior := by
   unfold_hello
   constructor
   · rintro ⟨starts, step, h, i, stops⟩
@@ -51,7 +51,7 @@ theorem run_iff (m : Structure Sig (Trace Sig)) :
   · rintro ⟨starts, idle, put, h, i, stops⟩
     exact ⟨starts, fun n => ⟨idle n, put n⟩, h, i, stops⟩
 
-/-! ## Level 1: the terminal in a run -/
+/-! ## The computer: the terminal in a run -/
 
 namespace Run
 
@@ -141,25 +141,25 @@ def silent : Trace Sig := fun n p =>
   | req => none
   | pc => n
 
-/-! ## Level 1: the claim -/
+/-! ## The computer: the claim -/
 
-theorem system_consistent (i : Interpretation Sig (Trace Sig)) :
-    system.solution.ConsistentAt system i :=
+theorem calls_consistent (i : Interpretation Sig (Trace Sig)) :
+    calls.ConsistentAt endToEnd i :=
   ⟨happy, (run_iff _).mpr happy_run⟩
 
 /-- `W` alone does not give `R`: in `silent` the output works, but the
 terminal does not show "hi". -/
-theorem system_nonVacuous : system.NonVacuous (B := Trace Sig) := by
+theorem endToEnd_nonVacuous : endToEnd.NonVacuous (B := Trace Sig) := by
   refine ⟨⟨noInformal, silent⟩, ?_, ?_⟩
   · unfold_hello
     simp [silent]
   · unfold_hello
     simp [silent]
 
-theorem system_adequate : system.solution.Adequate (B := Trace Sig) system := by
+theorem calls_adequate : calls.Adequate (B := Trace Sig) endToEnd := by
   intro i q hq b hm
   have r := (run_iff ⟨i, b⟩).mp hm
-  simp only [system, Finset.mem_insert, Finset.mem_singleton] at hq
+  simp only [endToEnd, Finset.mem_insert, Finset.mem_singleton] at hq
   rcases hq with rfl | rfl
   · unfold_hello
     exact r.subseq
@@ -167,7 +167,7 @@ theorem system_adequate : system.solution.Adequate (B := Trace Sig) system := by
     intro works
     exact ⟨2, fun n => by rw [Nat.add_comm]; exact r.shows works n⟩
 
-/-! ## Level 2: `W` and `S` in ordinary Lean -/
+/-! ## The program: `W` and `S` in ordinary Lean -/
 
 /-- What `W` and `S` of `program` say about a trace, without LTL. -/
 structure Exec (t : Trace Sig) : Prop where
@@ -208,7 +208,7 @@ theorem happy_exec : Exec happy where
     · exact absurd h (by decide)
     · simp [happy]
 
-/-! ## Level 2: the claim -/
+/-! ## The program: the claim -/
 
 theorem program_consistent (i : Interpretation Sig (Trace Sig)) :
     program.solution.ConsistentAt program i :=
@@ -226,7 +226,7 @@ theorem program_nonVacuous : program.NonVacuous (B := Trace Sig) := by
 theorem program_adequate : program.solution.Adequate (B := Trace Sig) program := by
   intro i q hq b hm
   have e := (exec_iff ⟨i, b⟩).mp hm
-  simp only [program, Finset.mem_insert, Finset.mem_singleton] at hq
+  simp only [program, Problem.narrow, calls, Finset.mem_insert, Finset.mem_singleton] at hq
   rcases hq with rfl | rfl | rfl
   · unfold_hello
     exact e.statement0 0 (e.pc_eq 0)
@@ -256,7 +256,7 @@ Each proof gives the behaviors that the definition asks for:
    environment that satisfies `W`. -/
 
 /-- `t`, in which the machine makes the calls of the specification of
-`system`. -/
+`endToEnd`. -/
 def sayHi (t : Trace Sig) : Trace Sig := fun n p =>
   match p with
   | terminal => t n terminal
@@ -281,10 +281,10 @@ def withTerminal (t : Trace Sig) : Trace Sig := fun n p =>
   | req => t n req
   | pc => t n pc
 
-/-- `system` is realizable at each interpretation. The terminal is hidden from
+/-- `endToEnd` is realizable at each interpretation. The terminal is hidden from
 the machine, so it is selected again: it shows what the machine wrote. -/
-theorem system_realizable (i : Interpretation Sig (Trace Sig)) :
-    system.solution.RealizableAt system i := by
+theorem calls_realizable (i : Interpretation Sig (Trace Sig)) :
+    calls.RealizableAt endToEnd i := by
   intro b _
   constructor
   · refine ⟨sayHi b, ?_, ?_⟩
@@ -309,7 +309,7 @@ theorem system_realizable (i : Interpretation Sig (Trace Sig)) :
 
 /-- The terminal of `withTerminal t` obeys `stdout`. -/
 theorem stdout_withTerminal (i : Interpretation Sig (Trace Sig)) (t : Trace Sig) :
-    Holds (⟨i, withTerminal t⟩ : Structure Sig (Trace Sig)) stmts system.W := by
+    Holds (⟨i, withTerminal t⟩ : Structure Sig (Trace Sig)) stmts endToEnd.W := by
   unfold_hello
   refine ⟨rfl, fun n => ⟨?_, ?_⟩⟩
   · intro h
@@ -318,39 +318,6 @@ theorem stdout_withTerminal (i : Interpretation Sig (Trace Sig)) (t : Trace Sig)
   · intro c h
     have h' : t n req = some c := h
     by_cases hok : t (n + 1) ok = true <;> simp [withTerminal, shown, h', hok]
-
-/-- The statements of the platform read the program counter only. -/
-theorem platform_of_pc (i : Interpretation Sig (Trace Sig)) (t t' : Trace Sig)
-    (h : ∀ n, t' n pc = t n pc)
-    (ht : Holds (⟨i, t⟩ : Structure Sig (Trace Sig)) stmts program.W) :
-    Holds (⟨i, t'⟩ : Structure Sig (Trace Sig)) stmts program.W := by
-  unfold_hello
-  simpa [h] using ht
-
-/-- For a problem with the classes of `program` and a part of the domain
-knowledge of the two steps: the machine cannot make the domain knowledge
-false.
-
-The machine sees the program counter, so the statements of the platform stay
-true. The terminal is hidden from the machine, so it is selected again: it
-shows what the machine wrote. -/
-theorem world_envFeasible (P : Problem ctx stmts) {S : Solution K}
-    (hW : P.W ⊆ system.W ∪ program.W)
-    (hclass : P.phenomenonClass = programClass)
-    (i : Interpretation Sig (Trace Sig))
-    (b : Trace Sig)
-    (hb : Holds (⟨i, b⟩ : Structure Sig (Trace Sig)) stmts program.W) :
-    S.EnvFeasibleAt P i b := by
-  intro b' hag _
-  refine ⟨withTerminal b', ?_, ?_⟩
-  · intro n p hp
-    have hne : P.phenomenonClass p ≠ .eh := (Finset.mem_filter.mp hp).2
-    rw [hclass] at hne
-    obtain ⟨d, q⟩ := p; cases d <;> cases q <;> first | rfl | exact absurd rfl hne
-  · have hpc : ∀ n, withTerminal b' n pc = b n pc := fun n =>
-      (hag n pc (Finset.mem_filter.mpr ⟨Finset.mem_univ _, by rw [hclass]; rfl⟩)).symm
-    exact Holds.mono hW ((holds_union _ _ _ _).mpr
-      ⟨stdout_withTerminal i b', platform_of_pc i b _ hpc hb⟩)
 
 /-- `t`, in which the machine executes the statements of the program. -/
 def obey (t : Trace Sig) : Trace Sig := fun n p =>
@@ -385,26 +352,5 @@ theorem program_realizable (i : Interpretation Sig (Trace Sig)) :
       hagree n pc (Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩)
     unfold_hello
     simpa [hpc] using hW
-
-/-! ## The problem with the statements of the program -/
-
-/-- The statements of the program are adequate for `endToEnd`: with the
-platform they give the calls, and the calls with the terminal give what the
-terminal shows. -/
-theorem endToEnd_adequate : program.solution.Adequate (B := Trace Sig) endToEnd := by
-  intro i r hr b h
-  rw [holds_union] at h
-  exact system_adequate i r hr b ((holds_union _ _ _ _).mpr
-    ⟨h.1.mono (by decide), fun k hk => program_adequate i k hk b
-      ((holds_union _ _ _ _).mpr ⟨h.1.mono (by decide), h.2⟩)⟩)
-
-/-- `W` alone does not give `R`: in `silent` the output works and the
-platform runs, but the terminal does not show "hi". -/
-theorem endToEnd_nonVacuous : endToEnd.NonVacuous (B := Trace Sig) := by
-  refine ⟨⟨noInformal, silent⟩, ?_, ?_⟩
-  · unfold_hello
-    simp [silent]
-  · unfold_hello
-    simp [silent]
 
 end HelloWorld

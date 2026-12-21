@@ -41,24 +41,22 @@ the domain knowledge `W` about the touchdown sensor.
   adequate (`Candidate.latchReviewed`). A design that uses the reading of
   the current cycle only is adequate.
 
-## The problem
+## The problem and its machine
 
-Each development is one problem, `endToEnd`: the lander, its legs, its radar
-and the engine valve (`W`), and the requirements of the mission (`R`). The
-machine is the flight software. The specification is the contract of the
-function `step` of the C file: the postcondition of `step`, as formulas. It
-says what the software commands in each cycle.
+Each development starts from one problem, `endToEnd`: the lander, its legs
+and its radar (`W`), and the requirements of the mission (`R`). The machine
+is the descent control: the flight software with the engines
+(`controlMachine`). Its specification is a design for the engines
+(`design`): when the engines are shut down.
 
-The proof that the contract is adequate has two steps, at a design for the
-engines (`system.solution`):
+The rule `narrow` moves the engines to the environment. The lower problem is
+`software`: the machine is the flight software only, the engine valve is its
+domain knowledge (`W`), and the design is its requirement (`R`). Its
+specification is the contract of the function `step` of the C file: the
+postcondition of `step`, as formulas. It says what the software commands in
+each cycle.
 
-- `system`: the lander, its legs and its radar, with the design for the
-  engines, give the requirements of the mission.
-- `software`: the engine valve, with the contract, gives the design for the
-  engines.
-
-The two are problems only to state these steps. They are not parts of the
-development.
+Each claim of the two has a proof in Lean.
 
 ## The implementation
 
@@ -493,9 +491,9 @@ def Tool.stmt : Table Tool (Stmt Sig (Ltl Sig))
       "Not from the report: it is the trust in VeriFast."),
      .atom (.informal ⟨"c_semantics", ⟨"VeriFast 26.10, symbolic execution of C"⟩, {cmd}⟩)⟩
 
-/-! # Level 2: the software, its specification
+/-! # The software, its specification
 
-`S` of the level is the contract of `step`: its postcondition, as formulas.
+`S` of `software` is the contract of `step`: its postcondition, as formulas.
 Each formula is a transcription of a line of `Examples/Lander/vf/spec.gh`. The certificate names these
 statements as what VeriFast proved.
 
@@ -507,8 +505,8 @@ variable `indicated` of `latch.c` is inside the software: a specification
 cannot read it (`Lander.latch_state_is_not_a_spec`). `Latching.eq` and `latching_of_eq` show that the three statements
 and the line of `spec.gh` say the same.
 
-The statements have the form of the latching design of `system`, with the
-command in the place of the shutdown of the engines. -/
+The statements have the form of the latching design, with the command in the
+place of the shutdown of the engines. -/
 
 /-- `latch_cmd(n)` if `low_at(n)` and `sensor_at(k)` for some `k ≤ n`. -/
 def latchAfterReading : Ltl Sig :=
@@ -557,11 +555,11 @@ def Contract.stmt : Table Contract (Stmt Sig (Ltl Sig))
 
 /-! # The informal statements
 
-Each statement about the lander, the valve and the mission as an informal
+Each statement about the lander and the mission as an informal
 statement: a sentence with no formula. Its scope says which phenomena the
 sentence is about, before a formula exists.
 
-The formula of the same name in `Landing`, `Engine` or `Mission` is a reading
+The formula of the same name in `Landing` or `Mission` is a reading
 of the sentence. That a formula says what its sentence says is not a
 theorem: a person accepts it. -/
 
@@ -578,7 +576,6 @@ inductive Informal where
   | reads_only_on_contact
   | spurious_at_deploy
   | deploys_high
-  | valve
   | no_early_cutoff
   | cutoff_after_landing
   deriving DecidableEq, Repr
@@ -598,7 +595,6 @@ def Informal.stmt : Table Informal (Stmt Sig (Ltl Sig))
   | .spurious_at_deploy =>
     sentence "informal_spurious_at_deploy" {landed, sensor, deploying} (Landing.stmt .spurious_at_deploy)
   | .deploys_high => sentence "informal_deploys_high" {deploying, low} (Landing.stmt .deploys_high)
-  | .valve => sentence "informal_valve" {cutoff, cmd} (Engine.stmt .valve)
   | .no_early_cutoff => sentence "informal_no_early_cutoff" {cutoff, landed} (Mission.stmt .no_early_cutoff)
   | .cutoff_after_landing =>
     sentence "informal_cutoff_after_landing" {cutoff, landed} (Mission.stmt .cutoff_after_landing)
@@ -615,16 +611,36 @@ abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=
   Landing.stmt ⊕ₜ Mission.stmt ⊕ₜ Latch.stmt ⊕ₜ Filter.stmt ⊕ₜ Engine.stmt ⊕ₜ
     Observation.stmt ⊕ₜ Tool.stmt ⊕ₜ Contract.stmt ⊕ₜ Informal.stmt
 
-/-! # The machine -/
+/-! # The machines -/
 
-/-- The machine is the flight software: the function `step`. It sees the
-sensor and the radar, and it controls the command. It cannot see that the
-lander is on the surface, that the legs deploy, or that the engines are shut
-down: the engines are in the environment. The latch `indicated` is inside the
-machine: the environment does not see it. -/
-abbrev softwareMachine : Finset Dom := {.software}
+/-- The machine of the problem: the descent control. It is the flight
+software with the engines. It sees the sensor and the radar, and it controls
+the shutdown of the engines. The command of the software to the engines is
+inside it. -/
+abbrev controlMachine : Finset Dom := {.software, .engine}
 
-/-- The classes that the context gives. -/
+/-- The classes that the context gives for the descent control. -/
+def controlClass : Phen → Class
+  | landed => .eh
+  | deploying => .eh
+  | low => .ev
+  | sensor => .ev
+  | cutoff => .sv
+  | cmd => .sh
+  | indicated => .sh
+
+/-- Lean calculates the classes from the context. They are those of the
+table. -/
+theorem controlClass_eq : ctx.classOf controlMachine = controlClass := by
+  decide
+
+/-- The smaller machine: the flight software, the function `step`. The
+engines are in its environment. It sees the sensor and the radar, and it
+controls the command. It cannot see that the engines are shut down. The latch
+`indicated` is inside it: the environment does not see it. -/
+abbrev softwareMachine : Finset Dom := controlMachine \ {.engine}
+
+/-- The classes that the context gives for the flight software. -/
 def softwareClass : Phen → Class
   | landed => .eh
   | deploying => .eh
@@ -664,45 +680,28 @@ abbrev missionReadings : List (K × K) :=
 
 namespace Naive
 
-/-- The problem: the lander and the valve (`W`), and the requirements of the
-mission (`R`). The machine is the flight software. -/
+/-- The problem: the lander (`W`), and the requirements of the mission
+(`R`). The machine is the descent control. -/
 def endToEnd : Problem ctx stmts where
   name := "naive"
-  machine := softwareMachine
+  machine := controlMachine
   W := {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
-    ↑Landing.low_stays, ↑Landing.reads_only_on_contact, ↑Engine.valve}
-  R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
-
-/-- The domain knowledge about the lander, before the review: `W` without
-the valve. -/
-abbrev lander : Finset K :=
-  {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
     ↑Landing.low_stays, ↑Landing.reads_only_on_contact}
-
-/-- `endToEnd` without the valve. With the design for the engines, it is a
-step of the proof that the contract is adequate. -/
-def system : Problem ctx stmts where
-  name := "naive_system"
-  machine := softwareMachine
-  W := lander
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
 
-/-- The latching design, for the engines. With the lander, it gives the
-requirements of the mission. It is not a specification: the software does not
-see the engines. -/
-def system.solution : Solution K where
-  name := "naive_system"
+/-- The specification of `endToEnd`: the latching design. It says when
+the engines are shut down. The descent control can see what it reads. -/
+def design : Solution K where
+  name := "naive"
   S := {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading}
 
-/-- The second step of the proof: the valve (`W`), and the design for the
-engines (`R`). The contract of `step` gives it. -/
-def software : Problem ctx stmts where
-  name := "naive_software"
-  machine := softwareMachine
-  W := {↑Engine.valve}
-  R := {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading}
+/-- `endToEnd` with the engines in the environment: the result of the rule
+`narrow`. The machine is the flight software, the valve is the domain
+knowledge (`W`), and the design is the requirement (`R`). -/
+abbrev software : Problem ctx stmts :=
+  endToEnd.narrow design {.engine} "naive_software" {↑Engine.valve}
 
-/-- The specification of `software`. -/
+/-- The specification of `software`: the contract of `step`. -/
 def software.solution : Solution K where
   name := "naive_software"
   S := {↑Contract.latch_after_reading, ↑Contract.latch_only_low,
@@ -714,16 +713,15 @@ abbrev readings : List (K × K) :=
    (↑Informal.landed_is_low, ↑Landing.landed_is_low),
    (↑Informal.stays_landed, ↑Landing.stays_landed),
    (↑Informal.low_stays, ↑Landing.low_stays),
-   (↑Informal.reads_only_on_contact, ↑Landing.reads_only_on_contact),
-   (↑Informal.valve, ↑Engine.valve)]
+   (↑Informal.reads_only_on_contact, ↑Landing.reads_only_on_contact)]
 
-/-- The problem in informal statements, at the boundary of the software: each
-statement of `W` and of `R` is informal. No statement has a formula. -/
+/-- The problem in informal statements: each statement of `W` and of `R` is
+informal. No statement has a formula. -/
 def informal : Problem ctx stmts where
   name := "naive_informal"
-  machine := softwareMachine
+  machine := controlMachine
   W := {↑Informal.contact_reads, ↑Informal.landed_is_low, ↑Informal.stays_landed, ↑Informal.low_stays,
-    ↑Informal.reads_only_on_contact, ↑Informal.valve}
+    ↑Informal.reads_only_on_contact}
   R := {↑Informal.no_early_cutoff, ↑Informal.cutoff_after_landing}
 
 /-- The certificate of VeriFast for `latch.c`, with the contract as the
@@ -748,46 +746,30 @@ end Naive
 
 namespace Reviewed
 
-/-- The problem: the lander and the valve (`W`), and the requirements of the
-mission (`R`). The machine is the flight software. After the review,
-`reads_only_on_contact` is out, and two statements that agree with the test
-of the legs are in. -/
+/-- The problem: the lander (`W`), and the requirements of the mission
+(`R`). The machine is the descent control. After the review,
+`reads_only_on_contact` is out of `W`, and two statements that agree with the
+test of the legs are in. -/
 def endToEnd : Problem ctx stmts where
   name := "reviewed"
-  machine := softwareMachine
+  machine := controlMachine
   W := {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
-    ↑Landing.low_stays, ↑Landing.spurious_at_deploy, ↑Landing.deploys_high, ↑Engine.valve}
-  R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
-
-/-- The domain knowledge about the lander, after the review: `W` without the
-valve. -/
-abbrev lander : Finset K :=
-  {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
     ↑Landing.low_stays, ↑Landing.spurious_at_deploy, ↑Landing.deploys_high}
-
-/-- `endToEnd` without the valve. With the design for the engines, it is a
-step of the proof that the contract is adequate. -/
-def system : Problem ctx stmts where
-  name := "reviewed_system"
-  machine := softwareMachine
-  W := lander
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
 
-/-- The filtering design, for the engines. With the lander, it gives the
-requirements of the mission. -/
-def system.solution : Solution K where
-  name := "reviewed_system"
+/-- The specification of `endToEnd`: the filtering design. It says when
+the engines are shut down. The descent control can see what it reads. -/
+def design : Solution K where
+  name := "reviewed"
   S := {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading}
 
-/-- The second step of the proof: the valve (`W`), and the design for the
-engines (`R`). The contract of `step` gives it. -/
-def software : Problem ctx stmts where
-  name := "reviewed_software"
-  machine := softwareMachine
-  W := {↑Engine.valve}
-  R := {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading}
+/-- `endToEnd` with the engines in the environment: the result of the rule
+`narrow`. The machine is the flight software, the valve is the domain
+knowledge (`W`), and the design is the requirement (`R`). -/
+abbrev software : Problem ctx stmts :=
+  endToEnd.narrow design {.engine} "reviewed_software" {↑Engine.valve}
 
-/-- The specification of `software`. -/
+/-- The specification of `software`: the contract of `step`. -/
 def software.solution : Solution K where
   name := "reviewed_software"
   S := {↑Contract.filter_cmd}
@@ -799,16 +781,15 @@ abbrev readings : List (K × K) :=
    (↑Informal.stays_landed, ↑Landing.stays_landed),
    (↑Informal.low_stays, ↑Landing.low_stays),
    (↑Informal.spurious_at_deploy, ↑Landing.spurious_at_deploy),
-   (↑Informal.deploys_high, ↑Landing.deploys_high),
-   (↑Informal.valve, ↑Engine.valve)]
+   (↑Informal.deploys_high, ↑Landing.deploys_high)]
 
-/-- The problem in informal statements, at the boundary of the software: each
-statement of `W` and of `R` is informal. No statement has a formula. -/
+/-- The problem in informal statements: each statement of `W` and of `R` is
+informal. No statement has a formula. -/
 def informal : Problem ctx stmts where
   name := "reviewed_informal"
-  machine := softwareMachine
+  machine := controlMachine
   W := {↑Informal.contact_reads, ↑Informal.landed_is_low, ↑Informal.stays_landed, ↑Informal.low_stays,
-    ↑Informal.spurious_at_deploy, ↑Informal.deploys_high, ↑Informal.valve}
+    ↑Informal.spurious_at_deploy, ↑Informal.deploys_high}
   R := {↑Informal.no_early_cutoff, ↑Informal.cutoff_after_landing}
 
 /-- The certificate of VeriFast for `filter.c`, with the contract as the
@@ -828,13 +809,13 @@ end Reviewed
 
 /-! # The other two candidates
 
-Two `W` and two designs give four problems. The two developments use two
-of them. These are the other two.
+Two `W` and two designs give four problems with a specification. The two
+developments use two of them. These are the other two.
 
 | | latching design | filtering design |
 | --- | --- | --- |
-| naive `W` | `Naive.system`: adequate | `Candidate.filterNaive`: adequate |
-| reviewed `W` | `Candidate.latchReviewed`: **not adequate** | `Reviewed.system`: adequate |
+| naive `W` | `Naive.endToEnd`: adequate | `Candidate.filterNaive`: adequate |
+| reviewed `W` | `Candidate.latchReviewed`: **not adequate** | `Reviewed.endToEnd`: adequate |
 -/
 
 namespace Candidate
@@ -842,26 +823,22 @@ namespace Candidate
 /-- The reviewed domain knowledge with the design that flew. -/
 def latchReviewed : Problem ctx stmts where
   name := "latch_reviewed"
-  machine := softwareMachine
-  W := Reviewed.lander
+  machine := controlMachine
+  W := Reviewed.endToEnd.W
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
 
 /-- The specification of `latchReviewed`. -/
-def latchReviewed.solution : Solution K where
-  name := "latch_reviewed"
-  S := {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading}
+abbrev latchReviewed.solution : Solution K := Naive.design
 
 /-- The naive domain knowledge with the design after the review. -/
 def filterNaive : Problem ctx stmts where
   name := "filter_naive"
-  machine := softwareMachine
-  W := Naive.lander
+  machine := controlMachine
+  W := Naive.endToEnd.W
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
 
 /-- The specification of `filterNaive`. -/
-def filterNaive.solution : Solution K where
-  name := "filter_naive"
-  S := {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading}
+abbrev filterNaive.solution : Solution K := Reviewed.design
 
 end Candidate
 

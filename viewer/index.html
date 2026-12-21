@@ -148,12 +148,11 @@ function classes(p) {
   return c;
 }
 
-// `given` is the title of the statements `S`, if they are not a specification.
-function problem(p, open, given) {
+function problem(p, open) {
   const frag = document.createDocumentFragment();
   frag.append(classes(p));
   frag.append(statements("domain knowledge", "W", p.W, open));
-  if (p.S.length > 0) frag.append(statements(given || "specification", "S", p.S, open));
+  if (p.S.length > 0) frag.append(statements("specification", "S", p.S, open));
   frag.append(statements("requirements", "R", p.R, open));
   return frag;
 }
@@ -348,28 +347,18 @@ function topDown(n, count) {
     for (const c of n.children) f.body.append(topDown(c, count));
     return f.details;
   }
-  // A cut, or a different rule: the goal, the steps of the rule, and the
-  // problems below it.
-  const f = fold([span("tag ev", "problem"), span("kind", n.problem.name), span("seq", sequent(n.problem))], true);
-  f.body.append(el("div", "note", "The problem, with the specification that the levels below give. Rule: " + n.kind + "."));
+  // A different rule: the goal with its specification is a level. Its
+  // obligations follow, and then the problems below it.
+  count.level++;
+  const narrow = n.kind === "narrow";
+  const f = fold([span("tag ev", "level " + count.level), span("kind", n.problem.name), span("seq", sequent(n.problem))], true);
+  f.body.append(el("div", "note", narrow
+    ? "The problem with its specification. Rule: narrow. A part of this machine moves to the environment, and this specification is the requirement of the problem below."
+    : "The problem with its specification. Rule: " + n.kind + "."));
   f.body.append(problem(n.problem, false));
-  for (const o of n.obligations) {
-    const c = o.claim || {};
-    if (c.kind === "adequate" && c.problem) {
-      // The higher step of a cut: a part of the domain knowledge, with the
-      // statements of the cut, gives the requirements.
-      count.level++;
-      const g = fold([span("tag ev", "level " + count.level), span("kind", c.problem.name), span("seq", sequent(c.problem))], false);
-      g.body.append(el("div", "note", "The higher step of the " + n.kind + ". The domain knowledge that it uses, with the statements " + names(c.problem.S) + ", gives the requirements. These statements are not a specification: they are the requirements of the problem below."));
-      g.body.append(problem(c.problem, false, "statements of the " + n.kind));
-      g.body.append(evidence(c.kind, o));
-      f.body.append(g.details);
-    } else {
-      f.body.append(evidence(c.kind || o.name, o));
-    }
-  }
+  f.body.append(obligations(n));
   for (const c of n.children) {
-    f.body.append(el("div", "note", "The requirements " + names(c.problem.R) + " are those of:"));
+    if (narrow) f.body.append(el("div", "note", "The smaller machine must give " + names(c.problem.R) + ", with what is known about the part that moved: " + names(c.problem.W) + "."));
     f.body.append(topDown(c, count));
   }
   return f.details;
@@ -381,7 +370,7 @@ function topDown(n, count) {
 function developmentView(tree) {
   const frag = document.createDocumentFragment();
   const sw = el("div", "switch");
-  const bTop = el("button", null, "Top down"), bCut = el("button", null, "By cut");
+  const bTop = el("button", null, "Top down"), bCut = el("button", null, "By rule");
   const view = el("div");
   const select = (top) => {
     bTop.className = top ? "on" : "";

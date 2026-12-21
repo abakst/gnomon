@@ -13,7 +13,7 @@ directory that you give:
 
 Then open a module in Alloy, or run its commands:
 
-    java -jar alloy.jar exec -f -o alloy/out alloy/system.als
+    java -jar alloy.jar exec -f -o alloy/out alloy/hello_world.als
 
 The modules are a tool to look at behaviors. They are not evidence, and the
 development does not use them.
@@ -25,11 +25,10 @@ open HelloWorld
 instance : Alloy.Typed Sig :=
   ⟨fun p => by obtain ⟨d, q⟩ := p; cases d <;> cases q <;> infer_instance⟩
 
-/-- The problems to export, each with the name of its file: the two steps of
-the proof, and the problem with its specification. -/
+/-- The problems to export, each with the name of its file: the problem and
+the lower problem, each with its specification. -/
 def problems : List (String × AdequacyClaim stmts) :=
-  [("system", ⟨system, system.solution⟩), ("program", ⟨program, program.solution⟩),
-   ("hello_world", ⟨endToEnd, endToEnd.solution⟩)]
+  [("hello_world", ⟨endToEnd, calls⟩), ("program", ⟨program, program.solution⟩)]
 
 def main (args : List String) : IO UInt32 := do
   let dir := System.FilePath.mk (args.headD "alloy")

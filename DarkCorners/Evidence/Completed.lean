@@ -8,9 +8,10 @@ A `CompletedDevelopment` has all that a person needs for a review:
 - `development`: the tree of problems and rules for `result`;
 - `solutions`: a solution for each open problem of the tree;
 - `evidence`: evidence for each obligation;
-- `implementations`: `M, P ⊢ S`, for parts of the specification of `result`;
-- `platformScope`: the platform statements `M` do not read what the
-  environment hides;
+- `implementations`: `M, P ⊢ S`, for parts of the specifications of the open
+  problems;
+- `platformScope`: the platform statements `M` and the statements that the
+  rules introduce do not read what the environment hides;
 - `consistent`: a behavior that shows that the end-to-end claim is not empty.
 
 A person must accept these sets. They are definitions:
@@ -18,8 +19,9 @@ A person must accept these sets. They are definitions:
 | A person must accept | Definition |
 |---|---|
 | the domain knowledge | `result.W` |
+| what the rules say about parts of the machine | `introduced` |
 | the platform statements | `platform` |
-| the part of `S` that no implementation gives | `unimplemented` |
+| the part of the specifications that no implementation gives | `unimplemented` |
 | the items that the evidence trusts | `trusted` |
 | the result of the tool of each implementation | `toolResults` |
 
@@ -28,7 +30,7 @@ The theorems are the results:
 | Theorem | What it says |
 |---|---|
 | `solves` | at each interpretation at which the trusted items are true, the solution solves the result |
-| `sound` | in each behavior at such an interpretation that satisfies the tool results and the platform: `W` and the part of `S` that is not implemented give `R` |
+| `sound` | in each behavior at such an interpretation that satisfies the tool results and the platform: `W`, the introduced statements and the part of the specifications that is not implemented give `R` |
 
 The trusted items are true or false at an interpretation. `consistent` is
 about one behavior, so it does not speak about them.
@@ -57,22 +59,25 @@ structure CompletedDevelopment (B : Type) [Behavior ctx.signature B] [Models B A
   scope : development.ScopeOK solutions := by decide
   /-- Evidence for each obligation. -/
   evidence : development.Evidence J solutions
-  /-- `M, P ⊢ S`, each for a part of the specification of `result`. -/
+  /-- `M, P ⊢ S`, each for a part of the specifications of the open
+  problems. -/
   implementations : List (Implementation stmts C)
-  /-- Each platform statement is about the machine side: it reads no
-  phenomenon that the environment controls and hides. It can read a
-  phenomenon that the machine hides. Lean can decide it. -/
-  platformScope : ∀ k ∈ Implementation.platforms implementations,
+  /-- Each platform statement, and each statement that a rule introduces, is
+  about the machine side: it reads no phenomenon that the environment
+  controls and hides. It can read a phenomenon that the machine hides. Lean
+  can decide it. -/
+  platformScope : ∀ k ∈ Implementation.platforms implementations ∪ development.introduced,
       ∀ p ∈ (Scope.scope (stmts k) : PhenSet ctx.signature),
         result.phenomenonClass p ∈ machineReads := by decide
   /-- The end-to-end claim is not empty: a behavior satisfies the result of
-  each tool, the domain knowledge, the platform, and the part of the
-  specification that is not implemented. -/
+  each tool, the domain knowledge, the introduced statements, the platform,
+  and the part of the specifications that is not implemented. -/
   consistent : ∃ m : Structure ctx.signature B,
     (∀ I ∈ implementations, Models.satisfies m I.result) ∧
-      Holds m stmts (result.W ∪ (Implementation.platforms implementations ∪
-        ((development.solution solutions).S \
-          Implementation.specifications implementations)))
+      Holds m stmts ((result.W ∪ development.introduced) ∪
+        (Implementation.platforms implementations ∪
+          (development.specification solutions \
+            Implementation.specifications implementations)))
 
 namespace CompletedDevelopment
 
@@ -99,10 +104,20 @@ def platform (X : CompletedDevelopment B T J C result) : Finset K :=
 def implemented (X : CompletedDevelopment B T J C result) : Finset K :=
   Implementation.specifications X.implementations
 
-/-- The statements of the specification that no implementation gives. They
+/-- The specifications of the open problems. The programs implement these.
+With no rule that changes the machine, they are the solution of `result`. -/
+def specification (X : CompletedDevelopment B T J C result) : Finset K :=
+  X.development.specification X.solutions
+
+/-- The statements that the rules introduce: what is known about the parts of
+the machine that a rule moved to the environment. -/
+def introduced (X : CompletedDevelopment B T J C result) : Finset K :=
+  X.development.introduced
+
+/-- The statements of the specifications that no implementation gives. They
 stay a hypothesis of the end-to-end claim. -/
 def unimplemented (X : CompletedDevelopment B T J C result) : Finset K :=
-  X.solution.S \ X.implemented
+  X.specification \ X.implemented
 
 /-- The results of the tools that the implementations trust. -/
 def toolResults (X : CompletedDevelopment B T J C result) : List (ToolResult stmts C) :=
@@ -118,22 +133,26 @@ theorem solves (X : CompletedDevelopment B T J C result) (i : Interpretation ctx
 
 /-- **The end-to-end claim.** At an interpretation at which the trusted items
 are true, in each behavior that satisfies the result of each tool and the
-platform: the domain knowledge and the part of the specification that is not
-implemented give the requirements. -/
+platform: the domain knowledge, the introduced statements and the part of the
+specifications that is not implemented give the requirements. -/
 theorem sound (X : CompletedDevelopment B T J C result) (m : Structure ctx.signature B)
     (trust : ∀ t ∈ X.trusted, Models.satisfies m.interpretation t)
     (tools : ∀ I ∈ X.implementations, Models.satisfies m I.result)
     (hM : Holds m stmts X.platform)
-    (hW : Holds m stmts (result.W ∪ X.unimplemented)) :
+    (hW : Holds m stmts ((result.W ∪ X.introduced) ∪ X.unimplemented)) :
     Holds m stmts result.R := by
   rw [holds_union] at hW
   have given : Holds m stmts X.implemented := Implementation.give X.implementations m tools hM
-  have hS : Holds m stmts X.solution.S := fun k hk => by
+  have below : Holds m stmts X.specification := fun k hk => by
     by_cases h : k ∈ X.implemented
     · exact given k h
     · exact hW.2 k (Finset.mem_sdiff.mpr ⟨hk, h⟩)
+  have hS : Holds m stmts X.solution.S :=
+    X.development.refines X.solutions X.scope m.interpretation
+      (X.development.holds_of_evidence T X.solutions X.evidence m.interpretation trust)
+      m.behavior hW.1 below
   exact fun r hr => (X.solves m.interpretation trust).2.1 r hr m.behavior
-    ((holds_union _ _ _ _).mpr ⟨hW.1, hS⟩)
+    ((holds_union _ _ _ _).mpr ⟨hW.1.mono Finset.subset_union_left, hS⟩)
 
 end CompletedDevelopment
 

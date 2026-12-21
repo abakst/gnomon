@@ -11,7 +11,8 @@ requirement is about the terminal.
 Read in this order:
 
 1. `Model.lean`: the phenomena, the tables of statements, the problem
-   (`endToEnd`) and the certificate.
+   (`endToEnd`), the lower problem that the rule `narrow` gives (`program`),
+   and the certificate.
 2. This file: the development, the implementation, and the end-to-end claim.
 
 `Proofs.lean` has the proofs only.
@@ -21,38 +22,26 @@ open DarkCorners
 
 namespace HelloWorld
 
-/-- The specification of the end-to-end problem: the statements of the
-program. -/
-abbrev endToEnd.solution : Solution K := program.solution
-
 /-- The evidence for a claim: a proof in Lean at each interpretation of the
 informal statements. -/
 abbrev J : Justification (Claim stmts) :=
   fun c => ByProof (Interpretation Sig (Trace Sig)) c
 
-/-- The machine cannot make the domain knowledge false. -/
-theorem endToEnd_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
-    (hW : Holds (⟨i, b⟩ : Structure Sig (Trace Sig)) stmts endToEnd.W) :
-    endToEnd.solution.EnvFeasibleAt endToEnd i b :=
-  world_envFeasible endToEnd (by decide) programClass_eq i b (hW.mono (by decide))
-
-/-- The machine can satisfy the statements of the program, and it cannot make
-the domain knowledge false. -/
-theorem endToEnd_realizable (i : Interpretation Sig (Trace Sig)) :
-    endToEnd.solution.RealizableAt endToEnd i := fun b hW =>
-  ⟨(program_realizable i b (hW.mono (by decide))).1, endToEnd_envFeasible i b hW⟩
-
-/-- The development of `endToEnd`: one open problem. The development has no
-solution and no evidence. -/
+/-- The development of `endToEnd`: the rule `narrow` with the calls, and one
+open problem, `program`. The development has no solution and no evidence. -/
 def development : Development (Trace Sig) endToEnd :=
-  .leaf endToEnd endToEnd_nonVacuous
+  .narrow endToEnd calls (.leaf program program_nonVacuous)
 
 /-- The solution of the open problem: the statements of the program. -/
-def solutions : development.Solutions := endToEnd.solution
+def solutions : development.Solutions := fun _ => program.solution
 
 /-- The evidence: each obligation has a proof in Lean. -/
 def evidence : development.Evidence J solutions :=
-  Development.Evidence.leaf (ByProof.ofAdequate endToEnd_adequate) ⟨endToEnd_realizable⟩
+  Development.Evidence.narrow
+    (ByProof.ofAdequate calls_adequate) ⟨calls_realizable⟩
+    (Development.Evidence.leaf
+      (ByProof.ofAdequate program_adequate)
+      ⟨program_realizable⟩)
 
 /-! ## The implementation
 
@@ -65,7 +54,7 @@ program. Lean decides that the tool assumed only statements of the platform,
 and that it proved each statement of the specification. -/
 def implementation : Implementation stmts Cert where
   program := "hello.c"
-  specification := endToEnd.solution.S
+  specification := program.solution.S
   platform := platformStatements
   certificate := vfHello
   complete := rfl
@@ -76,8 +65,10 @@ def implementation : Implementation stmts Cert where
 platform. -/
 theorem consistent : ∃ m : Structure Sig (Trace Sig),
     (∀ I ∈ [implementation], Models.satisfies m I.result) ∧
-      Holds m stmts (endToEnd.W ∪ (Implementation.platforms [implementation] ∪
-        (endToEnd.solution.S \ Implementation.specifications [implementation]))) := by
+      Holds m stmts ((endToEnd.W ∪ development.introduced) ∪
+        (Implementation.platforms [implementation] ∪
+          (development.specification solutions \
+            Implementation.specifications [implementation]))) := by
   have hSys := (run_iff ⟨noInformal, happy⟩).mpr happy_run
   have hProg := (exec_iff ⟨noInformal, happy⟩).mpr happy_exec
   rw [holds_union] at hSys hProg
@@ -88,9 +79,11 @@ theorem consistent : ∃ m : Structure Sig (Trace Sig),
     change Holds _ stmts (Certificate.proved vfHello)
     rw [vfHello_proved]
     exact hProg.2
-  · have part : endToEnd.W ∪ (Implementation.platforms [implementation] ∪
-        (endToEnd.solution.S \ Implementation.specifications [implementation])) ⊆
-          system.W ∪ (program.W ∪ {↑Tool.harness, ↑Tool.c_semantics}) := by
+  · have part : (endToEnd.W ∪ development.introduced) ∪
+        (Implementation.platforms [implementation] ∪
+          (development.specification solutions \
+            Implementation.specifications [implementation])) ⊆
+          endToEnd.W ∪ (program.W ∪ {↑Tool.harness, ↑Tool.c_semantics}) := by
       decide
     exact Holds.mono part ((holds_union _ _ _ _).mpr
       ⟨hSys.1, (holds_union _ _ _ _).mpr ⟨hProg.1, tool_happy⟩⟩)
@@ -109,9 +102,10 @@ def completed : CompletedDevelopment (Trace Sig) (Claim stmts) J Cert endToEnd w
 `completed` is the result. The theorems below are consequences that a reader
 can want to see in Lean. The report shows the same sets. -/
 
-/-- The domain knowledge that is about the platform. `W` has no statement
-about the tool. -/
-theorem added : endToEnd.W \ system.W =
+/-- What a person must accept about the inside of the machine: the platform
+runs the program. The rule `narrow` introduced these statements. They are
+also platform statements of the implementation. -/
+theorem completed_introduced : completed.introduced =
     {↑Platform.starts_at_zero, ↑Platform.advances} := by
   decide
 
@@ -123,8 +117,8 @@ theorem trusted : completed.trusted = ∅ := by
 theorem completed_platform : completed.platform = platformStatements := by
   decide
 
-/-- Each statement of the program has an implementation: no statement of `S`
-stays a hypothesis. -/
+/-- Each statement of the program has an implementation: no statement of a
+specification stays a hypothesis. -/
 theorem completed_unimplemented : completed.unimplemented = ∅ := by
   decide
 
@@ -134,15 +128,16 @@ terminal gives the requirements. No statement about the code is a
 hypothesis. -/
 theorem final (m : Structure Sig (Trace Sig))
     (tool : Models.satisfies m (⟨vfHello⟩ : ToolResult stmts Cert))
-    (hM : Holds m stmts platformStatements) (hW : Holds m stmts system.W) :
-    Holds m stmts system.R :=
+    (hM : Holds m stmts platformStatements) (hW : Holds m stmts endToEnd.W) :
+    Holds m stmts endToEnd.R :=
   completed.sound m
     (by rw [trusted]; simp)
     (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)
     (completed_platform ▸ hM)
     (by
-      rw [completed_unimplemented, Finset.union_empty]
-      have part : endToEnd.W ⊆ system.W ∪ platformStatements := by decide
+      rw [completed_unimplemented, Finset.union_empty, completed_introduced]
+      have part : endToEnd.W ∪ {↑Platform.starts_at_zero, ↑Platform.advances} ⊆
+          endToEnd.W ∪ platformStatements := by decide
       exact Holds.mono part ((holds_union _ _ _ _).mpr ⟨hW, hM⟩))
 
 /-- info: 'HelloWorld.final' depends on axioms: [propext, Classical.choice, Quot.sound] -/

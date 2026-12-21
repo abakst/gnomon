@@ -17,7 +17,18 @@ obligation.
 
 `solvesAt` is at one interpretation `i`: if the obligations are true at `i`
 and each solution solves its subproblem at `i`, then the combined solution
-solves the goal at `i`. -/
+solves the goal at `i`.
+
+The specification of the goal can be different from the specifications of the
+subproblems. The last three fields connect them, for the end-to-end claim:
+
+- `introduced`: statements that the rule adds for its subproblems, and that
+  are not domain knowledge of the goal. They are about the machine of the
+  goal;
+- `knows`: the domain knowledge of the goal and the introduced statements
+  give the domain knowledge of each subproblem;
+- `refines`: with these, the specifications of the subproblems give the
+  specification of the goal. -/
 structure Rule (O : Type) [Models (Interpretation ctx.signature B) O] (stmts : Table K (Stmt ctx.signature A)) where
   /-- The name of the reasoning step, for example "formalize". -/
   name : String
@@ -31,6 +42,19 @@ structure Rule (O : Type) [Models (Interpretation ctx.signature B) O] (stmts : T
       (∀ o ∈ obligations S, Models.satisfies i o) ->
       (∀ j, Solution.SolvesAt (S j) (subproblem j) i) ->
       Solution.SolvesAt (combine S) goal i
+  introduced : Finset K
+  knows :
+    ∀ (i : Interpretation ctx.signature B) (S : Fin arity -> Solution K),
+      (∀ o ∈ obligations S, Models.satisfies i o) ->
+      ∀ b : B, Holds (⟨i, b⟩ : Structure ctx.signature B) stmts (goal.W ∪ introduced) ->
+        ∀ j, Holds (⟨i, b⟩ : Structure ctx.signature B) stmts (subproblem j).W
+  refines :
+    ∀ (i : Interpretation ctx.signature B) (S : Fin arity -> Solution K),
+      (∀ o ∈ obligations S, Models.satisfies i o) ->
+      (∀ j, Solution.SolvesAt (S j) (subproblem j) i) ->
+      ∀ b : B, Holds (⟨i, b⟩ : Structure ctx.signature B) stmts (goal.W ∪ introduced) ->
+        (∀ j, Holds (⟨i, b⟩ : Structure ctx.signature B) stmts (S j).S) ->
+          Holds (⟨i, b⟩ : Structure ctx.signature B) stmts (combine S).S
 
 /-- The statement is one informal statement: a sentence with no formula. -/
 def Stmt.is_informal_statement {Sig : Signature} (s : Stmt Sig A) : Bool :=
@@ -99,6 +123,73 @@ def Claim.holdsAt (i : Interpretation ctx.signature B) : Claim stmts -> Prop
 instance : Models (Interpretation ctx.signature B) (Claim stmts) where
   satisfies := Claim.holdsAt
 
+/-! ## Narrow -/
+
+/-- `G` with a smaller machine: the domains `removed` are now in the
+environment. `W` is what is known about them. The requirements are the
+specification `D` of `G`.
+
+`D` is in the scope of `G`, so its statements are in the scope of the
+requirements of the smaller problem: what the environment of `G` reads, the
+environment of a smaller machine reads. -/
+def Problem.narrow (G : Problem ctx stmts) (D : Solution K) (removed : Finset ctx.Dom)
+    (name : String) (W : Finset K)
+    (scope : D.ScopeOK G := by decide)
+    (W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (stmts k) : PhenSet ctx.signature),
+      ctx.classOf (G.machine \ removed) p ∈ envReads := by decide) : Problem ctx stmts where
+  name := name
+  machine := G.machine \ removed
+  W := W
+  R := D.S
+  W_scope := W_scope
+  R_scope := fun k hk p hp =>
+    (ctx.classOf_narrow Finset.sdiff_subset p).2.1 (Finset.mem_inter.mp (scope k hk p hp)).1
+
+/-- Narrow the machine: move a part of the machine of `G` to the environment.
+
+    G.W, D ⊢ G.R        W, S ⊢ D        (the machine of the second is smaller)
+    ─────────────────────────────────
+           D solves G
+
+`G` is the goal, and `D` is its specification. The rule has one subproblem,
+`G.narrow D removed name W`: the machine without the domains `removed`, what
+is known about those domains (`W`), and `D` as the requirements. The
+specification of the higher problem is the requirement of the lower problem.
+
+The obligations are those of an open problem, for `G` and `D`:
+
+- `adequate`: the domain knowledge of `G` and `D` give the requirements;
+- `realizable`: the machine of `G` can satisfy `D`, and it cannot make the
+  domain knowledge false.
+
+The statements of `W` that are not domain knowledge of `G` are `introduced`.
+With them, the specification of the subproblem gives `D` (`refines`). -/
+def Rule.narrow (G : Problem ctx stmts) (D : Solution K) (removed : Finset ctx.Dom)
+    (name : String) (W : Finset K)
+    (scope : D.ScopeOK G := by decide)
+    (W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (stmts k) : PhenSet ctx.signature),
+      ctx.classOf (G.machine \ removed) p ∈ envReads := by decide) :
+    Rule (B := B) (Claim stmts) stmts where
+  name := "narrow"
+  goal := G
+  arity := 1
+  subproblem := fun _ => G.narrow D removed name W scope W_scope
+  combine := fun _ => D
+  obligations := fun _ => [.adequate G D, .realizable G D]
+  solvesAt := fun i _ side _ =>
+    ⟨scope, side (.adequate G D) (by simp), side (.realizable G D) (by simp)⟩
+  introduced := W \ G.W
+  knows := fun _ _ _ _ h _ => h.mono fun k hk => by
+    by_cases hG : k ∈ G.W
+    · exact Finset.mem_union_left _ hG
+    · exact Finset.mem_union_right _ (Finset.mem_sdiff.mpr ⟨hk, hG⟩)
+  refines := fun i S _ hsub b h hS k hk =>
+    (hsub 0).2.1 k hk b ((holds_union _ _ _ _).mpr
+      ⟨h.mono fun k hk => by
+        by_cases hG : k ∈ G.W
+        · exact Finset.mem_union_left _ hG
+        · exact Finset.mem_union_right _ (Finset.mem_sdiff.mpr ⟨hk, hG⟩), hS 0⟩)
+
 /-! ## Formalize -/
 
 omit [DecidableEq K] [Behavior ctx.signature B] [Models B A] [Scope ctx.signature A] in
@@ -128,6 +219,20 @@ def Rule.readings (H : Problem ctx stmts) (pairs : List (K × K))
       .reading H p.1 p.2 (can p h.1 h.2).1 (can p h.1 h.2).2)
     (fun p hp => ⟨List.mem_of_mem_filter hp, by simpa using (List.mem_filter.mp hp).2⟩)
 
+/-- If the readings of a list of pairs are true, the two statements of each
+pair are true in the same behaviors. -/
+theorem Rule.readings_same (H : Problem ctx stmts) (pairs : List (K × K))
+    (can : ∀ p ∈ pairs, Rule.CanRead stmts p) (i : Interpretation ctx.signature B)
+    (side : ∀ o ∈ Rule.readings H pairs can, Models.satisfies i o) :
+    ∀ p ∈ pairs, ∀ b : B,
+      Models.satisfies (⟨i, b⟩ : Structure ctx.signature B) (stmts p.1) ↔
+        Models.satisfies (⟨i, b⟩ : Structure ctx.signature B) (stmts p.2) := by
+  intro p hp b
+  by_cases h : p.1 = p.2
+  · rw [h]
+  · exact side (.reading H p.1 p.2 (can p hp h).1 (can p hp h).2)
+      (List.mem_pmap.mpr ⟨p, List.mem_filter.mpr ⟨hp, by simpa using h⟩, rfl⟩) b
+
 /-- Formalize: replace statements of a problem by their readings.
 
     L.W, S ⊢ L.R      each statement of H.W and H.R has its reading in L
@@ -141,7 +246,7 @@ statement of `H` must be informal, and the scope of its reading must be in
 its scope (`can`): the rule needs this to make its `reading` claims.
 
 The rule has one subproblem, `L`, with the same machine. The solution of the
-goal is the solution of `L`. The obligations are one `reading` for each pair
+goal is the solution of `L`, and the rule introduces no statement. The obligations are one `reading` for each pair
 of two different statements: the two statements are true in the same
 behaviors.
  -/
@@ -163,14 +268,7 @@ def Rule.formalize (H L : Problem ctx stmts) (W R : List (K × K))
     intro i S side hsub
     have hL : (S 0).SolvesAt L i := hsub 0
     -- The two statements of each pair are true in the same behaviors.
-    have same : ∀ p ∈ W ++ R, ∀ b : B,
-        Models.satisfies (⟨i, b⟩ : Structure ctx.signature B) (stmts p.1) ↔
-          Models.satisfies (⟨i, b⟩ : Structure ctx.signature B) (stmts p.2) := by
-      intro p hp b
-      by_cases h : p.1 = p.2
-      · rw [h]
-      · exact side (.reading H p.1 p.2 (can p hp h).1 (can p hp h).2)
-          (List.mem_pmap.mpr ⟨p, List.mem_filter.mpr ⟨hp, by simpa using h⟩, rfl⟩) b
+    have same := Rule.readings_same H (W ++ R) can i side
     have hW : ∀ b : B, Holds (⟨i, b⟩ : Structure ctx.signature B) stmts H.W ↔
         Holds (⟨i, b⟩ : Structure ctx.signature B) stmts L.W := by
       intro b
@@ -208,3 +306,14 @@ def Rule.formalize (H L : Problem ctx stmts) (W R : List (K × K))
       · intro b' agree hS
         obtain ⟨b'', agree', hW'⟩ := below.2 b' (hv ▸ agree) hS
         exact ⟨b'', hn ▸ agree', (hW b'').mpr hW'⟩
+  introduced := ∅
+  knows := by
+    intro i S side b h j
+    have hH : Holds (⟨i, b⟩ : Structure ctx.signature B) stmts H.W :=
+      h.mono Finset.subset_union_left
+    rw [toldW, holds_map_toFinset] at hH
+    show Holds (⟨i, b⟩ : Structure ctx.signature B) stmts L.W
+    rw [readW, holds_map_toFinset]
+    exact fun p hp =>
+      (Rule.readings_same H (W ++ R) can i side p (List.mem_append_left _ hp) b).mp (hH p hp)
+  refines := fun _ _ _ _ _ _ h => h 0

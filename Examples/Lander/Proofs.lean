@@ -20,7 +20,7 @@ namespace Lander
 abbrev M := Structure Sig (Trace Sig)
 
 local macro "unfold_lander" : tactic => `(tactic|
-  unfold_ltl [Naive.lander, Reviewed.lander,
+  unfold_ltl [Naive.endToEnd, Reviewed.endToEnd,
     holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
     stmts, Table.sum, Landing.stmt, Mission.stmt, Latch.stmt, Filter.stmt, Engine.stmt,
@@ -69,11 +69,11 @@ structure Requirements (t : Trace Sig) : Prop where
 section
 variable (m : M)
 
-theorem naiveW_iff : Holds m stmts Naive.lander ↔ NaiveWorld m.behavior := by
+theorem naiveW_iff : Holds m stmts Naive.endToEnd.W ↔ NaiveWorld m.behavior := by
   unfold_lander
   exact ⟨fun ⟨c, l, s, ls, o⟩ => ⟨⟨c, l, s, ls⟩, o⟩, fun ⟨⟨c, l, s, ls⟩, o⟩ => ⟨c, l, s, ls, o⟩⟩
 
-theorem reviewedW_iff : Holds m stmts Reviewed.lander ↔ ReviewedWorld m.behavior := by
+theorem reviewedW_iff : Holds m stmts Reviewed.endToEnd.W ↔ ReviewedWorld m.behavior := by
   unfold_lander
   exact ⟨fun ⟨c, l, s, ls, sp, h⟩ => ⟨⟨c, l, s, ls⟩, sp, h⟩, fun ⟨⟨c, l, s, ls⟩, sp, h⟩ => ⟨c, l, s, ls, sp, h⟩⟩
 
@@ -284,12 +284,12 @@ theorem valve_hover : Valve hover := fun _ => Iff.rfl
 
 /-! ## The four candidates -/
 
-theorem naive_system_adequate : Naive.system.solution.Adequate (B := Trace Sig) Naive.system :=
+theorem naive_design_adequate : Naive.design.Adequate (B := Trace Sig) Naive.endToEnd :=
   adequate_of_holds fun m h => by
     rw [holds_union] at h
     exact (mission_iff m).mpr (latching_naive ((naiveW_iff m).mp h.1) ((latch_iff m).mp h.2))
 
-theorem reviewed_system_adequate : Reviewed.system.solution.Adequate (B := Trace Sig) Reviewed.system :=
+theorem reviewed_design_adequate : Reviewed.design.Adequate (B := Trace Sig) Reviewed.endToEnd :=
   adequate_of_holds fun m h => by
     rw [holds_union] at h
     exact (mission_iff m).mpr
@@ -319,27 +319,6 @@ theorem latching_calm (o : Phen) (ho : o = cutoff ∨ o = cmd) : Latching calm o
 theorem filtering_descent (o : Phen) (ho : o = cutoff ∨ o = cmd) : Filtering descent o := by
   rcases ho with rfl | rfl <;>
   exact ⟨by intro n; simp [descent]; omega, by intro n; simp [descent]; omega⟩
-
-/-- In the calm, `W` and `S` are true together. -/
-theorem naive_system_consistent (i : Interpretation Sig (Trace Sig)) :
-    Naive.system.solution.ConsistentAt Naive.system i :=
-  ⟨calm, (holds_union _ _ _ _).mpr
-    ⟨(naiveW_iff _).mpr naive_calm, (latch_iff _).mpr (latching_calm _ (.inl rfl))⟩⟩
-
-/-- In the descent, `W` and `S` are true together. -/
-theorem reviewed_system_consistent (i : Interpretation Sig (Trace Sig)) :
-    Reviewed.system.solution.ConsistentAt Reviewed.system i :=
-  ⟨descent, (holds_union _ _ _ _).mpr
-    ⟨(reviewedW_iff _).mpr reviewed_descent, (filter_iff _).mpr (filtering_descent _ (.inl rfl))⟩⟩
-
-/-- `W` alone does not give `R`: in `hover` the engines never stop. -/
-theorem naive_system_nonVacuous : Naive.system.NonVacuous (B := Trace Sig) :=
-  ⟨⟨noInformal, hover⟩, (naiveW_iff _).mpr naive_hover,
-    fun h => hover_not_requirements ((mission_iff _).mp h)⟩
-
-theorem reviewed_system_nonVacuous : Reviewed.system.NonVacuous (B := Trace Sig) :=
-  ⟨⟨noInformal, hover⟩, (reviewedW_iff _).mpr reviewed_hover,
-    fun h => hover_not_requirements ((mission_iff _).mp h)⟩
 
 /-! ## What the contracts compute
 
@@ -485,42 +464,25 @@ theorem software_envFeasible (P : Problem ctx stmts) {S : Solution K} (hW : P.W 
     exact (valve_iff _).mpr fun n => by
       simp [setPhen_other _ _ _ _ _ (show cmd ≠ cutoff by decide)]
 
-/-- With the valve: the machine cannot make the domain knowledge false. `W₀` reads only what the environment controls, and it
-does not read the engines. The hidden phenomena are those of `b`, and the
-valve follows each command. -/
-theorem lander_envFeasible (P : Problem ctx stmts) {S : Solution K} (W₀ : Finset K)
-    (hW : P.W = W₀ ∪ {↑Engine.valve})
-    (hc : P.phenomenonClass cutoff = .eh) (hcmd : P.phenomenonClass cmd ≠ .eh)
-    (hscope : ∀ k ∈ W₀, ∀ p ∈ (Scope.scope (stmts k) : PhenSet Sig),
-      P.phenomenonClass p ∈ envControls ∧ p ≠ cutoff)
-    (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
-    (hb : Holds (⟨i, b⟩ : M) stmts W₀) : S.EnvFeasibleAt P i b := by
-  intro b' hag _
-  let b₀ : Trace Sig := fun n p => if P.phenomenonClass p = .eh then b n p else b' n p
-  refine ⟨setPhen b₀ cutoff (fun n => b' n cmd), ?_, ?_⟩
-  · intro n p hp
-    have hne : P.phenomenonClass p ≠ .eh := (Finset.mem_filter.mp hp).2
-    have : p ≠ cutoff := fun e => hne (e ▸ hc)
-    simp [setPhen, this, b₀, hne]
-  · rw [hW, holds_union]
-    refine ⟨?_, (valve_iff _).mpr fun n => by simp [setPhen, b₀, hcmd]⟩
-    intro k hk
-    refine (formula_agree i (stmts k).statement b _ ?_).mp (hb k hk)
-    intro n p hp
-    obtain ⟨hc', hne⟩ := hscope k hk p hp
-    by_cases he : P.phenomenonClass p = .eh
-    · simp [setPhen, hne, b₀, he]
-    · have hev : P.phenomenonClass p = .ev := by
-        simp only [envControls, Finset.mem_insert, Finset.mem_singleton] at hc'
-        tauto
-      have := hag n p (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hev⟩)
-      simp [setPhen, hne, b₀, he, this]
+/-- The descent control can satisfy the latching design, and it cannot make
+the domain knowledge false: the lander does not read the engines. -/
+theorem naive_design_realizable (i : Interpretation Sig (Trace Sig)) :
+    Naive.design.RealizableAt Naive.endToEnd i := fun b hW =>
+  ⟨⟨_, agree_put _ b cutoff _ (by decide),
+      (latch_iff _).mpr (latching_put b cutoff (by decide) (by decide))⟩,
+    envFeasible_of_scope _ i b (by decide) hW⟩
+
+theorem reviewed_design_realizable (i : Interpretation Sig (Trace Sig)) :
+    Reviewed.design.RealizableAt Reviewed.endToEnd i := fun b hW =>
+  ⟨⟨_, agree_put _ b cutoff _ (by decide),
+      (filter_iff _).mpr (filtering_put b cutoff (by decide) (by decide))⟩,
+    envFeasible_of_scope _ i b (by decide) hW⟩
 
 /-! ## The test of the legs -/
 
 /-- The test of the legs falsifies the naive `W`. -/
 theorem deploy_test_refutes_naive (m : M) (obs : Holds m stmts {↑Observation.deploy_test}) :
-    ¬ Holds m stmts Naive.lander := by
+    ¬ Holds m stmts Naive.endToEnd.W := by
   intro h
   have w := (naiveW_iff m).mp h
   unfold_lander
@@ -530,7 +492,7 @@ theorem deploy_test_refutes_naive (m : M) (obs : Holds m stmts {↑Observation.d
 
 /-- The reviewed `W` permits the test of the legs. -/
 theorem deploy_test_fits_reviewed :
-    Holds (⟨noInformal, descent⟩ : M) stmts (Reviewed.lander ∪ {↑Observation.deploy_test}) := by
+    Holds (⟨noInformal, descent⟩ : M) stmts (Reviewed.endToEnd.W ∪ {↑Observation.deploy_test}) := by
   rw [holds_union]
   refine ⟨(reviewedW_iff _).mpr reviewed_descent, ?_⟩
   unfold_lander
@@ -539,8 +501,8 @@ theorem deploy_test_fits_reviewed :
 /-! ## The software
 
 The specification of `software` is the contract of `step`. These theorems
-say that the contract, through the valve, gives the specification of
-`system`, and that a machine can satisfy the contract. -/
+say that the contract, through the valve, gives the design, and that the
+software can satisfy the contract. -/
 
 /-- The contract of `latch.c`: the latching design, for the command. -/
 abbrev LatchContract (t : Trace Sig) : Prop := Latching t cmd
@@ -671,39 +633,5 @@ theorem reviewed_software_realizable (i : Interpretation Sig (Trace Sig)) :
   ⟨⟨_, agree_put _ b cmd _ (by decide),
       (filterContract_iff _).mpr (filterContract_put b)⟩,
     software_envFeasible _ rfl rfl i b⟩
-
-/-! ## The problems with the contracts -/
-
-/-- The contract is adequate for `Naive.endToEnd`: with the valve it gives the
-design, and the design with the lander gives the requirements. -/
-theorem naive_adequate :
-    Naive.software.solution.Adequate (B := Trace Sig) Naive.endToEnd := by
-  intro i r hr b h
-  rw [holds_union] at h
-  exact naive_system_adequate i r hr b ((holds_union _ _ _ _).mpr
-    ⟨h.1.mono (by decide), fun k hk => naive_software_adequate i k hk b
-      ((holds_union _ _ _ _).mpr ⟨h.1.mono (by decide), h.2⟩)⟩)
-
-theorem reviewed_adequate :
-    Reviewed.software.solution.Adequate (B := Trace Sig) Reviewed.endToEnd := by
-  intro i r hr b h
-  rw [holds_union] at h
-  exact reviewed_system_adequate i r hr b ((holds_union _ _ _ _).mpr
-    ⟨h.1.mono (by decide), fun k hk => reviewed_software_adequate i k hk b
-      ((holds_union _ _ _ _).mpr ⟨h.1.mono (by decide), h.2⟩)⟩)
-
-/-- `W` alone does not give `R`: in `hover` the engines never stop. -/
-theorem naive_nonVacuous : Naive.endToEnd.NonVacuous (B := Trace Sig) :=
-  ⟨⟨noInformal, hover⟩,
-    Holds.mono (by decide : Naive.endToEnd.W ⊆ Naive.lander ∪ {↑Engine.valve})
-      ((holds_union _ _ _ _).mpr ⟨(naiveW_iff _).mpr naive_hover, (valve_iff _).mpr valve_hover⟩),
-    fun h => hover_not_requirements ((mission_iff _).mp h)⟩
-
-theorem reviewed_nonVacuous : Reviewed.endToEnd.NonVacuous (B := Trace Sig) :=
-  ⟨⟨noInformal, hover⟩,
-    Holds.mono (by decide : Reviewed.endToEnd.W ⊆ Reviewed.lander ∪ {↑Engine.valve})
-      ((holds_union _ _ _ _).mpr
-        ⟨(reviewedW_iff _).mpr reviewed_hover, (valve_iff _).mpr valve_hover⟩),
-    fun h => hover_not_requirements ((mission_iff _).mp h)⟩
 
 end Lander

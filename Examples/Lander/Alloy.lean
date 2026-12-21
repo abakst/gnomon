@@ -16,7 +16,7 @@ What to look for:
 - `latch_reviewed.als`: `check adequate` has a counterexample. It is the
   loss: a false report at leg deployment is kept, and the engines stop at
   40 m above the surface.
-- `naive_system.als`, `reviewed_system.als`, `filter_naive.als`: `check
+- `naive.als`, `reviewed.als`, `filter_naive.als`: `check
   adequate` has no counterexample within the bounds.
 - `test_naive.als`: no behavior satisfies the naive `W` and the test of the
   legs. `test_reviewed.als`: a behavior satisfies the reviewed `W` and the
@@ -37,9 +37,9 @@ instance : Alloy.Typed Sig := ⟨fun _ => inferInstanceAs (Alloy.HasTy Bool)⟩
 
 /-- The problems to export, each with the name of its file. -/
 def problems : List (String × AdequacyClaim stmts) :=
-  [("naive_system", ⟨Naive.system, Naive.system.solution⟩),
+  [("naive", ⟨Naive.endToEnd, Naive.design⟩),
    ("naive_software", ⟨Naive.software, Naive.software.solution⟩),
-   ("reviewed_system", ⟨Reviewed.system, Reviewed.system.solution⟩),
+   ("reviewed", ⟨Reviewed.endToEnd, Reviewed.design⟩),
    ("reviewed_software", ⟨Reviewed.software, Reviewed.software.solution⟩),
    ("latch_reviewed", ⟨Candidate.latchReviewed, Candidate.latchReviewed.solution⟩),
    ("filter_naive", ⟨Candidate.filterNaive, Candidate.filterNaive.solution⟩)]
@@ -51,14 +51,14 @@ def main (args : List String) : IO UInt32 := do
   let modules : List (String × Except String String) :=
     problems.map (fun (name, P) => (name, Alloy.problem (ctx := ctx) P.problem P.solution)) ++
     [("test_naive", Alloy.statements stmts "The naive W and the test of the legs"
-        (Naive.lander ∪ {↑Observation.deploy_test})),
+        (Naive.endToEnd.W ∪ {↑Observation.deploy_test})),
      ("test_reviewed", Alloy.statements stmts "The reviewed W and the test of the legs"
-        (Reviewed.lander ∪ {↑Observation.deploy_test})),
+        (Reviewed.endToEnd.W ∪ {↑Observation.deploy_test})),
      ("naive_vs_reviewed", Alloy.difference stmts "The naive W and the reviewed W"
-        "naive" "reviewed" Naive.lander Reviewed.lander)] ++
-    [("naive_system", Naive.system, Naive.system.solution),
+        "naive" "reviewed" Naive.endToEnd.W Reviewed.endToEnd.W)] ++
+    [("naive", Naive.endToEnd, Naive.design),
      ("filter_naive", Candidate.filterNaive, Candidate.filterNaive.solution),
-     ("reviewed_system", Reviewed.system, Reviewed.system.solution)].map (fun (name, P, S) =>
+     ("reviewed", Reviewed.endToEnd, Reviewed.design)].map (fun (name, P, S) =>
       (s!"needs_{name}", Alloy.dependence (ctx := ctx) P S))
   for (name, m) in modules do
     match m with

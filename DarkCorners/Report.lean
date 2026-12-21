@@ -685,24 +685,32 @@ private def listDoc (title tag : String) (items : List String) : Doc :=
     [.note (if items.isEmpty then "(none)" else ", ".intercalate items)]
 
 /-- The end-to-end claim, by name: the five artifacts of the reference model
-(`W, S ⊢ R` and `M, P ⊢ S`), and what is trusted. A statement of the
+(`W, S ⊢ R` and `M, P ⊢ S`), and what is trusted. A statement of a
 specification that no program implements has the mark "(no program)".
-"Not empty" is the field `consistent`: it is always a proof in Lean. -/
+"Not empty" is the field `consistent`: it is always a proof in Lean.
+
+If a rule moved a part of the machine to the environment, the claim has two
+more lines: what the rules say about the inside of the machine, and the
+specification of the smaller machine, which the programs implement. -/
 def claimDoc (X : CompletedDevelopment B T J C P) : Doc :=
   let trusted : List String :=
     (X.implementations.map fun I => Trusted.name I.result) ++
     (keys X.trusted).map Trusted.name
-  .part "Claim" "" "" none true [
+  let mark (k : K) : String :=
+    if k ∈ X.unimplemented then s!"{KeyName.name k} (no program)" else KeyName.name k
+  .part "Claim" "" "" none true ([
     namesDoc "Requirements" "R" P.R,
     namesDoc "Environment" "W" P.W,
-    listDoc "Specification" "S" ((keys X.solution.S).map fun k =>
-      if k ∈ X.unimplemented then s!"{KeyName.name k} (no program)" else KeyName.name k),
+    listDoc "Specification" "S" ((keys X.solution.S).map mark)] ++
+    (if X.solution.S = X.specification ∧ X.introduced = ∅ then [] else [
+      namesDoc "Inside the machine" "" X.introduced,
+      listDoc "Specification of the smaller machine" "S" ((keys X.specification).map mark)]) ++ [
     listDoc "Program" "" (X.implementations.map (·.program)),
     namesDoc "Platform" "" X.platform,
     .part "Not empty" "" "" none true
-      [.note "proof in Lean: one behavior satisfies the result of each tool, the environment, the platform, and the part of the specification that has no program"],
+      [.note "proof in Lean: one behavior satisfies the result of each tool, the environment, the inside of the machine, the platform, and the part of the specification that has no program"],
     .part "Trusted" "" "trust" (some trusted.length) true
-      (if trusted.isEmpty then [.note "(none)"] else trusted.map Doc.note)]
+      (if trusted.isEmpty then [.note "(none)"] else trusted.map Doc.note)])
 
 /-- The review: each line of the claim in full, in the same order. -/
 def reviewDoc (X : CompletedDevelopment B T J C P) : Doc :=
@@ -720,6 +728,10 @@ def reviewDoc (X : CompletedDevelopment B T J C P) : Doc :=
       stmtsDoc stmts "Environment" L.name "W" true W "(none)"
         [.note (machineLine L), classesDoc L,
          .part "Diagram" "" "" none true [.diagram (problemDiagram L)]]) ++
+    -- The specification of the problem, if the programs implement a different one.
+    (if X.solution.S = X.specification then [] else
+      [stmtsDoc stmts "Specification" X.solution.name "S" true X.solution.S "(none)"
+        [.note "The specification of the problem. A rule moved a part of the machine to the environment: these statements are the requirements of the smaller machine."]]) ++
     -- Each sentence with its reading. The part is absent if no rule has a reading.
     (if readings.isEmpty then [] else
       [.part "Readings" "" "" (some readings.length) true
@@ -727,7 +739,7 @@ def reviewDoc (X : CompletedDevelopment B T J C P) : Doc :=
           readings.map fun (told, read) =>
             .part s!"{KeyName.name told} as {KeyName.name read}" "" "" none true
               [stmtDoc stmts "" told, stmtDoc stmts "" read])]))
-  let specification : Doc := .part "Specification" "" "S" (some (keys X.solution.S).length) true (
+  let specification : Doc := .part "Specification" "" "S" (some (keys X.specification).length) true (
     (X.implementations.map fun I => stmtsDoc stmts I.program "" "" true I.specification) ++
     (if (keys X.unimplemented).isEmpty then []
       else [stmtsDoc stmts "No program" "" "" true X.unimplemented]))

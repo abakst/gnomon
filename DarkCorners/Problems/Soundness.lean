@@ -8,6 +8,8 @@ A claim is true or false at an interpretation of the informal statements.
 
 - `Development.solves`: if each obligation is true at `i`, the solution of the
   development solves its problem at `i`.
+- `Development.refines`: if each obligation is true at `i`, the
+  specifications of the open problems give the specification of the problem.
 - `Development.holds_of_evidence`: at each interpretation at which the trusted
   items are true, each obligation is true.
 -/
@@ -53,6 +55,42 @@ theorem Development.solves
           holds (.realizable P s) (by simp [Claim.ofLeaf])⟩
       | apply r subs ih =>
         exact r.solvesAt i _ holds.1 fun j => ih j (s j) (scope j) (holds.2 j)
+
+/-- If each obligation is true at `i`: in each behavior, the domain knowledge
+of the problem and the introduced statements, with the specifications of the
+open problems, give the specification of the problem. -/
+theorem Development.refines
+
+  {P : Problem ctx stmts}
+  (D : Development B P)
+  (s : D.Solutions)
+  (scope : D.ScopeOK s)
+  (i : Interpretation ctx.signature B)
+  (holds : D.Holds s i)
+  (b : B)
+  (hW : _root_.Holds (⟨i, b⟩ : Structure ctx.signature B) stmts (P.W ∪ D.introduced))
+  (hS : _root_.Holds (⟨i, b⟩ : Structure ctx.signature B) stmts (D.specification s)) :
+  -- ---------------------------
+  _root_.Holds (⟨i, b⟩ : Structure ctx.signature B) stmts (D.solution s).S
+
+:= by induction D with
+      | leaf P _ => exact hS
+      | apply r subs ih =>
+        simp only [Development.introduced] at hW
+        simp only [Development.specification] at hS
+        have hG : _root_.Holds (⟨i, b⟩ : Structure ctx.signature B) stmts
+            (r.goal.W ∪ r.introduced) := hW.mono fun k hk => by
+          rcases Finset.mem_union.mp hk with h | h
+          · exact Finset.mem_union_left _ h
+          · exact Finset.mem_union_right _ (Finset.mem_union_left _ h)
+        have below := r.knows i _ holds.1 b hG
+        exact r.refines i _ holds.1
+          (fun j => (subs j).solves (s j) (scope j) i (holds.2 j)) b hG fun j =>
+            ih j (s j) (scope j) (holds.2 j)
+              ((holds_union _ _ _ _).mpr ⟨below j, hW.mono fun k hk =>
+                Finset.mem_union_right _ (Finset.mem_union_right _
+                  (mem_unionOver (List.mem_finRange j) hk))⟩)
+              (hS.mono fun k hk => mem_unionOver (List.mem_finRange j) hk)
 
 variable (T : Type) [DecidableEq T] [Models (Interpretation ctx.signature B) T]
 variable {J : Justification (Claim stmts)} [Justifies (B := Interpretation ctx.signature B) T J]

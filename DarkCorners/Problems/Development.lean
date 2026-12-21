@@ -97,6 +97,17 @@ inductive Development : Problem ctx stmts -> Type where
   | apply (r : Rule (B := B) (Claim stmts) stmts)
       (subs : ∀ j, Development (r.subproblem j)) : Development r.goal
 
+/-- `G` with the specification `D`, and a development of `G` with a smaller
+machine. Lean finds the removed domains, the name and the domain knowledge of
+the smaller problem from the problem of `sub`. -/
+def Development.narrow (G : Problem ctx stmts) (D : Solution K)
+    {removed : Finset ctx.Dom} {name : String} {W : Finset K}
+    {scope : D.ScopeOK G}
+    {W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (stmts k) : PhenSet ctx.signature),
+      ctx.classOf (G.machine \ removed) p ∈ envReads}
+    (sub : Development B (G.narrow D removed name W scope W_scope)) : Development B G :=
+  .apply (Rule.narrow G D removed name W scope W_scope) (fun _ => sub)
+
 /-- `H` with each statement replaced by its reading, and a development of the
 problem `L` that has the readings. -/
 def Development.formalize (H L : Problem ctx stmts) (W R : List (K × K))
@@ -125,6 +136,21 @@ solutions of its subproblems. -/
 def Development.solution {P : Problem ctx stmts} : (D : Development B P) -> D.Solutions -> Solution K
   | .leaf _ _, s => s
   | .apply r subs, s => r.combine fun j => (subs j).solution (s j)
+
+/-- The specifications of the open problems of a development. The programs
+implement these. -/
+def Development.specification {P : Problem ctx stmts} :
+    (D : Development B P) -> D.Solutions -> Finset K
+  | .leaf _ _, s => s.S
+  | .apply r subs, s =>
+    unionOver (List.finRange r.arity) fun j => (subs j).specification (s j)
+
+/-- The statements that the rules of a development introduce: what is known
+about the parts of the machine that a rule moved to the environment. -/
+def Development.introduced {P : Problem ctx stmts} : Development B P -> Finset K
+  | .leaf _ _ => ∅
+  | .apply r subs =>
+    r.introduced ∪ unionOver (List.finRange r.arity) fun j => (subs j).introduced
 
 /-- Each solution is in the scope of its open problem. Lean can decide it. -/
 def Development.ScopeOK {P : Problem ctx stmts} : (D : Development B P) -> D.Solutions -> Prop
@@ -158,6 +184,20 @@ def Development.Evidence.leaf {J : Justification (Claim stmts)} {P : Problem ctx
     (adequate : J (.adequate P S)) (realizable : J (.realizable P S)) :
     _root_.Evidence J (Claim.ofLeaf P S) :=
   .cons adequate (.cons realizable .nil)
+
+/-- Evidence for a use of `narrow`: for its two obligations, and for the
+development of the smaller problem. -/
+def Development.Evidence.narrow {J : Justification (Claim stmts)}
+    {G : Problem ctx stmts} {D : Solution K}
+    {removed : Finset ctx.Dom} {name : String} {W : Finset K}
+    {scope : D.ScopeOK G}
+    {W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (stmts k) : PhenSet ctx.signature),
+      ctx.classOf (G.machine \ removed) p ∈ envReads}
+    {sub : Development B (G.narrow D removed name W scope W_scope)} {s : sub.Solutions}
+    (adequate : J (.adequate G D)) (realizable : J (.realizable G D))
+    (below : sub.Evidence J s) :
+    (Development.narrow G D sub).Evidence J (fun _ => s) :=
+  (.cons adequate (.cons realizable .nil), fun _ => below)
 
 /-- Evidence for a use of `formalize`: evidence for each reading, and for the
 development below it. -/

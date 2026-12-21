@@ -9,22 +9,22 @@ A C program calls `putchar('h')`, then `putchar('i')`, then stops. The
 requirement is about the terminal. The program cannot read the terminal: it
 sees only the result of each call.
 
-The development is one problem, `endToEnd`: the terminal, `putchar` and the
-platform (W), and what the terminal shows (R). The machine is the program.
-The specification is the statements of the program. The proof that it is
-adequate has two steps, at the calls that the program makes:
+The development starts from one problem, `endToEnd`: the terminal and
+`putchar` (W), and what the terminal shows (R). The machine is the computer:
+the program with the platform that runs it. Its specification is the calls
+that the computer makes (`calls`).
 
-- `system`: the terminal and `putchar`, with the calls that the program
-  makes, give what the terminal shows.
-- `program`: the platform that runs the program, with the statements of the
-  program, gives the calls that the program makes.
+The rule `narrow` moves the platform to the environment. The lower problem is
+`program`: the machine is the program only, the platform is its domain
+knowledge (W), and the calls are its requirement (R). Its specification is
+the statements of the program.
 
 The file `hello.c` is not a level. It is an implementation of the
 specification of `program`: the verifier proved the statements of the program
 from statements about the platform (`vfHello`).
 
 This file has the definitions that a reviewer must read: the phenomena, the
-statements, the two problems, and the certificate. It has no proofs.
+statements, the problems, and the certificate. It has no proofs.
 
 The statements are in tables, one table for each subject: the terminal, the
 calls, what the terminal shows, the platform, the program, the tool. The key of a statement is its identity and its name. The table of the
@@ -143,7 +143,7 @@ abbrev Phen : Type := Sig.Phenomenon
 def stmt (φ : Ltl Sig) (text : String) : Stmt Sig (Ltl Sig) :=
   ⟨text, .atom (.formal φ)⟩
 
-/-! # Level 1: the system -/
+/-! # The computer: the terminal and the calls -/
 
 /-! ## W: the terminal and `putchar` -/
 
@@ -237,7 +237,7 @@ def Shown.stmt : Table Shown (Stmt Sig (Ltl Sig))
   | .shows_hi => HelloWorld.stmt (.implies outputWorks showsHi)
       "If each call of putchar succeeds, then from some instant the terminal shows \"hi\"."
 
-/-! # Level 2: the program -/
+/-! # The program -/
 
 /-! ## W: the platform -/
 
@@ -268,11 +268,25 @@ def noMoreCalls : Ltl Sig :=
 
 /-! ## The problem -/
 
-/-- The machine is the program. The platform is in the environment: it
-controls the program counter, and the program reads it. -/
-abbrev programMachine : Finset Dom := {.program}
+/-- The machine of the problem: the computer. It is the program with the
+platform that runs it. The program counter is inside it. -/
+abbrev computerMachine : Finset Dom := {.program, .platform}
 
-/-- The classes that the context gives. -/
+/-- The classes that the context gives for the computer. -/
+def computerClass : Phen → Class
+  | terminal => .eh
+  | ok => .ev
+  | req => .sv
+  | pc => .sh
+
+theorem computerClass_eq : ctx.classOf computerMachine = computerClass := by
+  decide
+
+/-- The smaller machine: the program. The platform is in its environment: it
+controls the program counter, and the program reads it. -/
+abbrev programMachine : Finset Dom := computerMachine \ {.platform}
+
+/-- The classes that the context gives for the program. -/
 def programClass : Phen → Class
   | terminal => .eh
   | ok => .ev
@@ -354,41 +368,26 @@ abbrev Cert : Type := VerifierCertificate K
 
 /-! # The problems -/
 
-/-- The problem: the terminal and the platform (`W`), and what the terminal
-shows (`R`). The machine is the program. -/
+/-- The problem: the terminal (`W`), and what the terminal shows (`R`). The
+machine is the computer. -/
 def endToEnd : Problem ctx stmts where
   name := "hello_world"
-  machine := programMachine
-  W := {↑Terminal.stdout, ↑Platform.starts_at_zero, ↑Platform.advances}
-  R := {↑Shown.subseq_of_hi, ↑Shown.shows_hi}
-  W_scope := by decide
-  R_scope := by decide
-
-/-- `endToEnd` without the platform. With the calls of the program, it is a
-step of the proof that the statements of the program are adequate. -/
-def system : Problem ctx stmts where
-  name := "system"
-  machine := programMachine
+  machine := computerMachine
   W := {↑Terminal.stdout}
   R := {↑Shown.subseq_of_hi, ↑Shown.shows_hi}
 
-/-- The calls of the program. With the terminal, they give what the terminal
-shows. -/
-def system.solution : Solution K where
-  name := "system"
+/-- The specification of `endToEnd`: the calls that the computer makes. -/
+def calls : Solution K where
+  name := "hello_world"
   S := {↑Calls.writes_h, ↑Calls.then_i, ↑Calls.then_stops}
 
-/-- The second step of the proof: the platform (`W`), and the calls of the
-program (`R`). The statements of the program give them. -/
-def program : Problem ctx stmts where
-  name := "program"
-  machine := programMachine
-  W := {↑Platform.starts_at_zero, ↑Platform.advances}
-  R := {↑Calls.writes_h, ↑Calls.then_i, ↑Calls.then_stops}
-  W_scope := by decide
-  R_scope := by decide
+/-- `endToEnd` with the platform in the environment: the result of the rule
+`narrow`. The machine is the program, the platform is the domain knowledge
+(`W`), and the calls are the requirement (`R`). -/
+abbrev program : Problem ctx stmts :=
+  endToEnd.narrow calls {.platform} "program" {↑Platform.starts_at_zero, ↑Platform.advances}
 
-/-- The specification of `program`. -/
+/-- The specification of `program`: the statements of the program. -/
 def program.solution : Solution K where
   name := "program"
   S := {↑Steps.statement_0, ↑Steps.statement_1, ↑Steps.no_more_calls}
