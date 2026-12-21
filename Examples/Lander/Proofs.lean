@@ -20,7 +20,7 @@ namespace Lander
 abbrev M := Structure Sig (Trace Sig)
 
 local macro "unfold_lander" : tactic => `(tactic|
-  unfold_ltl [Naive.W, Reviewed.W,
+  unfold_ltl [Naive.lander, Reviewed.lander,
     holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
     stmts, Table.sum, Landing.stmt, Mission.stmt, Latch.stmt, Filter.stmt, Engine.stmt,
@@ -69,11 +69,11 @@ structure Requirements (t : Trace Sig) : Prop where
 section
 variable (m : M)
 
-theorem naiveW_iff : Holds m stmts Naive.W ↔ NaiveWorld m.behavior := by
+theorem naiveW_iff : Holds m stmts Naive.lander ↔ NaiveWorld m.behavior := by
   unfold_lander
   exact ⟨fun ⟨c, l, s, ls, o⟩ => ⟨⟨c, l, s, ls⟩, o⟩, fun ⟨⟨c, l, s, ls⟩, o⟩ => ⟨c, l, s, ls, o⟩⟩
 
-theorem reviewedW_iff : Holds m stmts Reviewed.W ↔ ReviewedWorld m.behavior := by
+theorem reviewedW_iff : Holds m stmts Reviewed.lander ↔ ReviewedWorld m.behavior := by
   unfold_lander
   exact ⟨fun ⟨c, l, s, ls, sp, h⟩ => ⟨⟨c, l, s, ls⟩, sp, h⟩, fun ⟨⟨c, l, s, ls⟩, sp, h⟩ => ⟨c, l, s, ls, sp, h⟩⟩
 
@@ -521,7 +521,7 @@ theorem cut_envFeasible (P : Problem ctx stmts) {S : Solution K} (W₀ : Finset 
 
 /-- The test of the legs falsifies the naive `W`. -/
 theorem deploy_test_refutes_naive (m : M) (obs : Holds m stmts {↑Observation.deploy_test}) :
-    ¬ Holds m stmts Naive.W := by
+    ¬ Holds m stmts Naive.lander := by
   intro h
   have w := (naiveW_iff m).mp h
   unfold_lander
@@ -531,7 +531,7 @@ theorem deploy_test_refutes_naive (m : M) (obs : Holds m stmts {↑Observation.d
 
 /-- The reviewed `W` permits the test of the legs. -/
 theorem deploy_test_fits_reviewed :
-    Holds (⟨noInformal, descent⟩ : M) stmts (Reviewed.W ∪ {↑Observation.deploy_test}) := by
+    Holds (⟨noInformal, descent⟩ : M) stmts (Reviewed.lander ∪ {↑Observation.deploy_test}) := by
   rw [holds_union]
   refine ⟨(reviewedW_iff _).mpr reviewed_descent, ?_⟩
   unfold_lander

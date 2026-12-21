@@ -101,14 +101,14 @@ the lander do not read the engines, and the valve follows each command. -/
 theorem endToEnd_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
     (hW : Holds (⟨i, b⟩ : M) stmts endToEnd.W) :
     endToEnd.solution.EnvFeasibleAt endToEnd i b :=
-  cut_envFeasible endToEnd W rfl rfl (by decide) (by decide) i b
-    (hW.mono Finset.subset_union_left)
+  cut_envFeasible endToEnd lander (by decide) rfl (by decide) (by decide) i b
+    (hW.mono (by decide))
 
 /-- The development of `endToEnd`: a cut at the design for the engines, and
 one open problem, `software`. The higher step uses the lander only. The
 development has no solution and no evidence. -/
 def development : Development (Trace Sig) endToEnd :=
-  .cut endToEnd software (.leaf software naive_software_nonVacuous) W
+  .cut endToEnd software (.leaf software naive_software_nonVacuous) lander
 
 /-- The solution of the open problem: the contract of `step`. -/
 def solutions : development.Solutions := fun _ => software.solution
@@ -160,7 +160,7 @@ theorem consistent : ∃ m : M,
       simp [noInformal]
     have part : endToEnd.W ∪ (Implementation.platforms [implementation] ∪
         (endToEnd.solution.S \ Implementation.specifications [implementation])) ⊆
-          W ∪ ({↑Engine.valve} ∪ platform) := by
+          lander ∪ ({↑Engine.valve} ∪ platform) := by
       decide
     exact Holds.mono part ((holds_union _ _ _ _).mpr
       ⟨(naiveW_iff _).mpr naive_calm,
@@ -182,7 +182,7 @@ can want to see in Lean. The report shows the same sets. -/
 
 /-- What a person must accept about the environment: the lander and the
 valve. `W` has no statement about the tool. -/
-theorem endToEnd_W : endToEnd.W = W ∪ {↑Engine.valve} := by
+theorem endToEnd_W : endToEnd.W = lander ∪ {↑Engine.valve} := by
   decide
 
 /-- The evidence trusts no claim: each obligation has a proof in Lean. -/
@@ -203,13 +203,13 @@ VeriFast and the platform statements are true: the domain knowledge about the
 lander and the valve gives the requirements of the mission. No statement
 about the code is a hypothesis. -/
 theorem final (m : M) (tool : Models.satisfies m (⟨vf⟩ : Trust))
-    (hM : Holds m stmts platform) (hW : Holds m stmts (W ∪ {↑Engine.valve})) :
+    (hM : Holds m stmts platform) (hW : Holds m stmts endToEnd.W) :
     Holds m stmts system.R :=
   completed.sound m
     (by rw [trusted]; simp)
     (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)
     (completed_platform ▸ hM)
-    (by rw [completed_unimplemented, Finset.union_empty, endToEnd_W]; exact hW)
+    (by rw [completed_unimplemented, Finset.union_empty]; exact hW)
 
 /-- info: 'Lander.Naive.final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms final
@@ -242,14 +242,14 @@ the lander do not read the engines, and the valve follows each command. -/
 theorem endToEnd_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
     (hW : Holds (⟨i, b⟩ : M) stmts endToEnd.W) :
     endToEnd.solution.EnvFeasibleAt endToEnd i b :=
-  cut_envFeasible endToEnd W rfl rfl (by decide) (by decide) i b
-    (hW.mono Finset.subset_union_left)
+  cut_envFeasible endToEnd lander (by decide) rfl (by decide) (by decide) i b
+    (hW.mono (by decide))
 
 /-- The development of `endToEnd`: a cut at the design for the engines, and
 one open problem, `software`. The higher step uses the lander only. The
 development has no solution and no evidence. -/
 def development : Development (Trace Sig) endToEnd :=
-  .cut endToEnd software (.leaf software reviewed_software_nonVacuous) W
+  .cut endToEnd software (.leaf software reviewed_software_nonVacuous) lander
 
 /-- The solution of the open problem: the contract of `step`. -/
 def solutions : development.Solutions := fun _ => software.solution
@@ -300,7 +300,7 @@ theorem consistent : ∃ m : M,
       simp [noInformal]
     have part : endToEnd.W ∪ (Implementation.platforms [implementation] ∪
         (endToEnd.solution.S \ Implementation.specifications [implementation])) ⊆
-          W ∪ ({↑Engine.valve} ∪ platform) := by
+          lander ∪ ({↑Engine.valve} ∪ platform) := by
       decide
     exact Holds.mono part ((holds_union _ _ _ _).mpr
       ⟨(reviewedW_iff _).mpr reviewed_descent,
@@ -322,7 +322,7 @@ can want to see in Lean. The report shows the same sets. -/
 
 /-- What a person must accept about the environment: the lander and the
 valve. `W` has no statement about the tool. -/
-theorem endToEnd_W : endToEnd.W = W ∪ {↑Engine.valve} := by
+theorem endToEnd_W : endToEnd.W = lander ∪ {↑Engine.valve} := by
   decide
 
 /-- The evidence trusts no claim: each obligation has a proof in Lean. -/
@@ -343,13 +343,13 @@ VeriFast and the platform statements are true: the domain knowledge about the
 lander and the valve gives the requirements of the mission. No statement
 about the code is a hypothesis. -/
 theorem final (m : M) (tool : Models.satisfies m (⟨vf⟩ : Trust))
-    (hM : Holds m stmts platform) (hW : Holds m stmts (W ∪ {↑Engine.valve})) :
+    (hM : Holds m stmts platform) (hW : Holds m stmts endToEnd.W) :
     Holds m stmts system.R :=
   completed.sound m
     (by rw [trusted]; simp)
     (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)
     (completed_platform ▸ hM)
-    (by rw [completed_unimplemented, Finset.union_empty, endToEnd_W]; exact hW)
+    (by rw [completed_unimplemented, Finset.union_empty]; exact hW)
 
 /-- info: 'Lander.Reviewed.final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms final
@@ -474,9 +474,9 @@ theorem informalWitness :
     exact (latchContract_iff _).mpr latchContract_calm
   · -- Each sentence of `W` is true, because its formula is true.
     have informalW : informal.W = (readings.map Prod.fst).toFinset := by decide
-    have read : W ∪ {↑Engine.valve} = (readings.map Prod.snd).toFinset := by decide
+    have read : lander ∪ {↑Engine.valve} = (readings.map Prod.snd).toFinset := by decide
     have known : ∀ p ∈ readings, p ∈ allReadings := by decide
-    have formal : Holds (⟨asRead, calm⟩ : M) stmts (W ∪ {↑Engine.valve}) :=
+    have formal : Holds (⟨asRead, calm⟩ : M) stmts (lander ∪ {↑Engine.valve}) :=
       (holds_union _ _ _ _).mpr ⟨(naiveW_iff _).mpr naive_calm, (valve_iff _).mpr valve_calm⟩
     rw [read, holds_map_toFinset] at formal
     rw [informalW, holds_map_toFinset]
@@ -580,9 +580,9 @@ theorem informalWitness :
     exact (filterContract_iff _).mpr filterContract_descent
   · -- Each sentence of `W` is true, because its formula is true.
     have informalW : informal.W = (readings.map Prod.fst).toFinset := by decide
-    have read : W ∪ {↑Engine.valve} = (readings.map Prod.snd).toFinset := by decide
+    have read : lander ∪ {↑Engine.valve} = (readings.map Prod.snd).toFinset := by decide
     have known : ∀ p ∈ readings, p ∈ allReadings := by decide
-    have formal : Holds (⟨asRead, descent⟩ : M) stmts (W ∪ {↑Engine.valve}) :=
+    have formal : Holds (⟨asRead, descent⟩ : M) stmts (lander ∪ {↑Engine.valve}) :=
       (holds_union _ _ _ _).mpr ⟨(reviewedW_iff _).mpr reviewed_descent, (valve_iff _).mpr valve_descent⟩
     rw [read, holds_map_toFinset] at formal
     rw [informalW, holds_map_toFinset]

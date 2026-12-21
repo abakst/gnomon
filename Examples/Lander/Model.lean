@@ -662,22 +662,24 @@ abbrev missionReadings : List (K × K) :=
 
 namespace Naive
 
-/-- The domain knowledge before the review. -/
-abbrev W : Finset K :=
-  {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
-    ↑Landing.low_stays, ↑Landing.reads_only_on_contact}
-
 /-- The problem: the lander and the valve (`W`), and the requirements of the
 mission (`R`). The machine is the flight software. -/
 def endToEnd : Problem ctx stmts where
   name := "naive"
   machine := softwareMachine
-  W := W ∪ {↑Engine.valve}
+  W := {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
+    ↑Landing.low_stays, ↑Landing.reads_only_on_contact, ↑Engine.valve}
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
+
+/-- The domain knowledge about the lander, before the review: `W` without
+the valve. The higher step of the cut uses these statements only. -/
+abbrev lander : Finset K :=
+  {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
+    ↑Landing.low_stays, ↑Landing.reads_only_on_contact}
 
 /-- The higher step of the cut of `endToEnd`: the lander (`W`), and the
 requirements of the mission (`R`). The step does not use the valve. -/
-abbrev system : Problem ctx stmts := endToEnd.above W (by decide)
+abbrev system : Problem ctx stmts := endToEnd.above lander (by decide)
 
 /-- The statements at which `endToEnd` is cut: the latching design, for the
 engines. With the lander, they give the requirements of the mission. They are
@@ -741,23 +743,26 @@ end Naive
 
 namespace Reviewed
 
-/-- The domain knowledge after the review: `reads_only_on_contact` is out,
-and two statements that agree with the test of the legs are in. -/
-abbrev W : Finset K :=
-  {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
-    ↑Landing.low_stays, ↑Landing.spurious_at_deploy, ↑Landing.deploys_high}
-
 /-- The problem: the lander and the valve (`W`), and the requirements of the
-mission (`R`). The machine is the flight software. -/
+mission (`R`). The machine is the flight software. After the review,
+`reads_only_on_contact` is out, and two statements that agree with the test
+of the legs are in. -/
 def endToEnd : Problem ctx stmts where
   name := "reviewed"
   machine := softwareMachine
-  W := W ∪ {↑Engine.valve}
+  W := {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
+    ↑Landing.low_stays, ↑Landing.spurious_at_deploy, ↑Landing.deploys_high, ↑Engine.valve}
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
+
+/-- The domain knowledge about the lander, after the review: `W` without the
+valve. The higher step of the cut uses these statements only. -/
+abbrev lander : Finset K :=
+  {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
+    ↑Landing.low_stays, ↑Landing.spurious_at_deploy, ↑Landing.deploys_high}
 
 /-- The higher step of the cut of `endToEnd`: the lander (`W`), and the
 requirements of the mission (`R`). The step does not use the valve. -/
-abbrev system : Problem ctx stmts := endToEnd.above W (by decide)
+abbrev system : Problem ctx stmts := endToEnd.above lander (by decide)
 
 /-- The statements at which `endToEnd` is cut: the filtering design, for the
 engines. With the lander, they give the requirements of the mission. They are
@@ -830,7 +835,7 @@ namespace Candidate
 def latchReviewed : Problem ctx stmts where
   name := "latch_reviewed"
   machine := softwareMachine
-  W := Reviewed.W
+  W := Reviewed.lander
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
 
 /-- The specification of `latchReviewed`. -/
@@ -842,7 +847,7 @@ def latchReviewed.solution : Solution K where
 def filterNaive : Problem ctx stmts where
   name := "filter_naive"
   machine := softwareMachine
-  W := Naive.W
+  W := Naive.lander
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
 
 /-- The specification of `filterNaive`. -/
