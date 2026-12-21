@@ -100,13 +100,16 @@ inductive Development : Problem ctx stmts -> Type where
 /-- `G` with the specification `D`, and a development of `G` with a smaller
 machine. Lean finds the removed domains, the name and the domain knowledge of
 the smaller problem from the problem of `sub`. -/
-def Development.narrow (G : Problem ctx stmts) (D : Solution K)
+def Development.narrow [DependsOnScope ctx.signature B A]
+    (G : Problem ctx stmts) (D : Solution K)
     {removed : Finset ctx.Dom} {name : String} {W : Finset K}
     {scope : D.ScopeOK G}
     {W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (stmts k) : PhenSet ctx.signature),
       ctx.classOf (G.machine \ removed) p ∈ envReads}
-    (sub : Development B (G.narrow D removed name W scope W_scope)) : Development B G :=
-  .apply (Rule.narrow G D removed name W scope W_scope) (fun _ => sub)
+    (sub : Development B (G.narrow D removed name W scope W_scope))
+    (visible : G.envVisible ⊆ (G.narrow D removed name W scope W_scope).envVisible := by decide) :
+    Development B G :=
+  .apply (Rule.narrow G D removed name W scope W_scope visible) (fun _ => sub)
 
 /-- `H` with each statement replaced by its reading, and a development of the
 problem `L` that has the readings. -/
@@ -185,19 +188,22 @@ def Development.Evidence.leaf {J : Justification (Claim stmts)} {P : Problem ctx
     _root_.Evidence J (Claim.ofLeaf P S) :=
   .cons adequate (.cons realizable .nil)
 
-/-- Evidence for a use of `narrow`: for its two obligations, and for the
+/-- Evidence for a use of `narrow`: for its three obligations, and for the
 development of the smaller problem. -/
-def Development.Evidence.narrow {J : Justification (Claim stmts)}
+def Development.Evidence.narrow [DependsOnScope ctx.signature B A]
+    {J : Justification (Claim stmts)}
     {G : Problem ctx stmts} {D : Solution K}
     {removed : Finset ctx.Dom} {name : String} {W : Finset K}
     {scope : D.ScopeOK G}
     {W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (stmts k) : PhenSet ctx.signature),
       ctx.classOf (G.machine \ removed) p ∈ envReads}
     {sub : Development B (G.narrow D removed name W scope W_scope)} {s : sub.Solutions}
-    (adequate : J (.adequate G D)) (realizable : J (.realizable G D))
+    {visible : G.envVisible ⊆ (G.narrow D removed name W scope W_scope).envVisible}
+    (adequate : J (.adequate G D)) (canSatisfy : J (.specFeasible G ⟨name, W⟩))
+    (envFeasible : J (.envFeasible G D))
     (below : sub.Evidence J s) :
-    (Development.narrow G D sub).Evidence J (fun _ => s) :=
-  (.cons adequate (.cons realizable .nil), fun _ => below)
+    (Development.narrow G D sub visible).Evidence J (fun _ => s) :=
+  (.cons adequate (.cons canSatisfy (.cons envFeasible .nil)), fun _ => below)
 
 /-- Evidence for a use of `formalize`: evidence for each reading, and for the
 development below it. -/

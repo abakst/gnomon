@@ -248,21 +248,15 @@ theorem tool_happy :
 
 /-! ## Realizability
 
-Each proof gives the behaviors that the definition asks for:
+Each proof gives a behavior that the definition asks for:
 
-1. a behavior of the machine that satisfies `S`, with the same visible
-   behavior of the environment;
-2. for each such behavior of the machine, a hidden behavior of the
-   environment that satisfies `W`. -/
+1. a behavior of the machine that satisfies some statements, with the same
+   visible behavior of the environment;
+2. for a behavior of the machine, a hidden behavior of the environment that
+   satisfies `W`.
 
-/-- `t`, in which the machine makes the calls of the specification of
-`endToEnd`. -/
-def sayHi (t : Trace Sig) : Trace Sig := fun n p =>
-  match p with
-  | terminal => t n terminal
-  | ok => t n ok
-  | req => if n = 0 then some 'h' else if n = 1 then some 'i' else none
-  | pc => t n pc
+For `endToEnd`, the rule `narrow` gets "the computer can make the calls" from
+the problem of the program. -/
 
 /-- What the terminal shows at each instant, if it obeys `stdout` for the
 calls and the results in `t`. -/
@@ -281,43 +275,45 @@ def withTerminal (t : Trace Sig) : Trace Sig := fun n p =>
   | req => t n req
   | pc => t n pc
 
-/-- `endToEnd` is realizable at each interpretation. The terminal is hidden from
-the machine, so it is selected again: it shows what the machine wrote. -/
-theorem calls_realizable (i : Interpretation Sig (Trace Sig)) :
-    calls.RealizableAt endToEnd i := by
-  intro b _
-  constructor
-  · refine ⟨sayHi b, ?_, ?_⟩
-    · intro n p hp
-      obtain ⟨d, q⟩ := p; cases d <;> cases q <;> first | rfl | exact absurd (Finset.mem_filter.mp hp).2 (by decide)
-    · unfold_hello
-      simp [sayHi]
-  · intro b' _ _
-    refine ⟨withTerminal b', ?_, ?_⟩
-    · intro n p hp
-      obtain ⟨d, q⟩ := p; cases d <;> cases q <;> first | rfl | exact absurd rfl (Finset.mem_filter.mp hp).2
-    · unfold_hello
-      refine ⟨rfl, fun n => ⟨?_, ?_⟩⟩
-      · intro h
-        have h' : b' n req = none := h
-        simp [withTerminal, shown, h']
-      · intro c h
-        have h' : b' n req = some c := h
-        by_cases hok : b' (n + 1) ok = true <;> simp [withTerminal, shown, h', hok]
+/-- The computer cannot make the domain knowledge false. The terminal is
+hidden from the machine, so it is selected again: it shows what the machine
+wrote. That the computer can make the calls has no proof here: the rule
+`narrow` gets it from the problem of the program. -/
+theorem calls_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
+    (_ : Holds (⟨i, b⟩ : Structure Sig (Trace Sig)) stmts endToEnd.W) :
+    calls.EnvFeasibleAt endToEnd i b := by
+  intro b' _ _
+  refine ⟨withTerminal b', ?_, ?_⟩
+  · intro n p hp
+    obtain ⟨d, q⟩ := p; cases d <;> cases q <;> first | rfl | exact absurd rfl (Finset.mem_filter.mp hp).2
+  · unfold_hello
+    refine ⟨rfl, fun n => ⟨?_, ?_⟩⟩
+    · intro h
+      have h' : b' n req = none := h
+      simp [withTerminal, shown, h']
+    · intro c h
+      have h' : b' n req = some c := h
+      by_cases hok : b' (n + 1) ok = true <;> simp [withTerminal, shown, h', hok]
 
-/-! ## The machine cannot make the domain knowledge false -/
+/-- `t`, in which the program counter counts the instants. -/
+def counting (t : Trace Sig) : Trace Sig := fun n p =>
+  match p with
+  | terminal => t n terminal
+  | ok => t n ok
+  | req => t n req
+  | pc => n
 
-/-- The terminal of `withTerminal t` obeys `stdout`. -/
-theorem stdout_withTerminal (i : Interpretation Sig (Trace Sig)) (t : Trace Sig) :
-    Holds (⟨i, withTerminal t⟩ : Structure Sig (Trace Sig)) stmts endToEnd.W := by
-  unfold_hello
-  refine ⟨rfl, fun n => ⟨?_, ?_⟩⟩
-  · intro h
-    have h' : t n req = none := h
-    simp [withTerminal, shown, h']
-  · intro c h
-    have h' : t n req = some c := h
-    by_cases hok : t (n + 1) ok = true <;> simp [withTerminal, shown, h', hok]
+/-- The computer can make the platform statements true: the platform starts
+the program counter at 0 and adds 1 at each instant. This is the obligation
+of `narrow` about the part of the machine that moves to the environment. -/
+theorem platform_specFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig) :
+    (⟨"program", {↑Platform.starts_at_zero, ↑Platform.advances}⟩ : Solution K).SpecFeasibleAt
+      endToEnd i b := by
+  refine ⟨counting b, ?_, ?_⟩
+  · intro n p hp
+    obtain ⟨d, q⟩ := p; cases d <;> cases q <;> first | rfl | exact absurd (Finset.mem_filter.mp hp).2 (by decide)
+  · unfold_hello
+    simp [counting]
 
 /-- `t`, in which the machine executes the statements of the program. -/
 def obey (t : Trace Sig) : Trace Sig := fun n p =>

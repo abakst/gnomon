@@ -379,23 +379,8 @@ scope. -/
 theorem formula_agree (i : Interpretation Sig (Trace Sig))
     (φ : Formula (Statement Sig (Ltl Sig))) (b b' : Trace Sig)
     (h : Trace.agree (Scope.scope φ) b b') :
-    satisfies_formula (⟨i, b⟩ : M) φ ↔ satisfies_formula (⟨i, b'⟩ : M) φ := by
-  induction φ with
-  | atom a =>
-    cases a with
-    | informal inf => exact (i inf).property b b' h
-    | formal f => exact Ltl.depends f b b' h
-  | tt => exact Iff.rfl
-  | not p ih => exact not_congr (ih h)
-  | implies p q ihp ihq =>
-    exact imp_congr (ihp (Trace.agree_mono Finset.subset_union_left h))
-      (ihq (Trace.agree_mono Finset.subset_union_right h))
-  | and p q ihp ihq =>
-    exact and_congr (ihp (Trace.agree_mono Finset.subset_union_left h))
-      (ihq (Trace.agree_mono Finset.subset_union_right h))
-  | or p q ihp ihq =>
-    exact or_congr (ihp (Trace.agree_mono Finset.subset_union_left h))
-      (ihq (Trace.agree_mono Finset.subset_union_right h))
+    satisfies_formula (⟨i, b⟩ : M) φ ↔ satisfies_formula (⟨i, b'⟩ : M) φ :=
+  Formula.depends i φ b b' h
 
 /-- If `W` reads only phenomena that the environment controls, the machine
 cannot make `W` false. The hidden phenomena are those of `b`, and the
@@ -464,19 +449,27 @@ theorem software_envFeasible (P : Problem ctx stmts) {S : Solution K} (hW : P.W 
     exact (valve_iff _).mpr fun n => by
       simp [setPhen_other _ _ _ _ _ (show cmd ≠ cutoff by decide)]
 
-/-- The descent control can satisfy the latching design, and it cannot make
-the domain knowledge false: the lander does not read the engines. -/
-theorem naive_design_realizable (i : Interpretation Sig (Trace Sig)) :
-    Naive.design.RealizableAt Naive.endToEnd i := fun b hW =>
-  ⟨⟨_, agree_put _ b cutoff _ (by decide),
-      (latch_iff _).mpr (latching_put b cutoff (by decide) (by decide))⟩,
-    envFeasible_of_scope _ i b (by decide) hW⟩
+/-- A machine that controls the engines can make the valve statement true:
+the engines follow each command. This is the obligation of `narrow` about the
+part of the machine that moves to the environment. -/
+theorem valve_specFeasible (P : Problem ctx stmts) (name : String)
+    (hc : P.phenomenonClass cutoff ≠ .ev) (i : Interpretation Sig (Trace Sig)) (b : Trace Sig) :
+    (⟨name, {↑Engine.valve}⟩ : Solution K).SpecFeasibleAt P i b :=
+  ⟨setPhen b cutoff (fun n => b n cmd), agree_put P b cutoff _ hc,
+    (valve_iff _).mpr fun n => by simp [setPhen_other _ _ _ _ _ (show cmd ≠ cutoff by decide)]⟩
 
-theorem reviewed_design_realizable (i : Interpretation Sig (Trace Sig)) :
-    Reviewed.design.RealizableAt Reviewed.endToEnd i := fun b hW =>
-  ⟨⟨_, agree_put _ b cutoff _ (by decide),
-      (filter_iff _).mpr (filtering_put b cutoff (by decide) (by decide))⟩,
-    envFeasible_of_scope _ i b (by decide) hW⟩
+/-- The descent control cannot make the domain knowledge false: the lander
+does not read the engines. That the descent control can satisfy the design
+has no proof here: the rule `narrow` gets it from the software problem. -/
+theorem naive_design_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
+    (hW : Holds (⟨i, b⟩ : M) stmts Naive.endToEnd.W) :
+    Naive.design.EnvFeasibleAt Naive.endToEnd i b :=
+  envFeasible_of_scope _ i b (by decide) hW
+
+theorem reviewed_design_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
+    (hW : Holds (⟨i, b⟩ : M) stmts Reviewed.endToEnd.W) :
+    Reviewed.design.EnvFeasibleAt Reviewed.endToEnd i b :=
+  envFeasible_of_scope _ i b (by decide) hW
 
 /-! ## The test of the legs -/
 

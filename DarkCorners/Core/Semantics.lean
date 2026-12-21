@@ -42,6 +42,37 @@ instance {S : Signature} {B A : Type} [Scope S A] [Behavior S B] [Models B A] : 
     | .informal i => (struct.interpretation i).val struct.behavior
     | .formal f => Models.satisfies struct.behavior f
 
+/-- The truth of a formal statement depends only on the phenomena of its
+scope. A formalism must have this, so that a scope says what a statement can
+read. -/
+class DependsOnScope (S : Signature) (B A : Type) [Behavior S B] [Models B A] [Scope S A] :
+    Prop where
+  depends : ∀ a : A, Depends S B (Scope.scope a) (fun b => Models.satisfies b a)
+
+/-- The truth of a formula of statements depends only on the phenomena of its
+scope, at each interpretation of the informal statements. -/
+theorem Formula.depends {S : Signature} {B A : Type} [Scope S A] [Behavior S B] [Models B A]
+    [DependsOnScope S B A] (i : Interpretation S B) (φ : Formula (Statement S A)) (b b' : B)
+    (h : Behavior.agree (Scope.scope φ : PhenSet S) b b') :
+    satisfies_formula (⟨i, b⟩ : Structure S B) φ ↔
+      satisfies_formula (⟨i, b'⟩ : Structure S B) φ := by
+  induction φ with
+  | atom a =>
+    cases a with
+    | informal inf => exact (i inf).property b b' h
+    | formal f => exact DependsOnScope.depends f b b' h
+  | tt => exact Iff.rfl
+  | not p ih => exact not_congr (ih h)
+  | implies p q ihp ihq =>
+    exact imp_congr (ihp (Behavior.agree_mono Finset.subset_union_left h))
+      (ihq (Behavior.agree_mono Finset.subset_union_right h))
+  | and p q ihp ihq =>
+    exact and_congr (ihp (Behavior.agree_mono Finset.subset_union_left h))
+      (ihq (Behavior.agree_mono Finset.subset_union_right h))
+  | or p q ihp ihq =>
+    exact or_congr (ihp (Behavior.agree_mono Finset.subset_union_left h))
+      (ihq (Behavior.agree_mono Finset.subset_union_right h))
+
 section variable {S : Signature} {A : Type} (B : Type) [Behavior S B] [Scope S A] [Models B A]
 
 def Entails (ps : List A) (q : A): Prop :=

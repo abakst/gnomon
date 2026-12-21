@@ -9,7 +9,7 @@ The touchdown monitor of a Mars lander, after the loss of Mars Polar Lander
 in December 1999.
 
 During the powered descent, the descent engines fire. They must stop when the
-lander is on the surface, and not before. The flight software cannot see
+lander is on the surface. The flight software cannot see
 that the lander is on the surface. It sees a touchdown sensor on a leg, and a
 radar altimeter.
 

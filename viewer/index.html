@@ -261,7 +261,10 @@ function evidence(what, e) {
   const head = [span("tag ev", what)];
   if (e.claim && e.claim.problem) {
     head.push(span("kind", e.claim.problem.name));
-    head.push(span("seq", sequent(e.claim.problem)));
+    // "can satisfy" is about the statements only, not about W, S ⊢ R.
+    head.push(span("seq", e.claim.kind === "can satisfy"
+      ? "the machine can make " + names(e.claim.problem.S) + " true"
+      : sequent(e.claim.problem)));
   }
   const isReading = e.claim && e.claim.told;
   if (isReading) head.push(span("kind", e.claim.told.name + " as " + e.claim.read.name));

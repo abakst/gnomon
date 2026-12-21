@@ -457,6 +457,7 @@ def claimKind : Claim stmts → String
   | .adequate _ _ => "adequate"
   | .realizable _ _ => "realizable"
   | .envFeasible _ _ => "environment feasible"
+  | .specFeasible _ _ => "can satisfy"
   | .reading _ _ _ _ _ => "reading"
 
 /-- What a claim is about: the name of its problem, or the two statements of
@@ -473,7 +474,10 @@ def claimDetail (c : Claim stmts) : List String :=
   | some (told, read) =>
     [s!"    {KeyName.name told}: {stmtBody stmts told}",
      s!"    {KeyName.name read}: {stmtBody stmts read}"]
-  | none => [s!"    {sequent c.problem c.solution}"]
+  | none =>
+    -- "can satisfy" is about the statements only, not about `W, S ⊢ R`.
+    if c.tag = 4 then [s!"    the machine of {c.problem.name} can make {names c.solution.S} true"]
+    else [s!"    {sequent c.problem c.solution}"]
 
 /-- A claim: its kind and the name of its problem. -/
 instance : Trusted (Claim stmts) where
@@ -543,7 +547,7 @@ def obligationLines {os : List (Claim stmts)} (e : Evidence J os)
       let trusted := keys (Justifies.trusted (B := Interpretation ctx.signature B) (T := T) j)
       let here := (o.problem, o.solution)
       -- A reading shows its two statements, not its problem in full.
-      let full := o.statements.isNone && !(here ∈ acc.2)
+      let full := o.statements.isNone && o.tag != 4 && !(here ∈ acc.2)
       let lines :=
         s!"{Trusted.name o}: {Described.describe j}" :: claimDetail o ++
         (if trusted.isEmpty then [] else

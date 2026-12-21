@@ -157,6 +157,8 @@ theorem Ltl.depends (φ : Ltl Sig) :
 instance : Models (Trace Sig) (Ltl Sig) where
   satisfies := Trace.satisfies
 
+instance : DependsOnScope Sig (Trace Sig) (Ltl Sig) := ⟨fun φ => Ltl.depends φ⟩
+
 /-! ## Unfolding lemmas
 
 Each lemma says what it means for a trace to satisfy one form of formula.

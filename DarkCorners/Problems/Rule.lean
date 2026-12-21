@@ -72,6 +72,8 @@ inductive Claim (stmts : Table K (Stmt ctx.signature A)) where
   /-- The machine cannot make `W` false. This is the second part of
   `realizable`. -/
   | envFeasible (P : Problem ctx stmts) (S : Solution K)
+  /-- The machine can satisfy `S`. This is the first part of `realizable`. -/
+  | specFeasible (P : Problem ctx stmts) (S : Solution K)
   /-- `read` is a reading of the informal statement `informal`: the two are
   true in the same behaviors. A reading is only of an informal statement, and
   it reads no phenomenon outside the scope of that statement. -/
@@ -84,12 +86,12 @@ variable {stmts : Table K (Stmt ctx.signature A)}
 
 /-- The problem of a claim. -/
 def Claim.problem : Claim stmts -> Problem ctx stmts
-  | adequate P _ | realizable P _ | envFeasible P _ | reading P _ _ _ _ => P
+  | adequate P _ | realizable P _ | envFeasible P _ | specFeasible P _ | reading P _ _ _ _ => P
 
 /-- The solution of a claim. A reading has no solution: the value is a
 solution with no statement. -/
 def Claim.solution : Claim stmts -> Solution K
-  | adequate _ S | realizable _ S | envFeasible _ S => S
+  | adequate _ S | realizable _ S | envFeasible _ S | specFeasible _ S => S
   | reading P _ _ _ _ => ⟨P.name, ∅⟩
 
 /-- The two statements of a reading. -/
@@ -100,6 +102,7 @@ def Claim.statements : Claim stmts -> Option (K × K)
 /-- The kind of a claim, as a number. -/
 def Claim.tag : Claim stmts -> Nat
   | adequate _ _ => 0 | realizable _ _ => 1 | envFeasible _ _ => 2 | reading _ _ _ _ _ => 3
+  | specFeasible _ _ => 4
 
 /-- Lean can decide if two claims are the same. -/
 instance : DecidableEq (Claim stmts) := fun c d =>
@@ -116,6 +119,8 @@ def Claim.holdsAt (i : Interpretation ctx.signature B) : Claim stmts -> Prop
   | realizable P S => S.RealizableAt P i
   | envFeasible P S =>
       ∀ b, Holds (⟨i, b⟩ : Structure ctx.signature B) stmts P.W -> S.EnvFeasibleAt P i b
+  | specFeasible P S =>
+      ∀ b, Holds (⟨i, b⟩ : Structure ctx.signature B) stmts P.W -> S.SpecFeasibleAt P i b
   | reading _ informal read _ _ =>
       ∀ b : B, Models.satisfies (⟨i, b⟩ : Structure ctx.signature B) (stmts informal) ↔
         Models.satisfies (⟨i, b⟩ : Structure ctx.signature B) (stmts read)
@@ -145,6 +150,52 @@ def Problem.narrow (G : Problem ctx stmts) (D : Solution K) (removed : Finset ct
   R_scope := fun k hk p hp =>
     (ctx.classOf_narrow Finset.sdiff_subset p).2.1 (Finset.mem_inter.mp (scope k hk p hp)).1
 
+/-- **The machine can satisfy `D`, from below.**
+
+`G` has the specification `D`. `L` has `D` as its requirements, and the
+specification `S`. If
+
+- `S` solves `L`,
+- the machine of `G` can make the domain knowledge of `L` true (`can`), and
+- the machine of `L` sees each phenomenon of the environment that the machine
+  of `G` sees (`visible`),
+
+then the machine of `G` can satisfy `D`. The proof uses the scope, the
+adequacy and the two parts of the realizability of `L`. -/
+theorem Solution.specFeasible_of_below [DependsOnScope ctx.signature B A]
+    (G L : Problem ctx stmts) (D S : Solution K) (i : Interpretation ctx.signature B)
+    (requires : L.R = D.S)
+    (visible : G.envVisible ⊆ L.envVisible)
+    (solves : S.SolvesAt L i)
+    (can : ∀ b : B, Holds (⟨i, b⟩ : Structure ctx.signature B) stmts G.W →
+      (⟨L.name, L.W⟩ : Solution K).SpecFeasibleAt G i b) :
+    ∀ b : B, Holds (⟨i, b⟩ : Structure ctx.signature B) stmts G.W → D.SpecFeasibleAt G i b := by
+  intro b hW
+  obtain ⟨scope, adequate, realizable⟩ := solves
+  -- 1. The machine of `G` makes the knowledge of `L` true.
+  obtain ⟨b₀, a₀, hK⟩ := can b hW
+  -- 2. The machine of `L` satisfies `S`.
+  obtain ⟨⟨b₁, a₁, hS₁⟩, envFeasible⟩ := realizable b₀ hK
+  -- 3. The knowledge of `L` is true again.
+  obtain ⟨b₂, a₂, hK₂⟩ := envFeasible b₁ a₁ hS₁
+  -- 4. `S` is still true: it reads nothing that step 3 changed.
+  have seen : L.envVisible ⊆ L.notEnvHidden := fun p hp => by
+    have ev := (Finset.mem_filter.mp hp).2
+    simp only [Problem.notEnvHidden, Finset.mem_filter, Finset.mem_univ, true_and]
+    rw [ev]; decide
+  have hS₂ : Holds (⟨i, b₂⟩ : Structure ctx.signature B) stmts S.S := fun k hk =>
+    (Formula.depends i (stmts k).statement b₁ b₂ (Behavior.agree_mono (fun p hp => by
+      have := scope k hk p hp
+      simp only [Problem.notEnvHidden, Finset.mem_filter, Finset.mem_univ, true_and]
+      intro eh
+      rw [eh] at this
+      exact absurd this (by decide)) a₂)).mp (hS₁ k hk)
+  -- 5. The knowledge of `L` and `S` give `D`.
+  refine ⟨b₂, ?_, fun r hr => adequate r (requires ▸ hr) b₂ ((holds_union _ _ _ _).mpr ⟨hK₂, hS₂⟩)⟩
+  -- 6. What the machine of `G` sees of the environment did not change.
+  exact (Behavior.equiv _).trans a₀ ((Behavior.equiv _).trans
+    (Behavior.agree_mono visible a₁) (Behavior.agree_mono (visible.trans seen) a₂))
+
 /-- Narrow the machine: move a part of the machine of `G` to the environment.
 
     G.W, D ⊢ G.R        W, S ⊢ D        (the machine of the second is smaller)
@@ -156,28 +207,40 @@ def Problem.narrow (G : Problem ctx stmts) (D : Solution K) (removed : Finset ct
 is known about those domains (`W`), and `D` as the requirements. The
 specification of the higher problem is the requirement of the lower problem.
 
-The obligations are those of an open problem, for `G` and `D`:
+The obligations are:
 
 - `adequate`: the domain knowledge of `G` and `D` give the requirements;
-- `realizable`: the machine of `G` can satisfy `D`, and it cannot make the
-  domain knowledge false.
+- `specFeasible`: the machine of `G` can make `W` true. This is about the
+  part that moved: it can do what `W` says;
+- `envFeasible`: the machine of `G` cannot make the domain knowledge of `G`
+  false.
+
+That the machine of `G` can satisfy `D` is not an obligation. It follows from
+the solution of the subproblem (`Solution.specFeasible_of_below`). For this,
+the smaller machine must see each phenomenon of the environment that the
+machine of `G` sees (`visible`).
 
 The statements of `W` that are not domain knowledge of `G` are `introduced`.
 With them, the specification of the subproblem gives `D` (`refines`). -/
-def Rule.narrow (G : Problem ctx stmts) (D : Solution K) (removed : Finset ctx.Dom)
+def Rule.narrow [DependsOnScope ctx.signature B A]
+    (G : Problem ctx stmts) (D : Solution K) (removed : Finset ctx.Dom)
     (name : String) (W : Finset K)
     (scope : D.ScopeOK G := by decide)
     (W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (stmts k) : PhenSet ctx.signature),
-      ctx.classOf (G.machine \ removed) p ∈ envReads := by decide) :
+      ctx.classOf (G.machine \ removed) p ∈ envReads := by decide)
+    (visible : G.envVisible ⊆ (G.narrow D removed name W scope W_scope).envVisible := by decide) :
     Rule (B := B) (Claim stmts) stmts where
   name := "narrow"
   goal := G
   arity := 1
   subproblem := fun _ => G.narrow D removed name W scope W_scope
   combine := fun _ => D
-  obligations := fun _ => [.adequate G D, .realizable G D]
-  solvesAt := fun i _ side _ =>
-    ⟨scope, side (.adequate G D) (by simp), side (.realizable G D) (by simp)⟩
+  obligations := fun _ => [.adequate G D, .specFeasible G ⟨name, W⟩, .envFeasible G D]
+  solvesAt := fun i S side hsub =>
+    ⟨scope, side (.adequate G D) (by simp), fun b hW =>
+      ⟨Solution.specFeasible_of_below G (G.narrow D removed name W scope W_scope) D (S 0) i rfl
+          visible (hsub 0) (side (.specFeasible G ⟨name, W⟩) (by simp)) b hW,
+        side (.envFeasible G D) (by simp) b hW⟩⟩
   introduced := W \ G.W
   knows := fun _ _ _ _ h _ => h.mono fun k hk => by
     by_cases hG : k ∈ G.W

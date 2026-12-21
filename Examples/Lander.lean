@@ -112,7 +112,9 @@ def solutions : development.Solutions := fun _ => software.solution
 /-- The evidence: each obligation has a proof in Lean. -/
 def evidence : development.Evidence J solutions :=
   Development.Evidence.narrow
-    (ByProof.ofAdequate naive_design_adequate) ⟨naive_design_realizable⟩
+    (ByProof.ofAdequate naive_design_adequate)
+    ⟨fun i b _ => valve_specFeasible endToEnd _ (by decide) i b⟩
+    ⟨naive_design_envFeasible⟩
     (Development.Evidence.leaf
       (ByProof.ofAdequate naive_software_adequate)
       ⟨naive_software_realizable⟩)
@@ -253,7 +255,9 @@ def solutions : development.Solutions := fun _ => software.solution
 /-- The evidence: each obligation has a proof in Lean. -/
 def evidence : development.Evidence J solutions :=
   Development.Evidence.narrow
-    (ByProof.ofAdequate reviewed_design_adequate) ⟨reviewed_design_realizable⟩
+    (ByProof.ofAdequate reviewed_design_adequate)
+    ⟨fun i b _ => valve_specFeasible endToEnd _ (by decide) i b⟩
+    ⟨reviewed_design_envFeasible⟩
     (Development.Evidence.leaf
       (ByProof.ofAdequate reviewed_software_adequate)
       ⟨reviewed_software_realizable⟩)

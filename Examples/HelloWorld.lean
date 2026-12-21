@@ -38,7 +38,9 @@ def solutions : development.Solutions := fun _ => program.solution
 /-- The evidence: each obligation has a proof in Lean. -/
 def evidence : development.Evidence J solutions :=
   Development.Evidence.narrow
-    (ByProof.ofAdequate calls_adequate) ⟨calls_realizable⟩
+    (ByProof.ofAdequate calls_adequate)
+    ⟨fun i b _ => platform_specFeasible i b⟩
+    ⟨calls_envFeasible⟩
     (Development.Evidence.leaf
       (ByProof.ofAdequate program_adequate)
       ⟨program_realizable⟩)
