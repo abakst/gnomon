@@ -9,6 +9,8 @@ A `CompletedDevelopment` has all that a person needs for a review:
 - `solutions`: a solution for each open problem of the tree;
 - `evidence`: evidence for each obligation;
 - `implementations`: `M, P ⊢ S`, for parts of the specification of `result`;
+- `platformScope`: the platform statements `M` do not read what the
+  environment hides;
 - `consistent`: a behavior that shows that the end-to-end claim is not empty.
 
 A person must accept these sets. They are definitions:
@@ -57,6 +59,12 @@ structure CompletedDevelopment (B : Type) [Behavior ctx.signature B] [Models B A
   evidence : development.Evidence J solutions
   /-- `M, P ⊢ S`, each for a part of the specification of `result`. -/
   implementations : List (Implementation stmts C)
+  /-- Each platform statement is about the machine side: it reads no
+  phenomenon that the environment controls and hides. It can read a
+  phenomenon that the machine hides. Lean can decide it. -/
+  platformScope : ∀ k ∈ Implementation.platforms implementations,
+      ∀ p ∈ (Scope.scope (stmts k) : PhenSet ctx.signature),
+        result.phenomenonClass p ∈ machineReads := by decide
   /-- The end-to-end claim is not empty: a behavior satisfies the result of
   each tool, the domain knowledge, the platform, and the part of the
   specification that is not implemented. -/

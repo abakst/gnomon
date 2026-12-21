@@ -77,6 +77,18 @@ theorem latch_state_is_not_about_the_world :
     ¬ ∀ p ∈ (Scope.scope latchState : PhenSet Sig), softwareClass p ∈ envReads := by
   decide
 
+/-- The reverse holds for the platform. A platform statement can read the
+latch, because it is about the machine side: `Tool.latch_init` does. It
+cannot read what the environment hides: a statement about the surface is
+domain knowledge, not a platform statement. `CompletedDevelopment` has this
+check (`platformScope`). -/
+theorem platform_reads_the_machine_side :
+    (∀ p ∈ (Scope.scope (stmts ↑Tool.latch_init) : PhenSet Sig),
+        softwareClass p ∈ machineReads) ∧
+      ¬ ∀ p ∈ (Scope.scope (stmts ↑Landing.contact_reads) : PhenSet Sig),
+        softwareClass p ∈ machineReads := by
+  decide
+
 /-! # The naive development -/
 
 namespace Naive
