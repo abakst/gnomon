@@ -116,7 +116,10 @@ function fold(head, open) {
 }
 function span(cls, text) { return el("span", cls, text); }
 function names(stmts) { return "[" + stmts.map(s => s.name).join(", ") + "]"; }
-function sequent(p) { return names(p.W) + ", " + names(p.S) + " ⊢ " + names(p.R); }
+// A problem with no specification is shown as `W ⊢ R`.
+function sequent(p) {
+  return names(p.W) + (p.S.length > 0 ? ", " + names(p.S) : "") + " ⊢ " + names(p.R);
+}
 
 // ---- the parts of a report ----
 function statement(s, tag) {
@@ -149,7 +152,7 @@ function problem(p, open) {
   const frag = document.createDocumentFragment();
   frag.append(classes(p));
   frag.append(statements("domain knowledge", "W", p.W, open));
-  frag.append(statements("specification", "S", p.S, open));
+  if (p.S.length > 0) frag.append(statements("specification", "S", p.S, open));
   frag.append(statements("requirements", "R", p.R, open));
   return frag;
 }
@@ -210,8 +213,25 @@ function certificateDetail(d) {
   return frag;
 }
 
-// A trusted item: a claim about a problem, or the result of a tool.
+// The two statements of a reading: the sentence, and the formula that reads it.
+function readingPair(x) {
+  const frag = document.createDocumentFragment();
+  frag.append(el("div", "note", "The sentence and the formula are true in the same behaviors. No proof shows this: a person accepts it."));
+  const told = el("div", "note");
+  told.append(span("kind", "the sentence "), span("name", x.told.name));
+  const read = el("div", "note");
+  read.append(span("kind", "its reading "), span("name", x.read.name));
+  frag.append(told, el("pre", "formula", x.told.formula), read, el("pre", "formula", x.read.formula));
+  return frag;
+}
+
+// A trusted item: a claim about a problem, a reading, or the result of a tool.
 function trustedItem(x) {
+  if (x.told) {
+    const f = fold([span("tag trust", "trusted"), span("kind", "reading: " + x.told.name + " as " + x.read.name)], false);
+    f.body.append(readingPair(x));
+    return f.details;
+  }
   if (x.problem) {
     const f = fold([span("tag trust", "trusted"), span("kind", x.kind + ": " + x.problem.name), span("seq", sequent(x.problem))], false);
     f.body.append(problem(x.problem, false));
@@ -243,9 +263,16 @@ function evidence(what, e) {
     head.push(span("kind", e.claim.problem.name));
     head.push(span("seq", sequent(e.claim.problem)));
   }
+  const isReading = e.claim && e.claim.told;
+  if (isReading) head.push(span("kind", e.claim.told.name + " as " + e.claim.read.name));
   head.push(span(null, label));
   const f = fold(head, false);
   if (ev.source === "text") f.body.append(el("div", "note", ev.text));
+  if (isReading) {
+    // The reading is the trusted item: show its statements once.
+    f.body.append(readingPair(e.claim));
+    return f.details;
+  }
   if (ev.source === "proof") f.body.append(el("div", "note", "Lean checked the proof. It trusts nothing."));
   if (ev.source === "certificate") {
     if (!ev.complete) f.body.append(el("div", "note", "The certificate is not complete."));
@@ -354,7 +381,24 @@ function level(levels, cuts, i) {
   return f.details;
 }
 
+// A node is a use of `formalize` if its obligations are readings.
+function isFormalize(n) {
+  return n.obligations.length > 0 && n.obligations.every(o => o.claim && o.claim.told);
+}
+
 function topDown(tree) {
+  if (isFormalize(tree)) {
+    // The problem as it is told is above all the levels.
+    const f = fold([span("tag ev", "as told"), span("kind", tree.problem.name), span("seq", sequent(tree.problem))], true);
+    f.body.append(el("div", "note", "The problem in sentences only. No statement has a formula."));
+    f.body.append(problem(tree.problem, false));
+    const o = fold([span("kind", "the readings"), span("count", "(" + tree.obligations.length + ")")], false);
+    o.body.append(obligations(tree));
+    f.body.append(o.details);
+    f.body.append(el("div", "note", "With each sentence replaced by its reading, the problem is:"));
+    f.body.append(topDown(tree.children[0]));
+    return f.details;
+  }
   const cuts = [];
   cutsOf(tree, 0, cuts);
   return level(levelsOf(tree), cuts, 0);

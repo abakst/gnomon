@@ -121,7 +121,7 @@ theorem consistent : ∃ m : M,
   · intro I hI
     rw [List.mem_singleton.mp hI]
     intro _ _
-    have proved : Certificate.proved vf = 
+    have proved : Certificate.proved vf =
         {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd} := by
       decide
     change Holds _ stmts (Certificate.proved vf)
@@ -366,5 +366,272 @@ theorem platform_added : Reviewed.platform \ Naive.platform = ∅ := by
 theorem tool_results_differ :
     Naive.implementation.result ≠ Reviewed.implementation.result := by
   decide
+
+/-! # From the informal statements to the formulas
+
+The two developments above start from formulas. Each formula has a sentence
+beside it, and nothing says that the two agree.
+
+The developments below are larger. Each one starts from the informal problem
+(`informal`): each statement of `W` and of `R` is a sentence with no formula. The rule `formalize` replaces each sentence by its formula. Its
+obligations are the readings: a sentence and its formula are true in the same
+behaviors. No proof gives a reading, so each reading has a text as evidence,
+and it is a trusted item. The development above is the part below the rule,
+with no change. -/
+
+/-- Each sentence with its reading. -/
+abbrev allReadings : List (K × K) :=
+  [(↑Informal.contact_reads, ↑Landing.contact_reads),
+   (↑Informal.landed_is_low, ↑Landing.landed_is_low),
+   (↑Informal.stays_landed, ↑Landing.stays_landed),
+   (↑Informal.low_stays, ↑Landing.low_stays),
+   (↑Informal.reads_only_on_contact, ↑Landing.reads_only_on_contact),
+   (↑Informal.spurious_at_deploy, ↑Landing.spurious_at_deploy),
+   (↑Informal.deploys_high, ↑Landing.deploys_high),
+   (↑Informal.valve, ↑Engine.valve),
+   (↑Informal.no_early_cutoff, ↑Mission.no_early_cutoff),
+   (↑Informal.cutoff_after_landing, ↑Mission.cutoff_after_landing)]
+
+/-- The interpretation in which each sentence means its formula. -/
+def asRead : Interpretation Sig (Trace Sig) :=
+  Ltl.interpretation
+    [("informal_contact_reads", contactReads),
+     ("informal_landed_is_low", landedIsLow),
+     ("informal_stays_landed", staysLanded),
+     ("informal_low_stays", lowStays),
+     ("informal_reads_only_on_contact", readsOnlyOnContact),
+     ("informal_spurious_at_deploy", spuriousAtDeploy),
+     ("informal_deploys_high", deploysHigh),
+     ("informal_valve", Lander.valve),
+     ("informal_no_early_cutoff", noEarlyCutoff),
+     ("informal_cutoff_after_landing", cutoffAfterLanding)]
+
+/-- The readings can be true together: in `asRead`, each one is true. Lean
+calculates the meaning of each sentence in `asRead`: it is the meaning of the
+formula. -/
+theorem asRead_reads : ∀ p ∈ allReadings, ∀ b : Trace Sig,
+    Models.satisfies (⟨asRead, b⟩ : M) (stmts p.1) ↔
+      Models.satisfies (⟨asRead, b⟩ : M) (stmts p.2) := by
+  intro p hp
+  simp only [allReadings, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    exact fun _ => Iff.rfl
+
+/-- The text of each reading. -/
+def accepted (c : Claim stmts) : ByText c :=
+  "accepted in the review of the model: the formula says what the sentence says"
+
+namespace Naive
+
+/-- The naive development from the informal statements: `formalize`, and below it the
+development of `endToEnd` with no change. -/
+def informalDevelopment : Development (Trace Sig) informal :=
+  .formalize informal endToEnd readings missionReadings development
+
+def informalSolutions : informalDevelopment.Solutions := fun _ => solutions
+
+/-- The evidence: a text for each reading, and below the rule the proofs in
+Lean of `evidence`. -/
+def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions :=
+  Development.Evidence.formalize (Evidence.all (fun c => .inr (accepted c)) _)
+    (Development.Evidence.map (fun _ j => .inl j) development solutions evidence)
+
+/-- The calm, with each sentence as its formula, satisfies the result of
+VeriFast, the sentences of `W`, and the platform. -/
+theorem informalWitness :
+    (∀ I ∈ [implementation], Models.satisfies (⟨asRead, calm⟩ : M) I.result) ∧
+      Holds (⟨asRead, calm⟩ : M) stmts (informal.W ∪ platform) := by
+  refine ⟨?_, (holds_union _ _ _ _).mpr ⟨?_, ?_⟩⟩
+  · intro I hI
+    rw [List.mem_singleton.mp hI]
+    intro _ _
+    have proved : Certificate.proved vf =
+        {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd} := by
+      decide
+    change Holds _ stmts (Certificate.proved vf)
+    rw [proved]
+    exact (latchContract_iff _).mpr latchContract_calm
+  · -- Each sentence of `W` is true, because its formula is true.
+    have informalW : informal.W = (readings.map Prod.fst).toFinset := by decide
+    have read : W ∪ {↑Engine.valve} = (readings.map Prod.snd).toFinset := by decide
+    have known : ∀ p ∈ readings, p ∈ allReadings := by decide
+    have formal : Holds (⟨asRead, calm⟩ : M) stmts (W ∪ {↑Engine.valve}) :=
+      (holds_union _ _ _ _).mpr ⟨(naiveW_iff _).mpr naive_calm, (valve_iff _).mpr valve_calm⟩
+    rw [read, holds_map_toFinset] at formal
+    rw [informalW, holds_map_toFinset]
+    exact fun p hp => (asRead_reads p (known p hp) calm).mpr (formal p hp)
+  · -- The platform statements have no reading: they are true in `asRead`.
+    intro k hk
+    simp only [platform, Finset.mem_insert, Finset.mem_singleton] at hk
+    rcases hk with rfl | rfl | rfl | rfl <;> exact True.intro
+
+theorem informalConsistent : ∃ m : M,
+    (∀ I ∈ [implementation], Models.satisfies m I.result) ∧
+      Holds m stmts (informal.W ∪ (Implementation.platforms [implementation] ∪
+        (endToEnd.solution.S \ Implementation.specifications [implementation]))) :=
+  ⟨⟨asRead, calm⟩, informalWitness.1, Holds.mono (by decide) informalWitness.2⟩
+
+/-- **The naive development from the informal statements, with its implementation.** -/
+def informalCompleted : CompletedDevelopment (Trace Sig) (Claim stmts) JInformal Cert informal where
+  development := informalDevelopment
+  solutions := informalSolutions
+  evidence := informalEvidence
+  implementations := [implementation]
+  consistent := informalConsistent
+
+/-! ## What follows from the larger development -/
+
+/-- The evidence trusts the readings, and no other claim: one reading for
+each sentence of `W` and of `R`. -/
+theorem informal_trusted : informalCompleted.trusted =
+    (Rule.readings informal (readings ++ missionReadings) (by decide)).toFinset := by
+  decide
+
+/-- A person must accept eight readings. -/
+theorem informal_trusted_card : informalCompleted.trusted.card = 8 := by
+  decide
+
+/-- The readings can be true together. -/
+theorem informal_readings_hold : ∀ t ∈ informalCompleted.trusted, Models.satisfies asRead t := by
+  rw [informal_trusted]
+  intro t ht
+  simp only [List.mem_toFinset, Rule.readings, List.mem_pmap, List.mem_filter] at ht
+  obtain ⟨p, ⟨hp, _⟩, rfl⟩ := ht
+  have known : ∀ p ∈ readings ++ missionReadings, p ∈ allReadings := by decide
+  exact asRead_reads p (known p hp)
+
+/-- **The end-to-end claim, from the informal statements.** At an interpretation at
+which each reading is true, in each behavior in which the result of VeriFast
+and the platform statements are true: the sentences about the lander and the
+valve give the sentences of the mission. -/
+theorem informal_final (m : M)
+    (reads : ∀ t ∈ informalCompleted.trusted, Models.satisfies m.interpretation t)
+    (tool : Models.satisfies m (⟨vf⟩ : Trust))
+    (hM : Holds m stmts platform) (hW : Holds m stmts informal.W) :
+    Holds m stmts informal.R := by
+  have platform_eq : informalCompleted.platform = platform := by decide
+  have unimplemented : informalCompleted.unimplemented = ∅ := by decide
+  exact informalCompleted.sound m reads
+    (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)
+    (platform_eq ▸ hM)
+    (by rw [unimplemented, Finset.union_empty]; exact hW)
+
+/-- The hypotheses of `informal_final` can be true together. -/
+theorem informal_final_not_empty : ∃ m : M,
+    (∀ t ∈ informalCompleted.trusted, Models.satisfies m.interpretation t) ∧
+      Models.satisfies m (⟨vf⟩ : Trust) ∧ Holds m stmts platform ∧ Holds m stmts informal.W :=
+  ⟨⟨asRead, calm⟩, informal_readings_hold, informalWitness.1 implementation (by simp),
+    informalWitness.2.mono Finset.subset_union_right, informalWitness.2.mono Finset.subset_union_left⟩
+
+/-- info: 'Lander.Naive.informal_final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms informal_final
+
+end Naive
+
+namespace Reviewed
+
+/-- The reviewed development from the informal statements: `formalize`, and below it the
+development of `endToEnd` with no change. -/
+def informalDevelopment : Development (Trace Sig) informal :=
+  .formalize informal endToEnd readings missionReadings development
+
+def informalSolutions : informalDevelopment.Solutions := fun _ => solutions
+
+/-- The evidence: a text for each reading, and below the rule the proofs in
+Lean of `evidence`. -/
+def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions :=
+  Development.Evidence.formalize (Evidence.all (fun c => .inr (accepted c)) _)
+    (Development.Evidence.map (fun _ j => .inl j) development solutions evidence)
+
+/-- The descent, with each sentence as its formula, satisfies the result of
+VeriFast, the sentences of `W`, and the platform. -/
+theorem informalWitness :
+    (∀ I ∈ [implementation], Models.satisfies (⟨asRead, descent⟩ : M) I.result) ∧
+      Holds (⟨asRead, descent⟩ : M) stmts (informal.W ∪ platform) := by
+  refine ⟨?_, (holds_union _ _ _ _).mpr ⟨?_, ?_⟩⟩
+  · intro I hI
+    rw [List.mem_singleton.mp hI]
+    intro _ _
+    have proved : Certificate.proved vf = {↑Contract.filter_cmd} := by
+      decide
+    change Holds _ stmts (Certificate.proved vf)
+    rw [proved]
+    exact (filterContract_iff _).mpr filterContract_descent
+  · -- Each sentence of `W` is true, because its formula is true.
+    have informalW : informal.W = (readings.map Prod.fst).toFinset := by decide
+    have read : W ∪ {↑Engine.valve} = (readings.map Prod.snd).toFinset := by decide
+    have known : ∀ p ∈ readings, p ∈ allReadings := by decide
+    have formal : Holds (⟨asRead, descent⟩ : M) stmts (W ∪ {↑Engine.valve}) :=
+      (holds_union _ _ _ _).mpr ⟨(reviewedW_iff _).mpr reviewed_descent, (valve_iff _).mpr valve_descent⟩
+    rw [read, holds_map_toFinset] at formal
+    rw [informalW, holds_map_toFinset]
+    exact fun p hp => (asRead_reads p (known p hp) descent).mpr (formal p hp)
+  · -- The platform statements have no reading: they are true in `asRead`.
+    intro k hk
+    simp only [platform, Finset.mem_insert, Finset.mem_singleton] at hk
+    rcases hk with rfl | rfl | rfl | rfl <;> exact True.intro
+
+theorem informalConsistent : ∃ m : M,
+    (∀ I ∈ [implementation], Models.satisfies m I.result) ∧
+      Holds m stmts (informal.W ∪ (Implementation.platforms [implementation] ∪
+        (endToEnd.solution.S \ Implementation.specifications [implementation]))) :=
+  ⟨⟨asRead, descent⟩, informalWitness.1, Holds.mono (by decide) informalWitness.2⟩
+
+/-- **The reviewed development from the informal statements, with its implementation.** -/
+def informalCompleted : CompletedDevelopment (Trace Sig) (Claim stmts) JInformal Cert informal where
+  development := informalDevelopment
+  solutions := informalSolutions
+  evidence := informalEvidence
+  implementations := [implementation]
+  consistent := informalConsistent
+
+/-! ## What follows from the larger development -/
+
+/-- The evidence trusts the readings, and no other claim: one reading for
+each sentence of `W` and of `R`. -/
+theorem informal_trusted : informalCompleted.trusted =
+    (Rule.readings informal (readings ++ missionReadings) (by decide)).toFinset := by
+  decide
+
+/-- A person must accept nine readings. -/
+theorem informal_trusted_card : informalCompleted.trusted.card = 9 := by
+  decide
+
+/-- The readings can be true together. -/
+theorem informal_readings_hold : ∀ t ∈ informalCompleted.trusted, Models.satisfies asRead t := by
+  rw [informal_trusted]
+  intro t ht
+  simp only [List.mem_toFinset, Rule.readings, List.mem_pmap, List.mem_filter] at ht
+  obtain ⟨p, ⟨hp, _⟩, rfl⟩ := ht
+  have known : ∀ p ∈ readings ++ missionReadings, p ∈ allReadings := by decide
+  exact asRead_reads p (known p hp)
+
+/-- **The end-to-end claim, from the informal statements.** At an interpretation at
+which each reading is true, in each behavior in which the result of VeriFast
+and the platform statements are true: the sentences about the lander and the
+valve give the sentences of the mission. -/
+theorem informal_final (m : M)
+    (reads : ∀ t ∈ informalCompleted.trusted, Models.satisfies m.interpretation t)
+    (tool : Models.satisfies m (⟨vf⟩ : Trust))
+    (hM : Holds m stmts platform) (hW : Holds m stmts informal.W) :
+    Holds m stmts informal.R := by
+  have platform_eq : informalCompleted.platform = platform := by decide
+  have unimplemented : informalCompleted.unimplemented = ∅ := by decide
+  exact informalCompleted.sound m reads
+    (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)
+    (platform_eq ▸ hM)
+    (by rw [unimplemented, Finset.union_empty]; exact hW)
+
+/-- The hypotheses of `informal_final` can be true together. -/
+theorem informal_final_not_empty : ∃ m : M,
+    (∀ t ∈ informalCompleted.trusted, Models.satisfies m.interpretation t) ∧
+      Models.satisfies m (⟨vf⟩ : Trust) ∧ Holds m stmts platform ∧ Holds m stmts informal.W :=
+  ⟨⟨asRead, descent⟩, informal_readings_hold, informalWitness.1 implementation (by simp),
+    informalWitness.2.mono Finset.subset_union_right, informalWitness.2.mono Finset.subset_union_left⟩
+
+/-- info: 'Lander.Reviewed.informal_final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms informal_final
+
+end Reviewed
 
 end Lander

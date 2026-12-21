@@ -123,7 +123,8 @@ partial def Doc.lines (depth : Nat) : Doc → List String
     (if depth ≤ 2 then [""] else []) ++ head :: below
   | .note text => [text]
   | .statement _ name text formula =>
-    s!"{name}: {text}" :: (formula.splitOn "\n").map ("    " ++ ·)
+    (if text.isEmpty then name else s!"{name}: {text}") ::
+      (formula.splitOn "\n").map ("    " ++ ·)
   | .table rows => rows.map fun (a, b) => s!"{a}: {b}"
   | .classes items =>
     ["phenomena: " ++ ", ".intercalate (items.map fun (p, c) => s!"{p} {c}")]
@@ -257,10 +258,25 @@ variable (stmts : Table K (Stmt ctx.signature A))
 def names (ks : Finset K) : String :=
   "[" ++ ", ".intercalate ((keys ks).map KeyName.name) ++ "]"
 
-/-- A statement: its name and text, then its formula. -/
+/-- The text that a report shows beside the name of a statement. An informal
+statement has no text there: its sentence is its body. -/
+def stmtHead (k : K) : String :=
+  match (stmts k).statement with
+  | .atom (.informal _) => ""
+  | _ => (stmts k).text
+
+/-- The body of a statement in a report: its formula, or the sentence of an
+informal statement. -/
+def stmtBody (k : K) : String :=
+  match (stmts k).statement with
+  | .atom (.informal _) => (stmts k).text
+  | _ => pretty (stmts k).statement
+
+/-- A statement: its name and text, then its body. -/
 def stmtLines (k : K) : List String :=
-  s!"{KeyName.name k}: {(stmts k).text}" ::
-    ((pretty (stmts k).statement).splitOn "\n").map ("    " ++ ·)
+  let head := stmtHead stmts k
+  (if head.isEmpty then KeyName.name k else s!"{KeyName.name k}: {head}") ::
+    ((stmtBody stmts k).splitOn "\n").map ("    " ++ ·)
 
 /-- A set of statements with a title. -/
 def stmtSection (title : String) (ks : Finset K) : List String :=
@@ -271,7 +287,8 @@ variable {stmts}
 
 /-- A problem with a solution on one line. -/
 def sequent (P : Problem ctx stmts) (S : Solution K) : String :=
-  s!"{names P.W}, {names S.S} ⊢ {names P.R}"
+  if S.S = ∅ then s!"{names P.W} ⊢ {names P.R}"
+  else s!"{names P.W}, {names S.S} ⊢ {names P.R}"
 
 /-- The machine of a problem: the names of its domains. -/
 def machineNames (P : Problem ctx stmts) : String :=
@@ -355,7 +372,7 @@ def classesLine (P : Problem ctx stmts) : String :=
 variable (stmts) in
 /-- A statement, with a label for the viewer. -/
 def stmtDoc (tag : String) (k : K) : Doc :=
-  .statement tag (KeyName.name k) (stmts k).text (pretty (stmts k).statement)
+  .statement tag (KeyName.name k) (stmtHead stmts k) (stmtBody stmts k)
 
 variable (stmts) in
 /-- A set of statements with a title. `empty` is the text for an empty
@@ -377,8 +394,8 @@ variable (stmts) in
 def stmtJson (k : K) : Json :=
   Json.mkObj [
     ("name", KeyName.name k),
-    ("text", (stmts k).text),
-    ("formula", pretty (stmts k).statement),
+    ("text", stmtHead stmts k),
+    ("formula", stmtBody stmts k),
     ("sexpr", (Render.ir (stmts k).statement).render)]
 
 variable (stmts) in
@@ -429,14 +446,34 @@ def claimKind : Claim stmts → String
   | .adequate _ _ => "adequate"
   | .realizable _ _ => "realizable"
   | .envFeasible _ _ => "environment feasible"
+  | .reading _ _ _ _ _ => "reading"
+
+/-- What a claim is about: the name of its problem, or the two statements of
+a reading. -/
+def claimSubject (c : Claim stmts) : String :=
+  match c.statements with
+  | some (told, read) => s!"{KeyName.name told} as {KeyName.name read}"
+  | none => c.problem.name
+
+/-- A claim in full: the problem with its solution on one line, or the two
+statements of a reading. -/
+def claimDetail (c : Claim stmts) : List String :=
+  match c.statements with
+  | some (told, read) =>
+    [s!"    {KeyName.name told}: {stmtBody stmts told}",
+     s!"    {KeyName.name read}: {stmtBody stmts read}"]
+  | none => [s!"    {sequent c.problem c.solution}"]
 
 /-- A claim: its kind and the name of its problem. -/
 instance : Trusted (Claim stmts) where
-  name := fun c => s!"{claimKind c}: {c.problem.name}"
-  lines := fun c =>
-    [s!"{claimKind c}: {c.problem.name}", s!"    {sequent c.problem c.solution}"]
+  name := fun c => s!"{claimKind c}: {claimSubject c}"
+  lines := fun c => s!"{claimKind c}: {claimSubject c}" :: claimDetail c
   json := fun c =>
-    Json.mkObj [("kind", claimKind c), ("problem", problemJson c.problem c.solution)]
+    match c.statements with
+    | some (told, read) =>
+      Json.mkObj [("kind", claimKind c), ("told", stmtJson stmts told),
+        ("read", stmtJson stmts read)]
+    | none => Json.mkObj [("kind", claimKind c), ("problem", problemJson c.problem c.solution)]
 
 /-- An item that is true in each behavior: shown as the item. -/
 instance {T : Type} [Trusted T] : Trusted (InEachBehavior T) where
@@ -494,13 +531,14 @@ def obligationLines {os : List (Claim stmts)} (e : Evidence J os)
     (fun (acc : List String × List (Problem ctx stmts × Solution K)) ⟨o, j⟩ =>
       let trusted := keys (Justifies.trusted (B := Interpretation ctx.signature B) (T := T) j)
       let here := (o.problem, o.solution)
+      -- A reading shows its two statements, not its problem in full.
+      let full := o.statements.isNone && !(here ∈ acc.2)
       let lines :=
-        [s!"{Trusted.name o}: {Described.describe j}", s!"    {sequent o.problem o.solution}"] ++
+        s!"{Trusted.name o}: {Described.describe j}" :: claimDetail o ++
         (if trusted.isEmpty then [] else
           "  trusts:" :: trusted.flatMap fun t => (Trusted.lines t).map ("    " ++ ·)) ++
-        (if here ∈ acc.2 then [] else
-          (leafLines o.problem o.solution).map ("    " ++ ·))
-      (acc.1 ++ lines, here :: acc.2))
+        (if full then (leafLines o.problem o.solution).map ("    " ++ ·) else [])
+      (acc.1 ++ lines, if full then here :: acc.2 else acc.2))
     ([], shown)).1
 
 open Lean in
@@ -520,6 +558,12 @@ def obligationUses {os : List (Claim stmts)} (e : Evidence J os) : List (String 
   e.toList.map fun ⟨o, j⟩ =>
     (Trusted.name o, keys (Justifies.trusted (B := Interpretation ctx.signature B) (T := T) j))
 
+/-- The solution that a report shows at a use of a rule. A rule with readings
+changes the problem only: its goal is shown with no specification. -/
+def shownSolution (r : Rule (B := B) (Claim stmts) stmts)
+    (S : Fin r.arity → Solution K) : Solution K :=
+  if (r.obligations S).any (·.statements.isSome) then ⟨r.goal.name, ∅⟩ else r.combine S
+
 end Report
 
 open Report in
@@ -532,7 +576,7 @@ def Development.tree {P : Problem ctx stmts} :
     .node s!"open {P.name}: {sequent P s}" (leafLines P s ++ obligationLines T e [(P, s)]) []
   | .apply r subs, s, e =>
     .node s!"{r.name} {r.goal.name}: {sequent r.goal
-        (r.combine fun j => (subs j).solution (s j))}"
+        (shownSolution r fun j => (subs j).solution (s j))}"
       (obligationLines T e.1)
       ((List.finRange r.arity).map fun j => (subs j).tree (s j) (e.2 j))
 
@@ -549,7 +593,7 @@ def Development.treeJson {P : Problem ctx stmts} :
   | .apply r subs, s, e =>
     Json.mkObj [
       ("kind", r.name),
-      ("problem", problemJson r.goal (r.combine fun j => (subs j).solution (s j))),
+      ("problem", problemJson r.goal (shownSolution r fun j => (subs j).solution (s j))),
       ("obligations", obligationsJson T e.1),
       ("children", Json.arr ((List.finRange r.arity).map fun j =>
         (subs j).treeJson (s j) (e.2 j)).toArray)]
@@ -566,14 +610,25 @@ def Development.trustUses {P : Problem ctx stmts} :
 omit [KeyName K] [Report.Render A] in
 /-- The levels of a development, from the highest to the lowest: for each
 rule, the problems of its obligations that are not its goal, and then the
-levels of its subproblems. -/
+levels of its subproblems. The goal of a rule with readings is a level also:
+it is the problem as it is told. -/
 def Development.levels {P : Problem ctx stmts} :
     (D : Development B P) → D.Solutions → List (Problem ctx stmts)
   | .leaf P _, _ => [P]
   | .apply r subs, s =>
-    (((r.obligations fun j => (subs j).solution (s j)).map Claim.problem).eraseDups.filter
-      (· ≠ r.goal)) ++
+    let os := r.obligations fun j => (subs j).solution (s j)
+    (if os.any (·.statements.isSome) then [r.goal] else []) ++
+    ((os.map Claim.problem).eraseDups.filter (· ≠ r.goal)) ++
       (List.finRange r.arity).flatMap fun j => (subs j).levels (s j)
+
+/-- The readings of a development, from the highest to the lowest: each
+sentence with the statement that reads it. -/
+def Development.readings {P : Problem ctx stmts} :
+    (D : Development B P) → D.Solutions → List (K × K)
+  | .leaf _ _, _ => []
+  | .apply r subs, s =>
+    ((r.obligations fun j => (subs j).solution (s j)).filterMap Claim.statements) ++
+      (List.finRange r.arity).flatMap fun j => (subs j).readings (s j)
 
 end
 
@@ -642,6 +697,7 @@ def claimDoc (X : CompletedDevelopment B T J C P) : Doc :=
 def reviewDoc (X : CompletedDevelopment B T J C P) : Doc :=
   let uses := X.development.trustUses T X.solutions X.evidence
   let none_ (ds : List Doc) := if ds.isEmpty then [Doc.note "(none)"] else ds
+  let readings := X.development.readings X.solutions
   let model : Doc := .part "Model" "" "" none true (
     [.part "Context" "" "" none true [
        .part "Diagram" "" "" none true [.diagram (contextDiagram ctx ∅ none)],
@@ -649,10 +705,17 @@ def reviewDoc (X : CompletedDevelopment B T J C P) : Doc :=
        .part "Interfaces" "" "" (some (interfaceRows ctx).length) true
          [.table (interfaceRows ctx)]],
      stmtsDoc stmts "Requirements" "" "R" true P.R] ++
-    X.levelKnowledge.map fun (L, W) =>
+    (X.levelKnowledge.map fun (L, W) =>
       stmtsDoc stmts "Environment" L.name "W" true W "(none)"
         [.note (machineLine L), classesDoc L,
-         .part "Diagram" "" "" none true [.diagram (problemDiagram L)]])
+         .part "Diagram" "" "" none true [.diagram (problemDiagram L)]]) ++
+    -- Each sentence with its reading. The part is absent if no rule has a reading.
+    (if readings.isEmpty then [] else
+      [.part "Readings" "" "" (some readings.length) true
+        (.note "Each sentence is read as a statement. The two are true in the same behaviors. No proof shows this: see Trusted." ::
+          readings.map fun (told, read) =>
+            .part s!"{KeyName.name told} as {KeyName.name read}" "" "" none true
+              [stmtDoc stmts "" told, stmtDoc stmts "" read])]))
   let specification : Doc := .part "Specification" "" "S" (some (keys X.solution.S).length) true (
     (X.implementations.map fun I => stmtsDoc stmts I.program "" "" true I.specification) ++
     (if (keys X.unimplemented).isEmpty then []

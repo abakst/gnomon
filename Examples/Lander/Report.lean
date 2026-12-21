@@ -5,7 +5,8 @@ import Examples.Lander
 # lander: the reports
 
 Run these commands in the root directory of the project. The first argument
-selects the development: `naive` or `reviewed`.
+selects the development: `naive`, `reviewed`, `naive_informal` or `reviewed_informal`.
+The last two start from the informal statements.
 
     lake env lean --run Examples/Lander/Report.lean naive
     lake env lean --run Examples/Lander/Report.lean reviewed reports/lander_reviewed.html
@@ -49,6 +50,14 @@ def main (args : List String) : IO UInt32 := do
     let title := "lander (reviewed)"
     write title (Reviewed.completed.report title) (Reviewed.completed.reportJson title) rest
     return 0
+  | "naive_informal" :: rest =>
+    let title := "lander (naive, from the informal statements)"
+    write title (Naive.informalCompleted.report title) (Naive.informalCompleted.reportJson title) rest
+    return 0
+  | "reviewed_informal" :: rest =>
+    let title := "lander (reviewed, from the informal statements)"
+    write title (Reviewed.informalCompleted.report title) (Reviewed.informalCompleted.reportJson title) rest
+    return 0
   | _ =>
-    IO.eprintln "usage: Report.lean (naive | reviewed) [file]"
+    IO.eprintln "usage: Report.lean (naive | reviewed | naive_informal | reviewed_informal) [file]"
     return 1

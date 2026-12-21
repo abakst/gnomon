@@ -35,6 +35,17 @@ def Evidence.toList {J : Justification O} {os : List O} : Evidence J os -> List 
   | .nil => []
   | .cons j rest => ⟨_, j⟩ :: rest.toList
 
+/-- The same evidence for each claim of a list. -/
+def Evidence.all {J : Justification O} (j : ∀ o, J o) : (os : List O) -> Evidence J os
+  | [] => .nil
+  | o :: os => .cons (j o) (Evidence.all j os)
+
+/-- Evidence of one kind as evidence of a different kind. -/
+def Evidence.map {J J' : Justification O} (f : ∀ o, J o -> J' o) {os : List O} :
+    Evidence J os -> Evidence J' os
+  | .nil => .nil
+  | .cons j rest => .cons (f _ j) (rest.map f)
+
 variable {M : Type} [Models M O] (T : Type) [DecidableEq T] [Models M T]
 variable {J : Justification O} [Justifies (B := M) T J]
 
@@ -90,6 +101,19 @@ inductive Development : Problem ctx stmts -> Type where
 def Development.cut (name : String) (H L : Problem ctx stmts) (inward : H.Subproblem L)
     (D : Development B L) : Development B (Problem.cut name H L inward) :=
   .apply (Rule.cut name H L inward) (fun _ => D)
+
+/-- `H` with each statement replaced by its reading, and a development of the
+problem `L` that has the readings. -/
+def Development.formalize (H L : Problem ctx stmts) (W R : List (K × K))
+    (D : Development B L)
+    (machine : H.machine = L.machine := by decide)
+    (toldW : H.W = (W.map Prod.fst).toFinset := by decide)
+    (readW : L.W = (W.map Prod.snd).toFinset := by decide)
+    (toldR : H.R = (R.map Prod.fst).toFinset := by decide)
+    (readR : L.R = (R.map Prod.snd).toFinset := by decide)
+    (can : ∀ p ∈ W ++ R, Rule.CanRead stmts p := by decide) :
+    Development B H :=
+  .apply (Rule.formalize H L W R machine toldW readW toldR readR can) (fun _ => D)
 
 /-- The open problems of a development. -/
 def Development.leaves {P : Problem ctx stmts} : Development B P -> List (Problem ctx stmts)
@@ -149,6 +173,28 @@ def Development.Evidence.cut {J : Justification (Claim stmts)} {name : String}
     (below : D.Evidence J s) :
     (Development.cut name H L inward D).Evidence J (fun _ => s) :=
   (.cons adequate (.cons envFeasible .nil), fun _ => below)
+
+/-- Evidence for a use of `formalize`: evidence for each reading, and for the
+development below it. -/
+def Development.Evidence.formalize {J : Justification (Claim stmts)}
+    {H L : Problem ctx stmts} {W R : List (K × K)} {D : Development B L} {s : D.Solutions}
+    {machine : H.machine = L.machine}
+    {toldW : H.W = (W.map Prod.fst).toFinset} {readW : L.W = (W.map Prod.snd).toFinset}
+    {toldR : H.R = (R.map Prod.fst).toFinset} {readR : L.R = (R.map Prod.snd).toFinset}
+    {can : ∀ p ∈ W ++ R, Rule.CanRead stmts p}
+    (readings : _root_.Evidence J (Rule.readings H (W ++ R) can))
+    (below : D.Evidence J s) :
+    (Development.formalize H L W R D machine toldW readW toldR readR can).Evidence J
+      (fun _ => s) :=
+  (readings, fun _ => below)
+
+/-- The evidence of a development, as evidence of a different kind. -/
+def Development.Evidence.map {J J' : Justification (Claim stmts)}
+    (f : ∀ c, J c -> J' c) {P : Problem ctx stmts} :
+    (D : Development B P) -> (s : D.Solutions) -> D.Evidence J s -> D.Evidence J' s
+  | .leaf _ _, _, e => _root_.Evidence.map f e
+  | .apply _ subs, s, e =>
+    (_root_.Evidence.map f e.1, fun j => Development.Evidence.map f (subs j) (s j) (e.2 j))
 
 /-- The items of the type `T` that the evidence trusts. With proofs in Lean
 only, the set is empty. -/

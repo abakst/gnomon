@@ -545,17 +545,65 @@ def Contract.stmt : Table Contract (Stmt Sig (Ltl Sig))
   | .filter_cmd => Lander.stmt filterCommand
       "In each cycle, the software commands the shutdown exactly when the radar has sensed 40 m and the touchdown sensor reports contact. (filter.c: cycle(n, filter_cmd(n)))"
 
+/-! # The informal statements
+
+Each statement about the lander, the valve and the mission as an informal
+statement: a sentence with no formula. Its scope says which phenomena the
+sentence is about, before a formula exists.
+
+The formula of the same name in `Landing`, `Engine` or `Mission` is a reading
+of the sentence. That a formula says what its sentence says is not a
+theorem: a person accepts it. -/
+
+/-- An informal statement with the text of the statement `of`. -/
+def sentence (name : String) (scope : PhenSet Sig) (of : Stmt Sig (Ltl Sig)) : Stmt Sig (Ltl Sig) :=
+  ⟨of.text, .atom (.informal ⟨name, ⟨"a sentence of the model"⟩, scope⟩)⟩
+
+/-- The informal statements. -/
+inductive Informal where
+  | contact_reads
+  | landed_is_low
+  | stays_landed
+  | low_stays
+  | reads_only_on_contact
+  | spurious_at_deploy
+  | deploys_high
+  | valve
+  | no_early_cutoff
+  | cutoff_after_landing
+  deriving DecidableEq, Repr
+
+/-- The name of an informal statement is `informal_` and the name of its
+reading. -/
+instance : KeyName Informal where
+  name := fun k => "informal_" ++ (KeyName.ofRepr (K := Informal)).name k
+
+def Informal.stmt : Table Informal (Stmt Sig (Ltl Sig))
+  | .contact_reads => sentence "informal_contact_reads" {landed, sensor} (Landing.stmt .contact_reads)
+  | .landed_is_low => sentence "informal_landed_is_low" {landed, low} (Landing.stmt .landed_is_low)
+  | .stays_landed => sentence "informal_stays_landed" {landed} (Landing.stmt .stays_landed)
+  | .low_stays => sentence "informal_low_stays" {low} (Landing.stmt .low_stays)
+  | .reads_only_on_contact =>
+    sentence "informal_reads_only_on_contact" {landed, sensor} (Landing.stmt .reads_only_on_contact)
+  | .spurious_at_deploy =>
+    sentence "informal_spurious_at_deploy" {landed, sensor, deploying} (Landing.stmt .spurious_at_deploy)
+  | .deploys_high => sentence "informal_deploys_high" {deploying, low} (Landing.stmt .deploys_high)
+  | .valve => sentence "informal_valve" {cutoff, cmd} (Engine.stmt .valve)
+  | .no_early_cutoff => sentence "informal_no_early_cutoff" {cutoff, landed} (Mission.stmt .no_early_cutoff)
+  | .cutoff_after_landing =>
+    sentence "informal_cutoff_after_landing" {cutoff, landed} (Mission.stmt .cutoff_after_landing)
+
 /-! # The table of the development -/
 
 abbrev K : Type :=
-  Landing ⊕ Mission ⊕ Latch ⊕ Filter ⊕ Engine ⊕ Observation ⊕ Tool ⊕ Contract
+  Landing ⊕ Mission ⊕ Latch ⊕ Filter ⊕ Engine ⊕ Observation ⊕ Tool ⊕ Contract ⊕ Informal
 
 /-- Lean can decide if two keys are the same. -/
 instance : DecidableEq K := KeyEq.dec
 
 abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=
   Landing.stmt ⊕ₜ Mission.stmt ⊕ₜ Latch.stmt ⊕ₜ Filter.stmt ⊕ₜ Engine.stmt ⊕ₜ
-    Observation.stmt ⊕ₜ Tool.stmt ⊕ₜ Contract.stmt
+    Observation.stmt ⊕ₜ Tool.stmt ⊕ₜ Contract.stmt ⊕ₜ Informal.stmt
 
 /-! # The machines -/
 
@@ -610,6 +658,16 @@ informal statements. -/
 abbrev J : Justification (Claim stmts) :=
   fun c => ByProof (Interpretation Sig (Trace Sig)) c
 
+/-- The evidence for a claim of a development that starts from the informal statements:
+a proof in Lean, or a text. A reading of a sentence has a text only. -/
+abbrev JInformal : Justification (Claim stmts) :=
+  fun c => ByProof (Interpretation Sig (Trace Sig)) c ⊕ ByText c
+
+/-- The requirements of the mission as sentences, each with its reading. -/
+abbrev missionReadings : List (K × K) :=
+  [(↑Informal.no_early_cutoff, ↑Mission.no_early_cutoff),
+   (↑Informal.cutoff_after_landing, ↑Mission.cutoff_after_landing)]
+
 /-! # The naive development -/
 
 namespace Naive
@@ -642,6 +700,24 @@ def software : Problem ctx stmts where
 def software.solution : Solution K where
   name := "naive_software"
   S := {↑Contract.latch_first, ↑Contract.latch_step, ↑Contract.latch_cmd}
+
+/-- The domain knowledge as sentences, each with its reading. -/
+abbrev readings : List (K × K) :=
+  [(↑Informal.contact_reads, ↑Landing.contact_reads),
+   (↑Informal.landed_is_low, ↑Landing.landed_is_low),
+   (↑Informal.stays_landed, ↑Landing.stays_landed),
+   (↑Informal.low_stays, ↑Landing.low_stays),
+   (↑Informal.reads_only_on_contact, ↑Landing.reads_only_on_contact),
+   (↑Informal.valve, ↑Engine.valve)]
+
+/-- The problem in informal statements, at the boundary of the software: each
+statement of `W` and of `R` is informal. No statement has a formula. -/
+def informal : Problem ctx stmts where
+  name := "naive_informal"
+  machine := softwareMachine
+  W := {↑Informal.contact_reads, ↑Informal.landed_is_low, ↑Informal.stays_landed, ↑Informal.low_stays,
+    ↑Informal.reads_only_on_contact, ↑Informal.valve}
+  R := {↑Informal.no_early_cutoff, ↑Informal.cutoff_after_landing}
 
 /-- The certificate of VeriFast for `latch.c`, with the contract as the
 reading of `step`. What the tool proved is the postcondition, not a
@@ -693,6 +769,25 @@ def software : Problem ctx stmts where
 def software.solution : Solution K where
   name := "reviewed_software"
   S := {↑Contract.filter_cmd}
+
+/-- The domain knowledge as sentences, each with its reading. -/
+abbrev readings : List (K × K) :=
+  [(↑Informal.contact_reads, ↑Landing.contact_reads),
+   (↑Informal.landed_is_low, ↑Landing.landed_is_low),
+   (↑Informal.stays_landed, ↑Landing.stays_landed),
+   (↑Informal.low_stays, ↑Landing.low_stays),
+   (↑Informal.spurious_at_deploy, ↑Landing.spurious_at_deploy),
+   (↑Informal.deploys_high, ↑Landing.deploys_high),
+   (↑Informal.valve, ↑Engine.valve)]
+
+/-- The problem in informal statements, at the boundary of the software: each
+statement of `W` and of `R` is informal. No statement has a formula. -/
+def informal : Problem ctx stmts where
+  name := "reviewed_informal"
+  machine := softwareMachine
+  W := {↑Informal.contact_reads, ↑Informal.landed_is_low, ↑Informal.stays_landed, ↑Informal.low_stays,
+    ↑Informal.spurious_at_deploy, ↑Informal.deploys_high, ↑Informal.valve}
+  R := {↑Informal.no_early_cutoff, ↑Informal.cutoff_after_landing}
 
 /-- The certificate of VeriFast for `filter.c`, with the contract as the
 reading of `step`. -/
