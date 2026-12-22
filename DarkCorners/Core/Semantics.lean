@@ -3,6 +3,8 @@ import DarkCorners.Core.Syntax
 /-! # Semantics: behaviors, formalisms, structures, satisfaction and entailment. -/
 
 class Behavior (Sig : Signature) (Bx : Type) where
+  /-- There is a behavior. If not, each claim about all behaviors is true. -/
+  nonempty : Nonempty Bx
   agree : PhenSet Sig -> Bx -> Bx -> Prop
   equiv : ∀ X, Equivalence (agree X)
   agree_mono : X ⊆ Y -> agree Y m m' -> agree X m m'

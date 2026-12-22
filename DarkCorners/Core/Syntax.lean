@@ -13,8 +13,10 @@ structure Signature where
   designation : Phenomenon -> Designation
   [phen_fin : Fintype Phenomenon]
   [phen_deceq : DecidableEq Phenomenon]
+  /-- Each phenomenon has at least one possible value. -/
+  [denotation_nonempty : ∀ p, Nonempty (denotation p)]
 
-attribute [instance] Signature.phen_fin Signature.phen_deceq
+attribute [instance] Signature.phen_fin Signature.phen_deceq Signature.denotation_nonempty
 
 abbrev PhenSet (Sig : Signature) := Finset Sig.Phenomenon
 

@@ -92,6 +92,12 @@ abbrev Val : (d : Dom) → PhenOf d → Type
   | .program, .req => Option Char
   | .platform, .pc => Nat
 
+instance : (d : Dom) → (p : PhenOf d) → Nonempty (Val d p)
+  | .console, .terminal => inferInstanceAs (Nonempty (List Char))
+  | .console, .ok => inferInstanceAs (Nonempty Bool)
+  | .program, .req => inferInstanceAs (Nonempty (Option Char))
+  | .platform, .pc => inferInstanceAs (Nonempty Nat)
+
 def phenName : (d : Dom) → PhenOf d → String
   | .console, .terminal => "terminal"
   | .console, .ok => "ok"

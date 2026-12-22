@@ -23,6 +23,10 @@ abbrev State (Sig : Signature) := (p : Sig.Phenomenon) → Sig.denotation p
 /-- A trace is an infinite sequence of states -/
 def Trace (Sig : Signature) := Nat → State Sig
 
+/-- There is a trace: each phenomenon has a value. -/
+instance : Nonempty (Trace Sig) :=
+  ⟨fun _ _ => Classical.choice inferInstance⟩
+
 /-- The trace from instant `n`. -/
 def Trace.drop (t : Trace Sig) (n : Nat) : Trace Sig :=
   fun i => t (n + i)
@@ -49,6 +53,7 @@ lemma Trace.agree_mono {X Y : PhenSet Sig} {t t' : Trace Sig} (hXY : X ⊆ Y)
   fun n p hp => h n p (hXY hp)
 
 instance : Behavior Sig (Trace Sig) where
+  nonempty := inferInstance
   agree := Trace.agree
   equiv _ := {
     refl := fun _ _ _ _ => rfl
