@@ -1,4 +1,5 @@
 import DarkCorners.Core
+import Mathlib.Data.Fintype.Inv
 
 /-!
 # Traces and LTL
@@ -60,6 +61,7 @@ instance : Behavior Sig (Trace Sig) where
     symm := fun h n p hp => (h n p hp).symm
     trans := fun h₁ h₂ n p hp => (h₁ n p hp).trans (h₂ n p hp) }
   agree_mono := Trace.agree_mono
+  agree_union := fun h₁ h₂ n p hp => (Finset.mem_union.mp hp).elim (h₁ n p) (h₂ n p)
 
 /-! ## Actions -/
 
@@ -192,6 +194,51 @@ instance : Restrict Trace where
     · intro h n q hq
       obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hq
       exact (cast_inj (f.denotation p)).mp (h n p hp)
+
+/-- The state over `S'` that has the values of `s` at the images, and the
+values of `base` at the other phenomena. Lean can calculate it: it looks for
+the phenomenon with a given image in the finite type of phenomena. -/
+def State.extend (f : S.Hom S') (hf : Function.Injective f.map) (s : State S)
+    (base : State S') : State S' :=
+  fun q =>
+    if h : ∃ p, f.map p = q then
+      have h' : ∃! p, f.map p = q := h.elim fun p hp => ⟨p, hp, fun _ hp' => hf (hp'.trans hp.symm)⟩
+      cast ((f.denotation _).symm.trans (congrArg S'.denotation (Fintype.choose_spec _ h')))
+        (s (Fintype.choose (fun p => f.map p = q) h'))
+    else base q
+
+/-- At an image, the extension has the value of `s`. -/
+theorem State.extend_image (f : S.Hom S') (hf : Function.Injective f.map) (s : State S)
+    (base : State S') (p : S.Phenomenon) :
+    s.extend f hf base (f.map p) = cast (f.denotation p).symm (s p) := by
+  have h : ∃ p', f.map p' = f.map p := ⟨p, rfl⟩
+  simp only [State.extend, dite_eq_left h]
+  exact eq_of_heq ((cast_heq _ _).trans
+    ((congr_arg_heq s (hf (Fintype.choose_spec (fun p' => f.map p' = f.map p) _))).trans
+      (cast_heq _ _).symm))
+
+/-- Outside the image, the extension has the value of `base`. -/
+theorem State.extend_fresh (f : S.Hom S') (hf : Function.Injective f.map) (s : State S) (base : State S') (q : S'.Phenomenon)
+    (hq : q ∉ Finset.univ.image f.map) : s.extend f hf base q = base q := by
+  have h : ¬ ∃ p, f.map p = q := fun ⟨p, hp⟩ => hq (Finset.mem_image.mpr ⟨p, Finset.mem_univ _, hp⟩)
+  simp only [State.extend, dite_eq_right h]
+
+/-- The trace over `S'` that has the values of `t` at the images, and the
+values of `base` at the other phenomena. -/
+def Trace.extend (f : S.Hom S') (hf : Function.Injective f.map) (t : Trace S)
+    (base : Trace S') : Trace S' :=
+  fun n => (t n).extend f hf (base n)
+
+instance : Extend Trace where
+  extend := Trace.extend
+  restrict_extend := by
+    intro S S' f hf t base
+    funext n p
+    simp [Restrict.restrict, Trace.restrict, Trace.extend, State.restrict,
+      State.extend_image f hf]
+  agree_base := by
+    intro S S' f hf t base n q hq
+    exact State.extend_fresh f hf (t n) (base n) q (Finset.mem_sdiff.mp hq).2
 
 /-- An action after substitution. It reads the images of the phenomena, and
 its term has the names of the images. -/

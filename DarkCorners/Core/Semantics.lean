@@ -8,6 +8,8 @@ class Behavior (Sig : Signature) (Bx : Type) where
   agree : PhenSet Sig -> Bx -> Bx -> Prop
   equiv : ∀ X, Equivalence (agree X)
   agree_mono : X ⊆ Y -> agree Y m m' -> agree X m m'
+  /-- Two behaviors that agree on `X` and on `Y` agree on `X ∪ Y`. -/
+  agree_union : agree X m m' -> agree Y m m' -> agree (X ∪ Y) m m'
 
 def Depends Sig Bx [Behavior Sig Bx] (X : PhenSet Sig) (P : Bx -> Prop) :=
   ∀ b₁ b₂, Behavior.agree X b₁ b₂ -> (P b₁ <-> P b₂)
@@ -90,6 +92,35 @@ class Restrict (B : Signature -> Type) [∀ S, Behavior S (B S)] where
   agree : ∀ {S S' : Signature} (f : S.Hom S') (X : PhenSet S) (b b' : B S'),
     Behavior.agree (X.image f.map) b b' ↔ Behavior.agree X (restrict f b) (restrict f b')
 
+/-- A behavior over `S` can be put into a behavior over `S'`, along an
+injective map of phenomena. A base behavior over `S'` gives the values of the
+phenomena that are not images. -/
+class Extend (B : Signature -> Type) [∀ S, Behavior S (B S)] [Restrict B] where
+  extend : {S S' : Signature} -> (f : S.Hom S') -> Function.Injective f.map ->
+    B S -> B S' -> B S'
+  /-- Its restriction is the given behavior. -/
+  restrict_extend : ∀ {S S' : Signature} (f : S.Hom S') (hf : Function.Injective f.map)
+    (b : B S) (base : B S'), Restrict.restrict f (extend f hf b base) = b
+  /-- It agrees with the base outside the image. -/
+  agree_base : ∀ {S S' : Signature} (f : S.Hom S') (hf : Function.Injective f.map)
+    (b : B S) (base : B S'),
+    Behavior.agree (Finset.univ \ Finset.univ.image f.map) (extend f hf b base) base
+
+/-- The extension of `b` agrees with `c` on the images of `X` and outside the
+image, if `b` agrees with the restriction of `c` on `X`, and the base agrees
+with `c` outside the image. -/
+theorem Extend.agree {B : Signature -> Type} [∀ S, Behavior S (B S)] [Restrict B] [Extend B]
+    {S S' : Signature} (f : S.Hom S') (hf : Function.Injective f.map)
+    {X : PhenSet S} {b : B S} {base c : B S'}
+    (h : Behavior.agree X b (Restrict.restrict f c))
+    (hbase : Behavior.agree (Finset.univ \ Finset.univ.image f.map) base c) :
+    Behavior.agree (X.image f.map ∪ (Finset.univ \ Finset.univ.image f.map))
+      (Extend.extend f hf b base) c := by
+  apply Behavior.agree_union
+  · rw [Restrict.agree, Extend.restrict_extend]
+    exact h
+  · exact (Behavior.equiv _).trans (Extend.agree_base f hf b base) hbase
+
 /-- Statements of the family `A` permit substitution of phenomena. -/
 class Subst (A : Signature -> Type) (B : outParam (Signature -> Type))
     [∀ S, Behavior S (B S)] [Restrict B] [∀ S, Models (B S) (A S)] [∀ S, Scope S (A S)] where
@@ -150,6 +181,62 @@ theorem Formula.subst_satisfies (f : S.Hom S') {i : Interpretation S (B S)}
   | implies p q ihp ihq => exact imp_congr ihp ihq
   | and p q ihp ihq => exact and_congr ihp ihq
   | or p q ihp ihq => exact or_congr ihp ihq
+
+
+/-! ## Interpretations along a map of phenomena -/
+
+/-- The upper interpretation that a lower interpretation gives. An informal
+statement is true of `b` if some lower behavior satisfies its image and its
+restriction agrees with `b` on the scope of the statement. -/
+def Interpretation.restrict (f : S.Hom S') (i' : Interpretation S' (B S')) :
+    Interpretation S (B S) :=
+  fun inf =>
+    ⟨fun b => ∃ b', Behavior.agree inf.scope (Restrict.restrict f b') b ∧ (i' (inf.subst f)).val b',
+     fun _ _ h =>
+      ⟨fun ⟨b', hb', hi⟩ => ⟨b', (Behavior.equiv _).trans hb' h, hi⟩,
+       fun ⟨b', hb', hi⟩ => ⟨b', (Behavior.equiv _).trans hb' ((Behavior.equiv _).symm h), hi⟩⟩⟩
+
+/-- The lower interpretation and the upper interpretation that it gives agree
+along `f`. -/
+theorem Interpretation.restrict_along (f : S.Hom S') (i' : Interpretation S' (B S')) :
+    Interpretation.Along f (i'.restrict f) i' := by
+  intro inf b
+  constructor
+  · intro h
+    exact ⟨b, (Behavior.equiv _).refl _, h⟩
+  · rintro ⟨b', hb', hi⟩
+    exact ((i' (inf.subst f)).property b' b ((Restrict.agree f inf.scope b' b).mpr hb')).mp hi
+
+/-- Two informal statements with the same image are the same, if `f` is
+injective. -/
+theorem Informal.subst_injective (f : S.Hom S') (hf : Function.Injective f.map) :
+    Function.Injective (Informal.subst f) := by
+  rintro ⟨n₁, d₁, s₁⟩ ⟨n₂, d₂, s₂⟩ h
+  simp only [Informal.subst, Informal.mk.injEq] at h
+  obtain ⟨rfl, rfl, h₃⟩ := h
+  rw [Finset.image_injective hf h₃]
+
+/-- The lower interpretation that an upper interpretation gives. The image of
+an informal statement has the meaning of the statement, after restriction.
+Each other informal statement is true. -/
+noncomputable def Interpretation.extend (f : S.Hom S') (i : Interpretation S (B S)) :
+    Interpretation S' (B S') :=
+  open Classical in fun inf' =>
+    if h : ∃ inf : Informal S, inf.subst f = inf' then
+      ⟨fun b => (i h.choose).val (Restrict.restrict f b), fun b₁ b₂ hb => by
+        rw [← h.choose_spec] at hb
+        exact (i h.choose).property _ _ ((Restrict.agree f _ b₁ b₂).mp hb)⟩
+    else ⟨fun _ => True, fun _ _ _ => Iff.rfl⟩
+
+/-- An upper interpretation and the lower interpretation that it gives agree
+along `f`, if `f` is injective. -/
+theorem Interpretation.extend_along (f : S.Hom S') (hf : Function.Injective f.map)
+    (i : Interpretation S (B S)) : Interpretation.Along f i (i.extend f) := by
+  intro inf b
+  have h : ∃ inf' : Informal S, inf'.subst f = inf.subst f := ⟨inf, rfl⟩
+  have hc : h.choose = inf := Informal.subst_injective f hf h.choose_spec
+  simp only [Interpretation.extend, dite_eq_left h]
+  rw [hc]
 
 end
 
