@@ -24,6 +24,24 @@ instance {B : Type} [Models B (Statement Sig A)] : Models B (Stmt Sig A) where
 
 end
 
+/-- Substitute phenomena in a statement: the same text, and each phenomenon
+of the formula replaced by its image. -/
+def Stmt.subst
+  {Sig Sig' : Signature}
+  {B F : Signature -> Type}
+  [∀ S, Behavior S (B S)] [Restrict B] [∀ S, Models (B S) (F S)] [∀ S, Scope S (F S)] [Subst F B]
+  (f : Sig.Hom Sig') (s : Stmt Sig (F Sig)): Stmt Sig' (F Sig') :=
+  ⟨ s.text, s.statement.map (Statement.subst f) ⟩
+
+/-- The scope after substitution is the image of the scope. -/
+theorem Stmt.subst_scope
+  {Sig Sig' : Signature}
+  {B F : Signature -> Type}
+  [∀ S, Behavior S (B S)] [Restrict B] [∀ S, Models (B S) (F S)] [∀ S, Scope S (F S)] [Subst F B]
+  (f : Sig.Hom Sig') (s : Stmt Sig (F Sig)):
+  (Scope.scope (s.subst f) : PhenSet Sig') = (Scope.scope s : PhenSet Sig).image f.map :=
+  Formula.subst_scope f s.statement
+
 /-- `m` satisfies the value of each key of `ks`. -/
 def Holds {M K X : Type} [Models M X] (m : M) (t : Table K X) (ks : Finset K) : Prop :=
   ∀ k ∈ ks, Models.satisfies m (t k)
