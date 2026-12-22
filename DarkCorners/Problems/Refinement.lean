@@ -1,4 +1,5 @@
 import DarkCorners.Problems.Basic
+import DarkCorners.Problems.Rule
 
 /-! # Problems along a refinement
 
@@ -226,5 +227,60 @@ theorem Problem.NonVacuous.lift (h : P.NonVacuous (B := B C₀.signature)) :
     exact hR this
 
 end Transport
+
+/-! ## Claims -/
+
+section Claims
+variable (ρ : Refinement C₀ C₁)
+variable {stmts₀ : Table K₀ (Stmt C₀.signature (F C₀.signature))}
+
+/-- An informal statement stays informal after substitution. -/
+theorem Stmt.is_informal_subst {S S' : Signature} (f : S.Hom S') (s : Stmt S (F S)) :
+    (s.subst f).is_informal_statement = s.is_informal_statement := by
+  obtain ⟨_, φ⟩ := s
+  cases φ with
+  | atom a => cases a <;> rfl
+  | _ => rfl
+
+/-- A claim over `C₀`, as a claim over `C₁`: the same claim about the lifted
+problem, the lifted solution and the lifted keys. -/
+def Claim.lift (stmts₁ : Table K₁ (Stmt C₁.signature (F C₁.signature)))
+    [hl : ρ.Lifts stmts₀ stmts₁] : Claim stmts₀ -> Claim stmts₁
+  | .adequate P S => .adequate (P.lift ρ stmts₁) (S.lift K₁)
+  | .realizable P S => .realizable (P.lift ρ stmts₁) (S.lift K₁)
+  | .envFeasible P S => .envFeasible (P.lift ρ stmts₁) (S.lift K₁)
+  | .specFeasible P S => .specFeasible (P.lift ρ stmts₁) (S.lift K₁)
+  | .reading P informal read isInformal scope =>
+    .reading (P.lift ρ stmts₁) (KeyIn.lift informal) (KeyIn.lift read)
+      (by rw [hl.get, Stmt.is_informal_subst]; exact isInformal)
+      (by rw [hl.get, hl.get, Stmt.subst_scope, Stmt.subst_scope]
+          exact Finset.image_subset_image scope)
+
+/-- The problem of the lifted claim is the lifted problem. -/
+theorem Claim.lift_problem (stmts₁ : Table K₁ (Stmt C₁.signature (F C₁.signature)))
+    [ρ.Lifts stmts₀ stmts₁] (c : Claim stmts₀) :
+    (c.lift ρ stmts₁).problem = c.problem.lift ρ stmts₁ := by
+  cases c <;> rfl
+
+/-- A claim that is true at the upper level gives a lifted claim that is true
+at the lower level. -/
+theorem Claim.satisfies_lift [DecidableEq K₀] [DecidableEq K₁] [Extend B]
+    {stmts₁ : Table K₁ (Stmt C₁.signature (F C₁.signature))} [ρ.Lifts stmts₀ stmts₁]
+    {i₀ : Interpretation C₀.signature (B C₀.signature)}
+    {i₁ : Interpretation C₁.signature (B C₁.signature)}
+    (along : Interpretation.Along ρ.hom i₀ i₁) {c : Claim stmts₀}
+    (h : Models.satisfies i₀ c) : Models.satisfies i₁ (c.lift ρ stmts₁) := by
+  cases c with
+  | adequate P S => exact Solution.AdequateAt.lift ρ along h
+  | realizable P S => exact Solution.RealizableAt.lift ρ along h
+  | envFeasible P S =>
+    exact fun b hW => (h _ ((ρ.holds_lift along P.W b).mp hW)).lift ρ along
+  | specFeasible P S =>
+    exact fun b hW => (h _ ((ρ.holds_lift along P.W b).mp hW)).lift ρ along
+  | reading P informal read _ _ =>
+    exact fun b => (ρ.satisfies_lift along informal b).trans
+      ((h _).trans (ρ.satisfies_lift along read b).symm)
+
+end Claims
 
 end

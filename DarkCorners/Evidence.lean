@@ -3,6 +3,7 @@ import DarkCorners.Evidence.Proof
 import DarkCorners.Evidence.Certificate
 import DarkCorners.Evidence.Implementation
 import DarkCorners.Evidence.Completed
+import DarkCorners.Evidence.Refinement
 
 open DarkCorners in
 /-- Evidence from a text or from a certificate. The two sources trust items of
