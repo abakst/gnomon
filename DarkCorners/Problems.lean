@@ -1,6 +1,7 @@
 import DarkCorners.Problems.Class
 import DarkCorners.Problems.Context
 import DarkCorners.Problems.Basic
+import DarkCorners.Problems.Refinement
 import DarkCorners.Problems.Rule
 import DarkCorners.Problems.Development
 import DarkCorners.Problems.Soundness
