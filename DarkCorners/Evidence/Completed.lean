@@ -49,7 +49,7 @@ evidence trusts. -/
 structure CompletedDevelopment (B : Type) [Behavior ctx.signature B] [Models B A]
     (T : Type) [DecidableEq T] [Models (Interpretation ctx.signature B) T]
     (J : Justification (Claim stmts)) [Justifies (B := Interpretation ctx.signature B) T J]
-    (C : Type) [Certificate K C]
+    (C : Type → Type) [Certificate C]
     (result : Problem ctx stmts) where
   /-- The tree of problems and rules. -/
   development : Development B result
@@ -84,7 +84,7 @@ namespace CompletedDevelopment
 variable {B : Type} [Behavior ctx.signature B] [Models B A]
 variable {T : Type} [DecidableEq T] [Models (Interpretation ctx.signature B) T]
 variable {J : Justification (Claim stmts)} [Justifies (B := Interpretation ctx.signature B) T J]
-variable {C : Type} [Certificate K C]
+variable {C : Type → Type} [Certificate C]
 variable {result : Problem ctx stmts}
 
 /-- The solution of `result`. -/

@@ -657,7 +657,7 @@ theorem softwareClass_eq : ctx.classOf softwareMachine = softwareClass := by
 
 /-! # Evidence -/
 
-abbrev Cert : Type := VerifierCertificate K
+abbrev Cert : Type → Type := VerifierCertificate
 
 abbrev Trust : Type := ToolResult stmts Cert
 
@@ -727,7 +727,7 @@ def informal : Problem ctx stmts where
 /-- The certificate of VeriFast for `latch.c`, with the contract as the
 reading of `step`. What the tool proved is the postcondition, not a
 consequence of it. -/
-def vf : Cert where
+def vf : Cert K where
   entry_proved := [
     ⟨"step", [Tool.latch_init],
       [Contract.latch_after_reading, Contract.latch_only_low,
@@ -794,7 +794,7 @@ def informal : Problem ctx stmts where
 
 /-- The certificate of VeriFast for `filter.c`, with the contract as the
 reading of `step`. -/
-def vf : Cert where
+def vf : Cert K where
   entry_proved := [
     ⟨"step", [], [Contract.filter_cmd]⟩]
   extern_assumed := [

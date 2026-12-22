@@ -30,8 +30,39 @@ def VerifierCertificate.proved {K : Type} (c : VerifierCertificate K) : List K :
   c.entry_proved.flatMap (·.afterCall) ++
   c.extern_assumed.flatMap (·.atCall)
 
-instance {K : Type} [DecidableEq K] : Certificate K (VerifierCertificate K) where
+/-- The same reading, with each key replaced. -/
+def FunctionReading.map {K K' : Type} (f : K → K') (r : FunctionReading K) : FunctionReading K' where
+  function := r.function
+  atCall := r.atCall.map f
+  afterCall := r.afterCall.map f
+
+/-- The same certificate, with each key replaced. -/
+def VerifierCertificate.map {K K' : Type} (f : K → K') (c : VerifierCertificate K) :
+    VerifierCertificate K' where
+  entry_proved := c.entry_proved.map (·.map f)
+  extern_assumed := c.extern_assumed.map (·.map f)
+  other := c.other.map fun (label, k) => (label, f k)
+  context := c.context.map f
+  description := c.description
+
+theorem VerifierCertificate.assumed_map {K K' : Type} (f : K → K') (c : VerifierCertificate K) :
+    (c.map f).assumed = c.assumed.map f := by
+  simp [assumed, map, FunctionReading.map, List.flatMap_map, List.map_flatMap]
+
+theorem VerifierCertificate.proved_map {K K' : Type} (f : K → K') (c : VerifierCertificate K) :
+    (c.map f).proved = c.proved.map f := by
+  simp [proved, map, FunctionReading.map, List.flatMap_map, List.map_flatMap]
+
+instance : Certificate VerifierCertificate where
   assumed := fun c => c.assumed.toFinset
   proved := fun c => c.proved.toFinset
   complete := fun _ => true
   describe := fun c => c.description
+  map := fun e c => c.map e
+  assumed_map := fun e c => by
+    ext k
+    simp [VerifierCertificate.assumed_map]
+  proved_map := fun e c => by
+    ext k
+    simp [VerifierCertificate.proved_map]
+  complete_map := fun _ _ => rfl

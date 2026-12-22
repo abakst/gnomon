@@ -370,7 +370,7 @@ abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=
 
 /-- The certificates of this example come from a verifier of function
 contracts. -/
-abbrev Cert : Type := VerifierCertificate K
+abbrev Cert : Type → Type := VerifierCertificate
 
 /-! # The problems -/
 
@@ -406,7 +406,7 @@ readings: what each contract means for a behavior.
 - `hello` is the entry point. The tool assumed its precondition.
 - `putchar` has no body. The tool proved its precondition at each call, and
   assumed its postcondition. -/
-def vfHello : Cert where
+def vfHello : Cert K where
   entry_proved := [
     -- The precondition: the program counter is at the start.
     ⟨"hello", [Platform.starts_at_zero], []⟩]

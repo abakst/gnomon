@@ -196,10 +196,10 @@ partial def Tree.lines : Tree → List String
 /-- A certificate that a report can show in detail: its parts as JSON. It
 gets the function that shows a statement of a key. The default is no
 detail. -/
-class Detailed (K C : Type) where
-  detail : (K → Json) → C → Json
+class Detailed (C : Type → Type) where
+  detail : {K : Type} → (K → Json) → C K → Json
 
-instance (priority := low) {K C : Type} : Detailed K C where
+instance (priority := low) {C : Type → Type} : Detailed C where
   detail := fun _ _ => Json.null
 
 /-- A source of evidence that a report can describe: as one line of text, and
@@ -426,7 +426,7 @@ def problemJson (P : Problem ctx stmts) (S : Solution K) : Json :=
 
 /-! ### Evidence and trusted items over a table -/
 
-instance {C : Type} [Certificate K C] [Detailed K C] :
+instance {C : Type → Type} [Certificate C] [Detailed C] :
     Described (ByCertificate (stmts := stmts) C) where
   describe := fun j => "certificate: " ++ Certificate.describe j.certificate
   json := fun j =>
@@ -439,7 +439,7 @@ instance {C : Type} [Certificate K C] [Detailed K C] :
       ("detail", Detailed.detail (stmtJson stmts) j.certificate)]
 
 /-- The result of a tool: what it assumed and what it proved, by name. -/
-instance {C : Type} [Certificate K C] : Trusted (ToolResult stmts C) where
+instance {C : Type → Type} [Certificate C] : Trusted (ToolResult stmts C) where
   name := fun r => Certificate.describe r.certificate
   lines := fun r => [
     s!"result of the tool: {Certificate.describe r.certificate}",
@@ -498,8 +498,8 @@ instance {T : Type} [Trusted T] : Trusted (InEachBehavior T) where
 
 /-- The certificate of a contract verifier, with the readings of each
 function. -/
-instance : Detailed K (VerifierCertificate K) where
-  detail := fun stmt c =>
+instance : Detailed VerifierCertificate where
+  detail := fun {K} stmt c =>
     let list (ks : List K) : Json := Json.arr (ks.map stmt).toArray
     let reading (r : FunctionReading K) : Json := Json.mkObj [
       ("function", r.function),
@@ -656,7 +656,7 @@ variable {J : Justification (Claim stmts)}
 variable [Report.Render A] [Report.Described J]
 variable {T : Type} [DecidableEq T] [Models (Interpretation ctx.signature B) T] [Report.Trusted T]
 variable [Justifies (B := Interpretation ctx.signature B) T J]
-variable {C : Type} [Certificate K C] [Report.Detailed K C]
+variable {C : Type → Type} [Certificate C] [Report.Detailed C]
 variable {P : Problem ctx stmts}
 
 namespace CompletedDevelopment

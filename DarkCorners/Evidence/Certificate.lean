@@ -6,27 +6,39 @@ open DarkCorners
 /-- A certificate of a tool. It names the statements that the tool assumed and
 the statements that it proved by their keys in the table of the development.
 So a tool cannot speak about a statement that the development does not
-declare. -/
-class Certificate (K : outParam Type) (C : Type) where
-  assumed : C → Finset K
-  proved : C → Finset K
-  complete : C → Bool
-  describe : C → String
+declare.
+
+`C K` is the type of the certificates over the keys `K`. The keys of a
+certificate can be replaced along an embedding (`map`). It is then about the
+statements at the new keys. -/
+class Certificate (C : Type → Type) where
+  assumed : {K : Type} → [DecidableEq K] → C K → Finset K
+  proved : {K : Type} → [DecidableEq K] → C K → Finset K
+  complete : {K : Type} → C K → Bool
+  describe : {K : Type} → C K → String
+  map : {K K' : Type} → (K ↪ K') → C K → C K'
+  /-- The new keys of the assumed statements are assumed. -/
+  assumed_map : ∀ {K K' : Type} [DecidableEq K] [DecidableEq K'] (e : K ↪ K') (c : C K),
+    assumed (map e c) = (assumed c).map e
+  /-- The new keys of the proved statements are proved. -/
+  proved_map : ∀ {K K' : Type} [DecidableEq K] [DecidableEq K'] (e : K ↪ K') (c : C K),
+    proved (map e c) = (proved c).map e
+  complete_map : ∀ {K K' : Type} (e : K ↪ K') (c : C K), complete (map e c) = complete c
 
 section
-variable {ctx : Context} {A B C K : Type} [DecidableEq K] [Scope ctx.signature A] [Behavior ctx.signature B]
-variable [Models B A] [Certificate K C]
+variable {ctx : Context} {A B K : Type} {C : Type → Type} [DecidableEq K] [Scope ctx.signature A] [Behavior ctx.signature B]
+variable [Models B A] [Certificate C]
 
 /-- The result of a tool, with the table that gives its meaning. This is the
 item that evidence from a certificate trusts. Two results of the same
 certificate are the same item. -/
-structure ToolResult (stmts : Table K (Stmt ctx.signature A)) (C : Type) where
-  certificate : C
+structure ToolResult (stmts : Table K (Stmt ctx.signature A)) (C : Type → Type) where
+  certificate : C K
 
 variable {stmts : Table K (Stmt ctx.signature A)}
 
 /-- Lean can decide if two results are the same. -/
-instance [DecidableEq C] : DecidableEq (ToolResult stmts C) :=
+instance [DecidableEq (C K)] : DecidableEq (ToolResult stmts C) :=
   fun r₁ r₂ => decidable_of_iff (r₁.certificate = r₂.certificate)
     ⟨fun h => by cases r₁; cases r₂; simp_all, fun h => h ▸ rfl⟩
 
@@ -56,8 +68,8 @@ instance {T : Type} [Models (Structure ctx.signature B) T] :
 problem agrees with the certificate: `W` has each statement that the tool
 assumed, and the tool proved each statement of `R`. Lean can decide the two
 conditions. -/
-structure ByCertificate (C : Type) [Certificate K C] (c : Claim stmts) where
-  certificate : C
+structure ByCertificate (C : Type → Type) [Certificate C] (c : Claim stmts) where
+  certificate : C K
   complete : Certificate.complete certificate = true
   adequacy : c = .adequate c.problem c.solution
   assumed : Certificate.assumed certificate ⊆ c.problem.W
@@ -83,7 +95,7 @@ theorem Certificate.sound
     (hWS.mono (j.assumed.trans Finset.subset_union_left))
   exact proved r (j.proved hr)
 
-instance [DecidableEq C] : Justifies (B := Interpretation ctx.signature B)
+instance [DecidableEq (C K)] : Justifies (B := Interpretation ctx.signature B)
     (InEachBehavior (ToolResult stmts C)) (ByCertificate (stmts := stmts) C) where
   trusted := ByCertificate.trusted
   sound := Certificate.sound

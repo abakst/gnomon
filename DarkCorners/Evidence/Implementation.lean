@@ -29,20 +29,20 @@ make a platform statement false.
 open DarkCorners
 
 section
-variable {ctx : Context} {A B C K : Type} [DecidableEq K] [Scope ctx.signature A] [Behavior ctx.signature B]
-variable [Models B A] [Certificate K C]
+variable {ctx : Context} {A B K : Type} {C : Type → Type} [DecidableEq K] [Scope ctx.signature A] [Behavior ctx.signature B]
+variable [Models B A] [Certificate C]
 
 /-- `M, P ⊢ S`: a program, a platform, and a certificate of a tool. The tool
 assumed statements of the platform only, and it proved each statement of
 `specification`. Lean can decide the two conditions. -/
-structure Implementation (stmts : Table K (Stmt ctx.signature A)) (C : Type) [Certificate K C] where
+structure Implementation (stmts : Table K (Stmt ctx.signature A)) (C : Type → Type) [Certificate C] where
   /-- The program `P`: where a person finds it. -/
   program : String
   /-- The statements of a specification that the program implements. -/
   specification : Finset K
   /-- The platform `M`: what the program runs on, as the tool assumed it. -/
   platform : Finset K
-  certificate : C
+  certificate : C K
   complete : Certificate.complete certificate = true
   assumed : Certificate.assumed certificate ⊆ platform
   proved : specification ⊆ Certificate.proved certificate
@@ -53,7 +53,6 @@ variable {stmts : Table K (Stmt ctx.signature A)}
 def Implementation.result (I : Implementation stmts C) : ToolResult stmts C :=
   ⟨I.certificate⟩
 
-omit [DecidableEq K] in
 /-- In each behavior in which the result of the tool and the platform
 statements are true, the statements that the program implements are true. -/
 theorem Implementation.gives (I : Implementation stmts C) (m : Structure ctx.signature B)
