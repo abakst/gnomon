@@ -18,6 +18,12 @@ attribute [instance] Signature.phen_fin Signature.phen_deceq
 
 abbrev PhenSet (Sig : Signature) := Finset Sig.Phenomenon
 
+/-- A map from the phenomena of `S` to the phenomena of `S'`. A phenomenon and
+its image have the same type of values. -/
+structure Signature.Hom (S S' : Signature) where
+  map : S.Phenomenon -> S'.Phenomenon
+  denotation : ∀ p, S'.denotation (map p) = S.denotation p
+
 structure Informal Sig where
   name : String
   designation : Designation
@@ -61,6 +67,15 @@ inductive Formula (A : Type) where
   | implies (a b : Formula A)
   | and (a b : Formula A)
   | or (a b : Formula A)
+
+/-- Change each atom of a formula. -/
+def Formula.map (g : A -> A') : Formula A -> Formula A'
+  | .atom a => .atom (g a)
+  | .tt => .tt
+  | .not p => .not (p.map g)
+  | .implies p q => .implies (p.map g) (q.map g)
+  | .and p q => .and (p.map g) (q.map g)
+  | .or p q => .or (p.map g) (q.map g)
 
 def Formula.conj (Φ : List (Formula A)): Formula A :=
   match Φ with

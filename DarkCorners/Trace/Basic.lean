@@ -63,6 +63,7 @@ instance : Behavior Sig (Trace Sig) where
 - `scope` is the set of phenomena that the action reads.
 - `depends` is the proof that the action reads only those phenomena.
 - `term` is the action as data, for reports and tools (`DarkCorners.IR`).
+  It takes the function that gives the name of each phenomenon.
   Nothing proves that the term and `holds` have the same meaning.
 
 Use `action%` or `atom%` (`DarkCorners.Trace.Elab`) to make an action. They
@@ -73,7 +74,7 @@ structure Action (Sig : Signature) where
   depends : ∀ s₁ s₁' s₂ s₂' : State Sig,
     (∀ p ∈ scope, s₁ p = s₂ p) → (∀ p ∈ scope, s₁' p = s₂' p) →
     (holds s₁ s₁' ↔ holds s₂ s₂')
-  term : DarkCorners.IR
+  term : (Sig.Phenomenon → String) → DarkCorners.IR
 
 /-! ## LTL -/
 
@@ -158,6 +159,84 @@ instance : Models (Trace Sig) (Ltl Sig) where
   satisfies := Trace.satisfies
 
 instance : DependsOnScope Sig (Trace Sig) (Ltl Sig) := ⟨fun φ => Ltl.depends φ⟩
+
+/-! ## Substitution of phenomena -/
+
+section
+variable {S S' : Signature}
+
+/-- The state over `S` that reads each phenomenon at its image. -/
+def State.restrict (f : S.Hom S') (s : State S') : State S :=
+  fun p => cast (f.denotation p) (s (f.map p))
+
+/-- The trace over `S` that reads each phenomenon at its image. -/
+def Trace.restrict (f : S.Hom S') (t : Trace S') : Trace S :=
+  fun n => (t n).restrict f
+
+theorem Trace.restrict_drop (f : S.Hom S') (t : Trace S') (n : Nat) :
+    (t.drop n).restrict f = (t.restrict f).drop n :=
+  rfl
+
+instance : Restrict Trace where
+  restrict := Trace.restrict
+  agree := by
+    intro S S' f X t t'
+    constructor
+    · intro h n p hp
+      exact congrArg (cast (f.denotation p)) (h n _ (Finset.mem_image_of_mem _ hp))
+    · intro h n q hq
+      obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hq
+      exact (cast_inj (f.denotation p)).mp (h n p hp)
+
+/-- An action after substitution. It reads the images of the phenomena, and
+its term has the names of the images. -/
+def Action.subst (f : S.Hom S') (a : Action S) : Action S' where
+  holds := fun s s' => a.holds (s.restrict f) (s'.restrict f)
+  scope := a.scope.image f.map
+  depends := fun _ _ _ _ h h' =>
+    a.depends _ _ _ _
+      (fun p hp => congrArg (cast (f.denotation p)) (h _ (Finset.mem_image_of_mem _ hp)))
+      (fun p hp => congrArg (cast (f.denotation p)) (h' _ (Finset.mem_image_of_mem _ hp)))
+  term := fun name => a.term (name ∘ f.map)
+
+/-- A formula after substitution. -/
+def Ltl.subst (f : S.Hom S') : Ltl S -> Ltl S'
+  | .action a => .action (a.subst f)
+  | .not φ => .not (φ.subst f)
+  | .and φ ψ => .and (φ.subst f) (ψ.subst f)
+  | .next φ => .next (φ.subst f)
+  | .always φ => .always (φ.subst f)
+  | .eventually φ => .eventually (φ.subst f)
+  | .weakUntil φ ψ => .weakUntil (φ.subst f) (ψ.subst f)
+
+theorem Ltl.subst_scope (f : S.Hom S') (φ : Ltl S) :
+    (φ.subst f).scope = φ.scope.image f.map := by
+  induction φ with
+  | action a => rfl
+  | not φ ih | next φ ih | always φ ih | eventually φ ih => exact ih
+  | and φ ψ ihφ ihψ | weakUntil φ ψ ihφ ihψ =>
+    simp only [Ltl.subst, Ltl.scope, Finset.image_union, ihφ, ihψ]
+
+theorem Ltl.subst_satisfies (f : S.Hom S') (φ : Ltl S) :
+    ∀ t : Trace S', t.satisfies (φ.subst f) ↔ (t.restrict f).satisfies φ := by
+  induction φ with
+  | action a => intro t; exact Iff.rfl
+  | not φ ih => intro t; exact not_congr (ih t)
+  | and φ ψ ihφ ihψ => intro t; exact and_congr (ihφ t) (ihψ t)
+  | next φ ih => intro t; exact ih _
+  | always φ ih => intro t; exact forall_congr' fun n => ih _
+  | eventually φ ih => intro t; exact exists_congr fun n => ih _
+  | weakUntil φ ψ ihφ ihψ =>
+    intro t
+    exact forall_congr' fun n =>
+      imp_congr (forall_congr' fun k => imp_congr_right fun _ => not_congr (ihψ _)) (ihφ _)
+
+instance : Subst Ltl Trace where
+  subst := Ltl.subst
+  scope := Ltl.subst_scope
+  satisfies := fun f φ t => Ltl.subst_satisfies f φ t
+
+end
 
 /-! ## Unfolding lemmas
 

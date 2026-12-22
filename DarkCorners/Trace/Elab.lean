@@ -20,9 +20,9 @@ The elaborator calculates three fields:
 
 # `#export`
 
-`#export a` shows the action `a` as text, for tools. It reads the Lean term
-of `a.holds`. It fails if the term uses an operator that the translation does
-not know. Nothing proves that the text and `holds` have the same meaning.
+`#export a` shows the stored term of the action `a` as text, for tools. The
+names of the phenomena are those of the signature, as in a report. Nothing
+proves that the text and `holds` have the same meaning.
 -/
 
 open Lean Meta Elab Term Command
@@ -59,19 +59,6 @@ def collectReads (s s' : FVarId) (e : Expr) : MetaM (Array Name) := do
       | _ => throwError "action%: the phenomenon in a read must be a constant, not{indentExpr p}"
   reads.get
 
-/-- The name of a phenomenon that is the constant `c`. For a phenomenon of a
-context, the constant is a pair of a domain and a phenomenon of the domain:
-the name is `domain.phenomenon`, as `Context.signature` gives it. -/
-def readName (c : Name) : MetaM String := do
-  let some info := (← getEnv).find? c | return c.getString!
-  let some v := info.value? | return c.getString!
-  match_expr v.consumeMData with
-  | Sigma.mk _ _ d p =>
-    match d.consumeMData, p.consumeMData with
-    | .const d _, .const p _ => return s!"{d.getString!}.{p.getString!}"
-    | _, _ => return c.getString!
-  | _ => return c.getString!
-
 /-- A type as data: `Char`, `Nat`, `Bool`, `List α`, `Option α`. A different
 type is a literal with its Lean text. -/
 partial def typeIR (t : Expr) : MetaM IR := do
@@ -84,7 +71,13 @@ partial def typeIR (t : Expr) : MetaM IR := do
   | Option a => return .app "Option" [← typeIR a]
   | _ => return .lit (toString (← ppExpr t))
 
-/-- Translate the body. Fail if the body uses an operator that is not known. -/
+/-- The operator that marks a read of a phenomenon in the result of `toIR`.
+Its arguments are the name of the constant and the prime. -/
+def readMark : String := "%read"
+
+/-- Translate the body. Fail if the body uses an operator that is not known.
+A read of a phenomenon is `readMark` with the constant: its name is given
+later. -/
 partial def toIR (s s' : FVarId) (e : Expr) : MetaM IR := do
   let e := e.consumeMData.headBeta
   match_expr e with
@@ -120,8 +113,7 @@ partial def toIR (s s' : FVarId) (e : Expr) : MetaM IR := do
       return .lit (repr str).pretty
     -- a read of a phenomenon; a read of the next state has a prime
     if let some (x, .const c _) := read? s s' e then
-      let n ← readName c
-      return .var (if x == s' then n ++ "'" else n)
+      return .app readMark [.lit c.toString, .lit (if x == s' then "'" else "")]
     -- a constructor of an inductive type, without its type parameters
     if let .const c _ := e.getAppFn then
       if let some (.ctorInfo cv) := (← getEnv).find? c then
@@ -130,12 +122,16 @@ partial def toIR (s s' : FVarId) (e : Expr) : MetaM IR := do
         return .app c.getString! (← fields.toList.mapM (toIR s s'))
     throwError "cannot export {e}"
 
-/-- The Lean syntax that makes a term again. -/
-partial def quoteIR : IR → TermElabM (TSyntax `term)
+/-- The Lean syntax that makes a term again. `name` is the identifier of the
+function that gives the name of a phenomenon. -/
+partial def quoteIR (name : Ident) : IR → TermElabM (TSyntax `term)
   | .var n => `(DarkCorners.IR.var $(quote n))
   | .lit t => `(DarkCorners.IR.lit $(quote t))
   | .app op args => do
-    let as ← args.toArray.mapM quoteIR
+    if op == readMark then
+      if let [.lit c, .lit prime] := args then
+        return ← `(DarkCorners.IR.var ($name $(mkCIdent c.toName) ++ $(quote prime)))
+    let as ← args.toArray.mapM (quoteIR name)
     `(DarkCorners.IR.app $(quote op) [$as,*])
 
 /-- The common part of `action%` and `atom%`. `arity` is the number of
@@ -191,7 +187,8 @@ def elabAction (t : Syntax) (expectedType : Expr) (arity : Nat) : TermElabM Expr
     first
       | exact Iff.rfl
       | simp only [$eqs,*])
-  let stx ← `(Action.mk $holdsStx $scopeStx $dependsStx $(← quoteIR term))
+  let name := mkIdent `phenomenonName
+  let stx ← `(Action.mk $holdsStx $scopeStx $dependsStx (fun $name => $(← quoteIR name term)))
   elabTermEnsuringType stx expectedType
 
 /-- `action% fun s s' => …`: see the module documentation. -/
@@ -202,18 +199,20 @@ elab "action% " t:term : term <= expectedType =>
 elab "atom% " t:term : term <= expectedType =>
   elabAction t expectedType 1
 
-/-- The exported form of an action, from the Lean term of its `holds`. -/
-def exportAction (action : Expr) : MetaM String := do
-  let e ← whnf action
-  match_expr e with
-  | Action.mk _ holds _ _ _ =>
-    lambdaTelescope holds fun xs body => do
-      unless xs.size = 2 do
-        throwError "cannot export: `holds` is not a function of two states"
-      return (← toIR xs[0]!.fvarId! xs[1]!.fvarId! body).render
-  | _ => throwError "cannot export: not an action made with `action%` or `atom%`"
+/-- The stored term of an action as text, with the names of the phenomena
+from the signature. -/
+unsafe def exportActionUnsafe (action : Expr) : MetaM String := do
+  let sig ← match_expr ← whnfR (← inferType action) with
+    | Action sig => pure sig
+    | _ => throwError "cannot export: not an action"
+  let text ← mkAppM ``DarkCorners.IR.render
+    #[← mkAppM ``Action.term #[action, ← mkAppM ``Signature.phenomenonName #[sig]]]
+  evalExpr String (mkConst ``String) (← instantiateMVars text)
 
-/-- `#export a`: show the action `a` as text. -/
+@[implemented_by exportActionUnsafe]
+opaque exportAction (action : Expr) : MetaM String
+
+/-- `#export a`: show the stored term of the action `a` as text. -/
 elab "#export " t:term : command =>
   liftTermElabM do
     let e ← elabTerm t none

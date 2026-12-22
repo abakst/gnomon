@@ -42,15 +42,10 @@ instance {S : Signature} {B A : Type} [Scope S A] [Behavior S B] [Models B A] : 
     | .informal i => (struct.interpretation i).val struct.behavior
     | .formal f => Models.satisfies struct.behavior f
 
-/-- The truth of a formal statement depends only on the phenomena of its
-scope. A formalism must have this, so that a scope says what a statement can
-read. -/
 class DependsOnScope (S : Signature) (B A : Type) [Behavior S B] [Models B A] [Scope S A] :
     Prop where
   depends : ∀ a : A, Depends S B (Scope.scope a) (fun b => Models.satisfies b a)
 
-/-- The truth of a formula of statements depends only on the phenomena of its
-scope, at each interpretation of the informal statements. -/
 theorem Formula.depends {S : Signature} {B A : Type} [Scope S A] [Behavior S B] [Models B A]
     [DependsOnScope S B A] (i : Interpretation S B) (φ : Formula (Statement S A)) (b b' : B)
     (h : Behavior.agree (Scope.scope φ : PhenSet S) b b') :
@@ -72,6 +67,89 @@ theorem Formula.depends {S : Signature} {B A : Type} [Scope S A] [Behavior S B] 
   | or p q ihp ihq =>
     exact or_congr (ihp (Behavior.agree_mono Finset.subset_union_left h))
       (ihq (Behavior.agree_mono Finset.subset_union_right h))
+
+/-! ## Substitution of phenomena
+
+A map `f : S.Hom S'` gives each phenomenon of `S` a phenomenon of `S'`.
+
+- A behavior over `S'` gives a behavior over `S`: read each phenomenon at its
+  image (`Restrict`).
+- A statement over `S` gives a statement over `S'`: replace each phenomenon by
+  its image (`Subst`).
+
+The statement after substitution is true on a behavior exactly when the
+statement before is true on the restricted behavior. -/
+
+/-- Behaviors of the family `B` can be read along a map of phenomena. -/
+class Restrict (B : Signature -> Type) [∀ S, Behavior S (B S)] where
+  restrict : {S S' : Signature} -> S.Hom S' -> B S' -> B S
+  /-- Two behaviors agree on the images of `X` exactly when their
+  restrictions agree on `X`. -/
+  agree : ∀ {S S' : Signature} (f : S.Hom S') (X : PhenSet S) (b b' : B S'),
+    Behavior.agree (X.image f.map) b b' ↔ Behavior.agree X (restrict f b) (restrict f b')
+
+/-- Statements of the family `A` permit substitution of phenomena. -/
+class Subst (A : Signature -> Type) (B : outParam (Signature -> Type))
+    [∀ S, Behavior S (B S)] [Restrict B] [∀ S, Models (B S) (A S)] [∀ S, Scope S (A S)] where
+  subst : {S S' : Signature} -> S.Hom S' -> A S -> A S'
+  /-- The scope after substitution is the image of the scope. -/
+  scope : ∀ {S S' : Signature} (f : S.Hom S') (a : A S),
+    (Scope.scope (subst f a) : PhenSet S') = (Scope.scope a : PhenSet S).image f.map
+  /-- Substitution keeps the meaning. -/
+  satisfies : ∀ {S S' : Signature} (f : S.Hom S') (a : A S) (b : B S'),
+    Models.satisfies b (subst f a) ↔ Models.satisfies (Restrict.restrict f b) a
+
+section
+variable {A B : Signature -> Type} [∀ S, Behavior S (B S)] [Restrict B]
+variable [∀ S, Models (B S) (A S)] [∀ S, Scope S (A S)] [Subst A B]
+variable {S S' : Signature}
+
+def Informal.subst (f : S.Hom S') (i : Informal S) : Informal S' :=
+  ⟨i.name, i.designation, i.scope.image f.map⟩
+
+def Statement.subst (f : S.Hom S') : Statement S (A S) -> Statement S' (A S')
+  | .informal i => .informal (i.subst f)
+  | .formal a => .formal (Subst.subst f a)
+
+theorem Statement.subst_scope (f : S.Hom S') (s : Statement S (A S)) :
+    (Scope.scope (s.subst f) : PhenSet S') = (Scope.scope s : PhenSet S).image f.map := by
+  cases s with
+  | informal i => rfl
+  | formal a => exact Subst.scope f a
+
+theorem Formula.subst_scope (f : S.Hom S') (φ : Formula (Statement S (A S))) :
+    (Scope.scope (φ.map (Statement.subst f)) : PhenSet S')
+      = (Scope.scope φ : PhenSet S).image f.map := by
+  induction φ with
+  | atom a => exact Statement.subst_scope f a
+  | tt => rfl
+  | not p ih => exact ih
+  | implies p q ihp ihq | and p q ihp ihq | or p q ihp ihq =>
+    change Formula.scope S' _ ∪ Formula.scope S' _ = (Formula.scope S p ∪ Formula.scope S q).image _
+    rw [Finset.image_union]
+    exact congrArg₂ _ ihp ihq
+
+def Interpretation.Along (f : S.Hom S') (i : Interpretation S (B S))
+    (i' : Interpretation S' (B S')) : Prop :=
+  ∀ (inf : Informal S) (b : B S'), (i' (inf.subst f)).val b ↔ (i inf).val (Restrict.restrict f b)
+
+theorem Formula.subst_satisfies (f : S.Hom S') {i : Interpretation S (B S)}
+    {i' : Interpretation S' (B S')} (along : Interpretation.Along f i i')
+    (φ : Formula (Statement S (A S))) (b : B S') :
+    satisfies_formula (⟨i', b⟩ : Structure S' (B S')) (φ.map (Statement.subst f)) ↔
+      satisfies_formula (⟨i, Restrict.restrict f b⟩ : Structure S (B S)) φ := by
+  induction φ with
+  | atom a =>
+    cases a with
+    | informal inf => exact along inf b
+    | formal a => exact Subst.satisfies f a b
+  | tt => exact Iff.rfl
+  | not p ih => exact not_congr ih
+  | implies p q ihp ihq => exact imp_congr ihp ihq
+  | and p q ihp ihq => exact and_congr ihp ihq
+  | or p q ihp ihq => exact or_congr ihp ihq
+
+end
 
 section variable {S : Signature} {A : Type} (B : Type) [Behavior S B] [Scope S A] [Models B A]
 

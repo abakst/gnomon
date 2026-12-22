@@ -63,7 +63,7 @@ def pretty {A : Type} [Render A] (a : A) : String :=
 /-- An LTL formula as a term. `Ltl.or` and `Ltl.implies` are found again from
 their definitions. -/
 def ltlIR {Sig : Signature} : Ltl Sig → IR
-  | .action a => a.term
+  | .action a => a.term Sig.phenomenonName
   | .not (.and (.not φ) (.not ψ)) => .app "or" [ltlIR φ, ltlIR ψ]
   | .not (.and φ (.not ψ)) => .app "=>" [ltlIR φ, ltlIR ψ]
   | .not φ => .app "not" [ltlIR φ]
