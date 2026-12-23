@@ -96,10 +96,6 @@ structure Refinement (C₀ C₁ : Context) where
   shared : ∀ p d,
     d ≠ p.1 ->
     (d ∈ C₀.observers p ↔ ∃ d', parent d' = d ∧ d' ∈ C₁.observers (hom.map p))
-  -- for a C₁ phenomenon p, if d observes p then d is a parent of p.1
-  fresh : ∀ p d,
-    (p ∉ Finset.univ.image hom.map) ->
-    d ∈ C₁.observers p -> parent d = parent p.1
 
 /-- The fiber -/
 def Refinement.fiber (r : Refinement C₀ C₁) (M : Finset C₀.Dom) : Finset C₁.Dom :=
@@ -132,25 +128,3 @@ theorem classOf_eq (r : Refinement C₀ C₁) (M : Finset C₀.Dom) (p : C₀.Ph
   by_cases h : C₀.controller p ∈ M
   · simp only [h, ↓reduceIte, key (· ∉ M) (by simpa [Context.controller] using h)]
   · simp only [h, ↓reduceIte, key (· ∈ M) (by simpa [Context.controller] using h)]
-
-theorem classOf_fresh (r : Refinement C₀ C₁) (M : Finset C₀.Dom) (p : C₁.Phenomenon) (fresh : p ∉ Finset.univ.image r.hom.map) :
-  C₁.classOf (r.fiber M) p = .sh ∨ C₁.classOf (r.fiber M) p = .eh := by
-  have hmem : ∀ d', d' ∈ r.fiber M ↔ r.parent d' ∈ M := by
-    simp [Refinement.fiber]
-  -- every observer of a fresh phenomenon has the same parent as its controller,
-  -- so it lies in the fibre exactly when the controller does
-  have hobs : ∀ d ∈ C₁.observers p, (d ∈ r.fiber M ↔ C₁.controller p ∈ r.fiber M) := by
-    intro d hd
-    simp only [hmem, r.fresh p d fresh hd, Context.controller]
-  unfold Context.classOf
-  by_cases h : C₁.controller p ∈ r.fiber M
-  · left
-    have ho : ¬ ∃ d ∈ C₁.observers p, d ∉ r.fiber M := by
-      rintro ⟨d, hd, hdM⟩
-      exact hdM ((hobs d hd).mpr h)
-    simp only [h, ho, ↓reduceIte]
-  · right
-    have ho : ¬ ∃ d ∈ C₁.observers p, d ∈ r.fiber M := by
-      rintro ⟨d, hd, hdM⟩
-      exact h ((hobs d hd).mp hdM)
-    simp only [h, ho, ↓reduceIte]
