@@ -92,29 +92,31 @@ inductive Link (B : Signature → Type) [∀ S, Behavior S (B S)] (Γ : Context 
   | same
   /-- The subproblem is in the context `Γ'`. The link says when two
   interpretations agree, when two behaviors agree, and which domains of `Γ'`
-  a machine of `Γ` is. -/
+  a machine of `Γ` is. `phenomenon` says which phenomenon of `Γ'` a phenomenon
+  of `Γ` is: a report shows it, and no proof uses it. -/
   | to (Γ' : Context F)
       (interp : Γ.Interp B → Γ'.Interp B → Prop)
       (behavior : B Γ.signature → B Γ'.signature → Prop)
       (machine : Finset Γ.diagram.Dom → Finset Γ'.diagram.Dom)
+      (phenomenon : Γ.signature.Phenomenon → Γ'.signature.Phenomenon)
 
 namespace Link
 
 /-- The context of the subproblem. -/
 @[reducible] def context : Link B Γ → Context F
   | .same => Γ
-  | .to Γ' _ _ _ => Γ'
+  | .to Γ' _ _ _ _ => Γ'
 
 /-- The interpretations of the two contexts agree. In one context they are
 equal. -/
 def interp : (l : Link B Γ) → Γ.Interp B → l.context.Interp B → Prop
   | .same, i, i' => i' = i
-  | .to _ r _ _, i, i' => r i i'
+  | .to _ r _ _ _, i, i' => r i i'
 
 /-- The behaviors of the two contexts agree. In one context they are equal. -/
 def behavior : (l : Link B Γ) → B Γ.signature → B l.context.signature → Prop
   | .same, b, b' => b' = b
-  | .to _ _ r _, b, b' => r b b'
+  | .to _ _ r _ _, b, b' => r b b'
 
 end Link
 

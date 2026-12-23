@@ -25,10 +25,11 @@ variable (ρ : Context.Refinement Γ₀ Γ₁)
   true in the same behaviors.
 - The behaviors agree: the behavior of `Γ₀` is the restriction of the behavior
   of `Γ₁`.
-- The machine is the fibre of the machine. -/
+- The machine is the fibre of the machine.
+- A phenomenon is its image. -/
 abbrev link : Link B Γ₀ :=
   .to Γ₁ (Interpretation.Along ρ.hom) (fun b b' => Restrict.restrict ρ.hom b' = b)
-    ρ.diagram.fiber
+    ρ.diagram.fiber ρ.hom.map
 
 /-- In models that agree, a set of statements and the lifted set are true
 together. -/

@@ -267,6 +267,8 @@ function evidence(what, e) {
       : sequent(e.claim.problem)));
   }
   const isReading = e.claim && e.claim.told;
+  // An obligation in another context than the problem of its rule.
+  if (e.context) head.push(span("text", "in " + e.context));
   if (isReading) head.push(span("kind", e.claim.told.name + " as " + e.claim.read.name));
   head.push(span(null, label));
   const f = fold(head, false);
@@ -298,6 +300,14 @@ function obligations(n) {
   return frag;
 }
 
+// What became of the domains and the phenomena, for a rule that goes to
+// another context. The report has it as documents.
+function steps(n) {
+  const frag = document.createDocumentFragment();
+  for (const s of n.steps || []) frag.append(doc(s, 3));
+  return frag;
+}
+
 // A node is one use of a rule. A node with no children is a leaf.
 function isLeaf(n) { return n.children.length === 0; }
 
@@ -315,6 +325,7 @@ function node(n, depth) {
   const o = fold([span("kind", "the obligations of this rule"), span("count", "(" + n.obligations.length + ")")], false);
   o.body.append(obligations(n));
   f.body.append(o.details);
+  f.body.append(steps(n));
   for (const c of n.children) f.body.append(node(c, depth + 1));
   return f.details;
 }
@@ -360,6 +371,7 @@ function topDown(n, count) {
     : "The problem with its specification. Rule: " + n.kind + "."));
   f.body.append(problem(n.problem, false));
   f.body.append(obligations(n));
+  f.body.append(steps(n));
   for (const c of n.children) {
     if (narrow) f.body.append(el("div", "note", "The smaller machine must give " + names(c.problem.R) + ", with what is known about the part that moved: " + names(c.problem.W) + "."));
     f.body.append(topDown(c, count));

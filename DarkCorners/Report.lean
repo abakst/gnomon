@@ -34,6 +34,11 @@ A statement has the name of its key (`DarkCorners.KeyName`). A set of keys is
 printed in the order in which the set was made. Two equal sets can have two
 orders.
 
+If a development has more than one context, the report gives each one a number:
+its position in `Development.contexts`. The part "Context" shows each context,
+and what each domain and phenomenon of the context before it became. The sets
+of the claim are in groups, one for each context.
+
 The report does not name the theorems that prove the claims. For that, a
 program must read the Lean terms.
 -/
@@ -585,6 +590,62 @@ end Report
 
 end
 
+/-! ### The numbers of the contexts -/
+
+section
+variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)]
+variable [∀ S, Models (B S) (F S)]
+
+/-- The place of a node in the list of contexts: the number of its context,
+and the number of the first context below it. -/
+structure Report.Place where
+  here : Nat := 1
+  next : Nat := 2
+
+/-- The place of the subproblem `j` of a rule. -/
+def Report.Place.below {Γ : Context F} (at_ : Report.Place) (r : Rule B Γ)
+    (subs : ∀ j, Development B (r.subproblem j)) (j : Fin r.arity) : Report.Place :=
+  let size (k : Fin r.arity) := ((r.link k).contexts (subs k).otherContexts).length
+  let next := at_.next + (((List.finRange r.arity).take j).map size).sum
+  match r.link j with
+  | .same => ⟨at_.here, next⟩
+  | .to .. => ⟨next, next + 1⟩
+
+/-- How a report names a context. -/
+def Report.contextName (n : Nat) : String := s!"context {n}"
+
+/-- What became of each domain and each phenomenon of the context `a`, in the
+context `b`. In one context there is nothing to show. -/
+def Report.stepDocs {Γ : Context F} (a b : Nat) (rule : String) : Link B Γ → List Doc
+  | .same => []
+  | .to Γ' _ _ machine phenomenon =>
+    let list (names : List String) := if names.isEmpty then "(none)" else ", ".intercalate names
+    let new (names : List String) := if names.isEmpty then [] else [("(new)", ", ".intercalate names)]
+    let domains := (keys (Finset.univ : Finset Γ.diagram.Dom)).map fun d =>
+      (KeyName.name d, list ((keys (machine {d})).map KeyName.name))
+    let newDomains := (keys (Finset.univ : Finset Γ'.diagram.Dom)).filter (· ∉ machine Finset.univ)
+    let phens := (phenomena Γ.signature).map fun p =>
+      (Γ.signature.phenomenonName p, Γ'.signature.phenomenonName (phenomenon p))
+    let newPhens := (phenomena Γ'.signature).filter fun q =>
+      (phenomena Γ.signature).all fun p => phenomenon p ≠ q
+    [.part s!"From {contextName a} to {contextName b}" "" "" none true [
+      .note s!"Rule: {rule}. The end-to-end claim is about interpretations and behaviors of the two contexts that agree along this step.",
+      .part "Domains" "" "" none true [.table (domains ++ new (newDomains.map KeyName.name))],
+      .part "Phenomena" "" "" none true
+        [.table (phens ++ new (newPhens.map Γ'.signature.phenomenonName))]]]
+
+/-- For each context after the first: its number, and the step that goes to
+it. -/
+def Development.steps : {Γ : Context F} → {P : Problem Γ} → Development B P →
+    (at_ : Report.Place := {}) → List (Nat × Report.Doc)
+  | _, _, .leaf _ _, _ => []
+  | _, _, .apply r subs, at_ => (List.finRange r.arity).flatMap fun j =>
+      let below := at_.below r subs j
+      (Report.stepDocs at_.here below.here r.name (r.link j)).map (below.here, ·) ++
+        (subs j).steps below
+
+end
+
 section
 variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)]
 variable [∀ S, Models (B S) (F S)]
@@ -596,49 +657,67 @@ variable [∀ Γ, Report.Trusted (T Γ)] [∀ Γ : Context F, Justifies (B := Γ
 open Report in
 /-- The tree of a development with its solutions and its evidence. Each node
 has the name of its rule and of its problem, and each obligation with its
-evidence. -/
+evidence. A rule that goes to another context also has what became of the
+domains and the phenomena. -/
 def Development.tree : {Γ : Context F} → {P : Problem Γ} →
-    (D : Development B P) → (s : D.Solutions) → D.Evidence J s → Tree
-  | Γ, _, .leaf P _, s, e =>
+    (D : Development B P) → (s : D.Solutions) → D.Evidence J s → (at_ : Place := {}) → Tree
+  | Γ, _, .leaf P _, s, e, _ =>
     .node s!"open {P.name}: {sequent P s}"
       (leafLines P s ++ obligationLines (J := J Γ) (B := B) (T Γ) e [(P, s)]) []
-  | Γ, _, .apply r subs, s, e =>
+  | Γ, _, .apply r subs, s, e, at_ =>
     .node s!"{r.name} {r.goal.name}: {sequent r.goal
         (shownSolution r fun j => (subs j).solution (s j))}"
       (obligationLines (B := B) (T Γ) e.1 ++
-        (List.finRange r.arity).flatMap fun j => obligationLines (B := B) (T _) (e.2 j).1)
-      ((List.finRange r.arity).map fun j => (subs j).tree (s j) (e.2 j).2)
+        (List.finRange r.arity).flatMap fun j =>
+          let below := (at_.below r subs j).here
+          let lines := obligationLines (B := B) (T _) (e.2 j).1
+          (if below = at_.here ∨ lines.isEmpty then lines
+            else s!"in {contextName below}:" :: lines.map ("  " ++ ·)) ++
+          (stepDocs at_.here below r.name (r.link j)).flatMap (Doc.lines 3))
+      ((List.finRange r.arity).map fun j =>
+        (subs j).tree (s j) (e.2 j).2 (at_.below r subs j))
 
 open Report Lean in
-/-- The tree of a development as JSON. -/
+/-- The tree of a development as JSON. An obligation in another context than
+the goal has the field `context`. A rule that goes to another context has the
+field `steps`: a list of documents. -/
 def Development.treeJson : {Γ : Context F} → {P : Problem Γ} →
-    (D : Development B P) → (s : D.Solutions) → D.Evidence J s → Json
-  | Γ, _, .leaf P _, s, e =>
+    (D : Development B P) → (s : D.Solutions) → D.Evidence J s → (at_ : Place := {}) → Json
+  | Γ, _, .leaf P _, s, e, _ =>
     Json.mkObj [
       ("kind", "open"),
       ("problem", problemJson P s),
       ("obligations", Json.arr (obligationsJson (J := J Γ) (B := B) (T Γ) e).toArray),
       ("children", Json.arr #[])]
-  | Γ, _, .apply r subs, s, e =>
-    Json.mkObj [
-      ("kind", r.name),
+  | Γ, _, .apply r subs, s, e, at_ =>
+    let steps := (List.finRange r.arity).flatMap fun j =>
+      stepDocs at_.here (at_.below r subs j).here r.name (r.link j)
+    Json.mkObj ([
+      ("kind", (r.name : Json)),
       ("problem", problemJson r.goal (shownSolution r fun j => (subs j).solution (s j))),
       ("obligations", Json.arr (obligationsJson (B := B) (T Γ) e.1 ++
         (List.finRange r.arity).flatMap fun j =>
-          obligationsJson (B := B) (T _) (e.2 j).1).toArray),
+          let below := (at_.below r subs j).here
+          (obligationsJson (B := B) (T _) (e.2 j).1).map fun o =>
+            if below = at_.here then o
+            else o.mergeObj (Json.mkObj [("context", contextName below)])).toArray),
       ("children", Json.arr ((List.finRange r.arity).map fun j =>
-        (subs j).treeJson (s j) (e.2 j).2).toArray)]
+        (subs j).treeJson (s j) (e.2 j).2 (at_.below r subs j)).toArray)] ++
+      if steps.isEmpty then [] else [("steps", Json.arr (steps.map Doc.json).toArray)])
 
 /-- The obligations of a development, each with its name and the items that
-its evidence trusts. -/
+its evidence trusts, and with the number of its context. -/
 def Development.trustUses : {Γ : Context F} → {P : Problem Γ} →
-    (D : Development B P) → (s : D.Solutions) → D.Evidence J s →
-      List (String × List (Σ Γ, T Γ))
-  | Γ, _, .leaf _ _, _, e => Report.obligationUses (J := J Γ) (B := B) T e
-  | _, _, .apply r subs, s, e =>
-    Report.obligationUses (B := B) T e.1 ++
+    (D : Development B P) → (s : D.Solutions) → D.Evidence J s → (at_ : Report.Place := {}) →
+      List (Nat × String × List (Σ Γ, T Γ))
+  | Γ, _, .leaf _ _, _, e, at_ =>
+    (Report.obligationUses (J := J Γ) (B := B) T e).map (at_.here, ·)
+  | _, _, .apply r subs, s, e, at_ =>
+    (Report.obligationUses (B := B) T e.1).map (at_.here, ·) ++
       (List.finRange r.arity).flatMap fun j =>
-        Report.obligationUses (B := B) T (e.2 j).1 ++ (subs j).trustUses (s j) (e.2 j).2
+        let below := at_.below r subs j
+        (Report.obligationUses (B := B) T (e.2 j).1).map (below.here, ·) ++
+          (subs j).trustUses (s j) (e.2 j).2 below
 
 end
 
@@ -648,10 +727,10 @@ variable [∀ S, Models (B S) (F S)]
 
 /-- Problems of one context in order, each with the domain knowledge that is
 not in `seen` and that no problem before it has. The second part is `seen`
-with all their domain knowledge. -/
-def Report.newKnowledge {Γ : Context F} (Ls : List (Problem Γ)) (seen : Finset Γ.K) :
-    List (Σ Γ : Context F, Problem Γ × Finset Γ.K) × Finset Γ.K :=
-  Ls.foldl (fun acc L => (acc.1 ++ [⟨Γ, L, L.W \ acc.2⟩], acc.2 ∪ L.W)) ([], seen)
+with all their domain knowledge. `n` is the number of the context. -/
+def Report.newKnowledge {Γ : Context F} (n : Nat) (Ls : List (Problem Γ)) (seen : Finset Γ.K) :
+    List (Nat × Σ Γ : Context F, Problem Γ × Finset Γ.K) × Finset Γ.K :=
+  Ls.foldl (fun acc L => (acc.1 ++ [(n, ⟨Γ, L, L.W \ acc.2⟩)], acc.2 ∪ L.W)) ([], seen)
 
 /-- The levels below a link. `f` gives them from the domain knowledge that the
 levels before them have in the same context. In another context there are no
@@ -660,7 +739,7 @@ def Report.levelsBelow {Γ : Context F} (l : Link B Γ) {X : Type 1} (seen : Fin
     (f : Finset l.context.K → List X × Finset l.context.K) : List X × Finset Γ.K :=
   match l, f with
   | .same, f => f seen
-  | .to _ _ _ _, f => ((f ∅).1, seen)
+  | .to .., f => ((f ∅).1, seen)
 
 /-- The levels of a development, from the highest to the lowest, each with the
 domain knowledge that no higher level in the same context has. Each statement
@@ -668,18 +747,20 @@ of `W` is thus at one level only.
 
 For each rule: the problem of each `adequate` obligation, and then the levels
 of its subproblems. The goal of a rule with readings is a level also: it is
-the informal problem. A leaf is a level. -/
+the informal problem. A leaf is a level. Each level has the number of its
+context. -/
 def Development.levelKnowledge : {Γ : Context F} → {P : Problem Γ} →
-    (D : Development B P) → D.Solutions → Finset Γ.K →
-      List (Σ Γ : Context F, Problem Γ × Finset Γ.K) × Finset Γ.K
-  | _, _, .leaf P _, _, seen => Report.newKnowledge [P] seen
-  | _, _, .apply r subs, s, seen =>
+    (D : Development B P) → D.Solutions → Finset Γ.K → (at_ : Report.Place := {}) →
+      List (Nat × Σ Γ : Context F, Problem Γ × Finset Γ.K) × Finset Γ.K
+  | _, _, .leaf P _, _, seen, at_ => Report.newKnowledge at_.here [P] seen
+  | _, _, .apply r subs, s, seen, at_ =>
     let os := r.obligations fun j => (subs j).solution (s j)
-    let here := Report.newKnowledge
+    let here := Report.newKnowledge at_.here
       ((if os.any (·.statements.isSome) then [r.goal] else []) ++
         ((os.filter (·.tag = 0)).map Claim.problem).eraseDups) seen
     (List.finRange r.arity).foldl (fun acc j =>
-      let next := Report.levelsBelow (r.link j) acc.2 ((subs j).levelKnowledge (s j))
+      let next := Report.levelsBelow (r.link j) acc.2 fun seen =>
+        (subs j).levelKnowledge (s j) seen (at_.below r subs j)
       (acc.1 ++ next.1, next.2)) here
 
 /-- The readings of a development, from the highest to the lowest: each
@@ -710,29 +791,44 @@ namespace CompletedDevelopment
 
 open Report
 
+/-- Each group with its context and the number of the context. -/
+private def numbered {Z : Context F → Type} {cs : List (Context F)} (g : Groups Z cs) :
+    List (Nat × Σ Γ, Z Γ) :=
+  g.toList.zipIdx.map fun (z, i) => (i + 1, z)
+
+/-- The development has more than one context. Then a report shows the number
+of the context of each set. -/
+private def many (X : CompletedDevelopment B T J C P) : Bool := X.contexts.length > 1
+
+/-- A subtitle with the number of its context, if there is more than one. -/
+private def place (X : CompletedDevelopment B T J C P) (n : Nat) (text : String := "") : String :=
+  if !X.many then text
+  else if text.isEmpty then contextName n else s!"{text} ({contextName n})"
+
 /-- The implementations of a completed development, each with its context. -/
 private def allImplementations (X : CompletedDevelopment B T J C P) :
-    List (Σ Γ : Context F, Implementation Γ C) :=
-  X.implementations.toList.flatMap fun ⟨Γ, Is⟩ => Is.map fun I => ⟨Γ, I⟩
+    List (Nat × Σ Γ : Context F, Implementation Γ C) :=
+  (numbered X.implementations).flatMap fun ⟨n, Γ, Is⟩ => Is.map fun I => (n, ⟨Γ, I⟩)
 
-/-- The keys of the groups, one group after the other. -/
-private def allKeys {cs : List (Context F)} (g : Groups (fun Γ => Finset Γ.K) cs) :
-    List (Σ Γ : Context F, Γ.K) :=
-  g.toList.flatMap fun ⟨Γ, ks⟩ => (keys ks).map fun k => ⟨Γ, k⟩
+/-- The names of the keys of each group. -/
+private def groupNames {cs : List (Context F)} (g : Groups (fun Γ => Finset Γ.K) cs) :
+    List (Nat × List String) :=
+  (numbered g).map fun ⟨n, _, ks⟩ => (n, (keys ks).map KeyName.name)
 
 /-- A trusted item, as a widget. -/
 private def trustedDoc {T' : Type} [Trusted T'] (t : T') : Doc :=
   .widget "trusted" (Trusted.lines t) (Trusted.json t)
 
-/-- A set of statements by name only. -/
-private def namesDoc (title tag : String) (ks : List (Σ Γ : Context F, Γ.K)) : Doc :=
-  .part title "" tag (some ks.length) true
-    [.note (if ks.isEmpty then "(none)" else ", ".intercalate (ks.map fun k => KeyName.name k.2))]
-
-/-- A list of names on one line, with a title. -/
-private def listDoc (title tag : String) (items : List String) : Doc :=
-  .part title "" tag (some items.length) true
-    [.note (if items.isEmpty then "(none)" else ", ".intercalate items)]
+/-- A list of names on one line, with a title. With more than one context,
+there is a line for each context that has a name in the list. -/
+private def namesDoc (X : CompletedDevelopment B T J C P) (title tag : String)
+    (groups : List (Nat × List String)) : Doc :=
+  let line (names : List String) := ", ".intercalate names
+  let full := groups.filter fun g => !g.2.isEmpty
+  .part title "" tag (some (groups.map (·.2.length)).sum) true
+    (if full.isEmpty then [.note "(none)"]
+      else if X.many then full.map fun (n, names) => .note s!"{contextName n}: {line names}"
+      else [.note (line (full.flatMap (·.2)))])
 
 /-- The programs implement the specification of the problem: no rule changed
 it, and no rule went to another context. -/
@@ -752,49 +848,63 @@ specification that no program implements has the mark "(no program)".
 
 If a rule moved a part of the machine to the environment, the claim has two
 more lines: what the rules say about the inside of the machine, and the
-specification of the smaller machine, which the programs implement. -/
+specification of the smaller machine, which the programs implement. The claim
+also has these lines if a rule went to another context. -/
 def claimDoc (X : CompletedDevelopment B T J C P) : Doc :=
-  let trusted : List String :=
-    (X.allImplementations.map fun ⟨_, I⟩ => Trusted.name I.result) ++
-    X.trusted.toList.flatMap fun ⟨_, ts⟩ => (keys ts).map Trusted.name
+  let items : List (Nat × String) :=
+    (X.allImplementations.map fun ⟨n, _, I⟩ => (n, Trusted.name I.result)) ++
+      (numbered X.trusted).flatMap fun ⟨n, _, ts⟩ => (keys ts).map fun t => (n, Trusted.name t)
+  let trusted := items.map fun (n, name) => if X.many then s!"{contextName n}: {name}" else name
   let mark {Γ : Context F} (open_ : Finset Γ.K) (k : Γ.K) : String :=
     if k ∈ open_ then s!"{KeyName.name k} (no program)" else KeyName.name k
-  let introduced := allKeys X.introduced
+  let introduced := groupNames X.introduced
   .part "Claim" "" "" none true ([
-    namesDoc "Requirements" "R" ((keys P.R).map fun k => ⟨Γ, k⟩),
-    namesDoc "Environment" "W" ((keys P.W).map fun k => ⟨Γ, k⟩),
-    listDoc "Specification" "S" ((keys X.solution.S).map (mark X.unimplemented.head))] ++
-    (if X.sameSpecification ∧ introduced.isEmpty then [] else [
-      namesDoc "Inside the machine" "" introduced,
-      listDoc "Specification of the smaller machine" "S" (X.specificationAndOpen.toList.flatMap
-        fun ⟨_, all, open_⟩ => (keys all).map (mark open_))]) ++ [
-    listDoc "Program" "" (X.allImplementations.map (·.2.program)),
-    namesDoc "Platform" "" (allKeys X.platform),
+    X.namesDoc "Requirements" "R" [(1, (keys P.R).map KeyName.name)],
+    X.namesDoc "Environment" "W" [(1, (keys P.W).map KeyName.name)],
+    X.namesDoc "Specification" "S" [(1, (keys X.solution.S).map (mark X.unimplemented.head))]] ++
+    (if X.sameSpecification ∧ introduced.all (·.2.isEmpty) then [] else [
+      X.namesDoc "Inside the machine" "" introduced,
+      X.namesDoc (if X.many then "Specification that the programs implement"
+          else "Specification of the smaller machine") "S"
+        ((numbered X.specificationAndOpen).map fun ⟨n, _, all, open_⟩ =>
+          (n, (keys all).map (mark open_)))]) ++ [
+    X.namesDoc "Program" "" (X.allImplementations.map fun ⟨n, _, I⟩ => (n, [I.program])),
+    X.namesDoc "Platform" "" (groupNames X.platform),
     .part "Not empty" "" "" none true
-      [.note "proof in Lean: one behavior satisfies the result of each tool, the environment, the inside of the machine, the platform, and the part of the specification that has no program"],
+      [.note (if X.many
+        then "proof in Lean: one behavior for each context, which agree along each step, satisfies the result of each tool, the environment, the inside of the machine, the platform, and the part of the specification that has no program"
+        else "proof in Lean: one behavior satisfies the result of each tool, the environment, the inside of the machine, the platform, and the part of the specification that has no program")],
     .part "Trusted" "" "trust" (some trusted.length) true
       (if trusted.isEmpty then [.note "(none)"] else trusted.map Doc.note)])
+
+/-- A context: its diagram, its domains and its interfaces. -/
+private def contextDocs (Γ : Context F) : List Doc := [
+  .part "Diagram" "" "" none true [.diagram (contextDiagram Γ.diagram ∅ none)],
+  domainsDoc Γ.diagram,
+  .part "Interfaces" "" "" (some (interfaceRows Γ.diagram).length) true
+    [.table (interfaceRows Γ.diagram)]]
 
 /-- The review: each line of the claim in full, in the same order. -/
 def reviewDoc (X : CompletedDevelopment B T J C P) : Doc :=
   let uses := X.development.trustUses T X.solutions X.evidence
   let none_ (ds : List Doc) := if ds.isEmpty then [Doc.note "(none)"] else ds
   let readings := X.development.readings X.solutions
+  let steps := X.development.steps
   let model : Doc := .part "Model" "" "" none true (
-    [.part "Context" "" "" none true [
-       .part "Diagram" "" "" none true [.diagram (contextDiagram Γ.diagram ∅ none)],
-       domainsDoc Γ.diagram,
-       .part "Interfaces" "" "" (some (interfaceRows Γ.diagram).length) true
-         [.table (interfaceRows Γ.diagram)]],
-     stmtsDoc Γ "Requirements" "" "R" true P.R] ++
-    ((X.development.levelKnowledge X.solutions ∅).1.map fun ⟨Γ, L, W⟩ =>
-      stmtsDoc Γ "Environment" L.name "W" true W "(none)"
+    [.part "Context" "" "" none true (
+       if !X.many then contextDocs Γ
+       else X.contexts.zipIdx.map fun (Γ, i) =>
+         .part s!"Context {i + 1}" "" "" none true
+           ((steps.filter (·.1 = i + 1)).map (·.2) ++ contextDocs Γ)),
+     stmtsDoc Γ "Requirements" (X.place 1) "R" true P.R] ++
+    ((X.development.levelKnowledge X.solutions ∅).1.map fun ⟨n, Γ, L, W⟩ =>
+      stmtsDoc Γ "Environment" (X.place n L.name) "W" true W "(none)"
         [.note (machineLine L), classesDoc L,
          .part "Diagram" "" "" none true [.diagram (problemDiagram L)]]) ++
     -- The specification of the problem, if the programs implement a different one.
     (if X.sameSpecification then [] else
-      [stmtsDoc Γ "Specification" X.solution.name "S" true X.solution.S "(none)"
-        [.note "The specification of the problem. A rule moved a part of the machine to the environment: these statements are the requirements of the smaller machine."]]) ++
+      [stmtsDoc Γ "Specification" (X.place 1 X.solution.name) "S" true X.solution.S "(none)"
+        [.note (if X.many then "The specification of the problem, in the words of its context. The programs implement a specification of a problem below it." else "The specification of the problem. A rule moved a part of the machine to the environment: these statements are the requirements of the smaller machine.")]]) ++
     -- Each sentence with its reading. The part is absent if no rule has a reading.
     (if readings.isEmpty then [] else
       [.part "Readings" "" "" (some readings.length) true
@@ -802,22 +912,26 @@ def reviewDoc (X : CompletedDevelopment B T J C P) : Doc :=
           readings.map fun ⟨Γ, told, read⟩ =>
             .part s!"{KeyName.name told} as {KeyName.name read}" "" "" none true
               [stmtDoc Γ "" told, stmtDoc Γ "" read])]))
-  let specification : Doc := .part "Specification" "" "S" (some (allKeys X.specification).length) true (
-    (X.allImplementations.map fun ⟨Γ, I⟩ => stmtsDoc Γ I.program "" "" true I.specification) ++
-    X.unimplemented.toList.filterMap fun ⟨Γ, ks⟩ =>
-      if (keys ks).isEmpty then none else some (stmtsDoc Γ "No program" "" "" true ks))
+  let specification : Doc :=
+    .part "Specification" "" "S" (some ((groupNames X.specification).map (·.2.length)).sum) true (
+      (X.allImplementations.map fun ⟨n, Γ, I⟩ =>
+        stmtsDoc Γ I.program (X.place n) "" true I.specification) ++
+      (numbered X.unimplemented).filterMap fun ⟨n, Γ, ks⟩ =>
+        if (keys ks).isEmpty then none
+        else some (stmtsDoc Γ "No program" (X.place n) "" true ks))
   let implementation : Doc := .part "Implementation" "" "" none true (
     specification ::
-    X.allImplementations.map fun ⟨Γ, I⟩ => .part "Program" I.program "" none true [
+    X.allImplementations.map fun ⟨n, Γ, I⟩ => .part "Program" (X.place n I.program) "" none true [
       stmtsDoc Γ "Platform" "" "" true I.platform,
       .widget "certificate" [] (Detailed.detail (stmtJson Γ) I.certificate)])
   let trusted : Doc := .part "Trusted" "" "" none true [
     .part "Tools" "" "trust" (some X.allImplementations.length) true
-      (none_ (X.allImplementations.map fun ⟨_, I⟩ =>
-        .part I.program "" "" none true [trustedDoc I.result])),
-    .part "Claims" "" "trust" (some (uses.map fun (_, ts) => ts.length).sum) true
-      (none_ (uses.filterMap fun (name, ts) =>
-        if ts.isEmpty then none else some (.part name "" "" none true (ts.map fun t => trustedDoc t.2))))]
+      (none_ (X.allImplementations.map fun ⟨n, _, I⟩ =>
+        .part I.program (X.place n) "" none true [trustedDoc I.result])),
+    .part "Claims" "" "trust" (some (uses.map fun (_, _, ts) => ts.length).sum) true
+      (none_ (uses.filterMap fun (n, name, ts) =>
+        if ts.isEmpty then none
+        else some (.part (X.place n name) "" "" none true (ts.map fun t => trustedDoc t.2))))]
   .part "Review" "" "" none true [model, implementation, trusted]
 
 /-- **The report of a completed development**, as a document. All the

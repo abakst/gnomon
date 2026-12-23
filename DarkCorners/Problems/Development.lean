@@ -173,26 +173,26 @@ end Development
 contexts of the subproblem after its first one. -/
 def Link.contexts {Γ : Context F} : Link B Γ → List (Context F) → List (Context F)
   | .same, cs => cs
-  | .to Γ' _ _ _, cs => Γ' :: cs
+  | .to Γ' _ _ _ _, cs => Γ' :: cs
 
 /-- The part of a set of a subproblem that is in the first group of the
 goal. -/
 def Link.pull {Y : Context F → Type} {Γ : Context F} :
     (l : Link B Γ) → Finset (Y l.context) → Finset (Y Γ)
   | .same, s => s
-  | .to _ _ _ _, _ => ∅
+  | .to _ _ _ _ _, _ => ∅
 
 /-- The groups of a subproblem, after the first group of the goal. -/
 def Link.groups {Z : Context F → Type} {Γ : Context F} {cs : List (Context F)} :
     (l : Link B Γ) → Z l.context → Groups Z cs → Groups Z (l.contexts cs)
   | .same, _, g => g
-  | .to _ _ _ _, z, g => .cons z g
+  | .to _ _ _ _ _, z, g => .cons z g
 
 /-- The machine of the goal, in the context of the subproblem. -/
 def Link.machineOf {Γ : Context F} :
     (l : Link B Γ) → Finset Γ.diagram.Dom → Finset l.context.diagram.Dom
   | .same, m => m
-  | .to _ _ _ f, m => f m
+  | .to _ _ _ f _, m => f m
 
 namespace Development
 
