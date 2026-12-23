@@ -12,9 +12,10 @@ A `CompletedDevelopment` has all that a person needs for a review:
   problems;
 - `platformScope`: the platform statements `M` and the statements that the
   rules introduce do not read what the environment hides;
-- `consistent`: a behavior that shows that the end-to-end claim is not empty.
+- `consistent`: a model that shows that the end-to-end claim is not empty.
 
-A person must accept these sets. They are definitions:
+A person must accept these sets. They are definitions. All but `result.W` are
+in groups, one for each context of the development (`Groups`):
 
 | A person must accept | Definition |
 |---|---|
@@ -29,11 +30,12 @@ The theorems are the results:
 
 | Theorem | What it says |
 |---|---|
-| `solves` | at each interpretation at which the trusted items are true, the solution solves the result |
-| `sound` | in each behavior at such an interpretation that satisfies the tool results and the platform: `W`, the introduced statements and the part of the specifications that is not implemented give `R` |
+| `solves` | where the trusted items are true, the solution solves the result |
+| `sound` | in models that agree and that satisfy the trusted items, the tool results and the platform: `W`, the introduced statements and the part of the specifications that is not implemented give `R` |
+| `sound_one` | the same for a development in one context, with one model |
 
-The trusted items are true or false at an interpretation. `consistent` is
-about one behavior, so it does not speak about them.
+The trusted items are true or false at an interpretation. `consistent` does
+not speak about them.
 -/
 
 open DarkCorners
@@ -41,12 +43,29 @@ open DarkCorners
 section
 variable {F : Signature → Type} [∀ S, Scope S (F S)] {Γ : Context F}
 
+/-- Each statement of each group is about the machine side: it reads no
+phenomenon that the environment controls and hides. It can read a phenomenon
+that the machine hides. `machines` has the machine in each context. -/
+def OnMachineSide {cs : List (Context F)} (machines : Groups (fun Γ => Finset Γ.diagram.Dom) cs)
+    (statements : Groups (fun Γ => Finset Γ.K) cs) : Prop :=
+  (Groups.map₂ (Z := fun Γ : Context F => Finset Γ.diagram.Dom × Finset Γ.K)
+      (fun _ m ks => (m, ks)) machines statements).All fun Γ g =>
+    ∀ k ∈ g.2, ∀ p ∈ (Scope.scope (Γ.stmts k) : PhenSet Γ.signature),
+      Γ.diagram.classOf g.1 p ∈ machineReads
+
+instance {cs : List (Context F)} (machines : Groups (fun Γ => Finset Γ.diagram.Dom) cs)
+    (statements : Groups (fun Γ => Finset Γ.K) cs) :
+    Decidable (OnMachineSide machines statements) := by
+  unfold OnMachineSide; infer_instance
+
 /-- A development of `result` with its solutions, its evidence, and the
-implementations of its specification. `T` is the type of the items that the
-evidence trusts. -/
-structure CompletedDevelopment (B : Signature → Type) [∀ S, Behavior S (B S)] [∀ S, Models (B S) (F S)]
-    (T : Type) [DecidableEq T] [Models (Interpretation Γ.signature (B Γ.signature)) T]
-    (J : Justification (Claim Γ)) [Justifies (B := Interpretation Γ.signature (B Γ.signature)) T J]
+implementations of its specification. `T Γ` is the type of the items that the
+evidence trusts in the context `Γ`. -/
+structure CompletedDevelopment (B : Signature → Type) [∀ S, Behavior S (B S)]
+    [∀ S, Models (B S) (F S)]
+    (T : Context F → Type) [∀ Γ, DecidableEq (T Γ)] [∀ Γ : Context F, Models (Γ.Interp B) (T Γ)]
+    (J : ∀ Γ : Context F, Justification (Claim Γ))
+    [∀ Γ : Context F, Justifies (B := Γ.Interp B) (T Γ) (J Γ)]
     (C : Type → Type) [Certificate C]
     (result : Problem Γ) where
   /-- The tree of problems and rules. -/
@@ -57,31 +76,32 @@ structure CompletedDevelopment (B : Signature → Type) [∀ S, Behavior S (B S)
   scope : development.ScopeOK solutions := by decide
   /-- Evidence for each obligation. -/
   evidence : development.Evidence J solutions
-  /-- `M, P ⊢ S`, each for a part of the specifications of the open
-  problems. -/
-  implementations : List (Implementation Γ C)
+  /-- `M, P ⊢ S`, each for a part of the specifications of the open problems.
+  The implementations of each context are at the position of the context. -/
+  implementations : Groups (fun Γ => List (Implementation Γ C)) development.contexts
   /-- Each platform statement, and each statement that a rule introduces, is
-  about the machine side: it reads no phenomenon that the environment
-  controls and hides. It can read a phenomenon that the machine hides. Lean
-  can decide it. -/
-  platformScope : ∀ k ∈ Implementation.platforms implementations ∪ development.introduced,
-      ∀ p ∈ (Scope.scope (Γ.stmts k) : PhenSet Γ.signature),
-        result.phenomenonClass p ∈ machineReads := by decide
-  /-- The end-to-end claim is not empty: a behavior satisfies the result of
-  each tool, the domain knowledge, the introduced statements, the platform,
+  about the machine side. Lean can decide it. -/
+  platformScope : OnMachineSide development.machines
+    (.map₂ (fun _ platform introduced => platform ∪ introduced)
+      (implementations.map fun _ => Implementation.platforms) development.introduced) := by decide
+  /-- The end-to-end claim is not empty: models that agree satisfy the result
+  of each tool, the domain knowledge, the introduced statements, the platform,
   and the part of the specifications that is not implemented. -/
-  consistent : ∃ m : Structure Γ.signature (B Γ.signature),
-    (∀ I ∈ implementations, Models.satisfies m I.result) ∧
-      Holds m Γ.stmts ((result.W ∪ development.introduced) ∪
-        (Implementation.platforms implementations ∪
-          (development.specification solutions \
-            Implementation.specifications implementations)))
+  consistent : ∃ M : ∀ Γ : Context F, Γ.Model B, development.Agrees M ∧
+    (implementations.All fun Γ Is => ∀ I ∈ Is, Models.satisfies (M Γ) I.result) ∧
+      Holds (M Γ) Γ.stmts result.W ∧
+        development.introduced.Holds M ∧
+          (implementations.map fun _ => Implementation.platforms).Holds M ∧
+            (Groups.map₂ (Z := fun Γ : Context F => Finset Γ.K)
+              (fun _ all given => all \ given) (development.specification solutions)
+              (implementations.map fun _ => Implementation.specifications)).Holds M
 
 namespace CompletedDevelopment
 
 variable {B : Signature → Type} [∀ S, Behavior S (B S)] [∀ S, Models (B S) (F S)]
-variable {T : Type} [DecidableEq T] [Models (Interpretation Γ.signature (B Γ.signature)) T]
-variable {J : Justification (Claim Γ)} [Justifies (B := Interpretation Γ.signature (B Γ.signature)) T J]
+variable {T : Context F → Type} [∀ Γ, DecidableEq (T Γ)] [∀ Γ : Context F, Models (Γ.Interp B) (T Γ)]
+variable {J : ∀ Γ : Context F, Justification (Claim Γ)}
+variable [∀ Γ : Context F, Justifies (B := Γ.Interp B) (T Γ) (J Γ)]
 variable {C : Type → Type} [Certificate C]
 variable {result : Problem Γ}
 
@@ -89,68 +109,147 @@ variable {result : Problem Γ}
 def solution (X : CompletedDevelopment B T J C result) : Solution Γ.K :=
   X.development.solution X.solutions
 
+/-- The contexts of the development. The first is the context of `result`. -/
+abbrev contexts (X : CompletedDevelopment B T J C result) : List (Context F) :=
+  X.development.contexts
+
 /-- The items that the evidence trusts. -/
-def trusted (X : CompletedDevelopment B T J C result) : Finset T :=
+def trusted (X : CompletedDevelopment B T J C result) :
+    Groups (fun Γ => Finset (T Γ)) X.contexts :=
   X.development.trusted T X.solutions X.evidence
 
 /-- The platform statements: what the tools assumed about what the programs
 run on. -/
-def platform (X : CompletedDevelopment B T J C result) : Finset Γ.K :=
-  Implementation.platforms X.implementations
+def platform (X : CompletedDevelopment B T J C result) :
+    Groups (fun Γ => Finset Γ.K) X.contexts :=
+  X.implementations.map fun _ => Implementation.platforms
 
 /-- The statements of the specification that an implementation gives. -/
-def implemented (X : CompletedDevelopment B T J C result) : Finset Γ.K :=
-  Implementation.specifications X.implementations
+def implemented (X : CompletedDevelopment B T J C result) :
+    Groups (fun Γ => Finset Γ.K) X.contexts :=
+  X.implementations.map fun _ => Implementation.specifications
 
 /-- The specifications of the open problems. The programs implement these.
 With no rule that changes the machine, they are the solution of `result`. -/
-def specification (X : CompletedDevelopment B T J C result) : Finset Γ.K :=
+def specification (X : CompletedDevelopment B T J C result) :
+    Groups (fun Γ => Finset Γ.K) X.contexts :=
   X.development.specification X.solutions
 
 /-- The statements that the rules introduce: what is known about the parts of
 the machine that a rule moved to the environment. -/
-def introduced (X : CompletedDevelopment B T J C result) : Finset Γ.K :=
+def introduced (X : CompletedDevelopment B T J C result) :
+    Groups (fun Γ => Finset Γ.K) X.contexts :=
   X.development.introduced
 
 /-- The statements of the specifications that no implementation gives. They
 stay a hypothesis of the end-to-end claim. -/
-def unimplemented (X : CompletedDevelopment B T J C result) : Finset Γ.K :=
-  X.specification \ X.implemented
+def unimplemented (X : CompletedDevelopment B T J C result) :
+    Groups (fun Γ => Finset Γ.K) X.contexts :=
+  .map₂ (fun _ all given => all \ given) X.specification X.implemented
 
 /-- The results of the tools that the implementations trust. -/
-def toolResults (X : CompletedDevelopment B T J C result) : List (ToolResult Γ C) :=
-  X.implementations.map Implementation.result
+def toolResults (X : CompletedDevelopment B T J C result) :
+    Groups (fun Γ => List (ToolResult Γ C)) X.contexts :=
+  X.implementations.map fun _ Is => Is.map Implementation.result
 
-/-- At each interpretation at which the trusted items are true, the solution
-solves the result. -/
-theorem solves (X : CompletedDevelopment B T J C result) (i : Interpretation Γ.signature (B Γ.signature))
-    (trust : ∀ t ∈ X.trusted, Models.satisfies i t) :
-    X.solution.SolvesAt result i :=
-  X.development.solves X.solutions X.scope i
-    (X.development.holds_of_evidence T X.solutions X.evidence i trust)
+/-- Where the trusted items are true, the solution solves the result. -/
+theorem solves (X : CompletedDevelopment B T J C result)
+    (I : ∀ Γ : Context F, Γ.Interp B)
+    (agree : X.development.InterpsAgree I)
+    (trust : X.trusted.All fun Γ ts => ∀ t ∈ ts, Models.satisfies (I Γ) t) :
+    X.solution.SolvesAt result (I Γ) :=
+  X.development.solves X.solutions X.scope I agree
+    (X.development.holds_of_evidence T X.solutions X.evidence I trust)
 
-/-- **The end-to-end claim.** At an interpretation at which the trusted items
-are true, in each behavior that satisfies the result of each tool and the
-platform: the domain knowledge, the introduced statements and the part of the
+/-- In each context, the results of the tools and the platform give the
+statements that the implementations implement. -/
+theorem implemented_holds (X : CompletedDevelopment B T J C result)
+    (M : ∀ Γ : Context F, Γ.Model B)
+    (tools : X.implementations.All fun Γ Is => ∀ I ∈ Is, Models.satisfies (M Γ) I.result)
+    (hM : X.platform.Holds M) : X.implemented.Holds M :=
+  Groups.all_map.mpr (Groups.All.and
+    (fun Γ Is h h' => Implementation.give Is (M Γ) h h') tools (Groups.all_map.mp hM))
+
+/-- The statements that are implemented and those that are not give the
+specifications. -/
+theorem specification_holds (X : CompletedDevelopment B T J C result)
+    (M : ∀ Γ : Context F, Γ.Model B)
+    (given : X.implemented.Holds M) (rest : X.unimplemented.Holds M) :
+    X.specification.Holds M :=
+  Groups.All.of_map₂ (fun Γ all given h h' k hk => by
+    by_cases hg : k ∈ given
+    · exact h k hg
+    · exact h' k (Finset.mem_sdiff.mpr ⟨hk, hg⟩)) given rest
+
+/-- **The end-to-end claim.** `M` has a model for each context, and they agree
+where the development goes from one context to another. If each model
+satisfies the trusted items, the results of the tools and the platform of its
+context: the domain knowledge, the introduced statements and the part of the
 specifications that is not implemented give the requirements. -/
-theorem sound (X : CompletedDevelopment B T J C result) (m : Structure Γ.signature (B Γ.signature))
-    (trust : ∀ t ∈ X.trusted, Models.satisfies m.interpretation t)
-    (tools : ∀ I ∈ X.implementations, Models.satisfies m I.result)
-    (hM : Holds m Γ.stmts X.platform)
-    (hW : Holds m Γ.stmts ((result.W ∪ X.introduced) ∪ X.unimplemented)) :
+theorem sound (X : CompletedDevelopment B T J C result)
+    (M : ∀ Γ : Context F, Γ.Model B)
+    (agree : X.development.Agrees M)
+    (trust : X.trusted.All fun Γ ts => ∀ t ∈ ts, Models.satisfies (M Γ).interpretation t)
+    (tools : X.implementations.All fun Γ Is => ∀ I ∈ Is, Models.satisfies (M Γ) I.result)
+    (hM : X.platform.Holds M)
+    (hW : Holds (M Γ) Γ.stmts result.W)
+    (hI : X.introduced.Holds M)
+    (hS : X.unimplemented.Holds M) :
+    Holds (M Γ) Γ.stmts result.R := by
+  have given : X.implemented.Holds M := X.implemented_holds M tools hM
+  have below : X.specification.Holds M := X.specification_holds M given hS
+  have holds := X.development.holds_of_evidence T X.solutions X.evidence _ trust
+  have hS := X.development.refines X.solutions X.scope M agree holds hW hI below
+  exact fun r hr => (X.solves _ agree.interps trust).2.1 r hr (M Γ).behavior
+    ((holds_union _ _ _ _).mpr ⟨hW, hS⟩)
+
+/-! ## Developments in one context -/
+
+/-- `consistent` for a development in one context (`one`), from one model. -/
+theorem consistent_one {D : Development B result} {s : D.Solutions}
+    {Is : Groups (fun Γ => List (Implementation Γ C)) D.contexts}
+    (one : D.contexts = [Γ])
+    (h : ∃ m : Γ.Model B, (∀ I ∈ Is.head, Models.satisfies m I.result) ∧
+      Holds m Γ.stmts ((result.W ∪ D.introduced.head) ∪
+        (Implementation.platforms Is.head ∪
+          ((D.specification s).head \ Implementation.specifications Is.head)))) :
+    ∃ M : ∀ Γ : Context F, Γ.Model B, D.Agrees M ∧
+      (Is.All fun Γ Is => ∀ I ∈ Is, Models.satisfies (M Γ) I.result) ∧
+        Holds (M Γ) Γ.stmts result.W ∧
+          D.introduced.Holds M ∧
+            (Is.map fun _ => Implementation.platforms).Holds M ∧
+              (Groups.map₂ (Z := fun Γ : Context F => Finset Γ.K)
+                (fun _ all given => all \ given) (D.specification s)
+                (Is.map fun _ => Implementation.specifications)).Holds M := by
+  obtain ⟨m, tools, holds⟩ := h
+  have one := (List.cons.inj one).2
+  simp only [holds_union] at holds
+  refine ⟨m.everywhere, D.agrees_of_one _ one, ?_, ?_, ?_, ?_, ?_⟩
+  · exact Groups.all_of_head one _ (by rw [m.everywhere_self]; exact tools)
+  · rw [m.everywhere_self]; exact holds.1.1
+  · exact Groups.all_of_head one _ (by rw [m.everywhere_self]; exact holds.1.2)
+  · exact Groups.all_of_head one _ (by rw [m.everywhere_self]; exact holds.2.1)
+  · exact Groups.all_of_head one _ (by rw [m.everywhere_self]; exact holds.2.2)
+
+/-- **The end-to-end claim for a development in one context** (`one`). It is
+about one model. The sets are those of the one group. -/
+theorem sound_one (X : CompletedDevelopment B T J C result) (one : X.contexts = [Γ])
+    (m : Γ.Model B)
+    (trust : ∀ t ∈ X.trusted.head, Models.satisfies m.interpretation t)
+    (tools : ∀ I ∈ X.implementations.head, Models.satisfies m I.result)
+    (hM : Holds m Γ.stmts X.platform.head)
+    (hW : Holds m Γ.stmts ((result.W ∪ X.introduced.head) ∪ X.unimplemented.head)) :
     Holds m Γ.stmts result.R := by
-  rw [holds_union] at hW
-  have given : Holds m Γ.stmts X.implemented := Implementation.give X.implementations m tools hM
-  have below : Holds m Γ.stmts X.specification := fun k hk => by
-    by_cases h : k ∈ X.implemented
-    · exact given k h
-    · exact hW.2 k (Finset.mem_sdiff.mpr ⟨hk, h⟩)
-  have hS : Holds m Γ.stmts X.solution.S :=
-    X.development.refines X.solutions X.scope m.interpretation
-      (X.development.holds_of_evidence T X.solutions X.evidence m.interpretation trust)
-      m.behavior hW.1 below
-  exact fun r hr => (X.solves m.interpretation trust).2.1 r hr m.behavior
-    ((holds_union _ _ _ _).mpr ⟨hW.1.mono Finset.subset_union_left, hS⟩)
+  have one := (List.cons.inj one).2
+  simp only [holds_union] at hW
+  have := X.sound m.everywhere (X.development.agrees_of_one _ one)
+    (Groups.all_of_head one _ (by rw [m.everywhere_self]; exact trust))
+    (Groups.all_of_head one _ (by rw [m.everywhere_self]; exact tools))
+    (Groups.all_of_head one _ (by rw [m.everywhere_self]; exact hM))
+    (by rw [m.everywhere_self]; exact hW.1.1)
+    (Groups.all_of_head one _ (by rw [m.everywhere_self]; exact hW.1.2))
+    (Groups.all_of_head one _ (by rw [m.everywhere_self]; exact hW.2))
+  rwa [m.everywhere_self] at this
 
 end CompletedDevelopment
 

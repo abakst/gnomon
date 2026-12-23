@@ -4,124 +4,197 @@ import DarkCorners.Problems.Development
 /-!
 # Soundness
 
-A claim is true or false at an interpretation of the informal statements.
+A claim is true or false at an interpretation of the informal statements of
+its context. A development can have more than one context, so the theorems are
+about an interpretation `I Γ`, or a model `M Γ`, for each context `Γ`. They
+agree along each link of the tree.
 
-- `Development.solves`: if each obligation is true at `i`, the solution of the
-  development solves its problem at `i`.
-- `Development.refines`: if each obligation is true at `i`, the
-  specifications of the open problems give the specification of the problem.
-- `Development.holds_of_evidence`: at each interpretation at which the trusted
-  items are true, each obligation is true.
+- `Development.solves`: if each obligation is true, the solution of the
+  development solves its problem.
+- `Development.refines`: if each obligation is true, the specifications of the
+  open problems give the specification of the problem.
+- `Development.holds_of_evidence`: where the trusted items are true, each
+  obligation is true.
 -/
 
 open DarkCorners
 
 section
 variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)]
-variable [∀ S, Models (B S) (F S)] {Γ : Context F}
+variable [∀ S, Models (B S) (F S)]
 
 /-- Lean can decide if a solution is in the scope of a problem. -/
-def Solution.decideScope (P : Problem Γ) (S : Solution Γ.K) : Decidable (S.ScopeOK P) :=
+def Solution.decideScope {Γ : Context F} (P : Problem Γ) (S : Solution Γ.K) :
+    Decidable (S.ScopeOK P) :=
   inferInstance
 
-/-- Lean can decide if each solution is in the scope of its open problem. -/
-def Development.decideScope {P : Problem Γ} :
-    (D : Development B P) -> (s : D.Solutions) -> Decidable (D.ScopeOK s)
-  | .leaf P _, s => Solution.decideScope P s
-  | .apply _ subs, s =>
-    @Nat.decidableForallFin _ _ fun j => (subs j).decideScope (s j)
+namespace Development
 
-instance {P : Problem Γ} (D : Development B P) (s : D.Solutions) : Decidable (D.ScopeOK s) :=
+/-- Lean can decide if each solution is in the scope of its open problem, and
+if each rule accepts the solutions of its subproblems. -/
+def decideScope : {Γ : Context F} → {P : Problem Γ} → (D : Development B P) →
+    (s : D.Solutions) → Decidable (D.ScopeOK s)
+  | _, _, .leaf P _, s => Solution.decideScope P s
+  | _, _, .apply r subs, s =>
+    let _ := r.decideAccepts fun j => (subs j).solution (s j)
+    let _ := @Nat.decidableForallFin _ _ fun j => (subs j).decideScope (s j)
+    inferInstanceAs (Decidable (_ ∧ _))
+
+instance {Γ : Context F} {P : Problem Γ} (D : Development B P) (s : D.Solutions) :
+    Decidable (D.ScopeOK s) :=
   D.decideScope s
 
-/-- If the solutions are in scope and each obligation is true at `i`, the
-solution of a development solves its problem at `i`. -/
-theorem Development.solves
+/-! ## Sets of the nodes and groups -/
 
-  {P : Problem Γ}
+section
+variable {Y : Context F → Type}
+
+/-- `q` is true for each element of the set of each node. -/
+def Sets.All (q : ∀ Γ, Y Γ → Prop) :
+    {Γ : Context F} → {P : Problem Γ} → (D : Development B P) → D.Sets Y → Prop
+  | Γ, _, .leaf _ _, s => ∀ y ∈ (show Finset (Y Γ) from s), q Γ y
+  | Γ, _, .apply r subs, s => (∀ y ∈ s.1, q Γ y) ∧
+      ∀ j, (∀ y ∈ (s.2 j).1, q (r.link j).context y) ∧ Sets.All q (subs j) (s.2 j).2
+
+omit [∀ S, Models (B S) (F S)] in
+theorem _root_.Link.all_of_groups {Γ : Context F} {cs : List (Context F)} (q : ∀ Γ, Y Γ → Prop)
+    (l : Link B Γ) (s : Finset (Y l.context)) (g : Groups (fun Γ => Finset (Y Γ)) cs)
+    (first : ∀ y ∈ l.pull s, q Γ y)
+    (others : (l.groups (Z := fun Γ => Finset (Y Γ)) s g).All fun Γ s => ∀ y ∈ s, q Γ y) :
+    (∀ y ∈ s, q l.context y) ∧ g.All fun Γ s => ∀ y ∈ s, q Γ y := by
+  cases l with
+  | same => exact ⟨first, others⟩
+  | «to» => exact others
+
+variable [∀ Γ, DecidableEq (Y Γ)]
+
+/-- What is true for each group is true at each node. -/
+theorem Sets.all_of_groups (q : ∀ Γ, Y Γ → Prop) {Γ : Context F} {P : Problem Γ}
+    (D : Development B P) : ∀ s : D.Sets Y,
+      (Sets.groups D s).All (fun Γ s => ∀ y ∈ s, q Γ y) → Sets.All q D s := by
+  induction D with
+  | leaf P _ => exact fun _ h => h.1
+  | apply r subs ih =>
+    intro s h
+    refine ⟨fun y hy => h.1 y (Finset.mem_union_left _ hy), fun j => ?_⟩
+    have := (r.link j).all_of_groups q _ _
+      (fun y hy => h.1 y (Finset.mem_union_right _ (mem_unionOver (List.mem_finRange j) hy)))
+      (Groups.all_flatMap h.2 j (List.mem_finRange j))
+    exact ⟨fun y hy => this.1 y (Finset.mem_union_left _ hy),
+      ih j _ ⟨fun y hy => this.1 y (Finset.mem_union_right _ hy), this.2⟩⟩
+
+end
+
+/-- If each link is `same`, the models agree along each link. -/
+theorem agrees_of_one {Γ : Context F} {P : Problem Γ} (D : Development B P)
+    (M : ∀ Γ : Context F, Γ.Model B) : D.otherContexts = [] → D.Agrees M := by
+  induction D with
+  | leaf P _ => exact fun _ => trivial
+  | apply r subs ih =>
+    intro h j
+    have hj := List.flatMap_eq_nil_iff.mp h j (List.mem_finRange j)
+    suffices ∀ (l : Link B _) (cs : List (Context F)), l.contexts cs = [] →
+        (l.interp (M _).interpretation (M l.context).interpretation ∧
+          l.behavior (M _).behavior (M l.context).behavior) ∧ cs = [] from
+      ⟨(this _ _ hj).1, ih j (this _ _ hj).2⟩
+    intro l cs hl
+    cases l with
+    | same => exact ⟨⟨rfl, rfl⟩, hl⟩
+    | «to» => cases hl
+
+/-- If models agree, their interpretations agree. -/
+theorem Agrees.interps {Γ : Context F} {P : Problem Γ} {D : Development B P}
+    {M : ∀ Γ : Context F, Γ.Model B} :
+    D.Agrees M → D.InterpsAgree fun Γ => (M Γ).interpretation := by
+  induction D with
+  | leaf P _ => exact id
+  | apply r subs ih => exact fun h j => ⟨(h j).1.1, ih j (h j).2⟩
+
+/-! ## The theorems -/
+
+/-- If the solutions are in scope and each obligation is true, the solution of
+a development solves its problem. -/
+theorem solves
+
+  {Γ : Context F} {P : Problem Γ}
   (D : Development B P)
   (s : D.Solutions)
   (scope : D.ScopeOK s)
-  (i : Interpretation Γ.signature (B Γ.signature))
-  (holds : D.Holds s i):
+  (I : ∀ Γ : Context F, Γ.Interp B)
+  (agree : D.InterpsAgree I)
+  (holds : D.Holds I s):
   -- ---------------------------
-  (D.solution s).SolvesAt P i
+  (D.solution s).SolvesAt P (I Γ)
 
 := by induction D with
       | leaf P _ =>
         exact ⟨scope, holds (.adequate P s) (by simp [Claim.ofLeaf]),
           holds (.realizable P s) (by simp [Claim.ofLeaf])⟩
       | apply r subs ih =>
-        exact r.solvesAt i _ holds.1 fun j => ih j (s j) (scope j) (holds.2 j)
+        exact r.solvesAt _ (fun j => I (r.link j).context) _ (fun j => (agree j).1) scope.1
+          holds.1 (fun j => (holds.2 j).1)
+          fun j => ih j (s j) (scope.2 j) (agree j).2 (holds.2 j).2
 
-/-- If each obligation is true at `i`: in each behavior, the domain knowledge
-of the problem and the introduced statements, with the specifications of the
-open problems, give the specification of the problem. -/
-theorem Development.refines
+/-- If each obligation is true: the domain knowledge of the problem and the
+introduced statements, with the specifications of the open problems, give the
+specification of the problem. -/
+theorem refines
 
-  {P : Problem Γ}
+  {Γ : Context F} {P : Problem Γ}
   (D : Development B P)
   (s : D.Solutions)
   (scope : D.ScopeOK s)
-  (i : Interpretation Γ.signature (B Γ.signature))
-  (holds : D.Holds s i)
-  (b : B Γ.signature)
-  (hW : _root_.Holds (⟨i, b⟩ : Structure Γ.signature (B Γ.signature)) Γ.stmts (P.W ∪ D.introduced))
-  (hS : _root_.Holds (⟨i, b⟩ : Structure Γ.signature (B Γ.signature)) Γ.stmts (D.specification s)) :
+  (M : ∀ Γ : Context F, Γ.Model B)
+  (agree : D.Agrees M)
+  (holds : D.Holds (fun Γ => (M Γ).interpretation) s)
+  (hW : _root_.Holds (M Γ) Γ.stmts P.W)
+  (hI : D.introduced.Holds M)
+  (hS : (D.specification s).Holds M) :
   -- ---------------------------
-  _root_.Holds (⟨i, b⟩ : Structure Γ.signature (B Γ.signature)) Γ.stmts (D.solution s).S
+  _root_.Holds (M Γ) Γ.stmts (D.solution s).S
 
-:= by induction D with
-      | leaf P _ => exact hS
-      | apply r subs ih =>
-        simp only [Development.introduced] at hW
-        simp only [Development.specification] at hS
-        have hG : _root_.Holds (⟨i, b⟩ : Structure Γ.signature (B Γ.signature)) Γ.stmts
-            (r.goal.W ∪ r.introduced) := hW.mono fun k hk => by
-          rcases Finset.mem_union.mp hk with h | h
-          · exact Finset.mem_union_left _ h
-          · exact Finset.mem_union_right _ (Finset.mem_union_left _ h)
-        have below := r.knows i _ holds.1 b hG
-        exact r.refines i _ holds.1
-          (fun j => (subs j).solves (s j) (scope j) i (holds.2 j)) b hG fun j =>
-            ih j (s j) (scope j) (holds.2 j)
-              ((holds_union _ _ _ _).mpr ⟨below j, hW.mono fun k hk =>
-                Finset.mem_union_right _ (Finset.mem_union_right _
-                  (mem_unionOver (List.mem_finRange j) hk))⟩)
-              (hS.mono fun k hk => mem_unionOver (List.mem_finRange j) hk)
+:= by
+  replace hI := Sets.all_of_groups (fun Γ k => Models.satisfies (M Γ) (Γ.stmts k)) D _ hI
+  replace hS := Sets.all_of_groups (fun Γ k => Models.satisfies (M Γ) (Γ.stmts k)) D _ hS
+  induction D with
+  | leaf P _ => exact hS
+  | apply r subs ih =>
+    have hG := (holds_union _ _ _ _).mpr ⟨hW, hI.1⟩
+    have interps := fun j => (agree j).1.1
+    have behaviors := fun j => (agree j).1.2
+    have below := r.knows _ (fun j => M (r.link j).context) _ interps behaviors
+      holds.1 (fun j => (holds.2 j).1) hG fun j => (hI.2 j).1
+    exact r.refines _ (fun j => M (r.link j).context) _ interps behaviors scope.1
+      holds.1 (fun j => (holds.2 j).1)
+      (fun j => (subs j).solves (s j) (scope.2 j) _ (Agrees.interps (agree j).2) (holds.2 j).2)
+      hG (fun j => (hI.2 j).1)
+      fun j => ih j (s j) (scope.2 j) (agree j).2 (holds.2 j).2 (below j) (hI.2 j).2 (hS.2 j).2
 
-variable (T : Type) [DecidableEq T] [Models (Interpretation Γ.signature (B Γ.signature)) T]
-variable {J : Justification (Claim Γ)} [Justifies (B := Interpretation Γ.signature (B Γ.signature)) T J]
+variable (T : Context F → Type) [∀ Γ, DecidableEq (T Γ)] [∀ Γ : Context F, Models (Γ.Interp B) (T Γ)]
+variable {J : ∀ Γ : Context F, Justification (Claim Γ)}
+variable [∀ Γ : Context F, Justifies (B := Γ.Interp B) (T Γ) (J Γ)]
 
-/-- At each interpretation at which the trusted items are true, each
-obligation of a development is true. -/
-theorem Development.holds_of_evidence
+/-- Where the trusted items are true, each obligation of a development is
+true. -/
+theorem holds_of_evidence
 
-  {P : Problem Γ}
+  {Γ : Context F} {P : Problem Γ}
   (D : Development B P)
   (s : D.Solutions)
   (e : D.Evidence J s)
-  (i : Interpretation Γ.signature (B Γ.signature))
-  (trust : ∀ t ∈ D.trusted T s e, Models.satisfies i t):
+  (I : ∀ Γ : Context F, Γ.Interp B)
+  (trust : (D.trusted T s e).All fun Γ ts => ∀ t ∈ ts, Models.satisfies (I Γ) t):
   -- ---------------------------
-  D.Holds s i
+  D.Holds I s
 
-:= by induction D with
-      | leaf P _ => exact _root_.Evidence.sound T e i trust
-      | apply r subs ih =>
-        exact ⟨_root_.Evidence.sound T e.1 i fun t ht => trust t (Finset.mem_union_left _ ht),
-          fun j => ih j (s j) (e.2 j) fun t ht => trust t (Finset.mem_union_right _
-            (mem_unionOver (List.mem_finRange j) ht))⟩
+:= by
+  replace trust := Sets.all_of_groups (fun Γ t => Models.satisfies (I Γ) t) D _ trust
+  induction D with
+  | leaf P _ => exact _root_.Evidence.sound (T _) e _ trust
+  | apply r subs ih =>
+    exact ⟨_root_.Evidence.sound (T _) e.1 _ trust.1, fun j =>
+      ⟨_root_.Evidence.sound (T _) (e.2 j).1 _ (trust.2 j).1, ih j (s j) (e.2 j).2 (trust.2 j).2⟩⟩
 
-/-! ## What the evidence of a leaf trusts -/
-
-theorem Development.trusted_leaf (P : Problem Γ) (nonvacuous : P.NonVacuous (B := B Γ.signature))
-    (S : Solution Γ.K) (adequate : J (.adequate P S))
-    (realizable : J (.realizable P S)) :
-    (Development.leaf P nonvacuous).trusted T S
-        (Development.Evidence.leaf adequate realizable) =
-      Justifies.trusted (B := Interpretation Γ.signature (B Γ.signature)) (T := T) adequate ∪
-        Justifies.trusted (B := Interpretation Γ.signature (B Γ.signature)) (T := T) realizable := by
-  simp [Development.trusted, Development.Evidence.leaf, Evidence.trusted]
+end Development
 
 end

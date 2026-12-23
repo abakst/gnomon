@@ -669,13 +669,13 @@ abbrev Trust : Type := ToolResult ctx Cert
 
 /-- The evidence for a claim: a proof in Lean at each interpretation of the
 informal statements. -/
-abbrev J : Justification (Claim ctx) :=
-  fun c => ByProof (Interpretation Sig (Trace Sig)) c
+abbrev J (Γ : Context Ltl) : Justification (Claim Γ) :=
+  fun c => ByProof (Γ.Interp Trace) c
 
 /-- The evidence for a claim of a development that starts from the informal statements:
 a proof in Lean, or a text. A reading of a sentence has a text only. -/
-abbrev JInformal : Justification (Claim ctx) :=
-  fun c => ByProof (Interpretation Sig (Trace Sig)) c ⊕ ByText c
+abbrev JInformal (Γ : Context Ltl) : Justification (Claim Γ) :=
+  fun c => ByProof (Γ.Interp Trace) c ⊕ ByText c
 
 /-- The requirements of the mission as sentences, each with its reading. -/
 abbrev missionReadings : List (K × K) :=

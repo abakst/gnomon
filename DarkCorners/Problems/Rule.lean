@@ -83,29 +83,124 @@ end
 variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)]
 variable [∀ S, Models (B S) (F S)] {Γ : Context F}
 
+/-! ## Rules -/
+
+/-- Where a subproblem of a rule is: in the context of the goal, or in another
+context. -/
+inductive Link (B : Signature → Type) [∀ S, Behavior S (B S)] (Γ : Context F) : Type 1 where
+  /-- The subproblem is in the context of the goal. -/
+  | same
+  /-- The subproblem is in the context `Γ'`. The link says when two
+  interpretations agree, when two behaviors agree, and which domains of `Γ'`
+  a machine of `Γ` is. -/
+  | to (Γ' : Context F)
+      (interp : Γ.Interp B → Γ'.Interp B → Prop)
+      (behavior : B Γ.signature → B Γ'.signature → Prop)
+      (machine : Finset Γ.diagram.Dom → Finset Γ'.diagram.Dom)
+
+namespace Link
+
+/-- The context of the subproblem. -/
+@[reducible] def context : Link B Γ → Context F
+  | .same => Γ
+  | .to Γ' _ _ _ => Γ'
+
+/-- The interpretations of the two contexts agree. In one context they are
+equal. -/
+def interp : (l : Link B Γ) → Γ.Interp B → l.context.Interp B → Prop
+  | .same, i, i' => i' = i
+  | .to _ r _ _, i, i' => r i i'
+
+/-- The behaviors of the two contexts agree. In one context they are equal. -/
+def behavior : (l : Link B Γ) → B Γ.signature → B l.context.signature → Prop
+  | .same, b, b' => b' = b
+  | .to _ _ r _, b, b' => r b b'
+
+end Link
+
 variable (B Γ) in
 /-- A rule changes a problem (the goal) into subproblems. It gives a function
 that makes a solution of the goal from solutions of the subproblems.
 
-A rule has obligations: claims about the solutions of the subproblems. A claim
-is true or false at an interpretation of the informal statements. Each use of
-the rule must give evidence for each obligation.
+A subproblem can be in another context than the goal (`link`).
 
-`solvesAt` is at one interpretation `i`: if the obligations are true at `i`
-and each solution solves its subproblem at `i`, then the combined solution
-solves the goal at `i`.
+A rule has obligations: claims about the solutions of the subproblems. A claim
+is true or false at an interpretation of the informal statements.
+`obligations` are in the context of the goal, and `below j` are in the context
+of the subproblem `j`. Each use of the rule must give evidence for each
+obligation.
+
+A rule can refuse solutions (`accepts`). Lean decides it.
+
+`solvesAt` is at one interpretation for each context: if the interpretations
+agree, the obligations are true, and each solution solves its subproblem, then
+the combined solution solves the goal.
 
 The specification of the goal can be different from the specifications of the
-subproblems. The last three fields connect them, for the end-to-end claim:
+subproblems. The other fields connect them, for the end-to-end claim:
 
 - `introduced`: statements that the rule adds for its subproblems, and that
   are not domain knowledge of the goal. They are about the machine of the
-  goal;
+  goal. `introducedBelow j` are those in the context of the subproblem `j`;
 - `knows`: the domain knowledge of the goal and the introduced statements
   give the domain knowledge of each subproblem;
 - `refines`: with these, the specifications of the subproblems give the
-  specification of the goal. -/
+  specification of the goal.
+
+If all problems of a rule are in one context, use `LocalRule` and
+`Rule.within`. -/
 structure Rule where
+  /-- The name of the reasoning step, for example "formalize". -/
+  name : String
+  goal : Problem Γ
+  arity : Nat
+  link : Fin arity → Link B Γ
+  subproblem : ∀ j, Problem (link j).context
+  combine : (∀ j, Solution (link j).context.K) → Solution Γ.K
+  accepts : (∀ j, Solution (link j).context.K) → Prop := fun _ => True
+  decideAccepts : ∀ S, Decidable (accepts S) := by exact fun _ => .isTrue trivial
+  obligations : (∀ j, Solution (link j).context.K) → List (Claim Γ)
+  below : (∀ j, Solution (link j).context.K) → ∀ j, List (Claim (link j).context) :=
+    fun _ _ => []
+  introduced : Finset Γ.K
+  introducedBelow : ∀ j, Finset (link j).context.K := fun _ => ∅
+  solvesAt :
+    ∀ (i : Γ.Interp B) (i' : ∀ j, (link j).context.Interp B)
+      (S : ∀ j, Solution (link j).context.K),
+      (∀ j, (link j).interp i (i' j)) ->
+      accepts S ->
+      (∀ o ∈ obligations S, Models.satisfies i o) ->
+      (∀ j, ∀ o ∈ below S j, Models.satisfies (i' j) o) ->
+      (∀ j, (S j).SolvesAt (subproblem j) (i' j)) ->
+      (combine S).SolvesAt goal i
+  knows :
+    ∀ (m : Γ.Model B) (m' : ∀ j, (link j).context.Model B)
+      (S : ∀ j, Solution (link j).context.K),
+      (∀ j, (link j).interp m.interpretation (m' j).interpretation) ->
+      (∀ j, (link j).behavior m.behavior (m' j).behavior) ->
+      (∀ o ∈ obligations S, Models.satisfies m.interpretation o) ->
+      (∀ j, ∀ o ∈ below S j, Models.satisfies (m' j).interpretation o) ->
+      Holds m Γ.stmts (goal.W ∪ introduced) ->
+      (∀ j, Holds (m' j) (link j).context.stmts (introducedBelow j)) ->
+        ∀ j, Holds (m' j) (link j).context.stmts (subproblem j).W
+  refines :
+    ∀ (m : Γ.Model B) (m' : ∀ j, (link j).context.Model B)
+      (S : ∀ j, Solution (link j).context.K),
+      (∀ j, (link j).interp m.interpretation (m' j).interpretation) ->
+      (∀ j, (link j).behavior m.behavior (m' j).behavior) ->
+      accepts S ->
+      (∀ o ∈ obligations S, Models.satisfies m.interpretation o) ->
+      (∀ j, ∀ o ∈ below S j, Models.satisfies (m' j).interpretation o) ->
+      (∀ j, (S j).SolvesAt (subproblem j) (m' j).interpretation) ->
+      Holds m Γ.stmts (goal.W ∪ introduced) ->
+      (∀ j, Holds (m' j) (link j).context.stmts (introducedBelow j)) ->
+      (∀ j, Holds (m' j) (link j).context.stmts (S j).S) ->
+        Holds m Γ.stmts (combine S).S
+
+variable (B Γ) in
+/-- The data of a rule with all its problems in one context. See `Rule` for
+the fields. `Rule.within` makes the rule. -/
+structure LocalRule where
   /-- The name of the reasoning step, for example "formalize". -/
   name : String
   goal : Problem Γ
@@ -133,6 +228,30 @@ structure Rule where
         Holds (⟨i, b⟩ : Structure Γ.signature (B Γ.signature)) Γ.stmts (goal.W ∪ introduced) ->
         (∀ j, Holds (⟨i, b⟩ : Structure Γ.signature (B Γ.signature)) Γ.stmts (S j).S) ->
           Holds (⟨i, b⟩ : Structure Γ.signature (B Γ.signature)) Γ.stmts (combine S).S
+
+/-- A rule with all its problems in one context. -/
+def Rule.within (r : LocalRule B Γ) : Rule B Γ where
+  name := r.name
+  goal := r.goal
+  arity := r.arity
+  link := fun _ => .same
+  subproblem := r.subproblem
+  combine := r.combine
+  obligations := r.obligations
+  introduced := r.introduced
+  solvesAt := fun i i' S hi _ ho _ h => by
+    obtain rfl : i' = fun _ => i := funext hi
+    exact r.solvesAt i S ho h
+  knows := fun m m' S hi hb ho _ hW _ => by
+    obtain rfl : m' = fun _ => m := funext fun j => by
+      have h₁ := hi j; have h₂ := hb j
+      cases h : m' j; rw [h] at h₁ h₂; cases h₁; cases h₂; rfl
+    exact r.knows m.interpretation S ho m.behavior hW
+  refines := fun m m' S hi hb _ ho _ hs hW _ hS => by
+    obtain rfl : m' = fun _ => m := funext fun j => by
+      have h₁ := hi j; have h₂ := hb j
+      cases h : m' j; rw [h] at h₁ h₂; cases h₁; cases h₂; rfl
+    exact r.refines m.interpretation S ho hs m.behavior hW hS
 
 /-! ## Narrow -/
 
@@ -237,7 +356,7 @@ def Rule.narrow [DependsOnScope Γ.signature (B Γ.signature) (F Γ.signature)]
     (W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ.stmts k) : PhenSet Γ.signature),
       Γ.diagram.classOf (G.machine \ removed) p ∈ envReads := by decide)
     (visible : G.envVisible ⊆ (G.narrow D removed name W scope W_scope).envVisible := by decide) :
-    Rule B Γ where
+    Rule B Γ := .within {
   name := "narrow"
   goal := G
   arity := 1
@@ -259,7 +378,7 @@ def Rule.narrow [DependsOnScope Γ.signature (B Γ.signature) (F Γ.signature)]
       ⟨h.mono fun k hk => by
         by_cases hG : k ∈ G.W
         · exact Finset.mem_union_left _ hG
-        · exact Finset.mem_union_right _ (Finset.mem_sdiff.mpr ⟨hk, hG⟩), hS 0⟩)
+        · exact Finset.mem_union_right _ (Finset.mem_sdiff.mpr ⟨hk, hG⟩), hS 0⟩) }
 
 /-! ## Formalize -/
 
@@ -327,7 +446,7 @@ def Rule.formalize (H L : Problem Γ) (W R : List (Γ.K × Γ.K))
     (toldR : H.R = (R.map Prod.fst).toFinset := by decide)
     (readR : L.R = (R.map Prod.snd).toFinset := by decide)
     (can : ∀ p ∈ W ++ R, Rule.CanRead Γ p := by decide) :
-    Rule B Γ where
+    Rule B Γ := .within {
   name := "formalize"
   goal := H
   arity := 1
@@ -386,4 +505,4 @@ def Rule.formalize (H L : Problem Γ) (W R : List (Γ.K × Γ.K))
     rw [readW, holds_map_toFinset]
     exact fun p hp =>
       (Rule.readings_same H (W ++ R) can i side p (List.mem_append_left _ hp) b).mp (hH p hp)
-  refines := fun _ _ _ _ _ _ h => h 0
+  refines := fun _ _ _ _ _ _ h => h 0 }

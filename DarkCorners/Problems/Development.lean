@@ -1,18 +1,25 @@
 import DarkCorners.Core
 import DarkCorners.Problems.Rule
+import DarkCorners.Problems.Groups
 
 /-!
 # Developments
 
 A development is a tree of problems and rules. It has no solution and no
-evidence. A leaf is an open problem: a problem that a solution must solve.
+evidence. A leaf is an open problem: a problem that a solution must solve. The
+problems of a tree can be in more than one context: a rule says where its
+subproblems are (`Rule.link`).
 
 From a development `D`, these are definitions:
 
 - `D.Solutions`: a solution for each leaf;
 - `D.solution s`: the solution of the problem of `D`, from the solutions `s`;
-- `D.Holds s i`: each obligation is true at the interpretation `i`;
-- `D.Evidence J s`: evidence for each obligation.
+- `D.Holds I s`: each obligation is true at the interpretation `I Γ` of its
+  context `Γ`;
+- `D.Evidence J s`: evidence for each obligation;
+- `D.contexts`: the contexts of the tree. The introduced statements, the
+  specifications and the trusted items are in groups, one for each of these
+  contexts (`Groups`).
 
 `DarkCorners.Evidence.Completed` puts a development together with its
 solutions and its evidence.
@@ -85,16 +92,20 @@ theorem mem_unionOver {ι T : Type} [DecidableEq T] {l : List ι} {f : ι -> Fin
 
 section
 variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)]
-variable [∀ S, Models (B S) (F S)] {Γ : Context F}
+variable [∀ S, Models (B S) (F S)]
 
 variable (B) in
-/-- A development of the problem `P`, over behaviors of the type `B`. -/
-inductive Development : Problem Γ -> Type where
+/-- A development of the problem `P`, over behaviors of the family `B`. -/
+inductive Development : {Γ : Context F} → Problem Γ → Type 1 where
   /-- An open problem. It is not vacuous: `W` alone does not give `R`. -/
-  | leaf (P : Problem Γ) (nonvacuous : P.NonVacuous (B := B Γ.signature)) : Development P
+  | leaf {Γ : Context F} (P : Problem Γ) (nonvacuous : P.NonVacuous (B := B Γ.signature)) :
+      Development P
   /-- One use of a rule, with a development for each subproblem. -/
-  | apply (r : Rule B Γ)
-      (subs : ∀ j, Development (r.subproblem j)) : Development r.goal
+  | apply {Γ : Context F} (r : Rule B Γ) (subs : ∀ j, Development (r.subproblem j)) :
+      Development r.goal
+
+section
+variable {Γ : Context F}
 
 /-- `G` with the specification `D`, and a development of `G` with a smaller
 machine. Lean finds the removed domains, the name and the domain knowledge of
@@ -123,74 +134,210 @@ def Development.formalize (H L : Problem Γ) (W R : List (Γ.K × Γ.K))
     Development B H :=
   .apply (Rule.formalize H L W R machine toldW readW toldR readR can) (fun _ => D)
 
-/-- The open problems of a development. -/
-def Development.leaves {P : Problem Γ} : Development B P -> List (Problem Γ)
-  | .leaf P _ => [P]
-  | .apply r subs => (List.finRange r.arity).flatMap fun j => (subs j).leaves
+end
+
+namespace Development
+
+/-- The open problems of a development, each with its context. -/
+def leaves : {Γ : Context F} → {P : Problem Γ} → Development B P → List (Σ Γ : Context F, Problem Γ)
+  | Γ, _, .leaf P _ => [⟨Γ, P⟩]
+  | _, _, .apply r subs => (List.finRange r.arity).flatMap fun j => (subs j).leaves
 
 /-- A solution for each open problem of a development. -/
-def Development.Solutions {P : Problem Γ} : Development B P -> Type
-  | .leaf _ _ => Solution Γ.K
-  | .apply r subs => ∀ j : Fin r.arity, (subs j).Solutions
+def Solutions : {Γ : Context F} → {P : Problem Γ} → Development B P → Type
+  | Γ, _, .leaf _ _ => Solution Γ.K
+  | _, _, .apply r subs => ∀ j : Fin r.arity, (subs j).Solutions
 
 /-- The solution of the problem of a development: each rule combines the
 solutions of its subproblems. -/
-def Development.solution {P : Problem Γ} : (D : Development B P) -> D.Solutions -> Solution Γ.K
-  | .leaf _ _, s => s
-  | .apply r subs, s => r.combine fun j => (subs j).solution (s j)
+def solution : {Γ : Context F} → {P : Problem Γ} → (D : Development B P) → D.Solutions →
+    Solution Γ.K
+  | _, _, .leaf _ _, s => s
+  | _, _, .apply r subs, s => r.combine fun j => (subs j).solution (s j)
 
-/-- The specifications of the open problems of a development. The programs
-implement these. -/
-def Development.specification {P : Problem Γ} :
-    (D : Development B P) -> D.Solutions -> Finset Γ.K
-  | .leaf _ _, s => s.S
-  | .apply r subs, s =>
-    unionOver (List.finRange r.arity) fun j => (subs j).specification (s j)
+/-- Each solution is in the scope of its open problem, and each rule accepts
+the solutions of its subproblems. Lean can decide it. -/
+def ScopeOK : {Γ : Context F} → {P : Problem Γ} → (D : Development B P) → D.Solutions → Prop
+  | _, _, .leaf P _, s => Solution.ScopeOK P s
+  | _, _, .apply r subs, s =>
+    r.accepts (fun j => (subs j).solution (s j)) ∧ ∀ j, (subs j).ScopeOK (s j)
 
-/-- The statements that the rules of a development introduce: what is known
-about the parts of the machine that a rule moved to the environment. -/
-def Development.introduced {P : Problem Γ} : Development B P -> Finset Γ.K
-  | .leaf _ _ => ∅
-  | .apply r subs =>
-    r.introduced ∪ unionOver (List.finRange r.arity) fun j => (subs j).introduced
+/-! ### The contexts of a development, and its sets
 
-/-- Each solution is in the scope of its open problem. Lean can decide it. -/
-def Development.ScopeOK {P : Problem Γ} : (D : Development B P) -> D.Solutions -> Prop
-  | .leaf P _, s => Solution.ScopeOK P s
-  | .apply _ subs, s => ∀ j, (subs j).ScopeOK (s j)
+Each step to another context starts a group. The groups of the root and of a
+step contain all nodes that `same` links connect. -/
+
+end Development
+
+/-- The contexts of a subproblem, after those of the goal. `cs` are the
+contexts of the subproblem after its first one. -/
+def Link.contexts {Γ : Context F} : Link B Γ → List (Context F) → List (Context F)
+  | .same, cs => cs
+  | .to Γ' _ _ _, cs => Γ' :: cs
+
+/-- The part of a set of a subproblem that is in the first group of the
+goal. -/
+def Link.pull {Y : Context F → Type} {Γ : Context F} :
+    (l : Link B Γ) → Finset (Y l.context) → Finset (Y Γ)
+  | .same, s => s
+  | .to _ _ _ _, _ => ∅
+
+/-- The groups of a subproblem, after the first group of the goal. -/
+def Link.groups {Z : Context F → Type} {Γ : Context F} {cs : List (Context F)} :
+    (l : Link B Γ) → Z l.context → Groups Z cs → Groups Z (l.contexts cs)
+  | .same, _, g => g
+  | .to _ _ _ _, z, g => .cons z g
+
+/-- The machine of the goal, in the context of the subproblem. -/
+def Link.machineOf {Γ : Context F} :
+    (l : Link B Γ) → Finset Γ.diagram.Dom → Finset l.context.diagram.Dom
+  | .same, m => m
+  | .to _ _ _ f, m => f m
+
+namespace Development
+
+/-- The contexts of a development after the context of its problem. -/
+def otherContexts : {Γ : Context F} → {P : Problem Γ} → Development B P → List (Context F)
+  | _, _, .leaf _ _ => []
+  | _, _, .apply r subs => (List.finRange r.arity).flatMap fun j =>
+      (r.link j).contexts (subs j).otherContexts
+
+/-- The contexts of a development. The first is the context of its problem. A
+context is in the list one time for each step that goes to it. -/
+abbrev contexts {Γ : Context F} {P : Problem Γ} (D : Development B P) : List (Context F) :=
+  Γ :: D.otherContexts
+
+/-- A set for each node of a development, in the context of the node. A rule
+also has a set in the context of each subproblem. -/
+def Sets (Y : Context F → Type) : {Γ : Context F} → {P : Problem Γ} → Development B P → Type
+  | Γ, _, .leaf _ _ => Finset (Y Γ)
+  | Γ, _, .apply r subs => Finset (Y Γ) × ∀ j, Finset (Y (r.link j).context) × (subs j).Sets Y
+
+section
+variable {Y : Context F → Type} [∀ Γ, DecidableEq (Y Γ)]
+
+/-- The union of the sets of the nodes in the first group. -/
+def Sets.first : {Γ : Context F} → {P : Problem Γ} → (D : Development B P) → D.Sets Y → Finset (Y Γ)
+  | _, _, .leaf _ _, s => s
+  | _, _, .apply r subs, s => s.1 ∪ unionOver (List.finRange r.arity) fun j =>
+      (r.link j).pull (Y := Y) ((s.2 j).1 ∪ Sets.first (subs j) (s.2 j).2)
+
+/-- The union of the sets of the nodes in each other group. -/
+def Sets.others : {Γ : Context F} → {P : Problem Γ} → (D : Development B P) → D.Sets Y →
+    Groups (fun Γ => Finset (Y Γ)) D.otherContexts
+  | _, _, .leaf _ _, _ => .nil
+  | _, _, .apply r subs, s => Groups.flatMap (Z := fun Γ => Finset (Y Γ))
+      (fun j => (r.link j).groups (Z := fun Γ => Finset (Y Γ))
+        ((s.2 j).1 ∪ Sets.first (subs j) (s.2 j).2) (Sets.others (subs j) (s.2 j).2))
+      (List.finRange r.arity)
+
+/-- The union of the sets of the nodes in each group. -/
+def Sets.groups {Γ : Context F} {P : Problem Γ} (D : Development B P) (s : D.Sets Y) :
+    Groups (fun Γ => Finset (Y Γ)) D.contexts :=
+  .cons (Sets.first D s) (Sets.others D s)
+
+end
+
+/-- The introduced statements at each node. -/
+def introducedSets : {Γ : Context F} → {P : Problem Γ} → (D : Development B P) →
+    D.Sets fun Γ => Γ.K
+  | _, _, .leaf _ _ => (∅ : Finset _)
+  | _, _, .apply r subs => (r.introduced, fun j => (r.introducedBelow j, (subs j).introducedSets))
+
+/-- The specification at each leaf. -/
+def specificationSets : {Γ : Context F} → {P : Problem Γ} → (D : Development B P) →
+    D.Solutions → D.Sets fun Γ => Γ.K
+  | _, _, .leaf _ _, s => s.S
+  | _, _, .apply _ subs, s =>
+    ((∅ : Finset _), fun j => ((∅ : Finset _), (subs j).specificationSets (s j)))
+
+/-- The specifications of the open problems of a development, in groups. The
+programs implement these. -/
+def specification {Γ : Context F} {P : Problem Γ} (D : Development B P) (s : D.Solutions) :
+    Groups (fun Γ => Finset Γ.K) D.contexts :=
+  Sets.groups (Y := fun Γ => Γ.K) D (D.specificationSets s)
+
+/-- The statements that the rules of a development introduce, in groups: what
+is known about the parts of the machine that a rule moved to the
+environment. -/
+def introduced {Γ : Context F} {P : Problem Γ} (D : Development B P) :
+    Groups (fun Γ => Finset Γ.K) D.contexts :=
+  Sets.groups (Y := fun Γ => Γ.K) D D.introducedSets
+
+/-- The machine `m` of the problem of a development, in each other context. -/
+def otherMachines : {Γ : Context F} → {P : Problem Γ} → (D : Development B P) →
+    Finset Γ.diagram.Dom → Groups (fun Γ => Finset Γ.diagram.Dom) D.otherContexts
+  | _, _, .leaf _ _, _ => .nil
+  | _, _, .apply r subs, m => Groups.flatMap (Z := fun Γ : Context F => Finset Γ.diagram.Dom)
+      (fun j => (r.link j).groups (Z := fun Γ : Context F => Finset Γ.diagram.Dom)
+        ((r.link j).machineOf m) ((subs j).otherMachines ((r.link j).machineOf m)))
+      (List.finRange r.arity)
+
+/-- The machine of the problem of a development, in each of its contexts. -/
+def machines {Γ : Context F} {P : Problem Γ} (D : Development B P) :
+    Groups (fun Γ => Finset Γ.diagram.Dom) D.contexts :=
+  .cons P.machine (D.otherMachines P.machine)
+
+/-- `q` is true for each link of a development. -/
+def EachLink (q : ∀ {Γ : Context F}, Link B Γ → Prop) :
+    {Γ : Context F} → {P : Problem Γ} → Development B P → Prop
+  | _, _, .leaf _ _ => True
+  | _, _, .apply r subs => ∀ j, q (r.link j) ∧ (subs j).EachLink q
+
+/-- The interpretations of the contexts agree along each link. -/
+def InterpsAgree {Γ : Context F} {P : Problem Γ} (D : Development B P)
+    (I : ∀ Γ : Context F, Γ.Interp B) : Prop :=
+  D.EachLink fun {Γ} l => l.interp (I Γ) (I l.context)
+
+/-- The models of the contexts agree along each link: their interpretations
+and their behaviors. -/
+def Agrees {Γ : Context F} {P : Problem Γ} (D : Development B P)
+    (M : ∀ Γ : Context F, Γ.Model B) : Prop :=
+  D.EachLink fun {Γ} l => l.interp (M Γ).interpretation (M l.context).interpretation ∧
+    l.behavior (M Γ).behavior (M l.context).behavior
+
+end Development
 
 /-- The claims about an open problem with a solution. -/
-def Claim.ofLeaf (P : Problem Γ) (S : Solution Γ.K) : List (Claim Γ) :=
+def Claim.ofLeaf {Γ : Context F} (P : Problem Γ) (S : Solution Γ.K) : List (Claim Γ) :=
   [.adequate P S, .realizable P S]
 
-/-- Each obligation of a development is true at the interpretation `i`: the
-claims about each open problem, and the obligations of each rule. -/
-def Development.Holds {P : Problem Γ} :
-    (D : Development B P) -> D.Solutions -> Interpretation Γ.signature (B Γ.signature) -> Prop
-  | .leaf P _, s, i => ∀ o ∈ Claim.ofLeaf P s, Models.satisfies i o
-  | .apply r subs, s, i =>
-    (∀ o ∈ r.obligations (fun j => (subs j).solution (s j)), Models.satisfies i o) ∧
-      ∀ j, (subs j).Holds (s j) i
+/-- Each obligation of a development is true at the interpretation of its
+context: the claims about each open problem, and the obligations of each
+rule. -/
+def Development.Holds (I : ∀ Γ : Context F, Γ.Interp B) :
+    {Γ : Context F} → {P : Problem Γ} → (D : Development B P) → D.Solutions → Prop
+  | Γ, _, .leaf P _, s => ∀ o ∈ Claim.ofLeaf P s, Models.satisfies (I Γ) o
+  | Γ, _, .apply r subs, s =>
+    (∀ o ∈ r.obligations (fun j => (subs j).solution (s j)), Models.satisfies (I Γ) o) ∧
+      ∀ j, (∀ o ∈ r.below (fun j => (subs j).solution (s j)) j,
+          Models.satisfies (I (r.link j).context) o) ∧
+        (subs j).Holds I (s j)
 
-/-- Evidence for each obligation of a development. -/
-def Development.Evidence (J : Justification (Claim Γ)) {P : Problem Γ} :
-    (D : Development B P) -> D.Solutions -> Type
-  | .leaf P _, s => _root_.Evidence J (Claim.ofLeaf P s)
-  | .apply r subs, s =>
-    _root_.Evidence J (r.obligations fun j => (subs j).solution (s j)) ×
-      ∀ j, (subs j).Evidence J (s j)
+/-- Evidence for each obligation of a development. `J Γ` is the kind of the
+evidence in the context `Γ`. -/
+def Development.Evidence (J : ∀ Γ : Context F, Justification (Claim Γ)) :
+    {Γ : Context F} → {P : Problem Γ} → (D : Development B P) → D.Solutions → Type
+  | Γ, _, .leaf P _, s => _root_.Evidence (J Γ) (Claim.ofLeaf P s)
+  | Γ, _, .apply r subs, s =>
+    _root_.Evidence (J Γ) (r.obligations fun j => (subs j).solution (s j)) ×
+      ∀ j, _root_.Evidence (J (r.link j).context) (r.below (fun j => (subs j).solution (s j)) j) ×
+        (subs j).Evidence J (s j)
+
+section
+variable {Γ : Context F}
 
 /-- Evidence for an open problem. -/
-def Development.Evidence.leaf {J : Justification (Claim Γ)} {P : Problem Γ}
+def Development.Evidence.leaf {J : ∀ Γ : Context F, Justification (Claim Γ)} {P : Problem Γ}
     {S : Solution Γ.K}
-    (adequate : J (.adequate P S)) (realizable : J (.realizable P S)) :
-    _root_.Evidence J (Claim.ofLeaf P S) :=
+    (adequate : J Γ (.adequate P S)) (realizable : J Γ (.realizable P S)) :
+    _root_.Evidence (J Γ) (Claim.ofLeaf P S) :=
   .cons adequate (.cons realizable .nil)
 
 /-- Evidence for a use of `narrow`: for its three obligations, and for the
 development of the smaller problem. -/
 def Development.Evidence.narrow [DependsOnScope Γ.signature (B Γ.signature) (F Γ.signature)]
-    {J : Justification (Claim Γ)}
+    {J : ∀ Γ : Context F, Justification (Claim Γ)}
     {G : Problem Γ} {D : Solution Γ.K}
     {removed : Finset Γ.diagram.Dom} {name : String} {W : Finset Γ.K}
     {scope : D.ScopeOK G}
@@ -198,42 +345,56 @@ def Development.Evidence.narrow [DependsOnScope Γ.signature (B Γ.signature) (F
       Γ.diagram.classOf (G.machine \ removed) p ∈ envReads}
     {sub : Development B (G.narrow D removed name W scope W_scope)} {s : sub.Solutions}
     {visible : G.envVisible ⊆ (G.narrow D removed name W scope W_scope).envVisible}
-    (adequate : J (.adequate G D)) (canSatisfy : J (.specFeasible G ⟨name, W⟩))
-    (envFeasible : J (.envFeasible G D))
+    (adequate : J Γ (.adequate G D)) (canSatisfy : J Γ (.specFeasible G ⟨name, W⟩))
+    (envFeasible : J Γ (.envFeasible G D))
     (below : sub.Evidence J s) :
     (Development.narrow G D sub visible).Evidence J (fun _ => s) :=
-  (.cons adequate (.cons canSatisfy (.cons envFeasible .nil)), fun _ => below)
+  (.cons adequate (.cons canSatisfy (.cons envFeasible .nil)), fun _ => (.nil, below))
 
 /-- Evidence for a use of `formalize`: evidence for each reading, and for the
 development below it. -/
-def Development.Evidence.formalize {J : Justification (Claim Γ)}
+def Development.Evidence.formalize {J : ∀ Γ : Context F, Justification (Claim Γ)}
     {H L : Problem Γ} {W R : List (Γ.K × Γ.K)} {D : Development B L} {s : D.Solutions}
     {machine : H.machine = L.machine}
     {toldW : H.W = (W.map Prod.fst).toFinset} {readW : L.W = (W.map Prod.snd).toFinset}
     {toldR : H.R = (R.map Prod.fst).toFinset} {readR : L.R = (R.map Prod.snd).toFinset}
     {can : ∀ p ∈ W ++ R, Rule.CanRead Γ p}
-    (readings : _root_.Evidence J (Rule.readings H (W ++ R) can))
+    (readings : _root_.Evidence (J Γ) (Rule.readings H (W ++ R) can))
     (below : D.Evidence J s) :
     (Development.formalize H L W R D machine toldW readW toldR readR can).Evidence J
       (fun _ => s) :=
-  (readings, fun _ => below)
+  (readings, fun _ => (.nil, below))
+
+end
 
 /-- The evidence of a development, as evidence of a different kind. -/
-def Development.Evidence.map {J J' : Justification (Claim Γ)}
-    (f : ∀ c, J c -> J' c) {P : Problem Γ} :
-    (D : Development B P) -> (s : D.Solutions) -> D.Evidence J s -> D.Evidence J' s
-  | .leaf _ _, _, e => _root_.Evidence.map f e
-  | .apply _ subs, s, e =>
-    (_root_.Evidence.map f e.1, fun j => Development.Evidence.map f (subs j) (s j) (e.2 j))
+def Development.Evidence.map {J J' : ∀ Γ : Context F, Justification (Claim Γ)}
+    (f : ∀ Γ c, J Γ c → J' Γ c) : {Γ : Context F} → {P : Problem Γ} →
+    (D : Development B P) → (s : D.Solutions) → D.Evidence J s → D.Evidence J' s
+  | Γ, _, .leaf _ _, _, e => _root_.Evidence.map (f Γ) e
+  | Γ, _, .apply _ subs, s, e =>
+    (_root_.Evidence.map (f Γ) e.1, fun j =>
+      (_root_.Evidence.map (f _) (e.2 j).1, Development.Evidence.map f (subs j) (s j) (e.2 j).2))
 
-/-- The items of the type `T` that the evidence trusts. With proofs in Lean
-only, the set is empty. -/
-def Development.trusted (T : Type) [DecidableEq T] [Models (Interpretation Γ.signature (B Γ.signature)) T]
-    {J : Justification (Claim Γ)} [Justifies (B := Interpretation Γ.signature (B Γ.signature)) T J]
-    {P : Problem Γ} : (D : Development B P) -> (s : D.Solutions) -> D.Evidence J s -> Finset T
-  | .leaf _ _, _, e => _root_.Evidence.trusted T e
-  | .apply r subs, s, e =>
-    _root_.Evidence.trusted T e.1 ∪
-      unionOver (List.finRange r.arity) fun j => (subs j).trusted T (s j) (e.2 j)
+section
+variable (T : Context F → Type) [∀ Γ, DecidableEq (T Γ)] [∀ Γ : Context F, Models (Γ.Interp B) (T Γ)]
+variable {J : ∀ Γ : Context F, Justification (Claim Γ)}
+variable [∀ Γ : Context F, Justifies (B := Γ.Interp B) (T Γ) (J Γ)]
+
+/-- The items that the evidence trusts at each node. -/
+def Development.trustedSets : {Γ : Context F} → {P : Problem Γ} → (D : Development B P) →
+    (s : D.Solutions) → D.Evidence J s → D.Sets T
+  | Γ, _, .leaf _ _, _, e => _root_.Evidence.trusted (M := Γ.Interp B) (T Γ) e
+  | Γ, _, .apply r subs, s, e => (_root_.Evidence.trusted (M := Γ.Interp B) (T Γ) e.1, fun j =>
+      (_root_.Evidence.trusted (M := (r.link j).context.Interp B) (T _) (e.2 j).1,
+        (subs j).trustedSets (s j) (e.2 j).2))
+
+/-- The items that the evidence trusts, in groups. `T Γ` is the type of the
+items in the context `Γ`. With proofs in Lean only, each group is empty. -/
+def Development.trusted {Γ : Context F} {P : Problem Γ} (D : Development B P) (s : D.Solutions)
+    (e : D.Evidence J s) : Groups (fun Γ => Finset (T Γ)) D.contexts :=
+  Sets.groups D (D.trustedSets T s e)
+
+end
 
 end

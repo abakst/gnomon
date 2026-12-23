@@ -63,3 +63,33 @@ attribute [instance] Context.deceq Context.keyName
 /-- The signature of a context: calculated from its domains. -/
 abbrev Context.signature {F : Signature → Type} [∀ S, Scope S (F S)] (Γ : Context F) : Signature :=
   Γ.diagram.signature
+
+section
+variable {F : Signature → Type} [∀ S, Scope S (F S)]
+variable (B : Signature → Type) [∀ S, Behavior S (B S)]
+
+/-- An interpretation of the informal statements of a context. -/
+abbrev Context.Interp (Γ : Context F) : Type :=
+  Interpretation Γ.signature (B Γ.signature)
+
+/-- An interpretation and a behavior: what makes the statements of a context
+true or false. -/
+abbrev Context.Model (Γ : Context F) : Type :=
+  Structure Γ.signature (B Γ.signature)
+
+variable {B}
+
+/-- A model for each context: `m` for `Γ`, and some model for each other
+context. -/
+noncomputable def Context.Model.everywhere {Γ : Context F} (m : Γ.Model B) :
+    ∀ Γ' : Context F, Γ'.Model B :=
+  open Classical in
+  Function.update
+    (fun Γ' => ⟨fun _ => ⟨fun _ => True, fun _ _ _ => Iff.rfl⟩,
+      Classical.choice (Behavior.nonempty (Sig := Γ'.signature))⟩) Γ m
+
+theorem Context.Model.everywhere_self {Γ : Context F} (m : Γ.Model B) :
+    m.everywhere Γ = m :=
+  open Classical in Function.update_self ..
+
+end
