@@ -26,7 +26,7 @@ class Certificate (C : Type → Type) where
   complete_map : ∀ {K K' : Type} (e : K ↪ K') (c : C K), complete (map e c) = complete c
 
 section
-variable {ctx : Context} {A B K : Type} {C : Type → Type} [DecidableEq K] [Scope ctx.signature A] [Behavior ctx.signature B]
+variable {ctx : ContextDiagram} {A B K : Type} {C : Type → Type} [DecidableEq K] [Scope ctx.signature A] [Behavior ctx.signature B]
 variable [Models B A] [Certificate C]
 
 /-- The result of a tool, with the table that gives its meaning. This is the

@@ -84,7 +84,7 @@ theorem mem_unionOver {ι T : Type} [DecidableEq T] {l : List ι} {f : ι -> Fin
 /-! ## Developments -/
 
 section
-variable {ctx : Context} {A : Type} [Scope ctx.signature A] {K : Type} [DecidableEq K]
+variable {ctx : ContextDiagram} {A : Type} [Scope ctx.signature A] {K : Type} [DecidableEq K]
 variable {stmts : Table K (Stmt ctx.signature A)}
 variable {B : Type} [Behavior ctx.signature B] [Models B A]
 

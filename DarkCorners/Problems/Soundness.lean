@@ -17,7 +17,7 @@ A claim is true or false at an interpretation of the informal statements.
 open DarkCorners
 
 section
-variable {ctx : Context} {A B : Type} {K : Type} [DecidableEq K]
+variable {ctx : ContextDiagram} {A B : Type} {K : Type} [DecidableEq K]
 variable [Scope ctx.signature A] [Behavior ctx.signature B] [Models B A]
 variable {stmts : Table K (Stmt ctx.signature A)}
 

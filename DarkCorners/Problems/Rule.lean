@@ -3,7 +3,7 @@ import DarkCorners.Problems.Basic
 
 open DarkCorners
 
-variable {ctx : Context} {A : Type} {K : Type} [DecidableEq K]
+variable {ctx : ContextDiagram} {A : Type} {K : Type} [DecidableEq K]
 variable {B : Type} [Behavior ctx.signature B] [Models B A]
 variable [Scope ctx.signature A]
 

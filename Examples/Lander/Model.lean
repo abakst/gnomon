@@ -209,7 +209,7 @@ and the phenomena that they share.
     body ──cutoff── engine ──cmd── software ──sensor── legs
                                          └──low── radar
 -/
-abbrev ctx : Context where
+abbrev ctx : ContextDiagram where
   Dom := Dom
   domain := domain
   interfaces := [

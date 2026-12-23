@@ -2,7 +2,7 @@ import Mathlib.Data.Fintype.Basic
 import Mathlib.Data.Fintype.Pi
 import DarkCorners.Core
 import DarkCorners.Problems.Class
-import DarkCorners.Problems.Context
+import DarkCorners.Problems.ContextDiagram
 import DarkCorners.Problems.Justification
 
 open DarkCorners
@@ -74,7 +74,7 @@ theorem Holds.mono {ks₁ ks₂ : Finset K} (h : ks₁ ⊆ ks₂) (holds : Holds
 end
 
 section
-variable (C : Context) {A : Type} [Scope C.signature A] {K : Type} [DecidableEq K]
+variable (C : ContextDiagram) {A : Type} [Scope C.signature A] {K : Type} [DecidableEq K]
 
 /-- A problem over a table of statements. `W`, `S` and `R` are sets of keys of
 the table, so a statement is in a set one time. -/

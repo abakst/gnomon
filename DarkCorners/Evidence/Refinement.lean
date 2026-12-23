@@ -19,8 +19,8 @@ open DarkCorners
 section
 variable {F B : Signature -> Type} [∀ S, Behavior S (B S)] [Restrict B]
 variable [∀ S, Models (B S) (F S)] [∀ S, Scope S (F S)] [Subst F B]
-variable {C₀ C₁ : Context} {K₀ K₁ : Type} [KeyIn K₀ K₁] [DecidableEq K₀] [DecidableEq K₁]
-variable (ρ : Refinement C₀ C₁)
+variable {C₀ C₁ : ContextDiagram} {K₀ K₁ : Type} [KeyIn K₀ K₁] [DecidableEq K₀] [DecidableEq K₁]
+variable (ρ : ContextDiagram.Refinement C₀ C₁)
 variable {stmts₀ : Table K₀ (Stmt C₀.signature (F C₀.signature))}
 variable (stmts₁ : Table K₁ (Stmt C₁.signature (F C₁.signature))) [ρ.Lifts stmts₀ stmts₁]
 

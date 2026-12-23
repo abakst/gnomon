@@ -322,7 +322,7 @@ def difference (stmts : Table K (Stmt Sig A)) (title : String)
 
 /-- A problem with a solution as an Alloy module, with three commands: `consistent`,
 `nonvacuous` and `adequate`. -/
-def problem {ctx : Context} {A : Type} [Scope ctx.signature A] [Report.Render A]
+def problem {ctx : ContextDiagram} {A : Type} [Scope ctx.signature A] [Report.Render A]
     [Typed ctx.signature] {stmts : Table K (Stmt ctx.signature A)}
     (P : Problem ctx stmts) (Sol : Solution K)
     (bounds : Bounds := {}) : Except String String :=
@@ -340,7 +340,7 @@ command `adequate` is the check with all of `W`. For each statement `w` of
 `W`, the command `needs_w` is the check without `w`: a counterexample shows
 that the solution needs `w`. No counterexample shows nothing outside the
 bounds. -/
-def dependence {ctx : Context} {A : Type} [Scope ctx.signature A] [Report.Render A]
+def dependence {ctx : ContextDiagram} {A : Type} [Scope ctx.signature A] [Report.Render A]
     [Typed ctx.signature] {stmts : Table K (Stmt ctx.signature A)}
     (P : Problem ctx stmts) (Sol : Solution K)
     (bounds : Bounds := {}) : Except String String :=

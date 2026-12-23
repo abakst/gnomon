@@ -123,7 +123,7 @@ and the phenomena that they share.
     console ──req, ok── program ──pc── platform
 
 The terminal is in no interface: only the console sees it. -/
-abbrev ctx : Context where
+abbrev ctx : ContextDiagram where
   Dom := Dom
   domain := domain
   interfaces := [

@@ -39,7 +39,7 @@ about one behavior, so it does not speak about them.
 open DarkCorners
 
 section
-variable {ctx : Context} {A : Type} {K : Type} [DecidableEq K]
+variable {ctx : ContextDiagram} {A : Type} {K : Type} [DecidableEq K]
 variable [Scope ctx.signature A]
 variable {stmts : Table K (Stmt ctx.signature A)}
 

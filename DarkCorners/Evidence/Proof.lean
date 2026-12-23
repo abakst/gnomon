@@ -12,7 +12,7 @@ instance {B X T : Type} [DecidableEq T] [Models B X] [Models B T] :
   sound := fun j b _ => j.valid b
 
 section
-variable {ctx : Context} {A B K : Type} [DecidableEq K] [Scope ctx.signature A] [Behavior ctx.signature B]
+variable {ctx : ContextDiagram} {A B K : Type} [DecidableEq K] [Scope ctx.signature A] [Behavior ctx.signature B]
 variable [Models B A] {stmts : Table K (Stmt ctx.signature A)}
 
 /-- A proof of adequacy at each interpretation, as evidence. -/

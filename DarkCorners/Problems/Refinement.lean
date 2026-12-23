@@ -3,7 +3,7 @@ import DarkCorners.Problems.Rule
 
 /-! # Problems along a refinement
 
-A refinement `ρ : Refinement C₀ C₁` maps the phenomena of the coarse context
+A refinement `ρ : ContextDiagram.Refinement C₀ C₁` maps the phenomena of the coarse context
 `C₀` to the phenomena of the fine context `C₁` (`ρ.hom`). A statement over
 `C₀` gives a statement over `C₁` by substitution (`Stmt.subst`). -/
 
@@ -12,30 +12,30 @@ open DarkCorners
 section
 variable {F B : Signature -> Type} [∀ S, Behavior S (B S)] [Restrict B]
 variable [∀ S, Models (B S) (F S)] [∀ S, Scope S (F S)] [Subst F B]
-variable {C₀ C₁ : Context} {K₀ K₁ : Type} [KeyIn K₀ K₁]
+variable {C₀ C₁ : ContextDiagram} {K₀ K₁ : Type} [KeyIn K₀ K₁]
 
 /-- The lower table `stmts₁` has each statement of the upper table `stmts₀`,
 after substitution along `ρ`, at the lifted key. -/
-class Refinement.Lifts (ρ : Refinement C₀ C₁)
+class ContextDiagram.Refinement.Lifts (ρ : ContextDiagram.Refinement C₀ C₁)
     (stmts₀ : Table K₀ (Stmt C₀.signature (F C₀.signature)))
     (stmts₁ : Table K₁ (Stmt C₁.signature (F C₁.signature))) : Prop where
   get : ∀ k : K₀, stmts₁ (KeyIn.lift k) = (stmts₀ k).subst ρ.hom
 
 /-- A lower table that has the substituted upper table as a part. -/
-instance Refinement.Lifts.ofSub (ρ : Refinement C₀ C₁)
+instance ContextDiagram.Refinement.Lifts.ofSub (ρ : ContextDiagram.Refinement C₀ C₁)
     (stmts₀ : Table K₀ (Stmt C₀.signature (F C₀.signature)))
     (stmts₁ : Table K₁ (Stmt C₁.signature (F C₁.signature)))
     [Table.Sub (Stmt.subst ρ.hom ∘ stmts₀) stmts₁] : ρ.Lifts stmts₀ stmts₁ where
   get := Table.Sub.get (t₁ := Stmt.subst ρ.hom ∘ stmts₀)
 
 -- The usual lower table: the substituted upper table, and new statements.
-example {K : Type} (ρ : Refinement C₀ C₁)
+example {K : Type} (ρ : ContextDiagram.Refinement C₀ C₁)
     (stmts₀ : Table K₀ (Stmt C₀.signature (F C₀.signature)))
     (new : Table K (Stmt C₁.signature (F C₁.signature))) :
     ρ.Lifts (K₁ := K₀ ⊕ K) stmts₀ ((Stmt.subst ρ.hom ∘ stmts₀) ⊕ₜ new) :=
   ⟨fun _ => rfl⟩
 
-example {K : Type} (ρ : Refinement C₀ C₁)
+example {K : Type} (ρ : ContextDiagram.Refinement C₀ C₁)
     (stmts₀ : Table K₀ (Stmt C₀.signature (F C₀.signature)))
     (new : Table K (Stmt C₁.signature (F C₁.signature))) :
     ρ.Lifts (K₁ := K₀ ⊕ K) stmts₀ ((Stmt.subst ρ.hom ∘ stmts₀) ⊕ₜ new) :=
@@ -45,7 +45,7 @@ example {K : Type} (ρ : Refinement C₀ C₁)
 phenomenon of each upper statement has a class in `cls` for the machine `M`,
 then each phenomenon of each lifted statement has a class in `cls` for the
 fibre of `M`. -/
-theorem Refinement.scope_lift (ρ : Refinement C₀ C₁)
+theorem ContextDiagram.Refinement.scope_lift (ρ : ContextDiagram.Refinement C₀ C₁)
     {stmts₀ : Table K₀ (Stmt C₀.signature (F C₀.signature))}
     {stmts₁ : Table K₁ (Stmt C₁.signature (F C₁.signature))} [hl : ρ.Lifts stmts₀ stmts₁]
     {ks : Finset K₀} {M : Finset C₀.Dom} {cls : Finset Class}
@@ -63,7 +63,7 @@ theorem Refinement.scope_lift (ρ : Refinement C₀ C₁)
 /-- A problem over `C₀`, as a problem over `C₁`. The machine is the fibre of
 the machine: each domain of `C₁` whose parent is in the machine. `W` and `R`
 are the lifted keys. -/
-def Problem.lift (ρ : Refinement C₀ C₁)
+def Problem.lift (ρ : ContextDiagram.Refinement C₀ C₁)
     {stmts₀ : Table K₀ (Stmt C₀.signature (F C₀.signature))}
     (stmts₁ : Table K₁ (Stmt C₁.signature (F C₁.signature))) [ρ.Lifts stmts₀ stmts₁]
     (P : Problem C₀ stmts₀) : Problem C₁ stmts₁ where
@@ -80,7 +80,7 @@ def Solution.lift (K₁ : Type) [KeyIn K₀ K₁] (Sol : Solution K₀) : Soluti
   S := Sol.S.lift K₁
 
 /-- The lifted solution is in the scope of the lifted problem. -/
-theorem Solution.ScopeOK.lift (ρ : Refinement C₀ C₁)
+theorem Solution.ScopeOK.lift (ρ : ContextDiagram.Refinement C₀ C₁)
     {stmts₀ : Table K₀ (Stmt C₀.signature (F C₀.signature))}
     (stmts₁ : Table K₁ (Stmt C₁.signature (F C₁.signature))) [ρ.Lifts stmts₀ stmts₁]
     {P : Problem C₀ stmts₀} {Sol : Solution K₀} (h : Sol.ScopeOK P) :
@@ -88,7 +88,7 @@ theorem Solution.ScopeOK.lift (ρ : Refinement C₀ C₁)
   ρ.scope_lift h
 
 -- Lean finds `Lifts` for the usual lower table.
-example {K : Type} (ρ : Refinement C₀ C₁)
+example {K : Type} (ρ : ContextDiagram.Refinement C₀ C₁)
     {stmts₀ : Table K₀ (Stmt C₀.signature (F C₀.signature))}
     (new : Table K (Stmt C₁.signature (F C₁.signature))) (P : Problem C₀ stmts₀) :
     Problem C₁ ((Stmt.subst ρ.hom ∘ stmts₀) ⊕ₜ new) :=
@@ -101,7 +101,7 @@ their lifts over `C₁`. The interpretations `i₀` and `i₁` must agree along
 `ρ.hom`. `i₁.restrict ρ.hom` is such an `i₀` for each `i₁`. -/
 
 section Transport
-variable (ρ : Refinement C₀ C₁)
+variable (ρ : ContextDiagram.Refinement C₀ C₁)
 variable {stmts₀ : Table K₀ (Stmt C₀.signature (F C₀.signature))}
 variable {stmts₁ : Table K₁ (Stmt C₁.signature (F C₁.signature))} [hl : ρ.Lifts stmts₀ stmts₁]
 variable {i₀ : Interpretation C₀.signature (B C₀.signature)}
@@ -111,7 +111,7 @@ variable {P : Problem C₀ stmts₀} {Sol : Solution K₀}
 include hl in
 /-- A lifted statement is true of `b` exactly when the upper statement is true
 of the restriction of `b`. -/
-theorem Refinement.satisfies_lift (along : Interpretation.Along ρ.hom i₀ i₁) (k : K₀)
+theorem ContextDiagram.Refinement.satisfies_lift (along : Interpretation.Along ρ.hom i₀ i₁) (k : K₀)
     (b : B C₁.signature) :
     Models.satisfies (⟨i₁, b⟩ : Structure C₁.signature (B C₁.signature)) (stmts₁ (KeyIn.lift k)) ↔
       Models.satisfies (⟨i₀, Restrict.restrict ρ.hom b⟩ : Structure C₀.signature (B C₀.signature))
@@ -122,7 +122,7 @@ theorem Refinement.satisfies_lift (along : Interpretation.Along ρ.hom i₀ i₁
 include hl in
 /-- The lifted statements are true of `b` exactly when the upper statements
 are true of the restriction of `b`. -/
-theorem Refinement.holds_lift (along : Interpretation.Along ρ.hom i₀ i₁) (ks : Finset K₀)
+theorem ContextDiagram.Refinement.holds_lift (along : Interpretation.Along ρ.hom i₀ i₁) (ks : Finset K₀)
     (b : B C₁.signature) :
     Holds (⟨i₁, b⟩ : Structure C₁.signature (B C₁.signature)) stmts₁ (ks.lift K₁) ↔
       Holds (⟨i₀, Restrict.restrict ρ.hom b⟩ : Structure C₀.signature (B C₀.signature))
@@ -154,7 +154,7 @@ theorem Problem.envVisible_lift :
 
 /-- Take a set of phenomena by class. For the fibre, each phenomenon of the
 set is the image of a phenomenon of the upper set, or is new. -/
-theorem Refinement.filter_class_subset (M : Finset C₀.Dom) (c : Class → Prop) [DecidablePred c] :
+theorem ContextDiagram.Refinement.filter_class_subset (M : Finset C₀.Dom) (c : Class → Prop) [DecidablePred c] :
     (Finset.univ.filter (fun q => c (C₁.classOf (ρ.fiber M) q)) : PhenSet C₁.signature) ⊆
       (Finset.univ.filter (fun p => c (C₀.classOf M p)) : PhenSet C₀.signature).image ρ.hom.map
         ∪ (Finset.univ \ Finset.univ.image ρ.hom.map) := by
@@ -231,7 +231,7 @@ end Transport
 /-! ## Claims -/
 
 section Claims
-variable (ρ : Refinement C₀ C₁)
+variable (ρ : ContextDiagram.Refinement C₀ C₁)
 variable {stmts₀ : Table K₀ (Stmt C₀.signature (F C₀.signature))}
 
 /-- An informal statement stays informal after substitution. -/

@@ -29,7 +29,7 @@ make a platform statement false.
 open DarkCorners
 
 section
-variable {ctx : Context} {A B K : Type} {C : Type → Type} [DecidableEq K] [Scope ctx.signature A] [Behavior ctx.signature B]
+variable {ctx : ContextDiagram} {A B K : Type} {C : Type → Type} [DecidableEq K] [Scope ctx.signature A] [Behavior ctx.signature B]
 variable [Models B A] [Certificate C]
 
 /-- `M, P ⊢ S`: a program, a platform, and a certificate of a tool. The tool

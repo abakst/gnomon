@@ -14,7 +14,7 @@ structure Interface (Dom : Type) (domain : Table Dom Signature) where
 
 -- A context diagram is a set of domains + their phenomena + a set of interfaces
 -- describing how the domains are connected (via shared phenomena)
-structure Context where
+structure ContextDiagram where
   Dom : Type
   domain : Table Dom Signature
   interfaces : List (Interface Dom domain)
@@ -22,33 +22,33 @@ structure Context where
   [dom_deceq : DecidableEq Dom]
   [dom_keyname : KeyName Dom]
 
-attribute [instance] Context.dom_fin Context.dom_deceq Context.dom_keyname
+attribute [instance] ContextDiagram.dom_fin ContextDiagram.dom_deceq ContextDiagram.dom_keyname
 
 -- The phenomena of a context is the sum of each domain's phenomena
 -- In the dependent pair, the first element is the owning domain
-abbrev Context.Phenomenon (C : Context) : Type :=
+abbrev ContextDiagram.Phenomenon (C : ContextDiagram) : Type :=
   Σ d : C.Dom, (C.domain d).Phenomenon
 
 -- The signature of a context
 @[reducible]
-def Context.signature (C : Context) : Signature where
+def ContextDiagram.signature (C : ContextDiagram) : Signature where
   Phenomenon := C.Phenomenon
   phenomenonName := fun p => s!"{KeyName.name p.1}.{(C.domain p.1).phenomenonName p.2}"
   denotation := fun p => (C.domain p.1).denotation p.2
   designation := fun p => (C.domain p.1).designation p.2
 
 -- The domain that controls a phenomenon: the first part of the pair.
-def Context.controller (C : Context) (p : C.Phenomenon) : C.Dom :=
+def ContextDiagram.controller (C : ContextDiagram) (p : C.Phenomenon) : C.Dom :=
   p.1
 
 -- The domains that observe a phenomenon: each domain of an interface that
 -- lists the phenomenon, but not its controller.
-def Context.observers (C : Context) (p : C.Phenomenon) : Finset C.Dom :=
+def ContextDiagram.observers (C : ContextDiagram) (p : C.Phenomenon) : Finset C.Dom :=
   Finset.univ.filter fun d =>
     d ≠ C.controller p ∧ ∃ I ∈ C.interfaces, d ∈ I.domains ∧ p ∈ I.phenomena
 
 -- The class of a phenomenon (environment vs. machine; visible vs. hidden)
-def Context.classOf (C : Context) (machine : Finset C.Dom) (p : C.Phenomenon) : Class :=
+def ContextDiagram.classOf (C : ContextDiagram) (machine : Finset C.Dom) (p : C.Phenomenon) : Class :=
   if C.controller p ∈ machine then
     -- 'sh' or 'sv'
     if ∃ d ∈ C.observers p, d ∉ machine then .sv else .sh
@@ -59,12 +59,12 @@ def Context.classOf (C : Context) (machine : Finset C.Dom) (p : C.Phenomenon) : 
 -- A smaller machine in the same context. What the environment controls, it
 -- still controls. What the environment reads, it still reads. The smaller
 -- machine reads nothing new.
-theorem Context.classOf_narrow (C : Context) {M M' : Finset C.Dom} (h : M' ⊆ M)
+theorem ContextDiagram.classOf_narrow (C : ContextDiagram) {M M' : Finset C.Dom} (h : M' ⊆ M)
     (p : C.Phenomenon) :
     (C.classOf M p ∈ envControls -> C.classOf M' p ∈ envControls)
     ∧ (C.classOf M p ∈ envReads -> C.classOf M' p ∈ envReads)
     ∧ (C.classOf M' p ∈ machineReads -> C.classOf M p ∈ machineReads) := by
-  unfold Context.classOf
+  unfold ContextDiagram.classOf
   by_cases hc : C.controller p ∈ M <;> by_cases hc' : C.controller p ∈ M'
   · by_cases ho : ∃ d ∈ C.observers p, d ∉ M
     · have ho' : ∃ d ∈ C.observers p, d ∉ M' := by
@@ -86,7 +86,7 @@ theorem Context.classOf_narrow (C : Context) {M M' : Finset C.Dom} (h : M' ⊆ M
         simp [hc, hc', ho, ho', envControls, envReads, machineReads]
 
 /-- A refinement from C₀ to C₁, -/
-structure Refinement (C₀ C₁ : Context) where
+structure ContextDiagram.Refinement (C₀ C₁ : ContextDiagram) where
   parent : C₁.Dom -> C₀.Dom
   hom : C₀.signature.Hom C₁.signature
   phenomenon_inj : Function.Injective hom.map
@@ -98,13 +98,13 @@ structure Refinement (C₀ C₁ : Context) where
     (d ∈ C₀.observers p ↔ ∃ d', parent d' = d ∧ d' ∈ C₁.observers (hom.map p))
 
 /-- The fiber -/
-def Refinement.fiber (r : Refinement C₀ C₁) (M : Finset C₀.Dom) : Finset C₁.Dom :=
+def ContextDiagram.Refinement.fiber (r : ContextDiagram.Refinement C₀ C₁) (M : Finset C₀.Dom) : Finset C₁.Dom :=
   Finset.univ.filter (r.parent · ∈ M)
 
-theorem classOf_eq (r : Refinement C₀ C₁) (M : Finset C₀.Dom) (p : C₀.Phenomenon) :
+theorem classOf_eq (r : ContextDiagram.Refinement C₀ C₁) (M : Finset C₀.Dom) (p : C₀.Phenomenon) :
   C₁.classOf (r.fiber M) (r.hom.map p) = C₀.classOf M p := by
   have hmem : ∀ d', d' ∈ r.fiber M ↔ r.parent d' ∈ M := by
-    simp [Refinement.fiber]
+    simp [ContextDiagram.Refinement.fiber]
   -- an observer of p is never its controller
   have ne_owner : ∀ d ∈ C₀.observers p, d ≠ p.1 := fun d hd =>
     (Finset.mem_filter.mp hd).2.1
@@ -123,8 +123,8 @@ theorem classOf_eq (r : Refinement C₀ C₁) (M : Finset C₀.Dom) (p : C₀.Ph
       exact ⟨d', hd', hq⟩
   have hpar : r.parent (C₁.controller (r.hom.map p)) = C₀.controller p :=
     r.owner p
-  unfold Context.classOf
+  unfold ContextDiagram.classOf
   simp only [hmem, hpar]
   by_cases h : C₀.controller p ∈ M
-  · simp only [h, ↓reduceIte, key (· ∉ M) (by simpa [Context.controller] using h)]
-  · simp only [h, ↓reduceIte, key (· ∈ M) (by simpa [Context.controller] using h)]
+  · simp only [h, ↓reduceIte, key (· ∉ M) (by simpa [ContextDiagram.controller] using h)]
+  · simp only [h, ↓reduceIte, key (· ∈ M) (by simpa [ContextDiagram.controller] using h)]

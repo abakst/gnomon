@@ -1,5 +1,5 @@
 import DarkCorners.Problems.Class
-import DarkCorners.Problems.Context
+import DarkCorners.Problems.ContextDiagram
 import DarkCorners.Problems.Basic
 import DarkCorners.Problems.Refinement
 import DarkCorners.Problems.Rule

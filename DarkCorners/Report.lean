@@ -250,7 +250,7 @@ instance {T₁ T₂ : Type} [Trusted T₁] [Trusted T₂] : Trusted (T₁ ⊕ T�
     | .inr t₂ => Trusted.json t₂
 
 section
-variable {ctx : Context} {A : Type} [Scope ctx.signature A] [Render A]
+variable {ctx : ContextDiagram} {A : Type} [Scope ctx.signature A] [Render A]
 variable {K : Type} [DecidableEq K] [KeyName K]
 variable (stmts : Table K (Stmt ctx.signature A))
 
@@ -300,12 +300,12 @@ def machineLine (P : Problem ctx stmts) : String :=
 
 /-- The phenomena that a domain controls, each with its designation. The
 name is that of the phenomenon in its domain. -/
-def domainRows (ctx : Context) (d : ctx.Dom) : List (String × String) :=
+def domainRows (ctx : ContextDiagram) (d : ctx.Dom) : List (String × String) :=
   ((phenomena ctx.signature).filter fun p => p.1 = d).map fun p =>
     ((ctx.domain p.1).phenomenonName p.2, (ctx.signature.designation p).description)
 
 /-- The domains of a context. Each domain opens to its phenomena. -/
-def domainsDoc (ctx : Context) : Doc :=
+def domainsDoc (ctx : ContextDiagram) : Doc :=
   let ds := keys (Finset.univ : Finset ctx.Dom)
   .part "Domains" "" "" (some ds.length) true (ds.map fun d =>
     let rows := domainRows ctx d
@@ -314,7 +314,7 @@ def domainsDoc (ctx : Context) : Doc :=
 
 /-- The interfaces of a context: the domains that each one connects and the
 phenomena that they share. -/
-def interfaceRows (ctx : Context) : List (String × String) :=
+def interfaceRows (ctx : ContextDiagram) : List (String × String) :=
   ctx.interfaces.map fun I =>
     (" — ".intercalate ((keys I.domains).map KeyName.name),
       ", ".intercalate ((keys I.phenomena).map fun p => ctx.signature.phenomenonName p))
@@ -326,7 +326,7 @@ of the machine is not in the diagram. Each other interface is a line with its
 phenomena: `d!p` says that the domain `d` controls `p`. If `requirement` has a
 set of phenomena, the diagram has an oval for the requirement, with a dashed
 line to each box that has one of those phenomena. -/
-def contextDiagram (ctx : Context) (machine : Finset ctx.Dom)
+def contextDiagram (ctx : ContextDiagram) (machine : Finset ctx.Dom)
     (requirement : Option (PhenSet ctx.signature)) : Diagram :=
   let short (p : ctx.Phenomenon) : String := (ctx.domain p.1).phenomenonName p.2
   let all := keys (Finset.univ : Finset ctx.Dom)
@@ -522,7 +522,7 @@ end Report
 `T` is the type of the items that the evidence trusts. -/
 
 section
-variable {ctx : Context} {A B : Type} [Scope ctx.signature A] [Behavior ctx.signature B] [Models B A]
+variable {ctx : ContextDiagram} {A B : Type} [Scope ctx.signature A] [Behavior ctx.signature B] [Models B A]
 variable {K : Type} [DecidableEq K] [KeyName K] {stmts : Table K (Stmt ctx.signature A)}
 variable {J : Justification (Claim stmts)}
 variable [Report.Render A] [Report.Described J]
@@ -650,7 +650,7 @@ end
 /-! ## The report of a completed development -/
 
 section
-variable {ctx : Context} {A B : Type} [Scope ctx.signature A] [Behavior ctx.signature B] [Models B A]
+variable {ctx : ContextDiagram} {A B : Type} [Scope ctx.signature A] [Behavior ctx.signature B] [Models B A]
 variable {K : Type} [DecidableEq K] [KeyName K] {stmts : Table K (Stmt ctx.signature A)}
 variable {J : Justification (Claim stmts)}
 variable [Report.Render A] [Report.Described J]
