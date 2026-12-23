@@ -209,6 +209,85 @@ theorem Problem.NonVacuous.lift (h : P.NonVacuous (B := B Γ₀.signature)) :
 
 end Transport
 
+/-! ## From the lower level to the upper level
+
+If the lifted solution solves the lifted problem, the solution solves the
+problem. The rule `refine` uses this. -/
+
+section Reflect
+variable (ρ : Context.Refinement Γ₀ Γ₁)
+variable {i₀ : Interpretation Γ₀.signature (B Γ₀.signature)}
+variable {i₁ : Interpretation Γ₁.signature (B Γ₁.signature)}
+variable {P : Problem Γ₀} {Sol : Solution Γ₀.K}
+
+/-- The class of the image of a phenomenon, for the lifted problem. -/
+theorem Problem.phenomenonClass_lift (p : Γ₀.signature.Phenomenon) :
+    (P.lift ρ).phenomenonClass (ρ.hom.map p) = P.phenomenonClass p :=
+  classOf_eq ρ.diagram P.machine p
+
+theorem Solution.ScopeOK.of_lift (h : (Sol.lift ρ).ScopeOK (P.lift ρ)) : Sol.ScopeOK P := by
+  intro k hk p hp
+  have := h (ρ.key k) (Finset.mem_map_of_mem _ hk) (ρ.hom.map p) (by
+    rw [ρ.stmts, Stmt.subst_scope]; exact Finset.mem_image_of_mem _ hp)
+  rwa [Problem.phenomenonClass_lift] at this
+
+variable [Extend B]
+
+/-- The lifted statements are true of an extension of `b` exactly when the
+upper statements are true of `b`. -/
+theorem Context.Refinement.holds_extend (along : Interpretation.Along ρ.hom i₀ i₁)
+    (ks : Finset Γ₀.K) (b : B Γ₀.signature) (base : B Γ₁.signature) :
+    Holds (⟨i₁, Extend.extend ρ.hom ρ.diagram.phenomenon_inj b base⟩ :
+        Structure Γ₁.signature (B Γ₁.signature)) Γ₁.stmts (ks.map ρ.key) ↔
+      Holds (⟨i₀, b⟩ : Structure Γ₀.signature (B Γ₀.signature)) Γ₀.stmts ks := by
+  rw [ρ.holds_lift along, Extend.restrict_extend]
+
+theorem Solution.AdequateAt.of_lift (along : Interpretation.Along ρ.hom i₀ i₁)
+    (h : (Sol.lift ρ).AdequateAt (P.lift ρ) i₁) : Sol.AdequateAt P i₀ := by
+  intro r hr b hb
+  obtain ⟨base⟩ := Behavior.nonempty (Sig := Γ₁.signature) (Bx := B Γ₁.signature)
+  have := h (ρ.key r) (Finset.mem_map_of_mem _ hr)
+    (Extend.extend ρ.hom ρ.diagram.phenomenon_inj b base) (by
+      have := (ρ.holds_extend along (P.W ∪ Sol.S) b base).mpr hb
+      rwa [Finset.map_union] at this)
+  rwa [ρ.satisfies_lift along, Extend.restrict_extend] at this
+
+theorem Solution.RealizableAt.of_lift (along : Interpretation.Along ρ.hom i₀ i₁)
+    (h : (Sol.lift ρ).RealizableAt (P.lift ρ) i₁) : Sol.RealizableAt P i₀ := by
+  intro b hW
+  obtain ⟨base⟩ := Behavior.nonempty (Sig := Γ₁.signature) (Bx := B Γ₁.signature)
+  let b₁ := Extend.extend ρ.hom ρ.diagram.phenomenon_inj b base
+  have hb₁ : Restrict.restrict ρ.hom b₁ = b := Extend.restrict_extend ..
+  obtain ⟨⟨b', hb', hS⟩, henv⟩ := h b₁ ((ρ.holds_extend along P.W b base).mpr hW)
+  constructor
+  · refine ⟨Restrict.restrict ρ.hom b', ?_, (ρ.holds_lift along Sol.S b').mp hS⟩
+    have := (Restrict.agree ρ.hom _ b₁ b').mp
+      (Behavior.agree_mono (Problem.envVisible_lift ρ) hb')
+    rwa [hb₁] at this
+  · intro b₀' hb₀' hS₀
+    obtain ⟨b'', hb'', hW''⟩ := henv (Extend.extend ρ.hom ρ.diagram.phenomenon_inj b₀' b₁)
+      ((Behavior.equiv _).symm (Behavior.agree_mono (ρ.filter_class_subset P.machine (· = .ev))
+        (Extend.agree ρ.hom ρ.diagram.phenomenon_inj (c := b₁)
+          (by rw [hb₁]; exact (Behavior.equiv _).symm hb₀') ((Behavior.equiv _).refl b₁))))
+      ((ρ.holds_extend along Sol.S b₀' b₁).mpr hS₀)
+    refine ⟨Restrict.restrict ρ.hom b'', ?_, (ρ.holds_lift along P.W b'').mp hW''⟩
+    have sub : P.notEnvHidden.image ρ.hom.map ⊆ (P.lift ρ).notEnvHidden := by
+      intro q hq
+      obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hq
+      refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
+      have := (Finset.mem_filter.mp hp).2
+      rwa [Problem.phenomenonClass_lift]
+    have := (Restrict.agree ρ.hom _ _ b'').mp (Behavior.agree_mono sub hb'')
+    rwa [Extend.restrict_extend] at this
+
+/-- If the lifted solution solves the lifted problem, the solution solves the
+problem. -/
+theorem Solution.SolvesAt.of_lift (along : Interpretation.Along ρ.hom i₀ i₁)
+    (h : (Sol.lift ρ).SolvesAt (P.lift ρ) i₁) : Sol.SolvesAt P i₀ :=
+  ⟨.of_lift ρ h.1, .of_lift ρ along h.2.1, .of_lift ρ along h.2.2⟩
+
+end Reflect
+
 /-! ## Claims -/
 
 section Claims

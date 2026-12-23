@@ -7,4 +7,5 @@ import DarkCorners.Problems.Refinement
 import DarkCorners.Problems.Rule
 import DarkCorners.Problems.Development
 import DarkCorners.Problems.Soundness
+import DarkCorners.Problems.Refine
 import DarkCorners.Problems.Justification
