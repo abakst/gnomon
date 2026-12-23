@@ -34,15 +34,20 @@ The modules are a tool to look at behaviors. They are not evidence.
 open Lander
 
 instance : Alloy.Typed Sig := ⟨fun _ => inferInstanceAs (Alloy.HasTy Bool)⟩
+instance : Alloy.Typed Architecture.Sig := ⟨fun _ => inferInstanceAs (Alloy.HasTy Bool)⟩
 
-/-- The problems to export, each with the name of its file. -/
+/-- The problems of the system level to export, each with the name of its
+file. -/
 def problems : List (String × AdequacyClaim ctx) :=
   [("naive", ⟨Naive.endToEnd, Naive.design⟩),
-   ("naive_software", ⟨Naive.software, Naive.software.solution⟩),
    ("reviewed", ⟨Reviewed.endToEnd, Reviewed.design⟩),
-   ("reviewed_software", ⟨Reviewed.software, Reviewed.software.solution⟩),
    ("latch_reviewed", ⟨Candidate.latchReviewed, Candidate.latchReviewed.solution⟩),
    ("filter_naive", ⟨Candidate.filterNaive, Candidate.filterNaive.solution⟩)]
+
+/-- The problems of the architecture level to export. -/
+def softwareProblems : List (String × AdequacyClaim Architecture.ctx) :=
+  [("naive_software", ⟨Naive.software, Naive.software.solution⟩),
+   ("reviewed_software", ⟨Reviewed.software, Reviewed.software.solution⟩)]
 
 def main (args : List String) : IO UInt32 := do
   let dir := System.FilePath.mk (args.headD "alloy/lander")
@@ -50,6 +55,7 @@ def main (args : List String) : IO UInt32 := do
   let mut failed := false
   let modules : List (String × Except String String) :=
     problems.map (fun (name, P) => (name, Alloy.problem P.problem P.solution)) ++
+    softwareProblems.map (fun (name, P) => (name, Alloy.problem P.problem P.solution)) ++
     [("test_naive", Alloy.statements stmts "The naive W and the test of the legs"
         (Naive.endToEnd.W ∪ {↑Observation.deploy_test})),
      ("test_reviewed", Alloy.statements stmts "The reviewed W and the test of the legs"

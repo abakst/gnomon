@@ -1,48 +1,65 @@
 import DarkCorners.Evidence
 import Examples.Lander.Model
 import Examples.Lander.Proofs
+import Examples.Lander.Architecture
+import Examples.Lander.ArchitectureProofs
 
 /-!
 # lander
 
-The touchdown monitor of a Mars lander. Read in this order:
+The touchdown monitor of a Mars lander. It has two levels, each with its own
+context:
 
-1. `Model.lean`: the phenomena, the statements, the problems, and the
-   certificates.
-2. This file: the two developments with their implementations, what a person
+- the **system level** (`Lander.ctx`): the lander, its legs, its radar, and
+  the descent control;
+- the **architecture level** (`Architecture.ctx`): the descent control is the
+  flight software and the engines.
+
+The files of the system level do not import the architecture level. Read in
+this order:
+
+1. `Model.lean`: the system level. The phenomena, the statements, the
+   problems and the designs.
+2. `Architecture.lean`: the architecture level. The refinement, the problems
+   of the software, and the certificates.
+3. This file: the two developments with their implementations, what a person
    must accept for each one, and what the review changed.
 
-`Proofs.lean` has the proofs only. The C files and the annotations for
-VeriFast are in `Examples/Lander/vf`.
+`Proofs.lean` and `ArchitectureProofs.lean` have the proofs only. The C files
+and the annotations for VeriFast are in `Examples/Lander/vf`.
 
 Each of `Naive` and `Reviewed` has two parts:
 
-- `development`: `W, S ⊢ R`, for the problem `endToEnd`. Its machine is the
-  descent control: the flight software with the engines. Its specification
-  is the design for the engines. The rule `narrow` moves the engines to the
-  environment: the lower problem is `software`, with the valve as domain
-  knowledge and the design as its requirement. The specification of
-  `software` is the contract of the function `step`. Each claim has a proof
-  in Lean. The development trusts nothing.
+- `development`: `W, S ⊢ R`, for the problem `endToEnd` of the system level.
+  Its machine is the descent control. Its specification is the design for
+  the engines. The rule `refineNarrow` goes to the architecture level and
+  moves the engines to the environment: the lower problem is `software`, with
+  the valve as domain knowledge and the design as its requirement. The
+  specification of `software` is the contract of the function `step`. Each
+  claim has a proof in Lean. The development trusts nothing.
 - `implementation`: `M, P ⊢ S`. The C file on the platform implements the
   contract. The evidence is the certificate of VeriFast.
 
 `completed` is the one object that has the two. The theorems after it are
 consequences of the development, and `final` is the end-to-end claim. All
-that a person must accept is reachable from `completed`:
+that a person must accept is reachable from `completed`. The sets are in
+groups: the first group is the system level, and the second one is the
+architecture level.
 
-| What | Where | About |
-|---|---|---|
-| domain knowledge | `endToEnd.W` | the lander, its legs, its radar |
-| inside the machine | `completed.introduced` | the valve of the engines |
-| platform | `completed.platform` | what the program runs on |
-| result of the tool | `completed.toolResults` | VeriFast |
-| specification with no implementation | `completed.unimplemented` | nothing |
+| What | Where | About | Level |
+|---|---|---|---|
+| domain knowledge | `endToEnd.W` | the lander, its legs, its radar | system |
+| inside the machine | `completed.introduced` | the valve of the engines | architecture |
+| platform | `completed.platform` | what the program runs on | architecture |
+| result of the tool | `completed.toolResults` | VeriFast | architecture |
+| specification with no implementation | `completed.unimplemented` | nothing | |
 -/
 
 open DarkCorners
 
 namespace Lander
+
+open Architecture
 
 /-! # The requirement is not a specification
 
@@ -55,19 +72,20 @@ that the lander is on the surface. That is domain knowledge, and it goes into
 
 theorem requirement_is_not_a_spec :
     ¬ ∀ p ∈ (Scope.scope (stmts ↑Mission.no_early_cutoff) : PhenSet Sig),
-      softwareClass p ∈ envReads ∩ machineReads := by
+      controlClass p ∈ envReads ∩ machineReads := by
   decide
 
 /-- The design for the engines is a specification of the descent control, and
 not of the software: it reads `cutoff`, and the software does not see the
 engines. The contract of `step` is a specification of the software, and not
 of the descent control: it reads the command, and the command is inside the
-descent control. So each machine has its specification, and the rule `narrow`
-connects the two. -/
+descent control. So each machine has its specification, and the rule
+`refineNarrow` connects the two. -/
 theorem each_machine_has_its_specification :
-    Naive.design.ScopeOK Naive.endToEnd ∧ ¬ Naive.design.ScopeOK Naive.software ∧
-      Naive.software.solution.ScopeOK Naive.software ∧
-        ¬ Naive.software.solution.ScopeOK Naive.endToEnd := by
+    Naive.design.ScopeOK Naive.endToEnd ∧
+      ¬ (Naive.design.lift refinement).ScopeOK Naive.software ∧
+        Naive.software.solution.ScopeOK Naive.software ∧
+          ¬ Naive.software.solution.ScopeOK (Naive.endToEnd.lift refinement) := by
   decide
 
 /-- A statement about the latch of `latch.c` is not a specification either:
@@ -75,14 +93,14 @@ it reads `indicated`, and the environment does not see the state of the
 machine. The contract says what the software commands, not how it keeps the
 report of the sensor. -/
 theorem latch_state_is_not_a_spec :
-    ¬ ∀ p ∈ (Scope.scope latchState : PhenSet Sig),
+    ¬ ∀ p ∈ (Scope.scope latchState : PhenSet Architecture.Sig),
       softwareClass p ∈ envReads ∩ machineReads := by
   decide
 
 /-- It is also not domain knowledge and not a requirement: `W` and `R` are
 about what the environment can read. -/
 theorem latch_state_is_not_about_the_world :
-    ¬ ∀ p ∈ (Scope.scope latchState : PhenSet Sig), softwareClass p ∈ envReads := by
+    ¬ ∀ p ∈ (Scope.scope latchState : PhenSet Architecture.Sig), softwareClass p ∈ envReads := by
   decide
 
 /-- The reverse holds for the platform. A platform statement can read the
@@ -91,43 +109,50 @@ cannot read what the environment hides: a statement about the surface is
 domain knowledge, not a platform statement. `CompletedDevelopment` has this
 check (`platformScope`). -/
 theorem platform_reads_the_machine_side :
-    (∀ p ∈ (Scope.scope (stmts ↑Tool.latch_init) : PhenSet Sig),
+    (∀ p ∈ (Scope.scope (Architecture.stmts ↑Tool.latch_init) : PhenSet Architecture.Sig),
         softwareClass p ∈ machineReads) ∧
-      ¬ ∀ p ∈ (Scope.scope (stmts ↑Landing.contact_reads) : PhenSet Sig),
+      ¬ ∀ p ∈ (Scope.scope (Architecture.stmts ↑Landing.contact_reads) : PhenSet Architecture.Sig),
         softwareClass p ∈ machineReads := by
   decide
+
+/-- The interpretation `i` says nothing about the platform statements. They
+are statements of the architecture level, so an interpretation of the system
+level has no meaning for them. -/
+abbrev SilentAboutPlatform (i : Interpretation Sig (Trace Sig)) : Prop :=
+  ∀ inf : _root_.Informal Sig, inf.name ∈ ["harness", "drivers", "latch_init", "c_semantics"] →
+    ∀ b, (i inf).val b
 
 /-! # The naive development -/
 
 namespace Naive
 
-/-- The development of `endToEnd`: the rule `narrow` with the design, and one
-open problem, `software`. The development has no solution and no evidence. -/
+/-- The development of `endToEnd`: the rule `refineNarrow` with the design, and one
+open problem, `software`, in the finer context. The development has no solution and no evidence. -/
 def development : Development Trace endToEnd :=
-  .narrow endToEnd design (.leaf software naive_software_nonVacuous)
+  .refineNarrow refinement endToEnd design (.leaf software naive_software_nonVacuous)
 
 /-- The solution of the open problem: the contract of `step`. -/
 def solutions : development.Solutions := fun _ => software.solution
 
 /-- The evidence: each obligation has a proof in Lean. -/
 def evidence : development.Evidence J solutions :=
-  Development.Evidence.narrow
+  Development.Evidence.refineNarrow
     (ByProof.ofAdequate naive_design_adequate)
-    ⟨fun i b _ => valve_specFeasible endToEnd _ (by decide) i b⟩
     ⟨naive_design_envFeasible⟩
+    ⟨fun i b _ => valve_specFeasible (endToEnd.lift refinement) _ (by decide) i b⟩
     (Development.Evidence.leaf
       (ByProof.ofAdequate naive_software_adequate)
       ⟨naive_software_realizable⟩)
 
 /-- The platform `M`: what VeriFast assumed about what the program runs
 on. -/
-abbrev platform : Finset K :=
+abbrev platform : Finset Architecture.K :=
   {↑Tool.harness, ↑Tool.drivers, ↑Tool.latch_init, ↑Tool.c_semantics}
 
 /-- `M, P ⊢ S`: `latch.c` on the platform implements the contract. Lean
 decides that the tool assumed only statements of the platform, and that it
 proved each statement of the contract. -/
-def implementation : Implementation ctx Cert where
+def implementation : Implementation Architecture.ctx Cert where
   program := "Examples/Lander/vf/latch.c"
   specification := software.solution.S
   platform := platform
@@ -136,37 +161,26 @@ def implementation : Implementation ctx Cert where
   assumed := by decide
   proved := by decide
 
-/-- The calm satisfies the result of VeriFast, `W`, and the platform. -/
-theorem consistent : ∃ m : M,
-    (∀ I ∈ [implementation], Models.satisfies m I.result) ∧
-      Holds m stmts ((endToEnd.W ∪ development.introduced.head) ∪
-        (Implementation.platforms [implementation] ∪
-          ((development.specification solutions).head \
-            Implementation.specifications [implementation]))) := by
-  refine ⟨⟨noInformal, calm⟩, ?_, ?_⟩
-  · intro I hI
-    rw [List.mem_singleton.mp hI]
-    intro _ _
-    have proved : Certificate.proved vf =
-        {↑Contract.latch_after_reading, ↑Contract.latch_only_low,
-          ↑Contract.latch_waits_for_reading} := by
-      decide
-    change Holds _ stmts (Certificate.proved vf)
-    rw [proved]
+/-- The calm, with the software inside the descent control, satisfies the
+result of VeriFast, the valve, and the platform. -/
+theorem below_calm (i : Interpretation Sig (Trace Sig)) (silent : SilentAboutPlatform i) :
+    Models.satisfies (models ⟨i, calm⟩ Architecture.ctx) implementation.result ∧
+      Holds (models ⟨i, calm⟩ Architecture.ctx) Architecture.stmts {↑Engine.valve} ∧
+        Holds (models ⟨i, calm⟩ Architecture.ctx) Architecture.stmts platform := by
+  refine ⟨?_, ?_, (platform_models ⟨i, calm⟩ silent).mono (by decide)⟩
+  · intro _ _
+    have proved : Certificate.proved vf = software.solution.S := by decide
+    change Holds _ Architecture.stmts (Certificate.proved vf)
+    rw [proved, models_architecture]
     exact (latchContract_iff _).mpr latchContract_calm
-  · have hM : Holds (⟨noInformal, calm⟩ : M) stmts platform := by
-      unfold_ltl [platform, holds_insert, holds_singleton, KeyIn.lift_left, KeyIn.lift_right,
-        KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr, stmts, Table.sum, Tool.stmt]
-      simp [noInformal]
-    have part : (endToEnd.W ∪ development.introduced.head) ∪
-        (Implementation.platforms [implementation] ∪
-          ((development.specification solutions).head \
-            Implementation.specifications [implementation])) ⊆
-          endToEnd.W ∪ ({↑Engine.valve} ∪ platform) := by
-      decide
-    exact Holds.mono part ((holds_union _ _ _ _).mpr
-      ⟨(naiveW_iff _).mpr naive_calm,
-        (holds_union _ _ _ _).mpr ⟨(valve_iff _).mpr valve_calm, hM⟩⟩)
+  · rw [models_architecture]
+    exact (valve_iff _).mpr (valve_inside _)
+
+/-- The calm satisfies the domain knowledge. -/
+theorem known_calm (i : Interpretation Sig (Trace Sig)) :
+    Holds (models ⟨i, calm⟩ ctx) stmts endToEnd.W := by
+  rw [models_system]
+  exact (naiveW_iff _).mpr naive_calm
 
 /-- **The naive development, with its implementation.** All that a person
 must review is reachable from this object. -/
@@ -174,8 +188,14 @@ def completed : CompletedDevelopment Trace Claim J Cert endToEnd where
   development := development
   solutions := solutions
   evidence := evidence
-  implementations := .one [implementation]
-  consistent := CompletedDevelopment.consistent_one rfl consistent
+  implementations := .cons [] (.one [implementation])
+  consistent := by
+    obtain ⟨tool, valve, platform⟩ := below_calm noInformal (fun _ _ _ => trivial)
+    exact ⟨_, fun _ => ⟨models_agree _, trivial⟩,
+      ⟨nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, trivial⟩,
+      known_calm _,
+      .second valve, .second (platform.mono (by decide)),
+      .second (((holds_empty _ _).mpr trivial).mono (by decide))⟩
 
 /-! ## What follows from the development
 
@@ -186,43 +206,51 @@ can want to see in Lean. The report shows the same sets. -/
 theorem completed_solution : completed.solution = design := rfl
 
 /-- What the programs implement: the contract of `step`. -/
-theorem completed_specification : completed.specification = .one software.solution.S :=
+theorem completed_specification : completed.specification = .cons ∅ (.one software.solution.S) :=
   rfl
 
 /-- What a person must accept about the inside of the machine: the valve of
-the engines. The rule `narrow` introduced it. -/
-theorem completed_introduced : completed.introduced = .one {↑Engine.valve} :=
+the engines. The rule `refineNarrow` introduced it, at the architecture
+level. -/
+theorem completed_introduced : completed.introduced = .cons ∅ (.one {↑Engine.valve}) :=
   rfl
 
 /-- The evidence trusts no claim: each obligation has a proof in Lean. -/
-theorem trusted : completed.trusted = .one ∅ :=
+theorem trusted : completed.trusted = .cons ∅ (.one ∅) :=
   rfl
 
 /-- The platform of the completed development is `platform`. -/
-theorem completed_platform : completed.platform = .one platform :=
+theorem completed_platform : completed.platform = .cons ∅ (.one platform) :=
   rfl
 
 /-- Each statement of the contract has an implementation: no statement of a
 specification stays a hypothesis. -/
-theorem completed_unimplemented : completed.unimplemented = .one ∅ :=
+theorem completed_unimplemented : completed.unimplemented = .cons ∅ (.one ∅) :=
   rfl
 
-/-- **The end-to-end claim.** In each behavior in which the result of
-VeriFast and the platform statements are true: the domain knowledge about the
-lander, with the valve of the engines, gives the requirements of the mission.
-No statement about the code and no statement of the design is a
-hypothesis. -/
-theorem final (m : M) (tool : Models.satisfies m (⟨vf⟩ : Trust))
-    (hM : Holds m stmts platform) (hW : Holds m stmts (endToEnd.W ∪ {↑Engine.valve})) :
-    Holds m stmts endToEnd.R :=
-  completed.sound_one rfl m
-    (by rw [show completed.trusted.head = ∅ from congrArg Groups.head trusted]; simp)
-    (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)
-    hM
-    (by
-      rw [show completed.unimplemented.head = ∅ from congrArg Groups.head completed_unimplemented,
-        Finset.union_empty]
-      exact hW)
+/-- **The end-to-end claim.** `M` has an interpretation and a behavior for
+each level, and the two levels agree: an informal statement means the same
+(`words`), and the system level sees the behavior of the architecture level
+(`finer`). If the result of VeriFast, the platform statements and the valve of
+the engines are true at the architecture level, then at the system level the
+domain knowledge about the lander gives the requirements of the mission. No
+statement about the code and no statement of the design is a hypothesis. -/
+theorem final (M : ∀ Γ : Context Ltl, Γ.Model Trace)
+    (words : Interpretation.Along refinement.hom (M ctx).interpretation
+      (M Architecture.ctx).interpretation)
+    (finer : Restrict.restrict refinement.hom (M Architecture.ctx).behavior = (M ctx).behavior)
+    (tool : Models.satisfies (M Architecture.ctx) (⟨vf⟩ : Trust))
+    (hM : Holds (M Architecture.ctx) Architecture.stmts platform)
+    (valve : Holds (M Architecture.ctx) Architecture.stmts {↑Engine.valve})
+    (hW : Holds (M ctx) stmts endToEnd.W) :
+    Holds (M ctx) stmts endToEnd.R :=
+  completed.sound M (fun _ => ⟨⟨words, finer⟩, trivial⟩)
+    (by rw [trusted]; exact ⟨nofun, nofun, trivial⟩)
+    ⟨nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, trivial⟩
+    (by rw [completed_platform]; exact .second hM)
+    hW
+    (by rw [completed_introduced]; exact .second valve)
+    (by rw [completed_unimplemented]; exact .second ((holds_empty _ _).mpr trivial))
 
 /-- info: 'Lander.Naive.final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms final
@@ -247,20 +275,20 @@ adequate (`latch_reviewed_not_adequate`): `loss` is a behavior that satisfies
 
 namespace Reviewed
 
-/-- The development of `endToEnd`: the rule `narrow` with the design, and one
-open problem, `software`. The development has no solution and no evidence. -/
+/-- The development of `endToEnd`: the rule `refineNarrow` with the design, and one
+open problem, `software`, in the finer context. The development has no solution and no evidence. -/
 def development : Development Trace endToEnd :=
-  .narrow endToEnd design (.leaf software reviewed_software_nonVacuous)
+  .refineNarrow refinement endToEnd design (.leaf software reviewed_software_nonVacuous)
 
 /-- The solution of the open problem: the contract of `step`. -/
 def solutions : development.Solutions := fun _ => software.solution
 
 /-- The evidence: each obligation has a proof in Lean. -/
 def evidence : development.Evidence J solutions :=
-  Development.Evidence.narrow
+  Development.Evidence.refineNarrow
     (ByProof.ofAdequate reviewed_design_adequate)
-    ⟨fun i b _ => valve_specFeasible endToEnd _ (by decide) i b⟩
     ⟨reviewed_design_envFeasible⟩
+    ⟨fun i b _ => valve_specFeasible (endToEnd.lift refinement) _ (by decide) i b⟩
     (Development.Evidence.leaf
       (ByProof.ofAdequate reviewed_software_adequate)
       ⟨reviewed_software_realizable⟩)
@@ -268,13 +296,13 @@ def evidence : development.Evidence J solutions :=
 /-- The platform `M`: what VeriFast assumed about what the program runs
 on. `filter.c` has no latch, so the
 platform has no statement about its initial value. -/
-abbrev platform : Finset K :=
+abbrev platform : Finset Architecture.K :=
   {↑Tool.harness, ↑Tool.drivers, ↑Tool.c_semantics}
 
 /-- `M, P ⊢ S`: `filter.c` on the platform implements the contract. Lean
 decides that the tool assumed only statements of the platform, and that it
 proved each statement of the contract. -/
-def implementation : Implementation ctx Cert where
+def implementation : Implementation Architecture.ctx Cert where
   program := "Examples/Lander/vf/filter.c"
   specification := software.solution.S
   platform := platform
@@ -283,35 +311,26 @@ def implementation : Implementation ctx Cert where
   assumed := by decide
   proved := by decide
 
-/-- The descent satisfies the result of VeriFast, `W`, and the platform. -/
-theorem consistent : ∃ m : M,
-    (∀ I ∈ [implementation], Models.satisfies m I.result) ∧
-      Holds m stmts ((endToEnd.W ∪ development.introduced.head) ∪
-        (Implementation.platforms [implementation] ∪
-          ((development.specification solutions).head \
-            Implementation.specifications [implementation]))) := by
-  refine ⟨⟨noInformal, descent⟩, ?_, ?_⟩
-  · intro I hI
-    rw [List.mem_singleton.mp hI]
-    intro _ _
-    have proved : Certificate.proved vf = {↑Contract.filter_cmd} := by
-      decide
-    change Holds _ stmts (Certificate.proved vf)
-    rw [proved]
+/-- The descent, with the software inside the descent control, satisfies the
+result of VeriFast, the valve, and the platform. -/
+theorem below_descent (i : Interpretation Sig (Trace Sig)) (silent : SilentAboutPlatform i) :
+    Models.satisfies (models ⟨i, descent⟩ Architecture.ctx) implementation.result ∧
+      Holds (models ⟨i, descent⟩ Architecture.ctx) Architecture.stmts {↑Engine.valve} ∧
+        Holds (models ⟨i, descent⟩ Architecture.ctx) Architecture.stmts platform := by
+  refine ⟨?_, ?_, (platform_models ⟨i, descent⟩ silent).mono (by decide)⟩
+  · intro _ _
+    have proved : Certificate.proved vf = software.solution.S := by decide
+    change Holds _ Architecture.stmts (Certificate.proved vf)
+    rw [proved, models_architecture]
     exact (filterContract_iff _).mpr filterContract_descent
-  · have hM : Holds (⟨noInformal, descent⟩ : M) stmts platform := by
-      unfold_ltl [platform, holds_insert, holds_singleton, KeyIn.lift_left, KeyIn.lift_right,
-        KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr, stmts, Table.sum, Tool.stmt]
-      simp [noInformal]
-    have part : (endToEnd.W ∪ development.introduced.head) ∪
-        (Implementation.platforms [implementation] ∪
-          ((development.specification solutions).head \
-            Implementation.specifications [implementation])) ⊆
-          endToEnd.W ∪ ({↑Engine.valve} ∪ platform) := by
-      decide
-    exact Holds.mono part ((holds_union _ _ _ _).mpr
-      ⟨(reviewedW_iff _).mpr reviewed_descent,
-        (holds_union _ _ _ _).mpr ⟨(valve_iff _).mpr valve_descent, hM⟩⟩)
+  · rw [models_architecture]
+    exact (valve_iff _).mpr (valve_inside _)
+
+/-- The descent satisfies the domain knowledge. -/
+theorem known_descent (i : Interpretation Sig (Trace Sig)) :
+    Holds (models ⟨i, descent⟩ ctx) stmts endToEnd.W := by
+  rw [models_system]
+  exact (reviewedW_iff _).mpr reviewed_descent
 
 /-- **The reviewed development, with its implementation.** All that a person
 must review is reachable from this object. -/
@@ -319,8 +338,14 @@ def completed : CompletedDevelopment Trace Claim J Cert endToEnd where
   development := development
   solutions := solutions
   evidence := evidence
-  implementations := .one [implementation]
-  consistent := CompletedDevelopment.consistent_one rfl consistent
+  implementations := .cons [] (.one [implementation])
+  consistent := by
+    obtain ⟨tool, valve, platform⟩ := below_descent noInformal (fun _ _ _ => trivial)
+    exact ⟨_, fun _ => ⟨models_agree _, trivial⟩,
+      ⟨nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, trivial⟩,
+      known_descent _,
+      .second valve, .second (platform.mono (by decide)),
+      .second (((holds_empty _ _).mpr trivial).mono (by decide))⟩
 
 /-! ## What follows from the development
 
@@ -331,43 +356,51 @@ can want to see in Lean. The report shows the same sets. -/
 theorem completed_solution : completed.solution = design := rfl
 
 /-- What the programs implement: the contract of `step`. -/
-theorem completed_specification : completed.specification = .one software.solution.S :=
+theorem completed_specification : completed.specification = .cons ∅ (.one software.solution.S) :=
   rfl
 
 /-- What a person must accept about the inside of the machine: the valve of
-the engines. The rule `narrow` introduced it. -/
-theorem completed_introduced : completed.introduced = .one {↑Engine.valve} :=
+the engines. The rule `refineNarrow` introduced it, at the architecture
+level. -/
+theorem completed_introduced : completed.introduced = .cons ∅ (.one {↑Engine.valve}) :=
   rfl
 
 /-- The evidence trusts no claim: each obligation has a proof in Lean. -/
-theorem trusted : completed.trusted = .one ∅ :=
+theorem trusted : completed.trusted = .cons ∅ (.one ∅) :=
   rfl
 
 /-- The platform of the completed development is `platform`. -/
-theorem completed_platform : completed.platform = .one platform :=
+theorem completed_platform : completed.platform = .cons ∅ (.one platform) :=
   rfl
 
 /-- Each statement of the contract has an implementation: no statement of a
 specification stays a hypothesis. -/
-theorem completed_unimplemented : completed.unimplemented = .one ∅ :=
+theorem completed_unimplemented : completed.unimplemented = .cons ∅ (.one ∅) :=
   rfl
 
-/-- **The end-to-end claim.** In each behavior in which the result of
-VeriFast and the platform statements are true: the domain knowledge about the
-lander, with the valve of the engines, gives the requirements of the mission.
-No statement about the code and no statement of the design is a
-hypothesis. -/
-theorem final (m : M) (tool : Models.satisfies m (⟨vf⟩ : Trust))
-    (hM : Holds m stmts platform) (hW : Holds m stmts (endToEnd.W ∪ {↑Engine.valve})) :
-    Holds m stmts endToEnd.R :=
-  completed.sound_one rfl m
-    (by rw [show completed.trusted.head = ∅ from congrArg Groups.head trusted]; simp)
-    (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)
-    hM
-    (by
-      rw [show completed.unimplemented.head = ∅ from congrArg Groups.head completed_unimplemented,
-        Finset.union_empty]
-      exact hW)
+/-- **The end-to-end claim.** `M` has an interpretation and a behavior for
+each level, and the two levels agree: an informal statement means the same
+(`words`), and the system level sees the behavior of the architecture level
+(`finer`). If the result of VeriFast, the platform statements and the valve of
+the engines are true at the architecture level, then at the system level the
+domain knowledge about the lander gives the requirements of the mission. No
+statement about the code and no statement of the design is a hypothesis. -/
+theorem final (M : ∀ Γ : Context Ltl, Γ.Model Trace)
+    (words : Interpretation.Along refinement.hom (M ctx).interpretation
+      (M Architecture.ctx).interpretation)
+    (finer : Restrict.restrict refinement.hom (M Architecture.ctx).behavior = (M ctx).behavior)
+    (tool : Models.satisfies (M Architecture.ctx) (⟨vf⟩ : Trust))
+    (hM : Holds (M Architecture.ctx) Architecture.stmts platform)
+    (valve : Holds (M Architecture.ctx) Architecture.stmts {↑Engine.valve})
+    (hW : Holds (M ctx) stmts endToEnd.W) :
+    Holds (M ctx) stmts endToEnd.R :=
+  completed.sound M (fun _ => ⟨⟨words, finer⟩, trivial⟩)
+    (by rw [trusted]; exact ⟨nofun, nofun, trivial⟩)
+    ⟨nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, trivial⟩
+    (by rw [completed_platform]; exact .second hM)
+    hW
+    (by rw [completed_introduced]; exact .second valve)
+    (by rw [completed_unimplemented]; exact .second ((holds_empty _ _).mpr trivial))
 
 /-- info: 'Lander.Reviewed.final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms final
@@ -415,7 +448,7 @@ The developments below are larger. Each one starts from the informal problem
 obligations are the readings: a sentence and its formula are true in the same
 behaviors. No proof gives a reading, so each reading has a text as evidence,
 and it is a trusted item. The development above is the part below the rule,
-with no change. -/
+with no change. The sentences and their readings are at the system level. -/
 
 /-- Each sentence with its reading. -/
 abbrev allReadings : List (K × K) :=
@@ -453,6 +486,14 @@ theorem asRead_reads : ∀ p ∈ allReadings, ∀ b : Trace Sig,
   rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     exact fun _ => Iff.rfl
 
+/-- The sentences are about the system level: `asRead` says nothing about the
+platform statements. -/
+theorem asRead_silent : SilentAboutPlatform asRead := by
+  intro inf name b
+  refine Ltl.interpretation_none ?_ b
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at name
+  rcases name with h | h | h | h <;> rw [h] <;> decide
+
 /-- The text of each reading. -/
 def accepted (c : Claim ctx) : ByText c :=
   "accepted in the review of the model: the formula says what the sentence says"
@@ -472,59 +513,37 @@ def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions 
   Development.Evidence.formalize (Evidence.all (fun c => .inr (accepted c)) _)
     (Development.Evidence.map (fun _ _ j => .inl j) development solutions evidence)
 
-/-- The calm, with each sentence as its formula, satisfies the result of
-VeriFast, the sentences of `W`, the valve, and the platform. -/
-theorem informalWitness :
-    (∀ I ∈ [implementation], Models.satisfies (⟨asRead, calm⟩ : M) I.result) ∧
-      Holds (⟨asRead, calm⟩ : M) stmts (informal.W ∪ ({↑Engine.valve} ∪ platform)) := by
-  refine ⟨?_, (holds_union _ _ _ _).mpr
-    ⟨?_, (holds_union _ _ _ _).mpr ⟨(valve_iff _).mpr valve_calm, ?_⟩⟩⟩
-  · intro I hI
-    rw [List.mem_singleton.mp hI]
-    intro _ _
-    have proved : Certificate.proved vf =
-        {↑Contract.latch_after_reading, ↑Contract.latch_only_low,
-          ↑Contract.latch_waits_for_reading} := by
-      decide
-    change Holds _ stmts (Certificate.proved vf)
-    rw [proved]
-    exact (latchContract_iff _).mpr latchContract_calm
-  · -- Each sentence of `W` is true, because its formula is true.
-    have informalW : informal.W = (readings.map Prod.fst).toFinset := by decide
-    have read : endToEnd.W = (readings.map Prod.snd).toFinset := by decide
-    have known : ∀ p ∈ readings, p ∈ allReadings := by decide
-    have formal : Holds (⟨asRead, calm⟩ : M) stmts endToEnd.W :=
-      (naiveW_iff _).mpr naive_calm
-    rw [read, holds_map_toFinset] at formal
-    rw [informalW, holds_map_toFinset]
-    exact fun p hp => (asRead_reads p (known p hp) calm).mpr (formal p hp)
-  · -- The platform statements have no reading: they are true in `asRead`.
-    intro k hk
-    simp only [platform, Finset.mem_insert, Finset.mem_singleton] at hk
-    rcases hk with rfl | rfl | rfl | rfl <;> exact True.intro
-
-theorem informalConsistent : ∃ m : M,
-    (∀ I ∈ [implementation], Models.satisfies m I.result) ∧
-      Holds m stmts ((informal.W ∪ informalDevelopment.introduced.head) ∪
-        (Implementation.platforms [implementation] ∪
-          ((informalDevelopment.specification informalSolutions).head \
-            Implementation.specifications [implementation]))) :=
-  ⟨⟨asRead, calm⟩, informalWitness.1, Holds.mono (by decide) informalWitness.2⟩
+/-- The calm, with each sentence as its formula, satisfies the sentences of
+`W`: each sentence is true, because its formula is true. -/
+theorem told_calm : Holds (models ⟨asRead, calm⟩ ctx) stmts informal.W := by
+  have informalW : informal.W = (readings.map Prod.fst).toFinset := by decide
+  have read : endToEnd.W = (readings.map Prod.snd).toFinset := by decide
+  have known : ∀ p ∈ readings, p ∈ allReadings := by decide
+  have formal := known_calm asRead
+  rw [models_system, read, holds_map_toFinset] at formal
+  rw [models_system, informalW, holds_map_toFinset]
+  exact fun p hp => (asRead_reads p (known p hp) calm).mpr (formal p hp)
 
 /-- **The naive development from the informal statements, with its implementation.** -/
 def informalCompleted : CompletedDevelopment Trace Claim JInformal Cert informal where
   development := informalDevelopment
   solutions := informalSolutions
   evidence := informalEvidence
-  implementations := .one [implementation]
-  consistent := CompletedDevelopment.consistent_one rfl informalConsistent
+  implementations := .cons [] (.one [implementation])
+  consistent := by
+    obtain ⟨tool, valve, platform⟩ := below_calm asRead asRead_silent
+    exact ⟨_, fun _ => ⟨⟨rfl, rfl⟩, fun _ => ⟨models_agree _, trivial⟩⟩,
+      ⟨nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, trivial⟩,
+      told_calm,
+      .second valve, .second (platform.mono (by decide)),
+      .second (((holds_empty _ _).mpr trivial).mono (by decide))⟩
 
 /-! ## What follows from the larger development -/
 
 /-- The evidence trusts the readings, and no other claim: one reading for
-each sentence of `W` and of `R`. -/
+each sentence of `W` and of `R`. They are all at the system level. -/
 theorem informal_trusted : informalCompleted.trusted =
-    .one (Rule.readings informal (readings ++ missionReadings) (by decide)).toFinset :=
+    .cons (Rule.readings informal (readings ++ missionReadings) (by decide)).toFinset (.one ∅) :=
   rfl
 
 /-- A person must accept seven readings. -/
@@ -542,29 +561,44 @@ theorem informal_readings_hold : ∀ t ∈ informalCompleted.trusted.head, Model
   have known : ∀ p ∈ readings ++ missionReadings, p ∈ allReadings := by decide
   exact asRead_reads p (known p hp)
 
-/-- **The end-to-end claim, from the informal statements.** At an interpretation at
-which each reading is true, in each behavior in which the result of VeriFast
-and the platform statements are true: the sentences about the lander, with
-the valve of the engines, give the sentences of the mission. -/
-theorem informal_final (m : M)
-    (reads : ∀ t ∈ informalCompleted.trusted.head, Models.satisfies m.interpretation t)
-    (tool : Models.satisfies m (⟨vf⟩ : Trust))
-    (hM : Holds m stmts platform) (hW : Holds m stmts (informal.W ∪ {↑Engine.valve})) :
-    Holds m stmts informal.R := by
-  have introduced : informalCompleted.introduced.head = {↑Engine.valve} := by decide
-  have unimplemented : informalCompleted.unimplemented.head = ∅ := by decide
-  exact informalCompleted.sound_one rfl m reads
-    (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)
-    hM
-    (by rw [unimplemented, Finset.union_empty, introduced]; exact hW)
+/-- **The end-to-end claim, from the informal statements.** As `final`, but
+about the sentences: at an interpretation of the system level at which each
+reading is true, the sentences about the lander give the sentences of the
+mission. -/
+theorem informal_final (M : ∀ Γ : Context Ltl, Γ.Model Trace)
+    (words : Interpretation.Along refinement.hom (M ctx).interpretation
+      (M Architecture.ctx).interpretation)
+    (finer : Restrict.restrict refinement.hom (M Architecture.ctx).behavior = (M ctx).behavior)
+    (reads : ∀ t ∈ informalCompleted.trusted.head, Models.satisfies (M ctx).interpretation t)
+    (tool : Models.satisfies (M Architecture.ctx) (⟨vf⟩ : Trust))
+    (hM : Holds (M Architecture.ctx) Architecture.stmts platform)
+    (valve : Holds (M Architecture.ctx) Architecture.stmts {↑Engine.valve})
+    (hW : Holds (M ctx) stmts informal.W) :
+    Holds (M ctx) stmts informal.R :=
+  have introduced : informalCompleted.introduced = .cons ∅ (.one {↑Engine.valve}) := rfl
+  have platforms : informalCompleted.platform = .cons ∅ (.one platform) := rfl
+  have unimplemented : informalCompleted.unimplemented = .cons ∅ (.one ∅) := rfl
+  informalCompleted.sound M (fun _ => ⟨⟨rfl, rfl⟩, fun _ => ⟨⟨words, finer⟩, trivial⟩⟩)
+    (by rw [informal_trusted] at reads ⊢; exact ⟨reads, nofun, trivial⟩)
+    ⟨nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, trivial⟩
+    (by rw [platforms]; exact .second hM)
+    hW
+    (by rw [introduced]; exact .second valve)
+    (by rw [unimplemented]; exact .second ((holds_empty _ _).mpr trivial))
 
 /-- The hypotheses of `informal_final` can be true together. -/
-theorem informal_final_not_empty : ∃ m : M,
-    (∀ t ∈ informalCompleted.trusted.head, Models.satisfies m.interpretation t) ∧
-      Models.satisfies m (⟨vf⟩ : Trust) ∧ Holds m stmts platform ∧
-        Holds m stmts (informal.W ∪ {↑Engine.valve}) :=
-  ⟨⟨asRead, calm⟩, informal_readings_hold, informalWitness.1 implementation (by simp),
-    informalWitness.2.mono (by decide), informalWitness.2.mono (by decide)⟩
+theorem informal_final_not_empty : ∃ M : ∀ Γ : Context Ltl, Γ.Model Trace,
+    Interpretation.Along refinement.hom (M ctx).interpretation
+        (M Architecture.ctx).interpretation ∧
+      Restrict.restrict refinement.hom (M Architecture.ctx).behavior = (M ctx).behavior ∧
+        (∀ t ∈ informalCompleted.trusted.head, Models.satisfies (M ctx).interpretation t) ∧
+          Models.satisfies (M Architecture.ctx) (⟨vf⟩ : Trust) ∧
+            Holds (M Architecture.ctx) Architecture.stmts platform ∧
+              Holds (M Architecture.ctx) Architecture.stmts {↑Engine.valve} ∧
+                Holds (M ctx) stmts informal.W :=
+  have ⟨tool, valve, platform⟩ := below_calm asRead asRead_silent
+  ⟨models ⟨asRead, calm⟩, (models_agree _).1, (models_agree _).2,
+    by rw [models_system]; exact informal_readings_hold, tool, platform, valve, told_calm⟩
 
 /-- info: 'Lander.Naive.informal_final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms informal_final
@@ -586,57 +620,37 @@ def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions 
   Development.Evidence.formalize (Evidence.all (fun c => .inr (accepted c)) _)
     (Development.Evidence.map (fun _ _ j => .inl j) development solutions evidence)
 
-/-- The descent, with each sentence as its formula, satisfies the result of
-VeriFast, the sentences of `W`, the valve, and the platform. -/
-theorem informalWitness :
-    (∀ I ∈ [implementation], Models.satisfies (⟨asRead, descent⟩ : M) I.result) ∧
-      Holds (⟨asRead, descent⟩ : M) stmts (informal.W ∪ ({↑Engine.valve} ∪ platform)) := by
-  refine ⟨?_, (holds_union _ _ _ _).mpr
-    ⟨?_, (holds_union _ _ _ _).mpr ⟨(valve_iff _).mpr valve_descent, ?_⟩⟩⟩
-  · intro I hI
-    rw [List.mem_singleton.mp hI]
-    intro _ _
-    have proved : Certificate.proved vf = {↑Contract.filter_cmd} := by
-      decide
-    change Holds _ stmts (Certificate.proved vf)
-    rw [proved]
-    exact (filterContract_iff _).mpr filterContract_descent
-  · -- Each sentence of `W` is true, because its formula is true.
-    have informalW : informal.W = (readings.map Prod.fst).toFinset := by decide
-    have read : endToEnd.W = (readings.map Prod.snd).toFinset := by decide
-    have known : ∀ p ∈ readings, p ∈ allReadings := by decide
-    have formal : Holds (⟨asRead, descent⟩ : M) stmts endToEnd.W :=
-      (reviewedW_iff _).mpr reviewed_descent
-    rw [read, holds_map_toFinset] at formal
-    rw [informalW, holds_map_toFinset]
-    exact fun p hp => (asRead_reads p (known p hp) descent).mpr (formal p hp)
-  · -- The platform statements have no reading: they are true in `asRead`.
-    intro k hk
-    simp only [platform, Finset.mem_insert, Finset.mem_singleton] at hk
-    rcases hk with rfl | rfl | rfl | rfl <;> exact True.intro
-
-theorem informalConsistent : ∃ m : M,
-    (∀ I ∈ [implementation], Models.satisfies m I.result) ∧
-      Holds m stmts ((informal.W ∪ informalDevelopment.introduced.head) ∪
-        (Implementation.platforms [implementation] ∪
-          ((informalDevelopment.specification informalSolutions).head \
-            Implementation.specifications [implementation]))) :=
-  ⟨⟨asRead, descent⟩, informalWitness.1, Holds.mono (by decide) informalWitness.2⟩
+/-- The descent, with each sentence as its formula, satisfies the sentences of
+`W`: each sentence is true, because its formula is true. -/
+theorem told_descent : Holds (models ⟨asRead, descent⟩ ctx) stmts informal.W := by
+  have informalW : informal.W = (readings.map Prod.fst).toFinset := by decide
+  have read : endToEnd.W = (readings.map Prod.snd).toFinset := by decide
+  have known : ∀ p ∈ readings, p ∈ allReadings := by decide
+  have formal := known_descent asRead
+  rw [models_system, read, holds_map_toFinset] at formal
+  rw [models_system, informalW, holds_map_toFinset]
+  exact fun p hp => (asRead_reads p (known p hp) descent).mpr (formal p hp)
 
 /-- **The reviewed development from the informal statements, with its implementation.** -/
 def informalCompleted : CompletedDevelopment Trace Claim JInformal Cert informal where
   development := informalDevelopment
   solutions := informalSolutions
   evidence := informalEvidence
-  implementations := .one [implementation]
-  consistent := CompletedDevelopment.consistent_one rfl informalConsistent
+  implementations := .cons [] (.one [implementation])
+  consistent := by
+    obtain ⟨tool, valve, platform⟩ := below_descent asRead asRead_silent
+    exact ⟨_, fun _ => ⟨⟨rfl, rfl⟩, fun _ => ⟨models_agree _, trivial⟩⟩,
+      ⟨nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, trivial⟩,
+      told_descent,
+      .second valve, .second (platform.mono (by decide)),
+      .second (((holds_empty _ _).mpr trivial).mono (by decide))⟩
 
 /-! ## What follows from the larger development -/
 
 /-- The evidence trusts the readings, and no other claim: one reading for
-each sentence of `W` and of `R`. -/
+each sentence of `W` and of `R`. They are all at the system level. -/
 theorem informal_trusted : informalCompleted.trusted =
-    .one (Rule.readings informal (readings ++ missionReadings) (by decide)).toFinset :=
+    .cons (Rule.readings informal (readings ++ missionReadings) (by decide)).toFinset (.one ∅) :=
   rfl
 
 /-- A person must accept eight readings. -/
@@ -654,29 +668,44 @@ theorem informal_readings_hold : ∀ t ∈ informalCompleted.trusted.head, Model
   have known : ∀ p ∈ readings ++ missionReadings, p ∈ allReadings := by decide
   exact asRead_reads p (known p hp)
 
-/-- **The end-to-end claim, from the informal statements.** At an interpretation at
-which each reading is true, in each behavior in which the result of VeriFast
-and the platform statements are true: the sentences about the lander, with
-the valve of the engines, give the sentences of the mission. -/
-theorem informal_final (m : M)
-    (reads : ∀ t ∈ informalCompleted.trusted.head, Models.satisfies m.interpretation t)
-    (tool : Models.satisfies m (⟨vf⟩ : Trust))
-    (hM : Holds m stmts platform) (hW : Holds m stmts (informal.W ∪ {↑Engine.valve})) :
-    Holds m stmts informal.R := by
-  have introduced : informalCompleted.introduced.head = {↑Engine.valve} := by decide
-  have unimplemented : informalCompleted.unimplemented.head = ∅ := by decide
-  exact informalCompleted.sound_one rfl m reads
-    (fun I hI => by rw [List.mem_singleton.mp hI]; exact tool)
-    hM
-    (by rw [unimplemented, Finset.union_empty, introduced]; exact hW)
+/-- **The end-to-end claim, from the informal statements.** As `final`, but
+about the sentences: at an interpretation of the system level at which each
+reading is true, the sentences about the lander give the sentences of the
+mission. -/
+theorem informal_final (M : ∀ Γ : Context Ltl, Γ.Model Trace)
+    (words : Interpretation.Along refinement.hom (M ctx).interpretation
+      (M Architecture.ctx).interpretation)
+    (finer : Restrict.restrict refinement.hom (M Architecture.ctx).behavior = (M ctx).behavior)
+    (reads : ∀ t ∈ informalCompleted.trusted.head, Models.satisfies (M ctx).interpretation t)
+    (tool : Models.satisfies (M Architecture.ctx) (⟨vf⟩ : Trust))
+    (hM : Holds (M Architecture.ctx) Architecture.stmts platform)
+    (valve : Holds (M Architecture.ctx) Architecture.stmts {↑Engine.valve})
+    (hW : Holds (M ctx) stmts informal.W) :
+    Holds (M ctx) stmts informal.R :=
+  have introduced : informalCompleted.introduced = .cons ∅ (.one {↑Engine.valve}) := rfl
+  have platforms : informalCompleted.platform = .cons ∅ (.one platform) := rfl
+  have unimplemented : informalCompleted.unimplemented = .cons ∅ (.one ∅) := rfl
+  informalCompleted.sound M (fun _ => ⟨⟨rfl, rfl⟩, fun _ => ⟨⟨words, finer⟩, trivial⟩⟩)
+    (by rw [informal_trusted] at reads ⊢; exact ⟨reads, nofun, trivial⟩)
+    ⟨nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, trivial⟩
+    (by rw [platforms]; exact .second hM)
+    hW
+    (by rw [introduced]; exact .second valve)
+    (by rw [unimplemented]; exact .second ((holds_empty _ _).mpr trivial))
 
 /-- The hypotheses of `informal_final` can be true together. -/
-theorem informal_final_not_empty : ∃ m : M,
-    (∀ t ∈ informalCompleted.trusted.head, Models.satisfies m.interpretation t) ∧
-      Models.satisfies m (⟨vf⟩ : Trust) ∧ Holds m stmts platform ∧
-        Holds m stmts (informal.W ∪ {↑Engine.valve}) :=
-  ⟨⟨asRead, descent⟩, informal_readings_hold, informalWitness.1 implementation (by simp),
-    informalWitness.2.mono (by decide), informalWitness.2.mono (by decide)⟩
+theorem informal_final_not_empty : ∃ M : ∀ Γ : Context Ltl, Γ.Model Trace,
+    Interpretation.Along refinement.hom (M ctx).interpretation
+        (M Architecture.ctx).interpretation ∧
+      Restrict.restrict refinement.hom (M Architecture.ctx).behavior = (M ctx).behavior ∧
+        (∀ t ∈ informalCompleted.trusted.head, Models.satisfies (M ctx).interpretation t) ∧
+          Models.satisfies (M Architecture.ctx) (⟨vf⟩ : Trust) ∧
+            Holds (M Architecture.ctx) Architecture.stmts platform ∧
+              Holds (M Architecture.ctx) Architecture.stmts {↑Engine.valve} ∧
+                Holds (M ctx) stmts informal.W :=
+  have ⟨tool, valve, platform⟩ := below_descent asRead asRead_silent
+  ⟨models ⟨asRead, descent⟩, (models_agree _).1, (models_agree _).2,
+    by rw [models_system]; exact informal_readings_hold, tool, platform, valve, told_descent⟩
 
 /-- info: 'Lander.Reviewed.informal_final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms informal_final

@@ -127,6 +127,13 @@ variable {B : Signature → Type} [∀ S, Behavior S (B S)] [∀ S, Models (B S)
 def Holds (M : ∀ Γ : Context F, Γ.Model B) (g : Groups (fun Γ => Finset Γ.K) cs) : Prop :=
   g.All fun Γ ks => _root_.Holds (M Γ) Γ.stmts ks
 
+/-- Two groups, and the first one is empty: the statements of the second one
+are true in the model of its context. -/
+theorem Holds.second {Γ Γ' : Context F} {M : ∀ Γ : Context F, Γ.Model B} {ks : Finset Γ'.K}
+    (h : _root_.Holds (M Γ') Γ'.stmts ks) :
+    (Groups.cons (Γ := Γ) (∅ : Finset Γ.K) (.one ks)).Holds M :=
+  ⟨(holds_empty _ _).mpr trivial, h, trivial⟩
+
 end Groups
 
 end

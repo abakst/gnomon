@@ -238,6 +238,19 @@ theorem Interpretation.extend_along (f : S.Hom S') (hf : Function.Injective f.ma
   simp only [Interpretation.extend, dite_eq_left h]
   rw [hc]
 
+/-- An upper interpretation comes back from the lower interpretation that it
+gives, if `f` is injective. -/
+theorem Interpretation.restrict_extend [Extend B] (f : S.Hom S') (hf : Function.Injective f.map)
+    (i : Interpretation S (B S)) : (i.extend f).restrict f = i := by
+  obtain ⟨base⟩ := Behavior.nonempty (Sig := S') (Bx := B S')
+  funext inf
+  apply Subtype.ext
+  funext b
+  have h₁ := (i.extend f).restrict_along f inf (Extend.extend f hf b base)
+  have h₂ := i.extend_along f hf inf (Extend.extend f hf b base)
+  rw [Extend.restrict_extend] at h₁ h₂
+  exact propext (h₁.symm.trans h₂)
+
 end
 
 section variable {S : Signature} {A : Type} (B : Type) [Behavior S B] [Scope S A] [Models B A]

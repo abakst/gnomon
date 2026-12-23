@@ -1,6 +1,6 @@
 // harness.h: the platform, as VeriFast sees it. Written by a person, one time
 // for this signature and platform. Its contracts are the readings of
-// Tool.harness and Tool.drivers in Examples/Lander/Model.lean.
+// Tool.harness and Tool.drivers in Examples/Lander/Architecture.lean.
 #ifndef HARNESS_H
 #define HARNESS_H
 

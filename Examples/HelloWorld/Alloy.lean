@@ -25,17 +25,21 @@ open HelloWorld
 instance : Alloy.Typed Sig :=
   ⟨fun p => by obtain ⟨d, q⟩ := p; cases d <;> cases q <;> infer_instance⟩
 
-/-- The problems to export, each with the name of its file: the problem and
+instance : Alloy.Typed Architecture.Sig :=
+  ⟨fun p => by obtain ⟨d, q⟩ := p; cases d <;> cases q <;> infer_instance⟩
+
+/-- The modules to export, each with the name of its file: the problem and
 the lower problem, each with its specification. -/
-def problems : List (String × AdequacyClaim ctx) :=
-  [("hello_world", ⟨endToEnd, calls⟩), ("program", ⟨program, program.solution⟩)]
+def modules : List (String × Except String String) :=
+  [("hello_world", Alloy.problem endToEnd calls),
+   ("program", Alloy.problem program program.solution)]
 
 def main (args : List String) : IO UInt32 := do
   let dir := System.FilePath.mk (args.headD "alloy")
   IO.FS.createDirAll dir
   let mut failed := false
-  for (name, P) in problems do
-    match Alloy.problem P.problem P.solution with
+  for (name, m) in modules do
+    match m with
     | .ok text =>
       let file := dir / s!"{name}.als"
       IO.FS.writeFile file text

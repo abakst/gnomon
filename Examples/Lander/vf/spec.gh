@@ -1,5 +1,5 @@
 // spec.gh: the specification of step, for VeriFast. Written by a person,
-// with the Lean model (Examples/Lander/Model.lean) open. Each fixpoint names
+// with the Lean model (Examples/Lander/Architecture.lean) open. Each fixpoint names
 // the Lean definition that it mirrors.
 #ifndef SPEC_GH
 #define SPEC_GH
