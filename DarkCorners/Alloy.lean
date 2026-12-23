@@ -26,6 +26,12 @@ its bounds.
 - `one sig World`: one `var` field for each phenomenon.
 - `one sig Inf`: one field for each informal statement. An informal statement
   is true or false in a behavior, and Alloy selects which.
+- `one sig Ghost_<name>`: the ghost of the statement `<name>`, with one `var`
+  field for each of its fields, and facts for the first value and the update.
+  The facts select one history for each behavior, so they exclude no behavior
+  within the bounds. They are the same in each command. Statements that use
+  the same ghost share its signature, which has the name of the first statement.
+  Each part of a `GStep.prod` has its own signature.
 - `pred st_<name>`: one predicate for each statement.
 - `pred W`, `pred S`, `pred R`: the conjunctions.
 
@@ -54,6 +60,13 @@ The export must know the type of each phenomenon: give an instance of
 - The names of the phenomena in the terms are the names of the constructors.
   `Signature.phenomenonName` must give the same names.
 - A term with an operator that the export does not know gives an error.
+- A ghost can have the types of the table, or be a structure of them. Its update
+  can use definitions, `if`, `match` on a Boolean or an option, and the
+  operations of `Bool`. For something else, such as an enumeration, the export
+  gives an error.
+- A behavior in which a ghost goes out of the bounds of an integer is not looked
+  at. If a ghost counts with no maximum, Alloy can find nothing, because the
+  behavior has no loop back.
 -/
 
 open DarkCorners
@@ -157,8 +170,97 @@ structure Ctx where
   phenomena : List String
   bound : List String := []
 
-/-- A term that is a value. -/
-partial def expr (ctx : Ctx) : IR → Except String String
+/-! ### Ghosts -/
+
+/-- The type of a field of a ghost. -/
+def tyOf : IR → Except String Ty
+  | .app "Bool" [] => pure .bool
+  | .app "Nat" [] => pure .nat
+  | .app "Char" [] => pure .char
+  | .app "Option" [t] => .option <$> tyOf t
+  | .app "List" [t] => .list <$> tyOf t
+  | t => throw s!"the export does not know the type {t.render}"
+
+/-- A field of a ghost: its name in Alloy, its type, its first value and its next
+value. -/
+structure GhostField where
+  name : String
+  ty : Ty
+  init : IR
+  next : IR
+
+/-- A ghost: the name of its signature, and its fields. -/
+structure Ghost where
+  name : String
+  /-- The term that it is made from. Two ghosts with the same term are one. -/
+  source : String
+  /-- The statements that use it. -/
+  users : List String
+  fields : List GhostField
+
+/-- The operator that marks a field of a ghost, by its name in Alloy. -/
+def ghostMark : String := "%ghost"
+
+/-- Replace the variables of a ghost by the fields of their signatures, and select
+the form of the term for tools. `parts` has the name of each part of the ghost,
+with the name of its signature. -/
+partial def rename (parts : List (String × String)) : IR → Except String IR
+  | .app "as" [_, full] => rename parts full
+  | .app op args => .app op <$> args.mapM (rename parts)
+  | .lit t => pure (.lit t)
+  | .var x =>
+    if x != ghostName && !x.startsWith (ghostName ++ ".") then pure (.var x)
+    else
+      match parts.find? fun (path, _) => x == path || x.startsWith (path ++ ".") with
+      | some (path, sig) =>
+        -- a ghost with no fields has the field `value`
+        let f := (x.drop (path.length + 1)).toString
+        pure (.app ghostMark [.lit s!"{sig}.{if f.isEmpty then "value" else sanitize f}"])
+      | none => throw s!"the export does not know the ghost {x}"
+
+/-- The signatures of a ghost with the name `path`, one for each part. A part that
+is in the state already is not made again. -/
+partial def signatures (statement path : String) :
+    IR → StateT (Array Ghost) (Except String) (List (String × String))
+  | .app "prod" [a, b] => do
+    return (← signatures statement (path ++ ".fst") a) ++ (← signatures statement (path ++ ".snd") b)
+  | .app "unknown" [.lit reason] =>
+    throw s!"the export does not know the update of the ghost: {reason}"
+  | source@(.app "fields" fields) => do
+    let key := source.render
+    if let some old := (← get).find? (·.source == key) then
+      modify (·.map fun g =>
+        if g.source != key || g.users.contains statement then g
+        else { g with users := g.users ++ [statement] })
+      return [(path, old.name)]
+    -- a name that is not in use
+    let base := s!"Ghost_{sanitize statement}"
+    let used := (← get).map (·.name)
+    let names := base :: (List.range used.size).map fun i => s!"{base}_{i + 2}"
+    let name := (names.find? (!used.contains ·)).getD base
+    let parts := [(ghostName, name)]
+    let fields ← fields.mapM fun
+      | .app "field" [x, ty, init, next] => do
+        let .app _ [.lit field] ← rename parts x | throw "a ghost with no name"
+        return { name := field, ty := ← tyOf ty
+                 init := ← rename parts init, next := ← rename parts next }
+      | f => throw s!"the export does not know the ghost {f.render}"
+    modify (·.push { name, source := key, users := [statement], fields })
+    return [(path, name)]
+  | t => throw s!"the export does not know the ghost {t.render}"
+
+/-- Replace the ghosts of a statement by the fields of their signatures. The state
+has the ghosts of all the statements. -/
+partial def separate (statement : String) : IR → StateT (Array Ghost) (Except String) IR
+  | .app "ghosted" [.app "ghost" [_, _, source], body] => do
+    rename (← signatures statement ghostName source) body
+  | .app "as" [_, full] => separate statement full
+  | .app op args => return .app op (← args.mapM (separate statement))
+  | t => return t
+
+/-- A term that is a value. `cond` translates the condition of an `if`. -/
+partial def exprWith (cond : IR → Except String String) (ctx : Ctx) :
+    IR → Except String String
   | .var n =>
     if ctx.bound.contains n then pure (sanitize n)
     else
@@ -175,18 +277,40 @@ partial def expr (ctx : Ctx) : IR → Except String String
   | .app "true" [] => pure "True"
   | .app "false" [] => pure "False"
   | .app "none" [] => pure "none"
-  | .app "some" [x] => expr ctx x
-  | .app "+" [a, b] => do return s!"plus[{← expr ctx a}, {← expr ctx b}]"
+  | .app "some" [x] => exprWith cond ctx x
+  | .app "+" [a, b] => do return s!"plus[{← exprWith cond ctx a}, {← exprWith cond ctx b}]"
   | .app "++" [a, b] => do
     -- `a` and then `b`: each element of `b` at its index plus the length of `a`
-    let a ← expr ctx a
-    let b ← expr ctx b
+    let a ← exprWith cond ctx a
+    let b ← exprWith cond ctx b
     return s!"({a} + \{ i_ : Int, e_ : univ | some j_ : Int | (j_ -> e_) in {b} and i_ = plus[#({a}), j_] })"
-  | e@(.app op _) =>
+  | .app "-" [a, b] => do
+    -- the difference of natural numbers is not negative
+    let a ← exprWith cond ctx a
+    let b ← exprWith cond ctx b
+    return s!"(({a} >= {b}) implies minus[{a}, {b}] else 0)"
+  | .app "min" [a, b] => do
+    let a ← exprWith cond ctx a
+    let b ← exprWith cond ctx b
+    return s!"(({a} <= {b}) implies {a} else {b})"
+  | .app "max" [a, b] => do
+    let a ← exprWith cond ctx a
+    let b ← exprWith cond ctx b
+    return s!"(({a} <= {b}) implies {b} else {a})"
+  | .app "ite" [c, a, b] => do
+    return s!"({← cond c} implies {← exprWith cond ctx a} else {← exprWith cond ctx b})"
+  -- the value in an option: an option is a set with one atom or none
+  | .app "the" [x] => exprWith cond ctx x
+  | e@(.app op args) =>
+    if op == ghostMark then
+      match args with
+      | [.lit f] => pure f
+      | _ => throw "a ghost with no name"
+    else
     match e.listElems? with
     | some [] => pure "(none -> none)"
     | some xs => do
-      let es ← xs.mapM (expr ctx)
+      let es ← xs.mapM (exprWith cond ctx)
       return "(" ++ " + ".intercalate (es.zipIdx.map fun (x, i) => s!"({i} -> {x})") ++ ")"
     | none => throw s!"the export does not know the operator `{op}` in a value"
 
@@ -214,9 +338,9 @@ partial def prop (ctx : Ctx) : IR → Except String String
     let a ← prop ctx a
     let b ← prop ctx b
     return s!"((always {a}) or ({a} until {b}))"
-  | .app "=" [a, b] => do return s!"({← expr ctx a} = {← expr ctx b})"
-  | .app "<=" [a, b] => do return s!"({← expr ctx a} <= {← expr ctx b})"
-  | .app "<" [a, b] => do return s!"({← expr ctx a} < {← expr ctx b})"
+  | .app "=" [a, b] => do return s!"({← exprWith (prop ctx) ctx a} = {← exprWith (prop ctx) ctx b})"
+  | .app "<=" [a, b] => do return s!"({← exprWith (prop ctx) ctx a} <= {← exprWith (prop ctx) ctx b})"
+  | .app "<" [a, b] => do return s!"({← exprWith (prop ctx) ctx a} < {← exprWith (prop ctx) ctx b})"
   | .app "informal" (.var n :: _) => pure s!"(Inf.{sanitize n} = True)"
   | .app "forall" [.var x, ty, body] => do
     let x' := sanitize x
@@ -225,8 +349,27 @@ partial def prop (ctx : Ctx) : IR → Except String String
     match cond with
     | none => return s!"(all {x'} : {sort} | {body})"
     | some c => return s!"(all {x'} : {sort} | ({c}) implies {body})"
+  | .app "ite" [c, a, b] => do
+    return s!"({← prop ctx c} implies {← prop ctx a} else {← prop ctx b})"
   | .lit t => throw s!"the export cannot read the action `{t}`"
   | e => throw s!"the export does not know the formula {e.render}"
+
+/-- A term that is a value. -/
+def expr (ctx : Ctx) : IR → Except String String :=
+  exprWith (prop ctx) ctx
+
+/-- The signature and the facts of a ghost. The first fact is about the first
+instant. -/
+def Ghost.text (ctx : Ctx) (g : Ghost) : Except String (List String) := do
+  let short (f : GhostField) := (f.name.drop (g.name.length + 1)).toString
+  let fields ← g.fields.mapM fun f => return s!"  var {short f} : {← field f.ty}"
+  let inits ← g.fields.mapM fun f => return s!"  {f.name} = {← expr ctx f.init}"
+  let nexts ← g.fields.mapM fun f => return s!"  always ({f.name}' = {← expr ctx f.next})"
+  let nats := g.fields.filterMap fun f => (natFact f.name f.ty).map fun c => s!"  always ({c})"
+  let shared := if g.users.length > 1 then
+    [s!"// The statements that use it: {", ".intercalate g.users}."] else []
+  return shared ++ [s!"one sig {g.name} \{", ",\n".intercalate fields, "}",
+    s!"fact \{"] ++ inits ++ nexts ++ nats ++ ["}"]
 
 /-! ## Modules -/
 
@@ -260,9 +403,15 @@ def moduleText (stmts : Table K (Stmt Sig A)) (title : String) (ks : List K)
     (extra : List String) (commands : List Command) (bounds : Bounds) : Except String String := do
   let phenomena := Report.phenomena Sig
   let ctx : Ctx := { phenomena := phenomena.map Sig.phenomenonName }
-  let terms := ks.map fun k => (k, Report.Render.ir (stmts k).statement)
+  let (terms, ghosts) ← StateT.run (s := (#[] : Array Ghost)) <| ks.mapM fun k => do
+    let term := Report.Render.ir (stmts k).statement
+    let name := KeyName.name k
+    let t ← fun gs => (separate name term gs).mapError fun e => s!"statement {name}: {e}"
+    return (k, t)
+  let ghosts := ghosts.toList
   -- the signatures
-  let cs := (terms.flatMap fun (_, t) => chars t).eraseDups
+  let updates := ghosts.flatMap fun g => g.fields.flatMap fun f => [f.init, f.next]
+  let cs := (terms.flatMap (fun (_, t) => chars t) ++ updates.flatMap chars).eraseDups
   let charSigs := ", ".intercalate (cs.map charAtom ++ ["C_other"])
   let fields ← phenomena.mapM fun p => do
     let ty ← (field (Typed.hasTy p).ty).mapError fun e =>
@@ -276,6 +425,11 @@ def moduleText (stmts : Table K (Stmt Sig A)) (title : String) (ks : List K)
     if infs.isEmpty then []
     else ["", "// An informal statement is true or false in a behavior.",
       "one sig Inf {", ",\n".intercalate (infs.map fun n => s!"  {sanitize n} : one Bool"), "}"]
+  let ghostText ← ghosts.mapM fun g =>
+    (g.text ctx).mapError fun e => s!"{g.name}: {e}"
+  let ghostText := if ghosts.isEmpty then [] else
+    ["", "// The ghosts. A behavior determines the value of each one at each instant."] ++
+      ghostText.flatten
   -- the statements
   let preds ← terms.mapM fun (k, t) => do
     let body ← (prop ctx t).mapError fun e => s!"statement {KeyName.name k}: {e}"
@@ -287,7 +441,7 @@ def moduleText (stmts : Table K (Stmt Sig A)) (title : String) (ks : List K)
      "// The phenomena. A behavior gives a value to each one at each instant.",
      "one sig World {", ",\n".intercalate fields, "}"] ++
     (if natFacts.isEmpty then [] else "" :: "// Natural numbers are not negative." :: natFacts) ++
-    infSig ++ [""] ++
+    infSig ++ ghostText ++ [""] ++
     preds.intersperse "" ++ [""] ++ extra ++ [""] ++
     commands.map fun c => s!"{c.kind} {c.name} \{ {c.body} } {bounds.text}"
   return "\n".intercalate lines ++ "\n"

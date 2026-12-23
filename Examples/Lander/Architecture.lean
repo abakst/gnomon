@@ -303,7 +303,7 @@ instance : DecidableEq K := KeyEq.dec
 /-- The statements of the system level after substitution, and the new
 statements. -/
 abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=
-  (Stmt.subst diagramRefinement.hom ∘ Lander.stmts) ⊕ₜ Engine.stmt ⊕ₜ Tool.stmt ⊕ₜ Contract.stmt
+  (Stmt.subst (F := Ltl) diagramRefinement.hom ∘ Lander.stmts) ⊕ₜ Engine.stmt ⊕ₜ Tool.stmt ⊕ₜ Contract.stmt
 
 /-- The context of the architecture level: the context diagram and the
 table. -/

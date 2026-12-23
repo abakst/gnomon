@@ -242,7 +242,7 @@ instance : DecidableEq K := KeyEq.dec
 /-- The statements of the system level after substitution, and the new
 statements. -/
 abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=
-  (Stmt.subst diagramRefinement.hom ∘ HelloWorld.stmts) ⊕ₜ Platform.stmt ⊕ₜ Steps.stmt ⊕ₜ Tool.stmt
+  (Stmt.subst (F := Ltl) diagramRefinement.hom ∘ HelloWorld.stmts) ⊕ₜ Platform.stmt ⊕ₜ Steps.stmt ⊕ₜ Tool.stmt
 
 /-- The context of the architecture level: the context diagram and the
 table. -/

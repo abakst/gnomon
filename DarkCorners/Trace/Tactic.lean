@@ -1,4 +1,4 @@
-import DarkCorners.Trace.Basic
+import DarkCorners.Trace.Temporal
 
 /-!
 # `unfold_ltl`
@@ -10,6 +10,10 @@ statements about the states of a trace. It unfolds:
 - `Models.satisfies` for the wrappers of a formula (a statement, a
   description, a `Formula`);
 - the operators of `Ltl`;
+- a statement with a ghost, to its body beside the history of the ghost
+  (`Temporal.ghosted`), the history of a product to the two histories
+  (`GStep.prod`), and the history at instant `0` and at `n + 1` (`ghist`).
+  Give the `GStep` in the list too, to see its first value and its update;
 - `Trace.drop`: `t.drop n i` becomes `t (n + i)`.
 
 Give the definitions of the example in the list: the problem, its formulas
@@ -32,6 +36,11 @@ macro_rules
         Trace.satisfies_action, Trace.satisfies_not, Trace.satisfies_and,
         Trace.satisfies_next, Trace.satisfies_always, Trace.satisfies_eventually,
         Trace.satisfies_weakUntil,
+        Temporal.ghosted_holds, Temporal.ofLtl_holds, ghist_zero, ghist_succ,
+        ghist_prod, GStep.prod_init, GStep.prod_next,
+        Ltl.sat_or, Ltl.sat_implies, Ltl.sat_action, Ltl.sat_not, Ltl.sat_and,
+        Ltl.sat_next, Ltl.sat_always, Ltl.sat_eventually, Ltl.sat_weakUntil,
+        hdrop_hdrop, hdrop_apply,
         Trace.drop_drop, Trace.drop_apply,
         Nat.add_zero, Nat.zero_add, Nat.reduceAdd,
         $ds,*] $[$loc]?)

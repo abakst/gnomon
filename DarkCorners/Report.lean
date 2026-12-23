@@ -65,21 +65,11 @@ def width : Nat := 90
 def pretty {A : Type} [Render A] (a : A) : String :=
   (Render.ir a).pretty width
 
-/-- An LTL formula as a term. `Ltl.or` and `Ltl.implies` are found again from
-their definitions. -/
-def ltlIR {Sig : Signature} : Ltl Sig → IR
-  | .action a => a.term Sig.phenomenonName
-  | .not (.and (.not φ) (.not ψ)) => .app "or" [ltlIR φ, ltlIR ψ]
-  | .not (.and φ (.not ψ)) => .app "=>" [ltlIR φ, ltlIR ψ]
-  | .not φ => .app "not" [ltlIR φ]
-  | .and φ ψ => .app "and" [ltlIR φ, ltlIR ψ]
-  | .next φ => .app "next" [ltlIR φ]
-  | .always φ => .app "always" [ltlIR φ]
-  | .eventually φ => .app "eventually" [ltlIR φ]
-  | .weakUntil φ ψ => .app "unless" [ltlIR φ, ltlIR ψ]
-
 instance {Sig : Signature} : Render (Ltl Sig) where
-  ir := ltlIR
+  ir := fun φ => φ.term Sig.phenomenonName
+
+instance {Sig : Signature} : Render (Temporal Sig) where
+  ir := fun φ => φ.term Sig.phenomenonName
 
 instance {Sig : Signature} {A : Type} [Render A] : Render (Statement Sig A) where
   ir

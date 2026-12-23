@@ -49,9 +49,16 @@ The operators that it knows, from low to high precedence:
 - `∀ x : T, φ`
 - `φ ↔ ψ`, `φ → ψ`, `φ W ψ` (unless), `φ ∨ ψ`, `φ ∧ ψ`
 - `a = b`, `a ≠ b`, `a ≤ b`, `a < b`
-- `a ++ b`, `a + b`
+- `a || b`, `a && b`, `!a`, for values of `Bool`
+- `a ++ b`, `a + b`, `a - b`
 - `¬φ`, `□ φ` (always), `◇ φ` (eventually), `○ φ` (next)
-- the application of a name to arguments, and lists `[a, b]`
+- the application of a name to arguments, lists `[a, b]`, and structures
+  `⟨a, b⟩` (the constructor `mk`)
+- `if c then a else b`, and a statement with a ghost, `where $ghosts starts a,
+  then b` above its body
+
+`(as short full)` is one term in two forms: `IR.pretty` prints `short`, and a tool
+reads `full`.
 
 `b = true` is printed `b`, and `b = false` is printed `¬b`: a phenomenon
 with Boolean values reads as a proposition.
@@ -104,6 +111,20 @@ partial def IR.fmt (prec : Nat) (e : IR) : Format :=
   | .app "<" [a, b] => infixOp 50 51 51 "<" a b
   | .app "++" [a, b] => infixOp 65 65 66 "++" a b
   | .app "+" [a, b] => infixOp 65 65 66 "+" a b
+  | .app "ite" [c, a, b] =>
+    paren (prec > 0) <| Format.group <| Format.nest 2 <|
+      "if " ++ c.fmt 0 ++ " then" ++ Format.line ++ a.fmt 0 ++ Format.line ++ "else " ++ b.fmt 0
+  | .app "mk" args@(_ :: _) =>
+    Format.group ("⟨" ++ Format.nest 1 (Format.joinSep (args.map (IR.fmt 0)) ("," ++ Format.line)) ++ "⟩")
+  | .app "Bool.or" [a, b] => infixOp 30 30 31 "||" a b
+  | .app "Bool.and" [a, b] => infixOp 35 35 36 "&&" a b
+  | .app "Bool.not" [a] => prefixOp "!" a
+  | .app "as" [short, _] => short.fmt prec
+  | .app "-" [a, b] => infixOp 65 65 66 "-" a b
+  | .app "ghosted" [.app "ghost" (init :: next :: _), body] =>
+    paren (prec > 0) <|
+      Format.group ("where $ghosts starts " ++ init.fmt 0 ++ "," ++
+        Format.nest 2 (Format.line ++ "then " ++ next.fmt 0)) ++ "\n" ++ body.fmt 0
   | .app op args =>
     match e.listElems? with
     | some xs => "[" ++ Format.joinSep (xs.map (IR.fmt 0)) ", " ++ "]"

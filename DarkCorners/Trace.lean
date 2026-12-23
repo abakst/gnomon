@@ -1,4 +1,5 @@
 import DarkCorners.Trace.Basic
+import DarkCorners.Trace.Temporal
 import DarkCorners.Trace.Reading
 import DarkCorners.Trace.Elab
 import DarkCorners.Trace.Tactic

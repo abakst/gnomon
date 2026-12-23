@@ -11,12 +11,19 @@ An LTL formula is made from actions. An action is a relation between one
 state and the next state. The data reasoning is in the actions. The
 temporal operators are applied to formulas only.
 
+An action can also read a *ghost*: a value that is not in the trace, but that
+the trace determines. A ghost has a type `G`, and a formula that reads it is an
+`Ltl Sig G`. The meaning of such a formula is given beside a history: the value
+of the ghost at each instant (`Ltl.sat`). With no ghost, `G` is `Unit`: `Ltl Sig`
+is `Ltl Sig Unit`, and `Trace.satisfies` is its meaning.
+`DarkCorners.Trace.Temporal` makes the history from the trace.
+
 This file gives the trace instance of `Behavior`, and the instance of
 `Formalism` for LTL formulas.
 -/
 
 section
-variable {Sig : Signature}
+variable {Sig : Signature} {G : Type}
 
 /-- A state gives a value to each phenomenon. -/
 abbrev State (Sig : Signature) := (p : Sig.Phenomenon) → Sig.denotation p
@@ -65,9 +72,11 @@ instance : Behavior Sig (Trace Sig) where
 
 /-! ## Actions -/
 
-/-- An action is a relation between a state and the next state.
+/-- An action is a relation between a state and the next state. It can also
+read a ghost of type `G`: its value at the first of the two states.
 
-- `scope` is the set of phenomena that the action reads.
+- `scope` is the set of phenomena that the action reads. The ghost is not a
+  phenomenon, and it is in no scope.
 - `depends` is the proof that the action reads only those phenomena.
 - `term` is the action as data, for reports and tools (`DarkCorners.IR`).
   It takes the function that gives the name of each phenomenon.
@@ -75,29 +84,30 @@ instance : Behavior Sig (Trace Sig) where
 
 Use `action%` or `atom%` (`DarkCorners.Trace.Elab`) to make an action. They
 calculate `scope`, `depends` and `term`. -/
-structure Action (Sig : Signature) where
-  holds : State Sig → State Sig → Prop
+structure Action (Sig : Signature) (G : Type := Unit) where
+  holds : G → State Sig → State Sig → Prop
   scope : PhenSet Sig
-  depends : ∀ s₁ s₁' s₂ s₂' : State Sig,
+  depends : ∀ (g : G) (s₁ s₁' s₂ s₂' : State Sig),
     (∀ p ∈ scope, s₁ p = s₂ p) → (∀ p ∈ scope, s₁' p = s₂' p) →
-    (holds s₁ s₁' ↔ holds s₂ s₂')
+    (holds g s₁ s₁' ↔ holds g s₂ s₂')
   term : (Sig.Phenomenon → String) → DarkCorners.IR
 
 /-! ## LTL -/
 
-/-- LTL formulas. The atoms are actions. -/
-inductive Ltl (Sig : Signature) where
-  | action (a : Action Sig)
-  | not (φ : Ltl Sig)
-  | and (φ ψ : Ltl Sig)
-  | next (φ : Ltl Sig)
-  | always (φ : Ltl Sig)
-  | eventually (φ : Ltl Sig)
+/-- LTL formulas. The atoms are actions, which can read a ghost of
+type `G`. -/
+inductive Ltl (Sig : Signature) (G : Type := Unit) where
+  | action (a : Action Sig G)
+  | not (φ : Ltl Sig G)
+  | and (φ ψ : Ltl Sig G)
+  | next (φ : Ltl Sig G)
+  | always (φ : Ltl Sig G)
+  | eventually (φ : Ltl Sig G)
   /-- `φ W ψ` (weak until): `φ` holds at each instant before the first instant
   at which `ψ` holds; if `ψ` never holds, `φ` holds at each instant. -/
-  | weakUntil (φ ψ : Ltl Sig)
+  | weakUntil (φ ψ : Ltl Sig G)
 
-def Ltl.scope (l : Ltl Sig): PhenSet Sig :=
+def Ltl.scope (l : Ltl Sig G) : PhenSet Sig :=
   match l with
   | .action a => a.scope
   | .not φ => φ.scope
@@ -107,60 +117,97 @@ def Ltl.scope (l : Ltl Sig): PhenSet Sig :=
   | .eventually φ => φ.scope
   | .weakUntil φ ψ => φ.scope ∪ ψ.scope
 
-instance : Scope Sig (Ltl Sig) where
+instance : Scope Sig (Ltl Sig G) where
   scope := Ltl.scope
 
 /-- `φ` or `ψ`. -/
-def Ltl.or (φ ψ : Ltl Sig) : Ltl Sig :=
+def Ltl.or (φ ψ : Ltl Sig G) : Ltl Sig G :=
   .not (.and (.not φ) (.not ψ))
 
 /-- If `φ`, then `ψ`. -/
-def Ltl.implies (φ ψ : Ltl Sig) : Ltl Sig :=
+def Ltl.implies (φ ψ : Ltl Sig G) : Ltl Sig G :=
   .not (.and φ (.not ψ))
 
-/-- `t.satisfies φ`: the trace `t` is a model of the formula `φ`. -/
-def Trace.satisfies : Trace Sig → Ltl Sig → Prop
-  | t, .action a => a.holds (t 0) (t 1)
-  | t, .not φ => ¬ t.satisfies φ
-  | t, .and φ ψ => t.satisfies φ ∧ t.satisfies ψ
-  | t, .next φ => (t.drop 1).satisfies φ
-  | t, .always φ => ∀ n, (t.drop n).satisfies φ
-  | t, .eventually φ => ∃ n, (t.drop n).satisfies φ
-  | t, .weakUntil φ ψ => ∀ n, (∀ k ≤ n, ¬ (t.drop k).satisfies ψ) → (t.drop n).satisfies φ
+/-- A formula as a term. `Ltl.or` and `Ltl.implies` are found again from
+their definitions. -/
+def Ltl.term (name : Sig.Phenomenon → String) : Ltl Sig G → DarkCorners.IR
+  | .action a => a.term name
+  | .not (.and (.not φ) (.not ψ)) => .app "or" [φ.term name, ψ.term name]
+  | .not (.and φ (.not ψ)) => .app "=>" [φ.term name, ψ.term name]
+  | .not φ => .app "not" [φ.term name]
+  | .and φ ψ => .app "and" [φ.term name, ψ.term name]
+  | .next φ => .app "next" [φ.term name]
+  | .always φ => .app "always" [φ.term name]
+  | .eventually φ => .app "eventually" [φ.term name]
+  | .weakUntil φ ψ => .app "unless" [φ.term name, ψ.term name]
 
-/-- A formula has the same truth value on two traces that agree on its scope. -/
-theorem Ltl.depends (φ : Ltl Sig) :
-    ∀ t t' : Trace Sig, Trace.agree φ.scope t t' → (t.satisfies φ ↔ t'.satisfies φ) := by
+/-- A history from instant `n`, as `Trace.drop`. -/
+def hdrop (h : Nat → G) (n : Nat) : Nat → G :=
+  fun i => h (n + i)
+
+theorem hdrop_apply (h : Nat → G) (n i : Nat) : hdrop h n i = h (n + i) :=
+  rfl
+
+theorem hdrop_hdrop (h : Nat → G) (n k : Nat) : hdrop (hdrop h n) k = hdrop h (n + k) := by
+  funext i
+  simp only [hdrop, Nat.add_assoc]
+
+/-- `φ.sat h t`: the trace `t` is a model of the formula `φ`, if `h` gives the
+value of the ghost at each instant. The history moves with the trace. -/
+def Ltl.sat : (Nat → G) → Trace Sig → Ltl Sig G → Prop
+  | h, t, .action a => a.holds (h 0) (t 0) (t 1)
+  | h, t, .not φ => ¬ Ltl.sat h t φ
+  | h, t, .and φ ψ => Ltl.sat h t φ ∧ Ltl.sat h t ψ
+  | h, t, .next φ => Ltl.sat (hdrop h 1) (t.drop 1) φ
+  | h, t, .always φ => ∀ n, Ltl.sat (hdrop h n) (t.drop n) φ
+  | h, t, .eventually φ => ∃ n, Ltl.sat (hdrop h n) (t.drop n) φ
+  | h, t, .weakUntil φ ψ =>
+    ∀ n, (∀ k ≤ n, ¬ Ltl.sat (hdrop h k) (t.drop k) ψ) → Ltl.sat (hdrop h n) (t.drop n) φ
+
+/-- `t.satisfies φ`: the trace `t` is a model of the formula `φ`, which reads
+no ghost. -/
+def Trace.satisfies (t : Trace Sig) (φ : Ltl Sig) : Prop :=
+  φ.sat (fun _ => ()) t
+
+/-- With one history, a formula has the same truth value on two traces that
+agree on its scope. -/
+theorem Ltl.sat_depends (φ : Ltl Sig G) :
+    ∀ (h : Nat → G) (t t' : Trace Sig), Trace.agree φ.scope t t' → (φ.sat h t ↔ φ.sat h t') := by
   induction φ with
   | action a =>
-    intro t t' h
-    exact a.depends (t 0) (t 1) (t' 0) (t' 1) (h 0) (h 1)
+    intro h t t' ag
+    exact a.depends (h 0) (t 0) (t 1) (t' 0) (t' 1) (ag 0) (ag 1)
   | not φ ih =>
-    intro t t' h
-    exact not_congr (ih t t' h)
+    intro h t t' ag
+    exact not_congr (ih h t t' ag)
   | and φ ψ ihφ ihψ =>
-    intro t t' h
+    intro h t t' ag
     exact and_congr
-      (ihφ t t' (Trace.agree_mono Finset.subset_union_left h))
-      (ihψ t t' (Trace.agree_mono Finset.subset_union_right h))
+      (ihφ h t t' (Trace.agree_mono Finset.subset_union_left ag))
+      (ihψ h t t' (Trace.agree_mono Finset.subset_union_right ag))
   | next φ ih =>
-    intro t t' h
-    exact ih _ _ (Trace.agree_drop h 1)
+    intro h t t' ag
+    exact ih _ _ _ (Trace.agree_drop ag 1)
   | always φ ih =>
-    intro t t' h
-    exact forall_congr' fun n => ih _ _ (Trace.agree_drop h n)
+    intro h t t' ag
+    exact forall_congr' fun n => ih _ _ _ (Trace.agree_drop ag n)
   | eventually φ ih =>
-    intro t t' h
-    exact exists_congr fun n => ih _ _ (Trace.agree_drop h n)
+    intro h t t' ag
+    exact exists_congr fun n => ih _ _ _ (Trace.agree_drop ag n)
   | weakUntil φ ψ ihφ ihψ =>
-    intro t t' h
-    have hφ := Trace.agree_mono Finset.subset_union_left h
-    have hψ := Trace.agree_mono Finset.subset_union_right h
+    intro h t t' ag
+    have hφ := Trace.agree_mono Finset.subset_union_left ag
+    have hψ := Trace.agree_mono Finset.subset_union_right ag
     exact forall_congr' fun n =>
       imp_congr
         (forall_congr' fun k => imp_congr_right fun _ =>
-          not_congr (ihψ _ _ (Trace.agree_drop hψ k)))
-        (ihφ _ _ (Trace.agree_drop hφ n))
+          not_congr (ihψ _ _ _ (Trace.agree_drop hψ k)))
+        (ihφ _ _ _ (Trace.agree_drop hφ n))
+
+/-- A formula has the same truth value on two traces that agree on its scope. -/
+theorem Ltl.depends (φ : Ltl Sig) (t t' : Trace Sig) (h : Trace.agree φ.scope t t') :
+    t.satisfies φ ↔ t'.satisfies φ :=
+  φ.sat_depends _ t t' h
 
 instance : Models (Trace Sig) (Ltl Sig) where
   satisfies := Trace.satisfies
@@ -242,17 +289,17 @@ instance : Extend Trace where
 
 /-- An action after substitution. It reads the images of the phenomena, and
 its term has the names of the images. -/
-def Action.subst (f : S.Hom S') (a : Action S) : Action S' where
-  holds := fun s s' => a.holds (s.restrict f) (s'.restrict f)
+def Action.subst (f : S.Hom S') (a : Action S G) : Action S' G where
+  holds := fun g s s' => a.holds g (s.restrict f) (s'.restrict f)
   scope := a.scope.image f.map
-  depends := fun _ _ _ _ h h' =>
-    a.depends _ _ _ _
+  depends := fun _ _ _ _ _ h h' =>
+    a.depends _ _ _ _ _
       (fun p hp => congrArg (cast (f.denotation p)) (h _ (Finset.mem_image_of_mem _ hp)))
       (fun p hp => congrArg (cast (f.denotation p)) (h' _ (Finset.mem_image_of_mem _ hp)))
   term := fun name => a.term (name ∘ f.map)
 
 /-- A formula after substitution. -/
-def Ltl.subst (f : S.Hom S') : Ltl S -> Ltl S'
+def Ltl.subst (f : S.Hom S') : Ltl S G -> Ltl S' G
   | .action a => .action (a.subst f)
   | .not φ => .not (φ.subst f)
   | .and φ ψ => .and (φ.subst f) (ψ.subst f)
@@ -261,7 +308,7 @@ def Ltl.subst (f : S.Hom S') : Ltl S -> Ltl S'
   | .eventually φ => .eventually (φ.subst f)
   | .weakUntil φ ψ => .weakUntil (φ.subst f) (ψ.subst f)
 
-theorem Ltl.subst_scope (f : S.Hom S') (φ : Ltl S) :
+theorem Ltl.subst_scope (f : S.Hom S') (φ : Ltl S G) :
     (φ.subst f).scope = φ.scope.image f.map := by
   induction φ with
   | action a => rfl
@@ -269,19 +316,23 @@ theorem Ltl.subst_scope (f : S.Hom S') (φ : Ltl S) :
   | and φ ψ ihφ ihψ | weakUntil φ ψ ihφ ihψ =>
     simp only [Ltl.subst, Ltl.scope, Finset.image_union, ihφ, ihψ]
 
-theorem Ltl.subst_satisfies (f : S.Hom S') (φ : Ltl S) :
-    ∀ t : Trace S', t.satisfies (φ.subst f) ↔ (t.restrict f).satisfies φ := by
+theorem Ltl.subst_sat (f : S.Hom S') (φ : Ltl S G) :
+    ∀ (h : Nat → G) (t : Trace S'), (φ.subst f).sat h t ↔ φ.sat h (t.restrict f) := by
   induction φ with
-  | action a => intro t; exact Iff.rfl
-  | not φ ih => intro t; exact not_congr (ih t)
-  | and φ ψ ihφ ihψ => intro t; exact and_congr (ihφ t) (ihψ t)
-  | next φ ih => intro t; exact ih _
-  | always φ ih => intro t; exact forall_congr' fun n => ih _
-  | eventually φ ih => intro t; exact exists_congr fun n => ih _
+  | action a => intro h t; exact Iff.rfl
+  | not φ ih => intro h t; exact not_congr (ih h t)
+  | and φ ψ ihφ ihψ => intro h t; exact and_congr (ihφ h t) (ihψ h t)
+  | next φ ih => intro h t; exact ih _ _
+  | always φ ih => intro h t; exact forall_congr' fun n => ih _ _
+  | eventually φ ih => intro h t; exact exists_congr fun n => ih _ _
   | weakUntil φ ψ ihφ ihψ =>
-    intro t
+    intro h t
     exact forall_congr' fun n =>
-      imp_congr (forall_congr' fun k => imp_congr_right fun _ => not_congr (ihψ _)) (ihφ _)
+      imp_congr (forall_congr' fun k => imp_congr_right fun _ => not_congr (ihψ _ _)) (ihφ _ _)
+
+theorem Ltl.subst_satisfies (f : S.Hom S') (φ : Ltl S) (t : Trace S') :
+    t.satisfies (φ.subst f) ↔ (t.restrict f).satisfies φ :=
+  φ.subst_sat f _ t
 
 instance : Subst Ltl Trace where
   subst := Ltl.subst
@@ -298,7 +349,7 @@ The tactic `unfold_ltl` (`DarkCorners.Trace.Tactic`) uses them. -/
 variable (t : Trace Sig) (φ ψ : Ltl Sig)
 
 theorem Trace.satisfies_action (a : Action Sig) :
-    t.satisfies (.action a) ↔ a.holds (t 0) (t 1) :=
+    t.satisfies (.action a) ↔ a.holds () (t 0) (t 1) :=
   Iff.rfl
 
 theorem Trace.satisfies_not : t.satisfies (.not φ) ↔ ¬ t.satisfies φ :=
@@ -308,12 +359,12 @@ theorem Trace.satisfies_and : t.satisfies (.and φ ψ) ↔ t.satisfies φ ∧ t.
   Iff.rfl
 
 theorem Trace.satisfies_or : t.satisfies (.or φ ψ) ↔ t.satisfies φ ∨ t.satisfies ψ := by
-  simp only [Ltl.or, Trace.satisfies]
+  simp only [Ltl.or, Trace.satisfies, Ltl.sat]
   tauto
 
 theorem Trace.satisfies_implies :
     t.satisfies (.implies φ ψ) ↔ (t.satisfies φ → t.satisfies ψ) := by
-  simp only [Ltl.implies, Trace.satisfies]
+  simp only [Ltl.implies, Trace.satisfies, Ltl.sat]
   tauto
 
 theorem Trace.satisfies_next : t.satisfies (.next φ) ↔ (t.drop 1).satisfies φ :=
@@ -334,5 +385,45 @@ theorem Trace.satisfies_weakUntil :
 /-- For LTL, the `satisfies` of the formalism is `Trace.satisfies`. -/
 theorem Ltl.formalism_satisfies : Models.satisfies t φ ↔ t.satisfies φ :=
   Iff.rfl
+
+/-! The same lemmas for a formula that reads a ghost with the history `h`. -/
+
+section
+variable (h : Nat → G) (φ ψ : Ltl Sig G)
+
+theorem Ltl.sat_action (a : Action Sig G) :
+    (Ltl.action a).sat h t ↔ a.holds (h 0) (t 0) (t 1) :=
+  Iff.rfl
+
+theorem Ltl.sat_not : (Ltl.not φ).sat h t ↔ ¬ φ.sat h t :=
+  Iff.rfl
+
+theorem Ltl.sat_and : (Ltl.and φ ψ).sat h t ↔ φ.sat h t ∧ ψ.sat h t :=
+  Iff.rfl
+
+theorem Ltl.sat_or : (Ltl.or φ ψ).sat h t ↔ φ.sat h t ∨ ψ.sat h t := by
+  simp only [Ltl.or, Ltl.sat]
+  tauto
+
+theorem Ltl.sat_implies : (Ltl.implies φ ψ).sat h t ↔ (φ.sat h t → ψ.sat h t) := by
+  simp only [Ltl.implies, Ltl.sat]
+  tauto
+
+theorem Ltl.sat_next : (Ltl.next φ).sat h t ↔ φ.sat (hdrop h 1) (t.drop 1) :=
+  Iff.rfl
+
+theorem Ltl.sat_always : (Ltl.always φ).sat h t ↔ ∀ n, φ.sat (hdrop h n) (t.drop n) :=
+  Iff.rfl
+
+theorem Ltl.sat_eventually :
+    (Ltl.eventually φ).sat h t ↔ ∃ n, φ.sat (hdrop h n) (t.drop n) :=
+  Iff.rfl
+
+theorem Ltl.sat_weakUntil :
+    (Ltl.weakUntil φ ψ).sat h t ↔
+      ∀ n, (∀ k ≤ n, ¬ ψ.sat (hdrop h k) (t.drop k)) → φ.sat (hdrop h n) (t.drop n) :=
+  Iff.rfl
+
+end
 
 end
