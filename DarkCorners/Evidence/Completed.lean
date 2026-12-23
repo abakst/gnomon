@@ -39,18 +39,16 @@ about one behavior, so it does not speak about them.
 open DarkCorners
 
 section
-variable {ctx : ContextDiagram} {A : Type} {K : Type} [DecidableEq K]
-variable [Scope ctx.signature A]
-variable {stmts : Table K (Stmt ctx.signature A)}
+variable {F : Signature → Type} [∀ S, Scope S (F S)] {Γ : Context F}
 
 /-- A development of `result` with its solutions, its evidence, and the
 implementations of its specification. `T` is the type of the items that the
 evidence trusts. -/
-structure CompletedDevelopment (B : Type) [Behavior ctx.signature B] [Models B A]
-    (T : Type) [DecidableEq T] [Models (Interpretation ctx.signature B) T]
-    (J : Justification (Claim stmts)) [Justifies (B := Interpretation ctx.signature B) T J]
+structure CompletedDevelopment (B : Signature → Type) [∀ S, Behavior S (B S)] [∀ S, Models (B S) (F S)]
+    (T : Type) [DecidableEq T] [Models (Interpretation Γ.signature (B Γ.signature)) T]
+    (J : Justification (Claim Γ)) [Justifies (B := Interpretation Γ.signature (B Γ.signature)) T J]
     (C : Type → Type) [Certificate C]
-    (result : Problem ctx stmts) where
+    (result : Problem Γ) where
   /-- The tree of problems and rules. -/
   development : Development B result
   /-- A solution for each open problem. -/
@@ -61,34 +59,34 @@ structure CompletedDevelopment (B : Type) [Behavior ctx.signature B] [Models B A
   evidence : development.Evidence J solutions
   /-- `M, P ⊢ S`, each for a part of the specifications of the open
   problems. -/
-  implementations : List (Implementation stmts C)
+  implementations : List (Implementation Γ C)
   /-- Each platform statement, and each statement that a rule introduces, is
   about the machine side: it reads no phenomenon that the environment
   controls and hides. It can read a phenomenon that the machine hides. Lean
   can decide it. -/
   platformScope : ∀ k ∈ Implementation.platforms implementations ∪ development.introduced,
-      ∀ p ∈ (Scope.scope (stmts k) : PhenSet ctx.signature),
+      ∀ p ∈ (Scope.scope (Γ.stmts k) : PhenSet Γ.signature),
         result.phenomenonClass p ∈ machineReads := by decide
   /-- The end-to-end claim is not empty: a behavior satisfies the result of
   each tool, the domain knowledge, the introduced statements, the platform,
   and the part of the specifications that is not implemented. -/
-  consistent : ∃ m : Structure ctx.signature B,
+  consistent : ∃ m : Structure Γ.signature (B Γ.signature),
     (∀ I ∈ implementations, Models.satisfies m I.result) ∧
-      Holds m stmts ((result.W ∪ development.introduced) ∪
+      Holds m Γ.stmts ((result.W ∪ development.introduced) ∪
         (Implementation.platforms implementations ∪
           (development.specification solutions \
             Implementation.specifications implementations)))
 
 namespace CompletedDevelopment
 
-variable {B : Type} [Behavior ctx.signature B] [Models B A]
-variable {T : Type} [DecidableEq T] [Models (Interpretation ctx.signature B) T]
-variable {J : Justification (Claim stmts)} [Justifies (B := Interpretation ctx.signature B) T J]
+variable {B : Signature → Type} [∀ S, Behavior S (B S)] [∀ S, Models (B S) (F S)]
+variable {T : Type} [DecidableEq T] [Models (Interpretation Γ.signature (B Γ.signature)) T]
+variable {J : Justification (Claim Γ)} [Justifies (B := Interpretation Γ.signature (B Γ.signature)) T J]
 variable {C : Type → Type} [Certificate C]
-variable {result : Problem ctx stmts}
+variable {result : Problem Γ}
 
 /-- The solution of `result`. -/
-def solution (X : CompletedDevelopment B T J C result) : Solution K :=
+def solution (X : CompletedDevelopment B T J C result) : Solution Γ.K :=
   X.development.solution X.solutions
 
 /-- The items that the evidence trusts. -/
@@ -97,35 +95,35 @@ def trusted (X : CompletedDevelopment B T J C result) : Finset T :=
 
 /-- The platform statements: what the tools assumed about what the programs
 run on. -/
-def platform (X : CompletedDevelopment B T J C result) : Finset K :=
+def platform (X : CompletedDevelopment B T J C result) : Finset Γ.K :=
   Implementation.platforms X.implementations
 
 /-- The statements of the specification that an implementation gives. -/
-def implemented (X : CompletedDevelopment B T J C result) : Finset K :=
+def implemented (X : CompletedDevelopment B T J C result) : Finset Γ.K :=
   Implementation.specifications X.implementations
 
 /-- The specifications of the open problems. The programs implement these.
 With no rule that changes the machine, they are the solution of `result`. -/
-def specification (X : CompletedDevelopment B T J C result) : Finset K :=
+def specification (X : CompletedDevelopment B T J C result) : Finset Γ.K :=
   X.development.specification X.solutions
 
 /-- The statements that the rules introduce: what is known about the parts of
 the machine that a rule moved to the environment. -/
-def introduced (X : CompletedDevelopment B T J C result) : Finset K :=
+def introduced (X : CompletedDevelopment B T J C result) : Finset Γ.K :=
   X.development.introduced
 
 /-- The statements of the specifications that no implementation gives. They
 stay a hypothesis of the end-to-end claim. -/
-def unimplemented (X : CompletedDevelopment B T J C result) : Finset K :=
+def unimplemented (X : CompletedDevelopment B T J C result) : Finset Γ.K :=
   X.specification \ X.implemented
 
 /-- The results of the tools that the implementations trust. -/
-def toolResults (X : CompletedDevelopment B T J C result) : List (ToolResult stmts C) :=
+def toolResults (X : CompletedDevelopment B T J C result) : List (ToolResult Γ C) :=
   X.implementations.map Implementation.result
 
 /-- At each interpretation at which the trusted items are true, the solution
 solves the result. -/
-theorem solves (X : CompletedDevelopment B T J C result) (i : Interpretation ctx.signature B)
+theorem solves (X : CompletedDevelopment B T J C result) (i : Interpretation Γ.signature (B Γ.signature))
     (trust : ∀ t ∈ X.trusted, Models.satisfies i t) :
     X.solution.SolvesAt result i :=
   X.development.solves X.solutions X.scope i
@@ -135,19 +133,19 @@ theorem solves (X : CompletedDevelopment B T J C result) (i : Interpretation ctx
 are true, in each behavior that satisfies the result of each tool and the
 platform: the domain knowledge, the introduced statements and the part of the
 specifications that is not implemented give the requirements. -/
-theorem sound (X : CompletedDevelopment B T J C result) (m : Structure ctx.signature B)
+theorem sound (X : CompletedDevelopment B T J C result) (m : Structure Γ.signature (B Γ.signature))
     (trust : ∀ t ∈ X.trusted, Models.satisfies m.interpretation t)
     (tools : ∀ I ∈ X.implementations, Models.satisfies m I.result)
-    (hM : Holds m stmts X.platform)
-    (hW : Holds m stmts ((result.W ∪ X.introduced) ∪ X.unimplemented)) :
-    Holds m stmts result.R := by
+    (hM : Holds m Γ.stmts X.platform)
+    (hW : Holds m Γ.stmts ((result.W ∪ X.introduced) ∪ X.unimplemented)) :
+    Holds m Γ.stmts result.R := by
   rw [holds_union] at hW
-  have given : Holds m stmts X.implemented := Implementation.give X.implementations m tools hM
-  have below : Holds m stmts X.specification := fun k hk => by
+  have given : Holds m Γ.stmts X.implemented := Implementation.give X.implementations m tools hM
+  have below : Holds m Γ.stmts X.specification := fun k hk => by
     by_cases h : k ∈ X.implemented
     · exact given k h
     · exact hW.2 k (Finset.mem_sdiff.mpr ⟨hk, h⟩)
-  have hS : Holds m stmts X.solution.S :=
+  have hS : Holds m Γ.stmts X.solution.S :=
     X.development.refines X.solutions X.scope m.interpretation
       (X.development.holds_of_evidence T X.solutions X.evidence m.interpretation trust)
       m.behavior hW.1 below

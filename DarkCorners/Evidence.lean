@@ -9,9 +9,10 @@ open DarkCorners in
 /-- Evidence from a text or from a certificate. The two sources trust items of
 two types: a text trusts the claim itself, and a certificate trusts the
 result of the tool. The evidence trusts items of the sum of the two types. -/
-example {ctx : ContextDiagram} {A B K : Type} {C : Type → Type} [DecidableEq K] [DecidableEq (C K)] [Scope ctx.signature A]
-    [Behavior ctx.signature B] [Models B A] [Certificate C] (stmts : Table K (Stmt ctx.signature A)) :
-    Justifies (B := Interpretation ctx.signature B)
-      (Claim stmts ⊕ InEachBehavior (ToolResult stmts C))
-      (fun c : Claim stmts => ByText c ⊕ ByCertificate C c) :=
+example {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)]
+    [∀ S, Models (B S) (F S)] (Γ : Context F) {C : Type → Type} [Certificate C]
+    [DecidableEq (C Γ.K)] :
+    Justifies (B := Interpretation Γ.signature (B Γ.signature))
+      (Claim Γ ⊕ InEachBehavior (ToolResult Γ C))
+      (fun c : Claim Γ => ByText c ⊕ ByCertificate C c) :=
   inferInstance

@@ -84,28 +84,27 @@ theorem mem_unionOver {ι T : Type} [DecidableEq T] {l : List ι} {f : ι -> Fin
 /-! ## Developments -/
 
 section
-variable {ctx : ContextDiagram} {A : Type} [Scope ctx.signature A] {K : Type} [DecidableEq K]
-variable {stmts : Table K (Stmt ctx.signature A)}
-variable {B : Type} [Behavior ctx.signature B] [Models B A]
+variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)]
+variable [∀ S, Models (B S) (F S)] {Γ : Context F}
 
 variable (B) in
 /-- A development of the problem `P`, over behaviors of the type `B`. -/
-inductive Development : Problem ctx stmts -> Type where
+inductive Development : Problem Γ -> Type where
   /-- An open problem. It is not vacuous: `W` alone does not give `R`. -/
-  | leaf (P : Problem ctx stmts) (nonvacuous : P.NonVacuous (B := B)) : Development P
+  | leaf (P : Problem Γ) (nonvacuous : P.NonVacuous (B := B Γ.signature)) : Development P
   /-- One use of a rule, with a development for each subproblem. -/
-  | apply (r : Rule (B := B) (Claim stmts) stmts)
+  | apply (r : Rule B Γ)
       (subs : ∀ j, Development (r.subproblem j)) : Development r.goal
 
 /-- `G` with the specification `D`, and a development of `G` with a smaller
 machine. Lean finds the removed domains, the name and the domain knowledge of
 the smaller problem from the problem of `sub`. -/
-def Development.narrow [DependsOnScope ctx.signature B A]
-    (G : Problem ctx stmts) (D : Solution K)
-    {removed : Finset ctx.Dom} {name : String} {W : Finset K}
+def Development.narrow [DependsOnScope Γ.signature (B Γ.signature) (F Γ.signature)]
+    (G : Problem Γ) (D : Solution Γ.K)
+    {removed : Finset Γ.diagram.Dom} {name : String} {W : Finset Γ.K}
     {scope : D.ScopeOK G}
-    {W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (stmts k) : PhenSet ctx.signature),
-      ctx.classOf (G.machine \ removed) p ∈ envReads}
+    {W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ.stmts k) : PhenSet Γ.signature),
+      Γ.diagram.classOf (G.machine \ removed) p ∈ envReads}
     (sub : Development B (G.narrow D removed name W scope W_scope))
     (visible : G.envVisible ⊆ (G.narrow D removed name W scope W_scope).envVisible := by decide) :
     Development B G :=
@@ -113,68 +112,68 @@ def Development.narrow [DependsOnScope ctx.signature B A]
 
 /-- `H` with each statement replaced by its reading, and a development of the
 problem `L` that has the readings. -/
-def Development.formalize (H L : Problem ctx stmts) (W R : List (K × K))
+def Development.formalize (H L : Problem Γ) (W R : List (Γ.K × Γ.K))
     (D : Development B L)
     (machine : H.machine = L.machine := by decide)
     (toldW : H.W = (W.map Prod.fst).toFinset := by decide)
     (readW : L.W = (W.map Prod.snd).toFinset := by decide)
     (toldR : H.R = (R.map Prod.fst).toFinset := by decide)
     (readR : L.R = (R.map Prod.snd).toFinset := by decide)
-    (can : ∀ p ∈ W ++ R, Rule.CanRead stmts p := by decide) :
+    (can : ∀ p ∈ W ++ R, Rule.CanRead Γ p := by decide) :
     Development B H :=
   .apply (Rule.formalize H L W R machine toldW readW toldR readR can) (fun _ => D)
 
 /-- The open problems of a development. -/
-def Development.leaves {P : Problem ctx stmts} : Development B P -> List (Problem ctx stmts)
+def Development.leaves {P : Problem Γ} : Development B P -> List (Problem Γ)
   | .leaf P _ => [P]
   | .apply r subs => (List.finRange r.arity).flatMap fun j => (subs j).leaves
 
 /-- A solution for each open problem of a development. -/
-def Development.Solutions {P : Problem ctx stmts} : Development B P -> Type
-  | .leaf _ _ => Solution K
+def Development.Solutions {P : Problem Γ} : Development B P -> Type
+  | .leaf _ _ => Solution Γ.K
   | .apply r subs => ∀ j : Fin r.arity, (subs j).Solutions
 
 /-- The solution of the problem of a development: each rule combines the
 solutions of its subproblems. -/
-def Development.solution {P : Problem ctx stmts} : (D : Development B P) -> D.Solutions -> Solution K
+def Development.solution {P : Problem Γ} : (D : Development B P) -> D.Solutions -> Solution Γ.K
   | .leaf _ _, s => s
   | .apply r subs, s => r.combine fun j => (subs j).solution (s j)
 
 /-- The specifications of the open problems of a development. The programs
 implement these. -/
-def Development.specification {P : Problem ctx stmts} :
-    (D : Development B P) -> D.Solutions -> Finset K
+def Development.specification {P : Problem Γ} :
+    (D : Development B P) -> D.Solutions -> Finset Γ.K
   | .leaf _ _, s => s.S
   | .apply r subs, s =>
     unionOver (List.finRange r.arity) fun j => (subs j).specification (s j)
 
 /-- The statements that the rules of a development introduce: what is known
 about the parts of the machine that a rule moved to the environment. -/
-def Development.introduced {P : Problem ctx stmts} : Development B P -> Finset K
+def Development.introduced {P : Problem Γ} : Development B P -> Finset Γ.K
   | .leaf _ _ => ∅
   | .apply r subs =>
     r.introduced ∪ unionOver (List.finRange r.arity) fun j => (subs j).introduced
 
 /-- Each solution is in the scope of its open problem. Lean can decide it. -/
-def Development.ScopeOK {P : Problem ctx stmts} : (D : Development B P) -> D.Solutions -> Prop
+def Development.ScopeOK {P : Problem Γ} : (D : Development B P) -> D.Solutions -> Prop
   | .leaf P _, s => Solution.ScopeOK P s
   | .apply _ subs, s => ∀ j, (subs j).ScopeOK (s j)
 
 /-- The claims about an open problem with a solution. -/
-def Claim.ofLeaf (P : Problem ctx stmts) (S : Solution K) : List (Claim stmts) :=
+def Claim.ofLeaf (P : Problem Γ) (S : Solution Γ.K) : List (Claim Γ) :=
   [.adequate P S, .realizable P S]
 
 /-- Each obligation of a development is true at the interpretation `i`: the
 claims about each open problem, and the obligations of each rule. -/
-def Development.Holds {P : Problem ctx stmts} :
-    (D : Development B P) -> D.Solutions -> Interpretation ctx.signature B -> Prop
+def Development.Holds {P : Problem Γ} :
+    (D : Development B P) -> D.Solutions -> Interpretation Γ.signature (B Γ.signature) -> Prop
   | .leaf P _, s, i => ∀ o ∈ Claim.ofLeaf P s, Models.satisfies i o
   | .apply r subs, s, i =>
     (∀ o ∈ r.obligations (fun j => (subs j).solution (s j)), Models.satisfies i o) ∧
       ∀ j, (subs j).Holds (s j) i
 
 /-- Evidence for each obligation of a development. -/
-def Development.Evidence (J : Justification (Claim stmts)) {P : Problem ctx stmts} :
+def Development.Evidence (J : Justification (Claim Γ)) {P : Problem Γ} :
     (D : Development B P) -> D.Solutions -> Type
   | .leaf P _, s => _root_.Evidence J (Claim.ofLeaf P s)
   | .apply r subs, s =>
@@ -182,21 +181,21 @@ def Development.Evidence (J : Justification (Claim stmts)) {P : Problem ctx stmt
       ∀ j, (subs j).Evidence J (s j)
 
 /-- Evidence for an open problem. -/
-def Development.Evidence.leaf {J : Justification (Claim stmts)} {P : Problem ctx stmts}
-    {S : Solution K}
+def Development.Evidence.leaf {J : Justification (Claim Γ)} {P : Problem Γ}
+    {S : Solution Γ.K}
     (adequate : J (.adequate P S)) (realizable : J (.realizable P S)) :
     _root_.Evidence J (Claim.ofLeaf P S) :=
   .cons adequate (.cons realizable .nil)
 
 /-- Evidence for a use of `narrow`: for its three obligations, and for the
 development of the smaller problem. -/
-def Development.Evidence.narrow [DependsOnScope ctx.signature B A]
-    {J : Justification (Claim stmts)}
-    {G : Problem ctx stmts} {D : Solution K}
-    {removed : Finset ctx.Dom} {name : String} {W : Finset K}
+def Development.Evidence.narrow [DependsOnScope Γ.signature (B Γ.signature) (F Γ.signature)]
+    {J : Justification (Claim Γ)}
+    {G : Problem Γ} {D : Solution Γ.K}
+    {removed : Finset Γ.diagram.Dom} {name : String} {W : Finset Γ.K}
     {scope : D.ScopeOK G}
-    {W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (stmts k) : PhenSet ctx.signature),
-      ctx.classOf (G.machine \ removed) p ∈ envReads}
+    {W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ.stmts k) : PhenSet Γ.signature),
+      Γ.diagram.classOf (G.machine \ removed) p ∈ envReads}
     {sub : Development B (G.narrow D removed name W scope W_scope)} {s : sub.Solutions}
     {visible : G.envVisible ⊆ (G.narrow D removed name W scope W_scope).envVisible}
     (adequate : J (.adequate G D)) (canSatisfy : J (.specFeasible G ⟨name, W⟩))
@@ -207,12 +206,12 @@ def Development.Evidence.narrow [DependsOnScope ctx.signature B A]
 
 /-- Evidence for a use of `formalize`: evidence for each reading, and for the
 development below it. -/
-def Development.Evidence.formalize {J : Justification (Claim stmts)}
-    {H L : Problem ctx stmts} {W R : List (K × K)} {D : Development B L} {s : D.Solutions}
+def Development.Evidence.formalize {J : Justification (Claim Γ)}
+    {H L : Problem Γ} {W R : List (Γ.K × Γ.K)} {D : Development B L} {s : D.Solutions}
     {machine : H.machine = L.machine}
     {toldW : H.W = (W.map Prod.fst).toFinset} {readW : L.W = (W.map Prod.snd).toFinset}
     {toldR : H.R = (R.map Prod.fst).toFinset} {readR : L.R = (R.map Prod.snd).toFinset}
-    {can : ∀ p ∈ W ++ R, Rule.CanRead stmts p}
+    {can : ∀ p ∈ W ++ R, Rule.CanRead Γ p}
     (readings : _root_.Evidence J (Rule.readings H (W ++ R) can))
     (below : D.Evidence J s) :
     (Development.formalize H L W R D machine toldW readW toldR readR can).Evidence J
@@ -220,8 +219,8 @@ def Development.Evidence.formalize {J : Justification (Claim stmts)}
   (readings, fun _ => below)
 
 /-- The evidence of a development, as evidence of a different kind. -/
-def Development.Evidence.map {J J' : Justification (Claim stmts)}
-    (f : ∀ c, J c -> J' c) {P : Problem ctx stmts} :
+def Development.Evidence.map {J J' : Justification (Claim Γ)}
+    (f : ∀ c, J c -> J' c) {P : Problem Γ} :
     (D : Development B P) -> (s : D.Solutions) -> D.Evidence J s -> D.Evidence J' s
   | .leaf _ _, _, e => _root_.Evidence.map f e
   | .apply _ subs, s, e =>
@@ -229,9 +228,9 @@ def Development.Evidence.map {J J' : Justification (Claim stmts)}
 
 /-- The items of the type `T` that the evidence trusts. With proofs in Lean
 only, the set is empty. -/
-def Development.trusted (T : Type) [DecidableEq T] [Models (Interpretation ctx.signature B) T]
-    {J : Justification (Claim stmts)} [Justifies (B := Interpretation ctx.signature B) T J]
-    {P : Problem ctx stmts} : (D : Development B P) -> (s : D.Solutions) -> D.Evidence J s -> Finset T
+def Development.trusted (T : Type) [DecidableEq T] [Models (Interpretation Γ.signature (B Γ.signature)) T]
+    {J : Justification (Claim Γ)} [Justifies (B := Interpretation Γ.signature (B Γ.signature)) T J]
+    {P : Problem Γ} : (D : Development B P) -> (s : D.Solutions) -> D.Evidence J s -> Finset T
   | .leaf _ _, _, e => _root_.Evidence.trusted T e
   | .apply r subs, s, e =>
     _root_.Evidence.trusted T e.1 ∪

@@ -103,7 +103,7 @@ namespace Naive
 
 /-- The development of `endToEnd`: the rule `narrow` with the design, and one
 open problem, `software`. The development has no solution and no evidence. -/
-def development : Development (Trace Sig) endToEnd :=
+def development : Development Trace endToEnd :=
   .narrow endToEnd design (.leaf software naive_software_nonVacuous)
 
 /-- The solution of the open problem: the contract of `step`. -/
@@ -127,7 +127,7 @@ abbrev platform : Finset K :=
 /-- `M, P ⊢ S`: `latch.c` on the platform implements the contract. Lean
 decides that the tool assumed only statements of the platform, and that it
 proved each statement of the contract. -/
-def implementation : Implementation stmts Cert where
+def implementation : Implementation ctx Cert where
   program := "Examples/Lander/vf/latch.c"
   specification := software.solution.S
   platform := platform
@@ -170,7 +170,7 @@ theorem consistent : ∃ m : M,
 
 /-- **The naive development, with its implementation.** All that a person
 must review is reachable from this object. -/
-def completed : CompletedDevelopment (Trace Sig) (Claim stmts) J Cert endToEnd where
+def completed : CompletedDevelopment Trace (Claim ctx) J Cert endToEnd where
   development := development
   solutions := solutions
   evidence := evidence
@@ -246,7 +246,7 @@ namespace Reviewed
 
 /-- The development of `endToEnd`: the rule `narrow` with the design, and one
 open problem, `software`. The development has no solution and no evidence. -/
-def development : Development (Trace Sig) endToEnd :=
+def development : Development Trace endToEnd :=
   .narrow endToEnd design (.leaf software reviewed_software_nonVacuous)
 
 /-- The solution of the open problem: the contract of `step`. -/
@@ -271,7 +271,7 @@ abbrev platform : Finset K :=
 /-- `M, P ⊢ S`: `filter.c` on the platform implements the contract. Lean
 decides that the tool assumed only statements of the platform, and that it
 proved each statement of the contract. -/
-def implementation : Implementation stmts Cert where
+def implementation : Implementation ctx Cert where
   program := "Examples/Lander/vf/filter.c"
   specification := software.solution.S
   platform := platform
@@ -312,7 +312,7 @@ theorem consistent : ∃ m : M,
 
 /-- **The reviewed development, with its implementation.** All that a person
 must review is reachable from this object. -/
-def completed : CompletedDevelopment (Trace Sig) (Claim stmts) J Cert endToEnd where
+def completed : CompletedDevelopment Trace (Claim ctx) J Cert endToEnd where
   development := development
   solutions := solutions
   evidence := evidence
@@ -448,14 +448,14 @@ theorem asRead_reads : ∀ p ∈ allReadings, ∀ b : Trace Sig,
     exact fun _ => Iff.rfl
 
 /-- The text of each reading. -/
-def accepted (c : Claim stmts) : ByText c :=
+def accepted (c : Claim ctx) : ByText c :=
   "accepted in the review of the model: the formula says what the sentence says"
 
 namespace Naive
 
 /-- The naive development from the informal statements: `formalize`, and below it the
 development of `endToEnd` with no change. -/
-def informalDevelopment : Development (Trace Sig) informal :=
+def informalDevelopment : Development Trace informal :=
   .formalize informal endToEnd readings missionReadings development
 
 def informalSolutions : informalDevelopment.Solutions := fun _ => solutions
@@ -506,7 +506,7 @@ theorem informalConsistent : ∃ m : M,
   ⟨⟨asRead, calm⟩, informalWitness.1, Holds.mono (by decide) informalWitness.2⟩
 
 /-- **The naive development from the informal statements, with its implementation.** -/
-def informalCompleted : CompletedDevelopment (Trace Sig) (Claim stmts) JInformal Cert informal where
+def informalCompleted : CompletedDevelopment Trace (Claim ctx) JInformal Cert informal where
   development := informalDevelopment
   solutions := informalSolutions
   evidence := informalEvidence
@@ -568,7 +568,7 @@ namespace Reviewed
 
 /-- The reviewed development from the informal statements: `formalize`, and below it the
 development of `endToEnd` with no change. -/
-def informalDevelopment : Development (Trace Sig) informal :=
+def informalDevelopment : Development Trace informal :=
   .formalize informal endToEnd readings missionReadings development
 
 def informalSolutions : informalDevelopment.Solutions := fun _ => solutions
@@ -617,7 +617,7 @@ theorem informalConsistent : ∃ m : M,
   ⟨⟨asRead, descent⟩, informalWitness.1, Holds.mono (by decide) informalWitness.2⟩
 
 /-- **The reviewed development from the informal statements, with its implementation.** -/
-def informalCompleted : CompletedDevelopment (Trace Sig) (Claim stmts) JInformal Cert informal where
+def informalCompleted : CompletedDevelopment Trace (Claim ctx) JInformal Cert informal where
   development := informalDevelopment
   solutions := informalSolutions
   evidence := informalEvidence

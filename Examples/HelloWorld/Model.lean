@@ -123,7 +123,7 @@ and the phenomena that they share.
     console ──req, ok── program ──pc── platform
 
 The terminal is in no interface: only the console sees it. -/
-abbrev ctx : ContextDiagram where
+abbrev diagram : ContextDiagram where
   Dom := Dom
   domain := domain
   interfaces := [
@@ -135,7 +135,7 @@ abbrev ctx : ContextDiagram where
 
 `req` is an event: `some c` means that the program calls `putchar(c)` at
 this instant. `ok` at the next instant is the result of that call. -/
-abbrev Sig : Signature := ctx.signature
+abbrev Sig : Signature := diagram.signature
 
 /-- The phenomena. Each one is a domain and a phenomenon of the domain. -/
 abbrev Phen : Type := Sig.Phenomenon
@@ -285,7 +285,7 @@ def computerClass : Phen → Class
   | req => .sv
   | pc => .sh
 
-theorem computerClass_eq : ctx.classOf computerMachine = computerClass := by
+theorem computerClass_eq : diagram.classOf computerMachine = computerClass := by
   decide
 
 /-- The smaller machine: the program. The platform is in its environment: it
@@ -299,7 +299,7 @@ def programClass : Phen → Class
   | req => .sv
   | pc => .ev
 
-theorem programClass_eq : ctx.classOf programMachine = programClass := by
+theorem programClass_eq : diagram.classOf programMachine = programClass := by
   decide
 
 /-! ## The statements -/
@@ -366,6 +366,12 @@ instance : DecidableEq K := KeyEq.dec
 abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=
   Terminal.stmt ⊕ₜ Calls.stmt ⊕ₜ Shown.stmt ⊕ₜ Platform.stmt ⊕ₜ Steps.stmt ⊕ₜ Tool.stmt
 
+/-- The context of the development: the context diagram and the table. -/
+abbrev ctx : Context Ltl where
+  diagram := diagram
+  K := K
+  stmts := stmts
+
 /-! # Evidence -/
 
 /-- The certificates of this example come from a verifier of function
@@ -376,7 +382,7 @@ abbrev Cert : Type → Type := VerifierCertificate
 
 /-- The problem: the terminal (`W`), and what the terminal shows (`R`). The
 machine is the computer. -/
-def endToEnd : Problem ctx stmts where
+def endToEnd : Problem ctx where
   name := "hello_world"
   machine := computerMachine
   W := {↑Terminal.stdout}
@@ -390,7 +396,7 @@ def calls : Solution K where
 /-- `endToEnd` with the platform in the environment: the result of the rule
 `narrow`. The machine is the program, the platform is the domain knowledge
 (`W`), and the calls are the requirement (`R`). -/
-abbrev program : Problem ctx stmts :=
+abbrev program : Problem ctx :=
   endToEnd.narrow calls {.platform} "program" {↑Platform.starts_at_zero, ↑Platform.advances}
 
 /-- The specification of `program`: the statements of the program. -/

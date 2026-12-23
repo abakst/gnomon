@@ -209,7 +209,7 @@ and the phenomena that they share.
     body ──cutoff── engine ──cmd── software ──sensor── legs
                                          └──low── radar
 -/
-abbrev ctx : ContextDiagram where
+abbrev diagram : ContextDiagram where
   Dom := Dom
   domain := domain
   interfaces := [
@@ -219,7 +219,7 @@ abbrev ctx : ContextDiagram where
     { domains := {.engine, .body}, phenomena := {⟨.engine, .cutoff⟩} }]
 
 /-- The signature of the development: calculated from the domains. -/
-abbrev Sig : Signature := ctx.signature
+abbrev Sig : Signature := diagram.signature
 
 /-- The phenomena. Each one is a domain and a phenomenon of the domain. -/
 abbrev Phen : Type := Sig.Phenomenon
@@ -611,6 +611,12 @@ abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=
   Landing.stmt ⊕ₜ Mission.stmt ⊕ₜ Latch.stmt ⊕ₜ Filter.stmt ⊕ₜ Engine.stmt ⊕ₜ
     Observation.stmt ⊕ₜ Tool.stmt ⊕ₜ Contract.stmt ⊕ₜ Informal.stmt
 
+/-- The context of the development: the context diagram and the table. -/
+abbrev ctx : Context Ltl where
+  diagram := diagram
+  K := K
+  stmts := stmts
+
 /-! # The machines -/
 
 /-- The machine of the problem: the descent control. It is the flight
@@ -631,7 +637,7 @@ def controlClass : Phen → Class
 
 /-- Lean calculates the classes from the context. They are those of the
 table. -/
-theorem controlClass_eq : ctx.classOf controlMachine = controlClass := by
+theorem controlClass_eq : diagram.classOf controlMachine = controlClass := by
   decide
 
 /-- The smaller machine: the flight software, the function `step`. The
@@ -652,23 +658,23 @@ def softwareClass : Phen → Class
 
 /-- Lean calculates the classes from the context. They are those of the
 table. -/
-theorem softwareClass_eq : ctx.classOf softwareMachine = softwareClass := by
+theorem softwareClass_eq : diagram.classOf softwareMachine = softwareClass := by
   decide
 
 /-! # Evidence -/
 
 abbrev Cert : Type → Type := VerifierCertificate
 
-abbrev Trust : Type := ToolResult stmts Cert
+abbrev Trust : Type := ToolResult ctx Cert
 
 /-- The evidence for a claim: a proof in Lean at each interpretation of the
 informal statements. -/
-abbrev J : Justification (Claim stmts) :=
+abbrev J : Justification (Claim ctx) :=
   fun c => ByProof (Interpretation Sig (Trace Sig)) c
 
 /-- The evidence for a claim of a development that starts from the informal statements:
 a proof in Lean, or a text. A reading of a sentence has a text only. -/
-abbrev JInformal : Justification (Claim stmts) :=
+abbrev JInformal : Justification (Claim ctx) :=
   fun c => ByProof (Interpretation Sig (Trace Sig)) c ⊕ ByText c
 
 /-- The requirements of the mission as sentences, each with its reading. -/
@@ -682,7 +688,7 @@ namespace Naive
 
 /-- The problem: the lander (`W`), and the requirements of the mission
 (`R`). The machine is the descent control. -/
-def endToEnd : Problem ctx stmts where
+def endToEnd : Problem ctx where
   name := "naive"
   machine := controlMachine
   W := {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
@@ -698,7 +704,7 @@ def design : Solution K where
 /-- `endToEnd` with the engines in the environment: the result of the rule
 `narrow`. The machine is the flight software, the valve is the domain
 knowledge (`W`), and the design is the requirement (`R`). -/
-abbrev software : Problem ctx stmts :=
+abbrev software : Problem ctx :=
   endToEnd.narrow design {.engine} "naive_software" {↑Engine.valve}
 
 /-- The specification of `software`: the contract of `step`. -/
@@ -717,7 +723,7 @@ abbrev readings : List (K × K) :=
 
 /-- The problem in informal statements: each statement of `W` and of `R` is
 informal. No statement has a formula. -/
-def informal : Problem ctx stmts where
+def informal : Problem ctx where
   name := "naive_informal"
   machine := controlMachine
   W := {↑Informal.contact_reads, ↑Informal.landed_is_low, ↑Informal.stays_landed, ↑Informal.low_stays,
@@ -750,7 +756,7 @@ namespace Reviewed
 (`R`). The machine is the descent control. After the review,
 `reads_only_on_contact` is out of `W`, and two statements that agree with the
 test of the legs are in. -/
-def endToEnd : Problem ctx stmts where
+def endToEnd : Problem ctx where
   name := "reviewed"
   machine := controlMachine
   W := {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
@@ -766,7 +772,7 @@ def design : Solution K where
 /-- `endToEnd` with the engines in the environment: the result of the rule
 `narrow`. The machine is the flight software, the valve is the domain
 knowledge (`W`), and the design is the requirement (`R`). -/
-abbrev software : Problem ctx stmts :=
+abbrev software : Problem ctx :=
   endToEnd.narrow design {.engine} "reviewed_software" {↑Engine.valve}
 
 /-- The specification of `software`: the contract of `step`. -/
@@ -785,7 +791,7 @@ abbrev readings : List (K × K) :=
 
 /-- The problem in informal statements: each statement of `W` and of `R` is
 informal. No statement has a formula. -/
-def informal : Problem ctx stmts where
+def informal : Problem ctx where
   name := "reviewed_informal"
   machine := controlMachine
   W := {↑Informal.contact_reads, ↑Informal.landed_is_low, ↑Informal.stays_landed, ↑Informal.low_stays,
@@ -821,7 +827,7 @@ developments use two of them. These are the other two.
 namespace Candidate
 
 /-- The reviewed domain knowledge with the design that flew. -/
-def latchReviewed : Problem ctx stmts where
+def latchReviewed : Problem ctx where
   name := "latch_reviewed"
   machine := controlMachine
   W := Reviewed.endToEnd.W
@@ -831,7 +837,7 @@ def latchReviewed : Problem ctx stmts where
 abbrev latchReviewed.solution : Solution K := Naive.design
 
 /-- The naive domain knowledge with the design after the review. -/
-def filterNaive : Problem ctx stmts where
+def filterNaive : Problem ctx where
   name := "filter_naive"
   machine := controlMachine
   W := Naive.endToEnd.W

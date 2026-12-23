@@ -27,7 +27,7 @@ instance : Alloy.Typed Sig :=
 
 /-- The problems to export, each with the name of its file: the problem and
 the lower problem, each with its specification. -/
-def problems : List (String × AdequacyClaim stmts) :=
+def problems : List (String × AdequacyClaim ctx) :=
   [("hello_world", ⟨endToEnd, calls⟩), ("program", ⟨program, program.solution⟩)]
 
 def main (args : List String) : IO UInt32 := do
@@ -35,7 +35,7 @@ def main (args : List String) : IO UInt32 := do
   IO.FS.createDirAll dir
   let mut failed := false
   for (name, P) in problems do
-    match Alloy.problem (ctx := ctx) P.problem P.solution with
+    match Alloy.problem P.problem P.solution with
     | .ok text =>
       let file := dir / s!"{name}.als"
       IO.FS.writeFile file text

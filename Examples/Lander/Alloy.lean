@@ -36,7 +36,7 @@ open Lander
 instance : Alloy.Typed Sig := ⟨fun _ => inferInstanceAs (Alloy.HasTy Bool)⟩
 
 /-- The problems to export, each with the name of its file. -/
-def problems : List (String × AdequacyClaim stmts) :=
+def problems : List (String × AdequacyClaim ctx) :=
   [("naive", ⟨Naive.endToEnd, Naive.design⟩),
    ("naive_software", ⟨Naive.software, Naive.software.solution⟩),
    ("reviewed", ⟨Reviewed.endToEnd, Reviewed.design⟩),
@@ -49,7 +49,7 @@ def main (args : List String) : IO UInt32 := do
   IO.FS.createDirAll dir
   let mut failed := false
   let modules : List (String × Except String String) :=
-    problems.map (fun (name, P) => (name, Alloy.problem (ctx := ctx) P.problem P.solution)) ++
+    problems.map (fun (name, P) => (name, Alloy.problem P.problem P.solution)) ++
     [("test_naive", Alloy.statements stmts "The naive W and the test of the legs"
         (Naive.endToEnd.W ∪ {↑Observation.deploy_test})),
      ("test_reviewed", Alloy.statements stmts "The reviewed W and the test of the legs"
@@ -59,7 +59,7 @@ def main (args : List String) : IO UInt32 := do
     [("naive", Naive.endToEnd, Naive.design),
      ("filter_naive", Candidate.filterNaive, Candidate.filterNaive.solution),
      ("reviewed", Reviewed.endToEnd, Reviewed.design)].map (fun (name, P, S) =>
-      (s!"needs_{name}", Alloy.dependence (ctx := ctx) P S))
+      (s!"needs_{name}", Alloy.dependence P S))
   for (name, m) in modules do
     match m with
     | .ok text =>

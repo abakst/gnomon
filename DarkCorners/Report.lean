@@ -249,53 +249,52 @@ instance {T₁ T₂ : Type} [Trusted T₁] [Trusted T₂] : Trusted (T₁ ⊕ T�
     | .inl t₁ => Trusted.json t₁
     | .inr t₂ => Trusted.json t₂
 
-section
-variable {ctx : ContextDiagram} {A : Type} [Scope ctx.signature A] [Render A]
-variable {K : Type} [DecidableEq K] [KeyName K]
-variable (stmts : Table K (Stmt ctx.signature A))
-
 /-- The names of a set of statements. -/
-def names (ks : Finset K) : String :=
+def names {K : Type} [KeyName K] (ks : Finset K) : String :=
   "[" ++ ", ".intercalate ((keys ks).map KeyName.name) ++ "]"
+
+section
+variable {F : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Render (F S)]
+variable (Γ : Context F)
 
 /-- The text that a report shows beside the name of a statement. An informal
 statement has no text there: its sentence is its body. -/
-def stmtHead (k : K) : String :=
-  match (stmts k).statement with
+def stmtHead (k : Γ.K) : String :=
+  match (Γ.stmts k).statement with
   | .atom (.informal _) => ""
-  | _ => (stmts k).text
+  | _ => (Γ.stmts k).text
 
 /-- The body of a statement in a report: its formula, or the sentence of an
 informal statement. -/
-def stmtBody (k : K) : String :=
-  match (stmts k).statement with
-  | .atom (.informal _) => (stmts k).text
-  | _ => pretty (stmts k).statement
+def stmtBody (k : Γ.K) : String :=
+  match (Γ.stmts k).statement with
+  | .atom (.informal _) => (Γ.stmts k).text
+  | _ => pretty (Γ.stmts k).statement
 
 /-- A statement: its name and text, then its body. -/
-def stmtLines (k : K) : List String :=
-  let head := stmtHead stmts k
+def stmtLines (k : Γ.K) : List String :=
+  let head := stmtHead Γ k
   (if head.isEmpty then KeyName.name k else s!"{KeyName.name k}: {head}") ::
-    ((stmtBody stmts k).splitOn "\n").map ("    " ++ ·)
+    ((stmtBody Γ k).splitOn "\n").map ("    " ++ ·)
 
 /-- A set of statements with a title. -/
-def stmtSection (title : String) (ks : Finset K) : List String :=
+def stmtSection (title : String) (ks : Finset Γ.K) : List String :=
   if (keys ks).isEmpty then [s!"{title}: (none)"]
-  else s!"{title}:" :: (keys ks).flatMap fun k => (stmtLines stmts k).map ("  " ++ ·)
+  else s!"{title}:" :: (keys ks).flatMap fun k => (stmtLines Γ k).map ("  " ++ ·)
 
-variable {stmts}
+variable {Γ}
 
 /-- A problem with a solution on one line. -/
-def sequent (P : Problem ctx stmts) (S : Solution K) : String :=
+def sequent (P : Problem Γ) (S : Solution Γ.K) : String :=
   if S.S = ∅ then s!"{names P.W} ⊢ {names P.R}"
   else s!"{names P.W}, {names S.S} ⊢ {names P.R}"
 
 /-- The machine of a problem: the names of its domains. -/
-def machineNames (P : Problem ctx stmts) : String :=
+def machineNames (P : Problem Γ) : String :=
   ", ".intercalate ((keys P.machine).map KeyName.name)
 
 /-- The machine of a problem. -/
-def machineLine (P : Problem ctx stmts) : String :=
+def machineLine (P : Problem Γ) : String :=
   "machine: " ++ machineNames P
 
 /-- The phenomena that a domain controls, each with its designation. The
@@ -369,77 +368,77 @@ def contextDiagram (ctx : ContextDiagram) (machine : Finset ctx.Dom)
 
 /-- The diagram of a problem: the context with the machine of the problem,
 and the requirement with the phenomena that it reads. -/
-def problemDiagram (P : Problem ctx stmts) : Diagram :=
-  contextDiagram ctx P.machine
-    (some ((keys P.R).foldl (fun s k => s ∪ Scope.scope (stmts k)) ∅))
+def problemDiagram (P : Problem Γ) : Diagram :=
+  contextDiagram Γ.diagram P.machine
+    (some ((keys P.R).foldl (fun s k => s ∪ Scope.scope (Γ.stmts k)) ∅))
 
 /-- The class of each phenomenon in a problem. -/
-def classesLine (P : Problem ctx stmts) : String :=
-  "phenomena: " ++ ", ".intercalate ((phenomena ctx.signature).map fun p =>
-    s!"{ctx.signature.phenomenonName p} {className (P.phenomenonClass p)}")
+def classesLine (P : Problem Γ) : String :=
+  "phenomena: " ++ ", ".intercalate ((phenomena Γ.signature).map fun p =>
+    s!"{Γ.signature.phenomenonName p} {className (P.phenomenonClass p)}")
 
 /-! ### Parts of a document -/
 
-variable (stmts) in
+variable (Γ) in
 /-- A statement, with a label for the viewer. -/
-def stmtDoc (tag : String) (k : K) : Doc :=
-  .statement tag (KeyName.name k) (stmtHead stmts k) (stmtBody stmts k)
+def stmtDoc (tag : String) (k : Γ.K) : Doc :=
+  .statement tag (KeyName.name k) (stmtHead Γ k) (stmtBody Γ k)
 
-variable (stmts) in
+variable (Γ) in
 /-- A set of statements with a title. `empty` is the text for an empty
 set. -/
-def stmtsDoc (title subtitle tag : String) (opened : Bool) (ks : Finset K)
+def stmtsDoc (title subtitle tag : String) (opened : Bool) (ks : Finset Γ.K)
     (empty : String := "(none)") (before : List Doc := []) : Doc :=
   let list := keys ks
   .part title subtitle tag (some list.length) opened
-    (before ++ if list.isEmpty then [.note empty] else list.map (stmtDoc stmts ""))
+    (before ++ if list.isEmpty then [.note empty] else list.map (stmtDoc Γ ""))
 
 /-- The class of each phenomenon in a problem. -/
-def classesDoc (P : Problem ctx stmts) : Doc :=
-  .classes ((phenomena ctx.signature).map fun p =>
-    (ctx.signature.phenomenonName p, className (P.phenomenonClass p)))
+def classesDoc (P : Problem Γ) : Doc :=
+  .classes ((phenomena Γ.signature).map fun p =>
+    (Γ.signature.phenomenonName p, className (P.phenomenonClass p)))
 
 /-! ### JSON -/
 
-variable (stmts) in
-def stmtJson (k : K) : Json :=
+variable (Γ) in
+def stmtJson (k : Γ.K) : Json :=
   Json.mkObj [
     ("name", KeyName.name k),
-    ("text", stmtHead stmts k),
-    ("formula", stmtBody stmts k),
-    ("sexpr", (Render.ir (stmts k).statement).render)]
+    ("text", stmtHead Γ k),
+    ("formula", stmtBody Γ k),
+    ("sexpr", (Render.ir (Γ.stmts k).statement).render)]
 
-variable (stmts) in
-def stmtsJson (ks : List K) : Json :=
-  Json.arr (ks.map (stmtJson stmts)).toArray
+variable (Γ) in
+def stmtsJson (ks : List Γ.K) : Json :=
+  Json.arr (ks.map (stmtJson Γ)).toArray
 
-def problemJson (P : Problem ctx stmts) (S : Solution K) : Json :=
+def problemJson (P : Problem Γ) (S : Solution Γ.K) : Json :=
   Json.mkObj [
     ("name", P.name),
     ("machine", Json.arr ((keys P.machine).map fun d => Json.str (KeyName.name d)).toArray),
-    ("classes", Json.arr ((phenomena ctx.signature).map fun p => Json.mkObj [
-      ("phenomenon", ctx.signature.phenomenonName p),
+    ("classes", Json.arr ((phenomena Γ.signature).map fun p => Json.mkObj [
+      ("phenomenon", Γ.signature.phenomenonName p),
       ("class", className (P.phenomenonClass p))]).toArray),
-    ("W", stmtsJson stmts (keys P.W)),
-    ("S", stmtsJson stmts (keys S.S)),
-    ("R", stmtsJson stmts (keys P.R))]
+    ("W", stmtsJson Γ (keys P.W)),
+    ("S", stmtsJson Γ (keys S.S)),
+    ("R", stmtsJson Γ (keys P.R))]
 
 /-! ### Evidence and trusted items over a table -/
 
 instance {C : Type → Type} [Certificate C] [Detailed C] :
-    Described (ByCertificate (stmts := stmts) C) where
+    Described (ByCertificate (Γ := Γ) C) where
   describe := fun j => "certificate: " ++ Certificate.describe j.certificate
   json := fun j =>
     Json.mkObj [
       ("source", "certificate"),
       ("description", Certificate.describe j.certificate),
       ("complete", Certificate.complete j.certificate),
-      ("assumed", stmtsJson stmts (keys (Certificate.assumed j.certificate))),
-      ("proved", stmtsJson stmts (keys (Certificate.proved j.certificate))),
-      ("detail", Detailed.detail (stmtJson stmts) j.certificate)]
+      ("assumed", stmtsJson Γ (keys (Certificate.assumed j.certificate))),
+      ("proved", stmtsJson Γ (keys (Certificate.proved j.certificate))),
+      ("detail", Detailed.detail (stmtJson Γ) j.certificate)]
 
 /-- The result of a tool: what it assumed and what it proved, by name. -/
-instance {C : Type → Type} [Certificate C] : Trusted (ToolResult stmts C) where
+instance {C : Type → Type} [Certificate C] : Trusted (ToolResult Γ C) where
   name := fun r => Certificate.describe r.certificate
   lines := fun r => [
     s!"result of the tool: {Certificate.describe r.certificate}",
@@ -449,11 +448,11 @@ instance {C : Type → Type} [Certificate C] : Trusted (ToolResult stmts C) wher
       ("kind", "tool-result"),
       ("description", Certificate.describe r.certificate),
       ("complete", Certificate.complete r.certificate),
-      ("assumed", stmtsJson stmts (keys (Certificate.assumed r.certificate))),
-      ("proved", stmtsJson stmts (keys (Certificate.proved r.certificate)))]
+      ("assumed", stmtsJson Γ (keys (Certificate.assumed r.certificate))),
+      ("proved", stmtsJson Γ (keys (Certificate.proved r.certificate)))]
 
 /-- The name of the kind of a claim. -/
-def claimKind : Claim stmts → String
+def claimKind : Claim Γ → String
   | .adequate _ _ => "adequate"
   | .realizable _ _ => "realizable"
   | .envFeasible _ _ => "environment feasible"
@@ -462,32 +461,32 @@ def claimKind : Claim stmts → String
 
 /-- What a claim is about: the name of its problem, or the two statements of
 a reading. -/
-def claimSubject (c : Claim stmts) : String :=
+def claimSubject (c : Claim Γ) : String :=
   match c.statements with
   | some (told, read) => s!"{KeyName.name told} as {KeyName.name read}"
   | none => c.problem.name
 
 /-- A claim in full: the problem with its solution on one line, or the two
 statements of a reading. -/
-def claimDetail (c : Claim stmts) : List String :=
+def claimDetail (c : Claim Γ) : List String :=
   match c.statements with
   | some (told, read) =>
-    [s!"    {KeyName.name told}: {stmtBody stmts told}",
-     s!"    {KeyName.name read}: {stmtBody stmts read}"]
+    [s!"    {KeyName.name told}: {stmtBody Γ told}",
+     s!"    {KeyName.name read}: {stmtBody Γ read}"]
   | none =>
     -- "can satisfy" is about the statements only, not about `W, S ⊢ R`.
     if c.tag = 4 then [s!"    the machine of {c.problem.name} can make {names c.solution.S} true"]
     else [s!"    {sequent c.problem c.solution}"]
 
 /-- A claim: its kind and the name of its problem. -/
-instance : Trusted (Claim stmts) where
+instance : Trusted (Claim Γ) where
   name := fun c => s!"{claimKind c}: {claimSubject c}"
   lines := fun c => s!"{claimKind c}: {claimSubject c}" :: claimDetail c
   json := fun c =>
     match c.statements with
     | some (told, read) =>
-      Json.mkObj [("kind", claimKind c), ("told", stmtJson stmts told),
-        ("read", stmtJson stmts read)]
+      Json.mkObj [("kind", claimKind c), ("told", stmtJson Γ told),
+        ("read", stmtJson Γ read)]
     | none => Json.mkObj [("kind", claimKind c), ("problem", problemJson c.problem c.solution)]
 
 /-- An item that is true in each behavior: shown as the item. -/
@@ -522,29 +521,29 @@ end Report
 `T` is the type of the items that the evidence trusts. -/
 
 section
-variable {ctx : ContextDiagram} {A B : Type} [Scope ctx.signature A] [Behavior ctx.signature B] [Models B A]
-variable {K : Type} [DecidableEq K] [KeyName K] {stmts : Table K (Stmt ctx.signature A)}
-variable {J : Justification (Claim stmts)}
-variable [Report.Render A] [Report.Described J]
-variable (T : Type) [DecidableEq T] [Models (Interpretation ctx.signature B) T] [Report.Trusted T]
-variable [Justifies (B := Interpretation ctx.signature B) T J]
+variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)]
+variable [∀ S, Models (B S) (F S)] {Γ : Context F}
+variable {J : Justification (Claim Γ)}
+variable [∀ S, Report.Render (F S)] [Report.Described J]
+variable (T : Type) [DecidableEq T] [Models (Interpretation Γ.signature (B Γ.signature)) T] [Report.Trusted T]
+variable [Justifies (B := Interpretation Γ.signature (B Γ.signature)) T J]
 
 namespace Report
 
 /-- A problem with a solution, in full. -/
-def leafLines (P : Problem ctx stmts) (S : Solution K) : List String :=
-  [machineLine P, classesLine P] ++ stmtSection stmts "W" P.W ++ stmtSection stmts "S" S.S ++
-    stmtSection stmts "R" P.R
+def leafLines (P : Problem Γ) (S : Solution Γ.K) : List String :=
+  [machineLine P, classesLine P] ++ stmtSection Γ "W" P.W ++ stmtSection Γ "S" S.S ++
+    stmtSection Γ "R" P.R
 
 /-- The obligations of a node as text: each claim with its evidence, the items
 that the evidence trusts, and the problem of the claim in full. A problem
 with its solution is in full one time in a node. `shown` has those that the
 node shows before its obligations. -/
-def obligationLines {os : List (Claim stmts)} (e : Evidence J os)
-    (shown : List (Problem ctx stmts × Solution K) := []) : List String :=
+def obligationLines {os : List (Claim Γ)} (e : Evidence J os)
+    (shown : List (Problem Γ × Solution Γ.K) := []) : List String :=
   (e.toList.foldl
-    (fun (acc : List String × List (Problem ctx stmts × Solution K)) ⟨o, j⟩ =>
-      let trusted := keys (Justifies.trusted (B := Interpretation ctx.signature B) (T := T) j)
+    (fun (acc : List String × List (Problem Γ × Solution Γ.K)) ⟨o, j⟩ =>
+      let trusted := keys (Justifies.trusted (B := Interpretation Γ.signature (B Γ.signature)) (T := T) j)
       let here := (o.problem, o.solution)
       -- A reading shows its two statements, not its problem in full.
       let full := o.statements.isNone && o.tag != 4 && !(here ∈ acc.2)
@@ -558,25 +557,25 @@ def obligationLines {os : List (Claim stmts)} (e : Evidence J os)
 
 open Lean in
 /-- The obligations of a node as JSON. -/
-def obligationsJson {os : List (Claim stmts)} (e : Evidence J os) : Json :=
+def obligationsJson {os : List (Claim Γ)} (e : Evidence J os) : Json :=
   Json.arr (e.toList.map fun ⟨o, j⟩ =>
     Json.mkObj [
       ("claim", Trusted.json o),
       ("name", Trusted.name o),
       ("evidence", Described.json j),
       ("trusted", Json.arr ((keys
-        (Justifies.trusted (B := Interpretation ctx.signature B) (T := T) j)).map
+        (Justifies.trusted (B := Interpretation Γ.signature (B Γ.signature)) (T := T) j)).map
           Trusted.json).toArray)]).toArray
 
 /-- Each obligation with its name and the items that its evidence trusts. -/
-def obligationUses {os : List (Claim stmts)} (e : Evidence J os) : List (String × List T) :=
+def obligationUses {os : List (Claim Γ)} (e : Evidence J os) : List (String × List T) :=
   e.toList.map fun ⟨o, j⟩ =>
-    (Trusted.name o, keys (Justifies.trusted (B := Interpretation ctx.signature B) (T := T) j))
+    (Trusted.name o, keys (Justifies.trusted (B := Interpretation Γ.signature (B Γ.signature)) (T := T) j))
 
 /-- The solution that a report shows at a use of a rule. A rule with readings
 changes the problem only: its goal is shown with no specification. -/
-def shownSolution (r : Rule (B := B) (Claim stmts) stmts)
-    (S : Fin r.arity → Solution K) : Solution K :=
+def shownSolution (r : Rule B Γ)
+    (S : Fin r.arity → Solution Γ.K) : Solution Γ.K :=
   if (r.obligations S).any (·.statements.isSome) then ⟨r.goal.name, ∅⟩ else r.combine S
 
 end Report
@@ -585,7 +584,7 @@ open Report in
 /-- The tree of a development with its solutions and its evidence. Each node
 has the name of its rule and of its problem, and each obligation with its
 evidence. -/
-def Development.tree {P : Problem ctx stmts} :
+def Development.tree {P : Problem Γ} :
     (D : Development B P) → (s : D.Solutions) → D.Evidence J s → Tree
   | .leaf P _, s, e =>
     .node s!"open {P.name}: {sequent P s}" (leafLines P s ++ obligationLines T e [(P, s)]) []
@@ -597,7 +596,7 @@ def Development.tree {P : Problem ctx stmts} :
 
 open Report Lean in
 /-- The tree of a development as JSON. -/
-def Development.treeJson {P : Problem ctx stmts} :
+def Development.treeJson {P : Problem Γ} :
     (D : Development B P) → (s : D.Solutions) → D.Evidence J s → Json
   | .leaf P _, s, e =>
     Json.mkObj [
@@ -615,20 +614,20 @@ def Development.treeJson {P : Problem ctx stmts} :
 
 /-- The obligations of a development, each with its name and the items that
 its evidence trusts. -/
-def Development.trustUses {P : Problem ctx stmts} :
+def Development.trustUses {P : Problem Γ} :
     (D : Development B P) → (s : D.Solutions) → D.Evidence J s → List (String × List T)
   | .leaf _ _, _, e => Report.obligationUses T e
   | .apply r subs, s, e =>
     Report.obligationUses T e.1 ++
       (List.finRange r.arity).flatMap fun j => (subs j).trustUses (s j) (e.2 j)
 
-omit [KeyName K] [Report.Render A] in
+omit [∀ S, Report.Render (F S)] in
 /-- The levels of a development, from the highest to the lowest. For each
 rule: the problem of each `adequate` obligation, and then the levels of its
 subproblems. The goal of a rule with readings is a level
 also: it is the informal problem. A leaf is a level. -/
-def Development.levels {P : Problem ctx stmts} :
-    (D : Development B P) → D.Solutions → List (Problem ctx stmts)
+def Development.levels {P : Problem Γ} :
+    (D : Development B P) → D.Solutions → List (Problem Γ)
   | .leaf P _, _ => [P]
   | .apply r subs, s =>
     let os := r.obligations fun j => (subs j).solution (s j)
@@ -638,8 +637,8 @@ def Development.levels {P : Problem ctx stmts} :
 
 /-- The readings of a development, from the highest to the lowest: each
 sentence with the statement that reads it. -/
-def Development.readings {P : Problem ctx stmts} :
-    (D : Development B P) → D.Solutions → List (K × K)
+def Development.readings {P : Problem Γ} :
+    (D : Development B P) → D.Solutions → List (Γ.K × Γ.K)
   | .leaf _ _, _ => []
   | .apply r subs, s =>
     ((r.obligations fun j => (subs j).solution (s j)).filterMap Claim.statements) ++
@@ -650,14 +649,14 @@ end
 /-! ## The report of a completed development -/
 
 section
-variable {ctx : ContextDiagram} {A B : Type} [Scope ctx.signature A] [Behavior ctx.signature B] [Models B A]
-variable {K : Type} [DecidableEq K] [KeyName K] {stmts : Table K (Stmt ctx.signature A)}
-variable {J : Justification (Claim stmts)}
-variable [Report.Render A] [Report.Described J]
-variable {T : Type} [DecidableEq T] [Models (Interpretation ctx.signature B) T] [Report.Trusted T]
-variable [Justifies (B := Interpretation ctx.signature B) T J]
+variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)]
+variable [∀ S, Models (B S) (F S)] {Γ : Context F}
+variable {J : Justification (Claim Γ)}
+variable [∀ S, Report.Render (F S)] [Report.Described J]
+variable {T : Type} [DecidableEq T] [Models (Interpretation Γ.signature (B Γ.signature)) T] [Report.Trusted T]
+variable [Justifies (B := Interpretation Γ.signature (B Γ.signature)) T J]
 variable {C : Type → Type} [Certificate C] [Report.Detailed C]
-variable {P : Problem ctx stmts}
+variable {P : Problem Γ}
 
 namespace CompletedDevelopment
 
@@ -667,9 +666,9 @@ open Report
 domain knowledge that no higher level has. Each statement of `W` is thus at
 one level only. -/
 def levelKnowledge (X : CompletedDevelopment B T J C P) :
-    List (Problem ctx stmts × Finset K) :=
+    List (Problem Γ × Finset Γ.K) :=
   ((X.development.levels X.solutions).foldl
-    (fun (acc : List (Problem ctx stmts × Finset K) × Finset K) L =>
+    (fun (acc : List (Problem Γ × Finset Γ.K) × Finset Γ.K) L =>
       (acc.1 ++ [(L, L.W \ acc.2)], acc.2 ∪ L.W))
     ([], ∅)).1
 
@@ -678,7 +677,7 @@ private def trustedDoc {T' : Type} [Trusted T'] (t : T') : Doc :=
   .widget "trusted" (Trusted.lines t) (Trusted.json t)
 
 /-- A set of statements by name only. -/
-private def namesDoc (title tag : String) (ks : Finset K) : Doc :=
+private def namesDoc (title tag : String) (ks : Finset Γ.K) : Doc :=
   let list := keys ks
   .part title "" tag (some list.length) true
     [.note (if list.isEmpty then "(none)" else ", ".intercalate (list.map KeyName.name))]
@@ -700,7 +699,7 @@ def claimDoc (X : CompletedDevelopment B T J C P) : Doc :=
   let trusted : List String :=
     (X.implementations.map fun I => Trusted.name I.result) ++
     (keys X.trusted).map Trusted.name
-  let mark (k : K) : String :=
+  let mark (k : Γ.K) : String :=
     if k ∈ X.unimplemented then s!"{KeyName.name k} (no program)" else KeyName.name k
   .part "Claim" "" "" none true ([
     namesDoc "Requirements" "R" P.R,
@@ -723,18 +722,18 @@ def reviewDoc (X : CompletedDevelopment B T J C P) : Doc :=
   let readings := X.development.readings X.solutions
   let model : Doc := .part "Model" "" "" none true (
     [.part "Context" "" "" none true [
-       .part "Diagram" "" "" none true [.diagram (contextDiagram ctx ∅ none)],
-       domainsDoc ctx,
-       .part "Interfaces" "" "" (some (interfaceRows ctx).length) true
-         [.table (interfaceRows ctx)]],
-     stmtsDoc stmts "Requirements" "" "R" true P.R] ++
+       .part "Diagram" "" "" none true [.diagram (contextDiagram Γ.diagram ∅ none)],
+       domainsDoc Γ.diagram,
+       .part "Interfaces" "" "" (some (interfaceRows Γ.diagram).length) true
+         [.table (interfaceRows Γ.diagram)]],
+     stmtsDoc Γ "Requirements" "" "R" true P.R] ++
     (X.levelKnowledge.map fun (L, W) =>
-      stmtsDoc stmts "Environment" L.name "W" true W "(none)"
+      stmtsDoc Γ "Environment" L.name "W" true W "(none)"
         [.note (machineLine L), classesDoc L,
          .part "Diagram" "" "" none true [.diagram (problemDiagram L)]]) ++
     -- The specification of the problem, if the programs implement a different one.
     (if X.solution.S = X.specification then [] else
-      [stmtsDoc stmts "Specification" X.solution.name "S" true X.solution.S "(none)"
+      [stmtsDoc Γ "Specification" X.solution.name "S" true X.solution.S "(none)"
         [.note "The specification of the problem. A rule moved a part of the machine to the environment: these statements are the requirements of the smaller machine."]]) ++
     -- Each sentence with its reading. The part is absent if no rule has a reading.
     (if readings.isEmpty then [] else
@@ -742,16 +741,16 @@ def reviewDoc (X : CompletedDevelopment B T J C P) : Doc :=
         (.note "Each sentence is read as a statement. The two are true in the same behaviors. No proof shows this: see Trusted." ::
           readings.map fun (told, read) =>
             .part s!"{KeyName.name told} as {KeyName.name read}" "" "" none true
-              [stmtDoc stmts "" told, stmtDoc stmts "" read])]))
+              [stmtDoc Γ "" told, stmtDoc Γ "" read])]))
   let specification : Doc := .part "Specification" "" "S" (some (keys X.specification).length) true (
-    (X.implementations.map fun I => stmtsDoc stmts I.program "" "" true I.specification) ++
+    (X.implementations.map fun I => stmtsDoc Γ I.program "" "" true I.specification) ++
     (if (keys X.unimplemented).isEmpty then []
-      else [stmtsDoc stmts "No program" "" "" true X.unimplemented]))
+      else [stmtsDoc Γ "No program" "" "" true X.unimplemented]))
   let implementation : Doc := .part "Implementation" "" "" none true (
     specification ::
     X.implementations.map fun I => .part "Program" I.program "" none true [
-      stmtsDoc stmts "Platform" "" "" true I.platform,
-      .widget "certificate" [] (Detailed.detail (stmtJson stmts) I.certificate)])
+      stmtsDoc Γ "Platform" "" "" true I.platform,
+      .widget "certificate" [] (Detailed.detail (stmtJson Γ) I.certificate)])
   let trusted : Doc := .part "Trusted" "" "" none true [
     .part "Tools" "" "trust" (some X.implementations.length) true
       (none_ (X.implementations.map fun I =>

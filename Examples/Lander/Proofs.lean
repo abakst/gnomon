@@ -102,7 +102,7 @@ theorem mission_iff :
 end
 
 /-- A problem is adequate if, in each behavior, `W` and `S` give all of `R`. -/
-theorem adequate_of_holds {P : Problem ctx stmts} {S : Solution K}
+theorem adequate_of_holds {P : Problem ctx} {S : Solution K}
     (h : ∀ m : M, Holds m stmts (P.W ∪ S.S) → Holds m stmts P.R) :
     S.Adequate (B := Trace Sig) P :=
   fun i r hr b hm => h ⟨i, b⟩ hm r hr
@@ -385,7 +385,7 @@ theorem formula_agree (i : Interpretation Sig (Trace Sig))
 /-- If `W` reads only phenomena that the environment controls, the machine
 cannot make `W` false. The hidden phenomena are those of `b`, and the
 others are those of the machine's behavior. -/
-theorem envFeasible_of_scope (P : Problem ctx stmts) {S : Solution K}
+theorem envFeasible_of_scope (P : Problem ctx) {S : Solution K}
     (i : Interpretation Sig (Trace Sig))
     (b : Trace Sig)
     (hscope : ∀ k ∈ P.W, ∀ p ∈ (Scope.scope (stmts k) : PhenSet Sig),
@@ -429,7 +429,7 @@ theorem filtering_put (t : Trace Sig) (o : Phen) (hl : o ≠ low) (hs : o ≠ se
 
 /-- `put` on a phenomenon that the environment does not control keeps what
 the machine sees of the environment. -/
-theorem agree_put (P : Problem ctx stmts) (t : Trace Sig) (o : Phen) (f : Nat → Bool)
+theorem agree_put (P : Problem ctx) (t : Trace Sig) (o : Phen) (f : Nat → Bool)
     (ho : P.phenomenonClass o ≠ .ev) :
     Behavior.agree P.envVisible t (setPhen t o f) := by
   intro n p hp
@@ -437,7 +437,7 @@ theorem agree_put (P : Problem ctx stmts) (t : Trace Sig) (o : Phen) (f : Nat �
   simp [this]
 
 /-- The valve can follow each command of the software. -/
-theorem software_envFeasible (P : Problem ctx stmts) {S : Solution K} (hW : P.W = {↑Engine.valve})
+theorem software_envFeasible (P : Problem ctx) {S : Solution K} (hW : P.W = {↑Engine.valve})
     (hc : P.phenomenonClass cutoff = .eh) (i : Interpretation Sig (Trace Sig))
     (b : Trace Sig) : S.EnvFeasibleAt P i b := by
   intro b' _ _
@@ -452,7 +452,7 @@ theorem software_envFeasible (P : Problem ctx stmts) {S : Solution K} (hW : P.W 
 /-- A machine that controls the engines can make the valve statement true:
 the engines follow each command. This is the obligation of `narrow` about the
 part of the machine that moves to the environment. -/
-theorem valve_specFeasible (P : Problem ctx stmts) (name : String)
+theorem valve_specFeasible (P : Problem ctx) (name : String)
     (hc : P.phenomenonClass cutoff ≠ .ev) (i : Interpretation Sig (Trace Sig)) (b : Trace Sig) :
     (⟨name, {↑Engine.valve}⟩ : Solution K).SpecFeasibleAt P i b :=
   ⟨setPhen b cutoff (fun n => b n cmd), agree_put P b cutoff _ hc,

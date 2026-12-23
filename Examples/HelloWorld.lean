@@ -24,12 +24,12 @@ namespace HelloWorld
 
 /-- The evidence for a claim: a proof in Lean at each interpretation of the
 informal statements. -/
-abbrev J : Justification (Claim stmts) :=
+abbrev J : Justification (Claim ctx) :=
   fun c => ByProof (Interpretation Sig (Trace Sig)) c
 
 /-- The development of `endToEnd`: the rule `narrow` with the calls, and one
 open problem, `program`. The development has no solution and no evidence. -/
-def development : Development (Trace Sig) endToEnd :=
+def development : Development Trace endToEnd :=
   .narrow endToEnd calls (.leaf program program_nonVacuous)
 
 /-- The solution of the open problem: the statements of the program. -/
@@ -54,7 +54,7 @@ verifier is the one item that a person must trust. -/
 /-- `M, P ⊢ S`: `hello.c` on the platform implements the statements of the
 program. Lean decides that the tool assumed only statements of the platform,
 and that it proved each statement of the specification. -/
-def implementation : Implementation stmts Cert where
+def implementation : Implementation ctx Cert where
   program := "hello.c"
   specification := program.solution.S
   platform := platformStatements
@@ -92,7 +92,7 @@ theorem consistent : ∃ m : Structure Sig (Trace Sig),
 
 /-- **The development, with its implementation.** All that a person must
 review is reachable from this object. -/
-def completed : CompletedDevelopment (Trace Sig) (Claim stmts) J Cert endToEnd where
+def completed : CompletedDevelopment Trace (Claim ctx) J Cert endToEnd where
   development := development
   solutions := solutions
   evidence := evidence
@@ -129,7 +129,7 @@ verifier and the platform statements are true: the domain knowledge about the
 terminal gives the requirements. No statement about the code is a
 hypothesis. -/
 theorem final (m : Structure Sig (Trace Sig))
-    (tool : Models.satisfies m (⟨vfHello⟩ : ToolResult stmts Cert))
+    (tool : Models.satisfies m (⟨vfHello⟩ : ToolResult ctx Cert))
     (hM : Holds m stmts platformStatements) (hW : Holds m stmts endToEnd.W) :
     Holds m stmts endToEnd.R :=
   completed.sound m

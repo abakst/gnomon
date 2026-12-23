@@ -322,14 +322,13 @@ def difference (stmts : Table K (Stmt Sig A)) (title : String)
 
 /-- A problem with a solution as an Alloy module, with three commands: `consistent`,
 `nonvacuous` and `adequate`. -/
-def problem {ctx : ContextDiagram} {A : Type} [Scope ctx.signature A] [Report.Render A]
-    [Typed ctx.signature] {stmts : Table K (Stmt ctx.signature A)}
-    (P : Problem ctx stmts) (Sol : Solution K)
+def problem {F : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Report.Render (F S)]
+    {Γ : Context F} [Typed Γ.signature] (P : Problem Γ) (Sol : Solution Γ.K)
     (bounds : Bounds := {}) : Except String String :=
   let W := Report.keys P.W
   let S := Report.keys Sol.S
   let R := Report.keys P.R
-  moduleText stmts s!"The problem {P.name}" (W ++ S ++ R).eraseDups
+  moduleText Γ.stmts s!"The problem {P.name}" (W ++ S ++ R).eraseDups
     [s!"pred W \{ {conj W} }", s!"pred S \{ {conj S} }", s!"pred R \{ {conj R} }"]
     [⟨"run", "consistent", "W and S"⟩,
      ⟨"run", "nonvacuous", "W and not R"⟩,
@@ -340,14 +339,13 @@ command `adequate` is the check with all of `W`. For each statement `w` of
 `W`, the command `needs_w` is the check without `w`: a counterexample shows
 that the solution needs `w`. No counterexample shows nothing outside the
 bounds. -/
-def dependence {ctx : ContextDiagram} {A : Type} [Scope ctx.signature A] [Report.Render A]
-    [Typed ctx.signature] {stmts : Table K (Stmt ctx.signature A)}
-    (P : Problem ctx stmts) (Sol : Solution K)
+def dependence {F : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Report.Render (F S)]
+    {Γ : Context F} [Typed Γ.signature] (P : Problem Γ) (Sol : Solution Γ.K)
     (bounds : Bounds := {}) : Except String String :=
   let W := Report.keys P.W
   let S := Report.keys Sol.S
   let R := Report.keys P.R
-  moduleText stmts s!"What the solution of {P.name} needs of W" (W ++ S ++ R).eraseDups
+  moduleText Γ.stmts s!"What the solution of {P.name} needs of W" (W ++ S ++ R).eraseDups
     [s!"pred S \{ {conj S} }", s!"pred R \{ {conj R} }"]
     (⟨"check", "adequate", s!"({conj W} and S) implies R"⟩ ::
       W.map fun w =>
