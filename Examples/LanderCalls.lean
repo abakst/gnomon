@@ -3,6 +3,7 @@ import Examples.LanderCalls.Model
 import Examples.LanderCalls.Proofs
 import Examples.LanderCalls.Architecture
 import Examples.LanderCalls.ArchitectureProofs
+import Examples.LanderCalls.Generated
 
 /-!
 # The Lander with calls: the developments
@@ -28,6 +29,12 @@ architecture level, and one context for each part of the software problem.
 The obligations of `join`: the designed behaviors of the parts give the
 design (obligation 1), and one software can satisfy the two specifications
 (obligation 2). The proof of obligation 2 uses `Clock.room`.
+
+The evidence for the function part is the result of VeriFast on `vf/latch.c`
+or `vf/filter.c`, with a generated header (`Examples/LanderCalls/Gen.lean`).
+`vf/verify.sh` runs the generator and VeriFast. The timing part has no
+evidence. What would give it: a bound from a timing analysis of the binary,
+less than the period.
 
 `final` is the end-to-end claim. The specification of the timing part is a
 hypothesis of it (`completed_unimplemented`): no tool proved it.
@@ -180,17 +187,23 @@ theorem agrees {M : ∀ Γ : Context Temporal, Γ.Model Trace} (a : Agree M) :
 
 /-- The certificate of VeriFast for `latch.c`. The function part is in the
 contracts of the calls: the tool proved the precondition of `engine_cutoff`
-and of `wait_period` at each call. A person wrote this value. -/
+and of `wait_period` at each call. A person wrote this value, as the reading
+of the result of the tool. -/
 def vf : Cert FunctionPart.K where
-  entry_proved := [⟨"main", [], []⟩]
+  entry_proved := [⟨"flight_software", [], []⟩]
   extern_assumed := [
-    ⟨"wait_period", [Function.latch_pass_complete], []⟩,
-    ⟨"read_sensor", [], [Tool.drivers]⟩,
     ⟨"below_40m", [], [Tool.drivers]⟩,
-    ⟨"engine_cutoff", [Function.latch_cut_needs_reading], []⟩]
+    ⟨"engine_cutoff", [Function.latch_cut_needs_reading], []⟩,
+    ⟨"read_sensor", [], [Tool.drivers]⟩,
+    ⟨"wait_period", [Function.latch_pass_complete], []⟩]
   other := []
   context := [Tool.harness, Tool.c_semantics]
-  description := "VeriFast 26.10 on latch.c, with the contracts of the four calls"
+  description := "VeriFast 26.10 on latch.c with gen_latch.h: 0 errors found (8 statements verified)"
+
+/-- **The certificate is the one that the generator made** from the manifest
+and the result of VeriFast (`vf/verify.sh`). -/
+theorem vf_generated : vf = Generated.latch := by
+  decide
 
 /-- `M, P ⊢ S` for the function part: `latch.c` on the platform implements
 it. The timing part has no implementation. -/
@@ -372,17 +385,23 @@ theorem agrees {M : ∀ Γ : Context Temporal, Γ.Model Trace} (a : Agree M) :
 
 /-- The certificate of VeriFast for `filter.c`. The function part is in the
 contracts of the calls: the tool proved the precondition of `engine_cutoff`
-and of `wait_period` at each call. A person wrote this value. -/
+and of `wait_period` at each call. A person wrote this value, as the reading
+of the result of the tool. -/
 def vf : Cert FunctionPart.K where
-  entry_proved := [⟨"main", [], []⟩]
+  entry_proved := [⟨"flight_software", [], []⟩]
   extern_assumed := [
-    ⟨"wait_period", [Function.filter_pass_complete], []⟩,
-    ⟨"read_sensor", [], [Tool.drivers]⟩,
     ⟨"below_40m", [], [Tool.drivers]⟩,
-    ⟨"engine_cutoff", [Function.filter_cut_needs_reading], []⟩]
+    ⟨"engine_cutoff", [Function.filter_cut_needs_reading], []⟩,
+    ⟨"read_sensor", [], [Tool.drivers]⟩,
+    ⟨"wait_period", [Function.filter_pass_complete], []⟩]
   other := []
   context := [Tool.harness, Tool.c_semantics]
-  description := "VeriFast 26.10 on filter.c, with the contracts of the four calls"
+  description := "VeriFast 26.10 on filter.c with gen_filter.h: 0 errors found (6 statements verified)"
+
+/-- **The certificate is the one that the generator made** from the manifest
+and the result of VeriFast (`vf/verify.sh`). -/
+theorem vf_generated : vf = Generated.filter := by
+  decide
 
 /-- `M, P ⊢ S` for the function part: `filter.c` on the platform implements
 it. The timing part has no implementation. -/

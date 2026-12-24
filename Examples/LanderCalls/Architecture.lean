@@ -753,13 +753,13 @@ instance : Fintype Tool := ⟨{.harness, .drivers, .c_semantics}, by intro k; ca
 /-- The platform statements, in the context of the function part. -/
 def FunctionPart.toolStmt : Table Tool (Stmt FunctionPart.Sig (Temporal FunctionPart.Sig))
   | .harness =>
-    ⟨(cited "Each call of a driver function by the program is one moment with that value of call, in the order of the program, and each other moment has no call. At each call, the ghost predicate st of the generated header has the value of the ghost of the function part."
+    ⟨(cited "The platform starts one function of the type entry of the generated header. Each call of a driver function by the program is one moment with that value of call, in the order of the program, and each other moment has no call. At each call, the ghost predicate st of the generated header has the value of the ghost of the function part."
       "Not from the report: it describes the generated header of this example."),
-     .atom (.informal ⟨"harness", ⟨"the generated header gen.h"⟩, {FunctionPart.call}⟩)⟩
+     .atom (.informal ⟨"harness", ⟨"the generated header gen_latch.h or gen_filter.h"⟩, {FunctionPart.call}⟩)⟩
   | .drivers =>
     ⟨(cited "A call of read_sensor() returns the value of sensor in the moment of the call, and a call of below_40m() returns the value of low in the moment of the call."
       "Not from the report: it describes the two driver functions. The report says that the software reads the sensors from the input/output card (p. 116)."),
-     .atom (.informal ⟨"drivers", ⟨"read_sensor and below_40m in gen.h"⟩, {FunctionPart.call, FunctionPart.sensor, FunctionPart.low}⟩)⟩
+     .atom (.informal ⟨"drivers", ⟨"read_sensor and below_40m in the generated header"⟩, {FunctionPart.call, FunctionPart.sensor, FunctionPart.low}⟩)⟩
   | .c_semantics =>
     ⟨(cited "The platform runs C as VeriFast models it."
       "Not from the report: it is the trust in VeriFast."),
