@@ -16,9 +16,8 @@ obligation of the development in `Examples/LanderSteps.lean`.
 | leaf, function part | adequate, consistent, not vacuous | `function_part_adequate`, `function_part_consistent`, `function_part_nonVacuous` |
 | leaf, timing part | adequate, consistent, not vacuous | `timing_part_adequate`, `timing_part_consistent`, `timing_part_nonVacuous` |
 
-`landedRun` is a behavior that satisfies each hypothesis of the end-to-end
-claim: the software program against the program of the drivers, the clock
-and the engines, with the lander on the surface from the first instant.
+`Descent.lean` has a behavior that satisfies each hypothesis of the
+end-to-end claim.
 -/
 
 open DarkCorners
@@ -391,58 +390,5 @@ theorem timing_part_consistent (i : Interpretation TimingPart.Sig (Trace TimingP
 
 theorem timing_part_nonVacuous : TimingPart.timing.NonVacuous (B := Trace TimingPart.Sig) :=
   .of_lift TimingPart.refinement timing_nonVacuous
-
-/-! ### A behavior that satisfies each hypothesis of the end-to-end claim -/
-
-/-- The program of the software, for `softPlayer`. -/
-noncomputable abbrev softP : Game.Program softPlayer (Hist × Calls) :=
-  softProgram softPlayer (Set.mem_singleton _) soft_sees
-
-/-- The program of the drivers, the clock and the engines, for
-`servePlayer`. -/
-noncomputable abbrev serveP : Game.Program servePlayer Hist :=
-  serveProgram servePlayer true (Set.mem_singleton _) serve_sees
-
-/-- The software program against the program of the drivers, the clock and
-the engines, from `start`. The lander is on the surface from the first
-instant. -/
-noncomputable def landedRun : Trace Sig :=
-  softP.against serveP start
-
-theorem landedRun_spec : WorldW (system landedRun) ∧ DriversW landedRun ∧ EngineW landedRun ∧
-    ClockW landedRun ∧ ReplyW landedRun ∧ FunctionB false landedRun ∧ PassShort landedRun ∧
-    TimingP landedRun := by
-  have hd : ∀ p, p ∈ softPlayer.controls → p ∉ servePlayer.controls := by
-    show ∀ p : Phen, diagram.classOf ({.software} : Finset Dom) p ∈ machineControls →
-      diagram.classOf ({.engine, .drivers, .clock} : Finset Dom) p ∉ machineControls
-    decide
-  have r : SoftRun landedRun := softRun_of_run soft_controls.1 soft_controls.2.1
-    soft_controls.2.2 (Game.Program.against_left softP serveP hd start)
-  have sv := served_of_run serve_controls.1 serve_controls.2.1 serve_controls.2.2.1
-    serve_controls.2.2.2 (Game.Program.against_right softP serveP hd start)
-  have zero : ∀ {n : Nat}, n ≤ 0 → n = 0 := fun h => by omega
-  have world : ∀ p : Phen, diagram.classOf ({.software} : Finset Dom) p ∉ machineControls →
-      diagram.classOf ({.engine, .drivers, .clock} : Finset Dom) p ∉ machineControls →
-      ∀ n, landedRun n p = start p := fun p h₁ h₂ n =>
-    Game.Program.against_const softP serveP start h₁ h₂ n
-  have on : ∀ n, landedRun n landed = true := world landed (by decide) (by decide)
-  have sn : ∀ n, landedRun n sensor = true := world sensor (by decide) (by decide)
-  have lw : ∀ n, landedRun n low = true := world low (by decide) (by decide)
-  have dp : ∀ n, landedRun n deploying = false := world deploying (by decide) (by decide)
-  have rp := sv.reply
-  refine ⟨⟨⟨⟨fun n _ => sn n, fun n _ => lw n, fun n _ => on (n + 1), fun n _ => lw (n + 1)⟩,
-      fun n h => ?_, fun n h => ?_⟩, fun n h => ?_, rfl⟩,
-    sv.drivers fun n hn => zero hn ▸ driversAt_zero _,
-    sv.engine fun n hn => zero hn ▸ engineAt_zero _,
-    ⟨sv.inPass fun n hn => zero hn ▸ inPassAt_zero _, sv.runs⟩, rp, r.function, r.short, r.timingP rp⟩
-  · have h₂ : landedRun n landed = false := h.2
-    rw [on n] at h₂
-    exact Bool.noConfusion h₂
-  · have h₂ : landedRun n deploying = true := h
-    rw [dp n] at h₂
-    exact Bool.noConfusion h₂
-  · have h₂ : landedRun n deploying = true := h
-    rw [dp n] at h₂
-    exact Bool.noConfusion h₂
 
 end LanderSteps.Architecture

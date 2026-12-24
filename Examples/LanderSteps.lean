@@ -4,6 +4,7 @@ import Examples.LanderSteps.Proofs
 import Examples.LanderSteps.Architecture
 import Examples.LanderSteps.Claims
 import Examples.LanderSteps.Counterexamples
+import Examples.LanderSteps.Descent
 import Examples.LanderSteps.Generated
 
 /-!
@@ -59,6 +60,7 @@ Theorems about the model:
 
 | theorem | says |
 |---|---|
+| `Architecture.descent_story` | the behavior that shows "not empty" is a descent: a false report of the sensor above 40 m with no shutdown, a landing, and then the shutdown. |
 | `Architecture.latch_not_adequate` | with the reviewed `W`, the latching design shuts the engines down above the surface. The timing part does not help. |
 | `Architecture.filter_needs_pass_short` | without `Function.pass_short` the filtering design is not adequate: a pass with two calls of `read_sensor` has its reads in different periods. |
 | `Architecture.filter_needs_timing` | the function part of the filtering design alone is not adequate: a software that issues no call satisfies it. |
@@ -245,26 +247,28 @@ def implementation : Implementation FunctionPart.ctx Cert where
   assumed := by decide
   proved := by decide
 
-/-- `models landedRun` is a model for each context. It satisfies the domain
+/-- `models descent.trace` is a model for each context: the descent of
+`Descent.lean`, with a false report of the sensor, a landing and a shutdown.
+It satisfies the domain
 knowledge of the software, the result of VeriFast, and the specification of
 the timing part. -/
 theorem good_below :
-    Holds (models landedRun Architecture.ctx) Architecture.stmts software.W ∧
-      Models.satisfies (models landedRun FunctionPart.ctx) implementation.result ∧
-      Holds (models landedRun TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S := by
-  obtain ⟨w, d, e, c, r, f, ps, tm⟩ := landedRun_spec
+    Holds (models descent.trace Architecture.ctx) Architecture.stmts software.W ∧
+      Models.satisfies (models descent.trace FunctionPart.ctx) implementation.result ∧
+      Holds (models descent.trace TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S := by
+  obtain ⟨w, d, e, c, r, f, ps, tm⟩ := descent_spec
   refine ⟨?_, fun _ _ => ?_, ?_⟩
   · rw [models_architecture]
     exact (software_iff _).mpr ⟨w, d, e, c, r⟩
   · have proved : Certificate.proved vf = FunctionPart.reviewed.solution.S := by decide
     change Holds _ FunctionPart.stmts (Certificate.proved vf)
     rw [proved, models_function]
-    exact (function_lifted ⟨noInformal, landedRun⟩ _).mp ((filter_iff _).mpr ⟨f, ps⟩)
+    exact (function_lifted ⟨noInformal, descent.trace⟩ _).mp ((filter_iff _).mpr ⟨f, ps⟩)
   · rw [models_timing]
-    exact (timing_lifted ⟨noInformal, landedRun⟩ _).mp ((timingP_iff _).mpr tm)
+    exact (timing_lifted ⟨noInformal, descent.trace⟩ _).mp ((timingP_iff _).mpr tm)
 
 /-- The same model satisfies the domain knowledge of the system level. -/
-theorem good_known : Holds (models landedRun ctx) stmts endToEnd.W := by
+theorem good_known : Holds (models descent.trace ctx) stmts endToEnd.W := by
   have h := good_below.1
   rw [models_architecture] at h
   rw [models_system]
@@ -280,7 +284,7 @@ def completed : CompletedDevelopment (.game) (Claim (.game)) J Cert endToEnd whe
   implementations := .cons [] (.cons [] (.cons [implementation] (.one [])))
   consistent := by
     obtain ⟨known, tool, timing⟩ := good_below
-    have none : ∀ {Γ : Context Temporal}, Holds (models landedRun Γ) Γ.stmts ∅ :=
+    have none : ∀ {Γ : Context Temporal}, Holds (models descent.trace Γ) Γ.stmts ∅ :=
       (holds_empty _ _).mpr trivial
     exact ⟨_, agrees (models_agree _),
       ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩,
