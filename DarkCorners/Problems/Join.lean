@@ -18,11 +18,12 @@ The rule has two obligations:
 
 1. the domain knowledge of the goal and the requirements of all parts give
    the requirements of the goal;
-2. the union of the specifications is relatively consistent for the goal.
+2. the union of the specifications is consistent for the goal, for the
+   consistency notion of the development.
 
-The second does not follow from the parts. The machine can satisfy each
-specification alone when it cannot satisfy the union: see
-`Examples/JoinNeedsConsistency.lean`.
+The second does not follow from the parts. With relative consistency, the
+machine can satisfy each specification alone when it cannot satisfy the
+union: see `Examples/Join.lean`.
 
 The requirements of a part have the scope of requirements: they can read what
 the environment of the machine reads. A statement of the domain knowledge can
@@ -31,8 +32,8 @@ be in more than one part.
 
 open DarkCorners
 
-variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)]
-variable [∀ S, Models (B S) (F S)] {Γ : Context F}
+variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)] [Restrict B]
+variable [∀ S, Models (B S) (F S)] [Subst F B] {N : ConsistencyNotion F B} {Γ : Context F}
 
 /-- The requirements of all parts, as one set with a name. -/
 def Problem.designed {n : Nat} (name : String) (parts : Fin n → Problem Γ) : Solution Γ.K :=
@@ -60,16 +61,16 @@ end
 name of the combined specification. See the header of this file. -/
 def Rule.join (G : Problem Γ) {n : Nat} (parts : Fin n → Problem Γ) (name : String)
     (machine : ∀ j, (parts j).machine = G.machine := by decide)
-    (knowledge : ∀ j, (parts j).W ⊆ G.W := by decide) : Rule B Γ := .within {
+    (knowledge : ∀ j, (parts j).W ⊆ G.W := by decide) : Rule N Γ := .within {
   name := "join"
   goal := G
   arity := n
   subproblem := parts
   combine := fun S => Solution.union name S
   obligations := fun S =>
-    [.adequate G (Problem.designed name parts), .relativelyConsistent G (Solution.union name S)]
+    [.adequate G (Problem.designed name parts), .consistent G (Solution.union name S)]
   solvesAt := fun i S side hsub => by
-    refine ⟨?_, ?_, side (.relativelyConsistent G (Solution.union name S)) (by simp)⟩
+    refine ⟨?_, ?_, side (.consistent G (Solution.union name S)) (by simp)⟩
     -- Each specification is in scope: the machine is the same.
     · intro k hk p hp
       obtain ⟨j, _, hj⟩ := Finset.mem_biUnion.mp hk
@@ -100,19 +101,19 @@ def Fin.both {α : Fin 2 → Sort*} (a : α 0) (b : α 1) : ∀ j, α j
 
 /-- `G` as a join of `parts`, with a development of each part. -/
 def Development.join (G : Problem Γ) {n : Nat} (parts : Fin n → Problem Γ) (name : String)
-    (subs : ∀ j, Development B (parts j))
+    (subs : ∀ j, Development N (parts j))
     (machine : ∀ j, (parts j).machine = G.machine := by decide)
-    (knowledge : ∀ j, (parts j).W ⊆ G.W := by decide) : Development B G :=
+    (knowledge : ∀ j, (parts j).W ⊆ G.W := by decide) : Development N G :=
   .apply (Rule.join G parts name machine knowledge) subs
 
 /-- Evidence for a use of `join`: for its two obligations, and for the
 development of each part. -/
-def Development.Evidence.join {J : ∀ Γ : Context F, Justification (Claim Γ)}
+def Development.Evidence.join {J : ∀ Γ : Context F, Justification (Claim N Γ)}
     {G : Problem Γ} {n : Nat} {parts : Fin n → Problem Γ} {name : String}
-    {subs : ∀ j, Development B (parts j)} {s : ∀ j, (subs j).Solutions}
+    {subs : ∀ j, Development N (parts j)} {s : ∀ j, (subs j).Solutions}
     {machine : ∀ j, (parts j).machine = G.machine} {knowledge : ∀ j, (parts j).W ⊆ G.W}
     (adequate : J Γ (.adequate G (Problem.designed name parts)))
-    (consistent : J Γ (.relativelyConsistent G
+    (consistent : J Γ (.consistent G
       (Solution.union name fun j => (subs j).solution (s j))))
     (below : ∀ j, (subs j).Evidence J (s j)) :
     (Development.join G parts name subs machine knowledge).Evidence J s :=

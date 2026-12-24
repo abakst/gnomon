@@ -128,7 +128,7 @@ namespace Naive
 
 /-- The development of `endToEnd`: the rule `refineNarrow` with the design, and one
 open problem, `software`, in the finer context. The development has no solution and no evidence. -/
-def development : Development Trace endToEnd :=
+def development : Development (.relative Trace) endToEnd :=
   .refineNarrow refinement endToEnd design (.leaf software naive_software_nonVacuous)
 
 /-- The solution of the open problem: the contract of `step`. -/
@@ -184,7 +184,7 @@ theorem known_calm (i : Interpretation Sig (Trace Sig)) :
 
 /-- **The naive development, with its implementation.** All that a person
 must review is reachable from this object. -/
-def completed : CompletedDevelopment Trace Claim J Cert endToEnd where
+def completed : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) J Cert endToEnd where
   development := development
   solutions := solutions
   evidence := evidence
@@ -277,7 +277,7 @@ namespace Reviewed
 
 /-- The development of `endToEnd`: the rule `refineNarrow` with the design, and one
 open problem, `software`, in the finer context. The development has no solution and no evidence. -/
-def development : Development Trace endToEnd :=
+def development : Development (.relative Trace) endToEnd :=
   .refineNarrow refinement endToEnd design (.leaf software reviewed_software_nonVacuous)
 
 /-- The solution of the open problem: the contract of `step`. -/
@@ -334,7 +334,7 @@ theorem known_descent (i : Interpretation Sig (Trace Sig)) :
 
 /-- **The reviewed development, with its implementation.** All that a person
 must review is reachable from this object. -/
-def completed : CompletedDevelopment Trace Claim J Cert endToEnd where
+def completed : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) J Cert endToEnd where
   development := development
   solutions := solutions
   evidence := evidence
@@ -495,14 +495,14 @@ theorem asRead_silent : SilentAboutPlatform asRead := by
   rcases name with h | h | h | h <;> rw [h] <;> decide
 
 /-- The text of each reading. -/
-def accepted (c : Claim ctx) : ByText c :=
+def accepted (c : Claim (.relative Trace) ctx) : ByText c :=
   "accepted in the review of the model: the formula says what the sentence says"
 
 namespace Naive
 
 /-- The naive development from the informal statements: `formalize`, and below it the
 development of `endToEnd` with no change. -/
-def informalDevelopment : Development Trace informal :=
+def informalDevelopment : Development (.relative Trace) informal :=
   .formalize informal endToEnd readings missionReadings development
 
 def informalSolutions : informalDevelopment.Solutions := fun _ => solutions
@@ -525,7 +525,7 @@ theorem told_calm : Holds (models ⟨asRead, calm⟩ ctx) stmts informal.W := by
   exact fun p hp => (asRead_reads p (known p hp) calm).mpr (formal p hp)
 
 /-- **The naive development from the informal statements, with its implementation.** -/
-def informalCompleted : CompletedDevelopment Trace Claim JInformal Cert informal where
+def informalCompleted : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) JInformal Cert informal where
   development := informalDevelopment
   solutions := informalSolutions
   evidence := informalEvidence
@@ -609,7 +609,7 @@ namespace Reviewed
 
 /-- The reviewed development from the informal statements: `formalize`, and below it the
 development of `endToEnd` with no change. -/
-def informalDevelopment : Development Trace informal :=
+def informalDevelopment : Development (.relative Trace) informal :=
   .formalize informal endToEnd readings missionReadings development
 
 def informalSolutions : informalDevelopment.Solutions := fun _ => solutions
@@ -632,7 +632,7 @@ theorem told_descent : Holds (models ⟨asRead, descent⟩ ctx) stmts informal.W
   exact fun p hp => (asRead_reads p (known p hp) descent).mpr (formal p hp)
 
 /-- **The reviewed development from the informal statements, with its implementation.** -/
-def informalCompleted : CompletedDevelopment Trace Claim JInformal Cert informal where
+def informalCompleted : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) JInformal Cert informal where
   development := informalDevelopment
   solutions := informalSolutions
   evidence := informalEvidence

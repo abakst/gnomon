@@ -35,13 +35,13 @@ open Architecture
 
 /-- The evidence for a claim: a proof in Lean at each interpretation of the
 informal statements. -/
-abbrev J (Γ : Context Ltl) : Justification (Claim Γ) :=
+abbrev J (Γ : Context Ltl) : Justification (Claim (.relative Trace) Γ) :=
   fun c => ByProof (Γ.Interp Trace) c
 
 /-- The development of `endToEnd`: the rule `refineNarrow` with the calls,
 and one open problem, `program`, in the finer context. The development has no
 solution and no evidence. -/
-def development : Development Trace endToEnd :=
+def development : Development (.relative Trace) endToEnd :=
   .refineNarrow refinement endToEnd calls (.leaf program program_nonVacuous)
 
 /-- The solution of the open problem: the statements of the program. -/
@@ -105,7 +105,7 @@ theorem below_happy :
 
 /-- **The development, with its implementation.** All that a person must
 review is reachable from this object. -/
-def completed : CompletedDevelopment Trace Claim J Cert endToEnd where
+def completed : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) J Cert endToEnd where
   development := development
   solutions := solutions
   evidence := evidence

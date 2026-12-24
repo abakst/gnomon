@@ -184,18 +184,6 @@ def Solution.RelativelyConsistentAt (P : Problem Γ) (Sol : Solution Γ.K) (i : 
     Holds (⟨ i, b ⟩ : Structure Γ.signature B) Γ.stmts P.W ->
       Sol.SpecFeasibleAt P i b ∧ Sol.EnvFeasibleAt P i b
 
-/-- A solution solves a problem at the interpretation `i`: it is in scope,
-adequate and relatively consistent.
-
-Consistency is not a part of this. One witness for the complete development
-shows that the end-to-end claim is not empty: see `CompletedDevelopment`. -/
-def Solution.SolvesAt (Sol : Solution Γ.K) (P : Problem Γ) (i : Interpretation Γ.signature B): Prop :=
-    Sol.ScopeOK P
-  ∧ Sol.AdequateAt P i
-  ∧ Sol.RelativelyConsistentAt P i
-
-def Problem.SolutionsAt (P : Problem Γ) (i : Interpretation Γ.signature B): Type := { s: Solution Γ.K // s.SolvesAt P i }
-
 variable (Γ) in
 structure AdequacyClaim where
   problem : Problem Γ

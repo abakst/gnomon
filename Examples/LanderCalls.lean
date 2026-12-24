@@ -143,20 +143,20 @@ namespace Naive
 
 /-- The two parts, each as an open problem in its own context. The rule
 `project` goes from the part at the architecture level to it. -/
-def open_ : ∀ j, Development Trace (parts j) :=
+def open_ : ∀ j, Development (.relative Trace) (parts j) :=
   Fin.both
     (.project FunctionPart.refinement (.leaf FunctionPart.naive naive_part_nonVacuous))
     (.project TimingPart.refinement (.leaf TimingPart.timing timing_part_nonVacuous))
 
 /-- The development of `software`: the join of the two parts. -/
-def joined : Development Trace software :=
+def joined : Development (.relative Trace) software :=
   .join software parts "naive_software" open_
 
 def joined.solutions : joined.Solutions :=
   Fin.both (α := fun j => (open_ j).Solutions)
     (fun _ => FunctionPart.naive.solution) (fun _ => TimingPart.timing.solution)
 
-def development : Development Trace endToEnd :=
+def development : Development (.relative Trace) endToEnd :=
   .refineNarrow refinement endToEnd design joined
 
 def solutions : development.Solutions := fun _ => joined.solutions
@@ -247,7 +247,7 @@ theorem good_known : Holds (models calm ctx) stmts endToEnd.W := by
 must review is reachable from this object. The groups are in the order of
 the contexts: the system level, the architecture level, the function part,
 the timing part. -/
-def completed : CompletedDevelopment Trace Claim J Cert endToEnd where
+def completed : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) J Cert endToEnd where
   development := development
   solutions := solutions
   evidence := evidence
@@ -341,20 +341,20 @@ namespace Reviewed
 
 /-- The two parts, each as an open problem in its own context. The rule
 `project` goes from the part at the architecture level to it. -/
-def open_ : ∀ j, Development Trace (parts j) :=
+def open_ : ∀ j, Development (.relative Trace) (parts j) :=
   Fin.both
     (.project FunctionPart.refinement (.leaf FunctionPart.reviewed reviewed_part_nonVacuous))
     (.project TimingPart.refinement (.leaf TimingPart.timing timing_part_nonVacuous))
 
 /-- The development of `software`: the join of the two parts. -/
-def joined : Development Trace software :=
+def joined : Development (.relative Trace) software :=
   .join software parts "reviewed_software" open_
 
 def joined.solutions : joined.Solutions :=
   Fin.both (α := fun j => (open_ j).Solutions)
     (fun _ => FunctionPart.reviewed.solution) (fun _ => TimingPart.timing.solution)
 
-def development : Development Trace endToEnd :=
+def development : Development (.relative Trace) endToEnd :=
   .refineAssume refinement endToEnd design {↑World.slow_descent} joined
 
 def solutions : development.Solutions := fun _ => joined.solutions
@@ -445,7 +445,7 @@ theorem good_known : Holds (models descent ctx) stmts endToEnd.W := by
 must review is reachable from this object. The groups are in the order of
 the contexts: the system level, the architecture level, the function part,
 the timing part. -/
-def completed : CompletedDevelopment Trace Claim J Cert endToEnd where
+def completed : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) J Cert endToEnd where
   development := development
   solutions := solutions
   evidence := evidence

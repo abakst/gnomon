@@ -39,9 +39,9 @@ the goal, where all the phenomena are.
   cannot say a thing about it.
 - If the machine controls a phenomenon and the part forgets it, the
   specification of the part permits each value of it. The lifted
-  specification is relatively consistent if the specification is
-  (`Solution.RelativelyConsistentAt.lift`). That the parts together are
-  relatively consistent is obligation 2 of the `join`.
+  specification is consistent if the specification is (law 2 of the notion,
+  `ConsistencyNotion.lift`). That the parts together are consistent is
+  obligation 2 of the `join`.
 
 ## A limit
 
@@ -55,7 +55,7 @@ open DarkCorners
 section
 variable {F B : Signature → Type} [∀ S, Behavior S (B S)] [Restrict B]
 variable [∀ S, Models (B S) (F S)] [∀ S, Scope S (F S)] [Subst F B]
-variable {Γ₀ Γ₁ : Context F}
+variable {N : ConsistencyNotion F B} {Γ₀ Γ₁ : Context F}
 
 namespace Context.Refinement
 variable (ρ : Context.Refinement Γ₀ Γ₁)
@@ -77,15 +77,6 @@ abbrev forget : Link B Γ₁ :=
 
 end Context.Refinement
 
-/-- If a solution solves a problem, the lifted solution solves the lifted
-problem. -/
-theorem Solution.SolvesAt.lift [Extend B] (ρ : Context.Refinement Γ₀ Γ₁)
-    {i₀ : Interpretation Γ₀.signature (B Γ₀.signature)}
-    {i₁ : Interpretation Γ₁.signature (B Γ₁.signature)}
-    {P : Problem Γ₀} {Sol : Solution Γ₀.K} (along : Interpretation.Along ρ.hom i₀ i₁)
-    (h : Sol.SolvesAt P i₀) : (Sol.lift ρ).SolvesAt (P.lift ρ) i₁ :=
-  ⟨h.1.lift ρ, h.2.1.lift ρ along, h.2.2.lift ρ along⟩
-
 /-- If the lifted problem is not vacuous, the problem is not vacuous: the
 restriction of the witness is a witness. -/
 theorem Problem.NonVacuous.of_lift (ρ : Context.Refinement Γ₀ Γ₁) {P : Problem Γ₀}
@@ -97,7 +88,7 @@ theorem Problem.NonVacuous.of_lift (ρ : Context.Refinement Γ₀ Γ₁) {P : Pr
 
 /-- Solve a lifted problem in the context that it comes from. See the header
 of this file. -/
-def Rule.project [Extend B] (ρ : Context.Refinement Γ₀ Γ₁) (P : Problem Γ₀) : Rule B Γ₁ where
+def Rule.project [Extend B] (ρ : Context.Refinement Γ₀ Γ₁) (P : Problem Γ₀) : Rule N Γ₁ where
   name := "project"
   goal := P.lift ρ
   arity := 1
@@ -115,13 +106,13 @@ def Rule.project [Extend B] (ρ : Context.Refinement Γ₀ Γ₁) (P : Problem �
 /-- The lifted problem, with a development of the problem in its own
 context. -/
 def Development.project [Extend B] (ρ : Context.Refinement Γ₀ Γ₁) {P : Problem Γ₀}
-    (sub : Development B P) : Development B (P.lift ρ) :=
+    (sub : Development N P) : Development N (P.lift ρ) :=
   .apply (Rule.project ρ P) (fun _ => sub)
 
 /-- Evidence for a use of `project`: the evidence for the development below
 it. -/
-def Development.Evidence.project [Extend B] {J : ∀ Γ : Context F, Justification (Claim Γ)}
-    {ρ : Context.Refinement Γ₀ Γ₁} {P : Problem Γ₀} {sub : Development B P} {s : sub.Solutions}
+def Development.Evidence.project [Extend B] {J : ∀ Γ : Context F, Justification (Claim N Γ)}
+    {ρ : Context.Refinement Γ₀ Γ₁} {P : Problem Γ₀} {sub : Development N P} {s : sub.Solutions}
     (below : sub.Evidence J s) :
     (Development.project ρ sub).Evidence J (fun _ => s) :=
   (.nil, fun _ => (.nil, below))

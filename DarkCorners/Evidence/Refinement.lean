@@ -19,12 +19,12 @@ open DarkCorners
 section
 variable {F B : Signature -> Type} [∀ S, Behavior S (B S)] [Restrict B]
 variable [∀ S, Models (B S) (F S)] [∀ S, Scope S (F S)] [Subst F B]
-variable {Γ₀ Γ₁ : Context F} (ρ : Context.Refinement Γ₀ Γ₁)
+variable {N : ConsistencyNotion F B} {Γ₀ Γ₁ : Context F} (ρ : Context.Refinement Γ₀ Γ₁)
 
 /-! ## Proof -/
 
 /-- A proof of a claim gives a proof of the lifted claim. It trusts nothing. -/
-def ByProof.lift [Extend B] {c : Claim Γ₀}
+def ByProof.lift {c : Claim N Γ₀}
     (j : ByProof (Interpretation Γ₀.signature (B Γ₀.signature)) c) :
     ByProof (Interpretation Γ₁.signature (B Γ₁.signature)) (c.lift ρ) where
   valid := fun i => Claim.satisfies_lift ρ (i.restrict_along ρ.hom) (j.valid _)
@@ -35,7 +35,7 @@ def ByProof.lift [Extend B] {c : Claim Γ₀}
 claim. The text does not change. The evidence trusts the lifted claim: the
 person who signed the claim about the upper problem signed the same statements
 at their lifted keys. -/
-def ByText.lift {c : Claim Γ₀} (j : ByText c) : ByText (c.lift ρ) :=
+def ByText.lift {c : Claim N Γ₀} (j : ByText c) : ByText (c.lift ρ) :=
   j
 
 /-! ## Certificate -/
@@ -68,7 +68,7 @@ theorem ToolResult.lift_satisfies {i₀ : Interpretation Γ₀.signature (B Γ�
 
 /-- A certificate for a claim, as a certificate for the lifted claim. The
 evidence trusts the lifted result of the tool. -/
-def ByCertificate.lift {c : Claim Γ₀} (j : ByCertificate C c) :
+def ByCertificate.lift {c : Claim N Γ₀} (j : ByCertificate C c) :
     ByCertificate C (c.lift ρ) where
   certificate := Certificate.map ρ.key j.certificate
   complete := (Certificate.complete_map _ _).trans j.complete

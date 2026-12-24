@@ -26,8 +26,9 @@ class Certificate (C : Type → Type) where
   complete_map : ∀ {K K' : Type} (e : K ↪ K') (c : C K), complete (map e c) = complete c
 
 section
-variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)]
-variable [∀ S, Models (B S) (F S)] {Γ : Context F} {C : Type → Type} [Certificate C]
+variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)] [Restrict B]
+variable [∀ S, Models (B S) (F S)] [Subst F B] {N : ConsistencyNotion F B}
+variable {Γ : Context F} {C : Type → Type} [Certificate C]
 
 /-- The result of a tool, with the context that gives its meaning. This is the
 item that evidence from a certificate trusts. Two results of the same
@@ -66,7 +67,7 @@ instance {T : Type} [Models (Structure Γ.signature (B Γ.signature)) T] :
 problem agrees with the certificate: `W` has each statement that the tool
 assumed, and the tool proved each statement of `R`. Lean can decide the two
 conditions. -/
-structure ByCertificate (C : Type → Type) [Certificate C] (c : Claim Γ) where
+structure ByCertificate (C : Type → Type) [Certificate C] (c : Claim N Γ) where
   certificate : C Γ.K
   complete : Certificate.complete certificate = true
   adequacy : c = .adequate c.problem c.solution
@@ -74,12 +75,12 @@ structure ByCertificate (C : Type → Type) [Certificate C] (c : Claim Γ) where
   proved : c.problem.R ⊆ Certificate.proved certificate
 
 /-- The evidence trusts only the result of the tool. -/
-def ByCertificate.trusted {c : Claim Γ} (j : ByCertificate C c) :
+def ByCertificate.trusted {c : Claim N Γ} (j : ByCertificate C c) :
     Finset (InEachBehavior (ToolResult Γ C)) :=
   {⟨⟨j.certificate⟩⟩}
 
 theorem Certificate.sound
-  {c : Claim Γ}
+  {c : Claim N Γ}
   (j : ByCertificate C c)
   (i : Interpretation Γ.signature (B Γ.signature))
   (hyp : ∀ t ∈ j.trusted, Models.satisfies i t):
@@ -94,7 +95,7 @@ theorem Certificate.sound
   exact proved r (j.proved hr)
 
 instance [DecidableEq (C Γ.K)] : Justifies (B := Interpretation Γ.signature (B Γ.signature))
-    (InEachBehavior (ToolResult Γ C)) (ByCertificate (Γ := Γ) C) where
+    (InEachBehavior (ToolResult Γ C)) (ByCertificate (N := N) (Γ := Γ) C) where
   trusted := ByCertificate.trusted
   sound := Certificate.sound
 

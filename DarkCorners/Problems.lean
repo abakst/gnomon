@@ -4,6 +4,8 @@ import DarkCorners.Problems.Context
 import DarkCorners.Problems.Basic
 import DarkCorners.Problems.Groups
 import DarkCorners.Problems.Refinement
+import DarkCorners.Problems.Notion
+import DarkCorners.Problems.Relative
 import DarkCorners.Problems.Rule
 import DarkCorners.Problems.Development
 import DarkCorners.Problems.Soundness

@@ -929,7 +929,7 @@ abbrev Trust : Type := ToolResult ctx Cert
 
 /-- The evidence for a claim: a proof in Lean at each interpretation of the
 informal statements. -/
-abbrev J (Γ : Context Temporal) : Justification (Claim Γ) :=
+abbrev J (Γ : Context Temporal) : Justification (Claim (.relative Trace) Γ) :=
   fun c => ByProof (Γ.Interp Trace) c
 
 end LanderCalls.Architecture

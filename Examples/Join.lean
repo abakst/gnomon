@@ -165,7 +165,7 @@ theorem consistent_of_trace {P : Problem ctx} (hW : P.W = ∅) (hm : P.machine =
 /-! ## The join of the two lamps -/
 
 /-- The evidence for a claim: a proof in Lean at each interpretation. -/
-abbrev J (Γ : Context Ltl) : Justification (Claim Γ) :=
+abbrev J (Γ : Context Ltl) : Justification (Claim (.relative Trace) Γ) :=
   fun c => ByProof (Γ.Interp Trace) c
 
 theorem goal_nonVacuous : goal.NonVacuous (B := Trace Sig) := by
@@ -193,11 +193,11 @@ theorem partB_nonVacuous : partB.NonVacuous (B := Trace Sig) := by
 abbrev parts : Fin 2 → Problem ctx := ![partA, partB]
 
 /-- Each part is an open problem. -/
-def open_ : ∀ j, Development Trace (parts j) :=
+def open_ : ∀ j, Development (.relative Trace) (parts j) :=
   Fin.both (.leaf partA partA_nonVacuous) (.leaf partB partB_nonVacuous)
 
 /-- The development: `goal` is the join of the two parts. -/
-def development : Development Trace goal :=
+def development : Development (.relative Trace) goal :=
   .join goal parts "panel" open_
 
 /-- The specification of each part is its designed behavior. -/
@@ -249,7 +249,7 @@ def evidence : development.Evidence J solutions :=
 
 /-- The development with its evidence. No program implements the
 specification: it stays a hypothesis of `sound`. -/
-def completed : CompletedDevelopment Trace Claim J VerifierCertificate goal where
+def completed : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) J VerifierCertificate goal where
   development := development
   solutions := solutions
   evidence := evidence
@@ -291,7 +291,7 @@ abbrev S : Fin 2 → Solution K := ![⟨"lamp_a", {K.a_on}⟩, ⟨"lamp_a_off", 
 
 /-- Each part has a solution: its specification is in scope, adequate and
 relatively consistent. -/
-theorem parts_solved (i : Interpretation Sig (Trace Sig)) : ∀ j, (S j).SolvesAt (parts j) i := by
+theorem parts_solved (i : Interpretation Sig (Trace Sig)) : ∀ j, (S j).SolvesAt (.relative Trace) (parts j) i := by
   refine Fin.both ?_ ?_
   · exact ⟨by decide, self_adequate (by decide) i,
       consistent_of_trace rfl rfl (lamps true true) i
@@ -328,7 +328,7 @@ theorem not_consistent (i : Interpretation Sig (Trace Sig)) :
 /-- The union of the specifications does not solve the goal. The parts and
 obligation 1 do not give a solution: the rule needs obligation 2. -/
 theorem not_solved (i : Interpretation Sig (Trace Sig)) :
-    ¬ (Solution.union "clash" S).SolvesAt goal i :=
+    ¬ (Solution.union "clash" S).SolvesAt (.relative Trace) goal i :=
   fun h => not_consistent i h.2.2
 
 end Clash

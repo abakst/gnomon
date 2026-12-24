@@ -12,12 +12,13 @@ instance {B X T : Type} [DecidableEq T] [Models B X] [Models B T] :
   sound := fun j b _ => j.valid b
 
 section
-variable {F : Signature → Type} [∀ S, Scope S (F S)] {Γ : Context F}
-variable {B : Type} [Behavior Γ.signature B] [Models B (F Γ.signature)]
+variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)] [Restrict B]
+variable [∀ S, Models (B S) (F S)] [Subst F B] {N : ConsistencyNotion F B} {Γ : Context F}
 
 /-- A proof of adequacy at each interpretation, as evidence. -/
-def ByProof.ofAdequate {P : Problem Γ} {S : Solution Γ.K} (h : S.Adequate (B := B) P) :
-    ByProof (Interpretation Γ.signature B) (Claim.adequate P S) where
+def ByProof.ofAdequate {P : Problem Γ} {S : Solution Γ.K}
+    (h : S.Adequate (B := B Γ.signature) P) :
+    ByProof (Γ.Interp B) (Claim.adequate (N := N) P S) where
   valid := h
 
 end

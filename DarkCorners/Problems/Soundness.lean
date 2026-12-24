@@ -20,8 +20,8 @@ agree along each link of the tree.
 open DarkCorners
 
 section
-variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)]
-variable [∀ S, Models (B S) (F S)]
+variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)] [Restrict B]
+variable [∀ S, Models (B S) (F S)] [Subst F B] {N : ConsistencyNotion F B}
 
 /-- Lean can decide if a solution is in the scope of a problem. -/
 def Solution.decideScope {Γ : Context F} (P : Problem Γ) (S : Solution Γ.K) :
@@ -32,7 +32,7 @@ namespace Development
 
 /-- Lean can decide if each solution is in the scope of its open problem, and
 if each rule accepts the solutions of its subproblems. -/
-def decideScope : {Γ : Context F} → {P : Problem Γ} → (D : Development B P) →
+def decideScope : {Γ : Context F} → {P : Problem Γ} → (D : Development N P) →
     (s : D.Solutions) → Decidable (D.ScopeOK s)
   | _, _, .leaf P _, s => Solution.decideScope P s
   | _, _, .apply r subs, s =>
@@ -40,7 +40,7 @@ def decideScope : {Γ : Context F} → {P : Problem Γ} → (D : Development B P
     let _ := @Nat.decidableForallFin _ _ fun j => (subs j).decideScope (s j)
     inferInstanceAs (Decidable (_ ∧ _))
 
-instance {Γ : Context F} {P : Problem Γ} (D : Development B P) (s : D.Solutions) :
+instance {Γ : Context F} {P : Problem Γ} (D : Development N P) (s : D.Solutions) :
     Decidable (D.ScopeOK s) :=
   D.decideScope s
 
@@ -51,12 +51,12 @@ variable {Y : Context F → Type}
 
 /-- `q` is true for each element of the set of each node. -/
 def Sets.All (q : ∀ Γ, Y Γ → Prop) :
-    {Γ : Context F} → {P : Problem Γ} → (D : Development B P) → D.Sets Y → Prop
+    {Γ : Context F} → {P : Problem Γ} → (D : Development N P) → D.Sets Y → Prop
   | Γ, _, .leaf _ _, s => ∀ y ∈ (show Finset (Y Γ) from s), q Γ y
   | Γ, _, .apply r subs, s => (∀ y ∈ s.1, q Γ y) ∧
       ∀ j, (∀ y ∈ (s.2 j).1, q (r.link j).context y) ∧ Sets.All q (subs j) (s.2 j).2
 
-omit [∀ S, Models (B S) (F S)] in
+omit [Restrict B] [∀ S, Models (B S) (F S)] in
 theorem _root_.Link.all_of_groups {Γ : Context F} {cs : List (Context F)} (q : ∀ Γ, Y Γ → Prop)
     (l : Link B Γ) (s : Finset (Y l.context)) (g : Groups (fun Γ => Finset (Y Γ)) cs)
     (first : ∀ y ∈ l.pull s, q Γ y)
@@ -70,7 +70,7 @@ variable [∀ Γ, DecidableEq (Y Γ)]
 
 /-- What is true for each group is true at each node. -/
 theorem Sets.all_of_groups (q : ∀ Γ, Y Γ → Prop) {Γ : Context F} {P : Problem Γ}
-    (D : Development B P) : ∀ s : D.Sets Y,
+    (D : Development N P) : ∀ s : D.Sets Y,
       (Sets.groups D s).All (fun Γ s => ∀ y ∈ s, q Γ y) → Sets.All q D s := by
   induction D with
   | leaf P _ => exact fun _ h => h.1
@@ -86,7 +86,7 @@ theorem Sets.all_of_groups (q : ∀ Γ, Y Γ → Prop) {Γ : Context F} {P : Pro
 end
 
 /-- If each link is `same`, the models agree along each link. -/
-theorem agrees_of_one {Γ : Context F} {P : Problem Γ} (D : Development B P)
+theorem agrees_of_one {Γ : Context F} {P : Problem Γ} (D : Development N P)
     (M : ∀ Γ : Context F, Γ.Model B) : D.otherContexts = [] → D.Agrees M := by
   induction D with
   | leaf P _ => exact fun _ => trivial
@@ -103,7 +103,7 @@ theorem agrees_of_one {Γ : Context F} {P : Problem Γ} (D : Development B P)
     | «to» => cases hl
 
 /-- If models agree, their interpretations agree. -/
-theorem Agrees.interps {Γ : Context F} {P : Problem Γ} {D : Development B P}
+theorem Agrees.interps {Γ : Context F} {P : Problem Γ} {D : Development N P}
     {M : ∀ Γ : Context F, Γ.Model B} :
     D.Agrees M → D.InterpsAgree fun Γ => (M Γ).interpretation := by
   induction D with
@@ -117,19 +117,19 @@ a development solves its problem. -/
 theorem solves
 
   {Γ : Context F} {P : Problem Γ}
-  (D : Development B P)
+  (D : Development N P)
   (s : D.Solutions)
   (scope : D.ScopeOK s)
   (I : ∀ Γ : Context F, Γ.Interp B)
   (agree : D.InterpsAgree I)
   (holds : D.Holds I s):
   -- ---------------------------
-  (D.solution s).SolvesAt P (I Γ)
+  (D.solution s).SolvesAt N P (I Γ)
 
 := by induction D with
       | leaf P _ =>
         exact ⟨scope, holds (.adequate P s) (by simp [Claim.ofLeaf]),
-          holds (.relativelyConsistent P s) (by simp [Claim.ofLeaf])⟩
+          holds (.consistent P s) (by simp [Claim.ofLeaf])⟩
       | apply r subs ih =>
         exact r.solvesAt _ (fun j => I (r.link j).context) _ (fun j => (agree j).1) scope.1
           holds.1 (fun j => (holds.2 j).1)
@@ -141,7 +141,7 @@ specification of the problem. -/
 theorem refines
 
   {Γ : Context F} {P : Problem Γ}
-  (D : Development B P)
+  (D : Development N P)
   (s : D.Solutions)
   (scope : D.ScopeOK s)
   (M : ∀ Γ : Context F, Γ.Model B)
@@ -171,7 +171,7 @@ theorem refines
       fun j => ih j (s j) (scope.2 j) (agree j).2 (holds.2 j).2 (below j) (hI.2 j).2 (hS.2 j).2
 
 variable (T : Context F → Type) [∀ Γ, DecidableEq (T Γ)] [∀ Γ : Context F, Models (Γ.Interp B) (T Γ)]
-variable {J : ∀ Γ : Context F, Justification (Claim Γ)}
+variable {J : ∀ Γ : Context F, Justification (Claim N Γ)}
 variable [∀ Γ : Context F, Justifies (B := Γ.Interp B) (T Γ) (J Γ)]
 
 /-- Where the trusted items are true, each obligation of a development is
@@ -179,7 +179,7 @@ true. -/
 theorem holds_of_evidence
 
   {Γ : Context F} {P : Problem Γ}
-  (D : Development B P)
+  (D : Development N P)
   (s : D.Solutions)
   (e : D.Evidence J s)
   (I : ∀ Γ : Context F, Γ.Interp B)

@@ -31,7 +31,7 @@ The theorems are the results:
 
 | Theorem | What it says |
 |---|---|
-| `solves` | where the trusted items are true, the solution solves the result |
+| `solves` | where the trusted items are true, the solution solves the result, for the consistency notion of the development |
 | `sound` | in models that agree and that satisfy the trusted items, the tool results and the platform: `W`, the introduced statements and the part of the specifications that is not implemented give `R` |
 | `sound_one` | the same for a development in one context, with one model |
 
@@ -60,17 +60,18 @@ instance {cs : List (Context F)} (machines : Groups (fun Γ => Finset Γ.diagram
   unfold OnMachineSide; infer_instance
 
 /-- A development of `result` with its solutions, its evidence, and the
-implementations of its specification. `T Γ` is the type of the items that the
-evidence trusts in the context `Γ`. -/
-structure CompletedDevelopment (B : Signature → Type) [∀ S, Behavior S (B S)]
-    [∀ S, Models (B S) (F S)]
+implementations of its specification. `N` is the consistency notion of the
+development. `T Γ` is the type of the items that the evidence trusts in the
+context `Γ`. -/
+structure CompletedDevelopment {B : Signature → Type} [∀ S, Behavior S (B S)] [Restrict B]
+    [∀ S, Models (B S) (F S)] [Subst F B] (N : ConsistencyNotion F B)
     (T : Context F → Type) [∀ Γ, DecidableEq (T Γ)] [∀ Γ : Context F, Models (Γ.Interp B) (T Γ)]
-    (J : ∀ Γ : Context F, Justification (Claim Γ))
+    (J : ∀ Γ : Context F, Justification (Claim N Γ))
     [∀ Γ : Context F, Justifies (B := Γ.Interp B) (T Γ) (J Γ)]
     (C : Type → Type) [Certificate C]
     (result : Problem Γ) where
   /-- The tree of problems and rules. -/
-  development : Development B result
+  development : Development N result
   /-- A solution for each open problem. -/
   solutions : development.Solutions
   /-- Each solution is in the scope of its problem. -/
@@ -102,83 +103,84 @@ structure CompletedDevelopment (B : Signature → Type) [∀ S, Behavior S (B S)
 
 namespace CompletedDevelopment
 
-variable {B : Signature → Type} [∀ S, Behavior S (B S)] [∀ S, Models (B S) (F S)]
+variable {B : Signature → Type} [∀ S, Behavior S (B S)] [Restrict B] [∀ S, Models (B S) (F S)]
+variable [Subst F B] {N : ConsistencyNotion F B}
 variable {T : Context F → Type} [∀ Γ, DecidableEq (T Γ)] [∀ Γ : Context F, Models (Γ.Interp B) (T Γ)]
-variable {J : ∀ Γ : Context F, Justification (Claim Γ)}
+variable {J : ∀ Γ : Context F, Justification (Claim N Γ)}
 variable [∀ Γ : Context F, Justifies (B := Γ.Interp B) (T Γ) (J Γ)]
 variable {C : Type → Type} [Certificate C]
 variable {result : Problem Γ}
 
 /-- The solution of `result`. -/
-def solution (X : CompletedDevelopment B T J C result) : Solution Γ.K :=
+def solution (X : CompletedDevelopment N T J C result) : Solution Γ.K :=
   X.development.solution X.solutions
 
 /-- The contexts of the development. The first is the context of `result`. -/
-abbrev contexts (X : CompletedDevelopment B T J C result) : List (Context F) :=
+abbrev contexts (X : CompletedDevelopment N T J C result) : List (Context F) :=
   X.development.contexts
 
 /-- The items that the evidence trusts. -/
-def trusted (X : CompletedDevelopment B T J C result) :
+def trusted (X : CompletedDevelopment N T J C result) :
     Groups (fun Γ => Finset (T Γ)) X.contexts :=
   X.development.trusted T X.solutions X.evidence
 
 /-- The platform statements: what the tools assumed about what the programs
 run on. -/
-def platform (X : CompletedDevelopment B T J C result) :
+def platform (X : CompletedDevelopment N T J C result) :
     Groups (fun Γ => Finset Γ.K) X.contexts :=
   X.implementations.map fun _ => Implementation.platforms
 
 /-- The statements of the specification that an implementation gives. -/
-def implemented (X : CompletedDevelopment B T J C result) :
+def implemented (X : CompletedDevelopment N T J C result) :
     Groups (fun Γ => Finset Γ.K) X.contexts :=
   X.implementations.map fun _ => Implementation.specifications
 
 /-- The specifications of the open problems. The programs implement these.
 With no rule that changes the machine, they are the solution of `result`. -/
-def specification (X : CompletedDevelopment B T J C result) :
+def specification (X : CompletedDevelopment N T J C result) :
     Groups (fun Γ => Finset Γ.K) X.contexts :=
   X.development.specification X.solutions
 
 /-- The introduced statements that are about the environment. -/
-def assumed (X : CompletedDevelopment B T J C result) :
+def assumed (X : CompletedDevelopment N T J C result) :
     Groups (fun Γ => Finset Γ.K) X.contexts :=
   X.development.assumed
 
 /-- The introduced statements that are about the machine side. -/
-def inside (X : CompletedDevelopment B T J C result) :
+def inside (X : CompletedDevelopment N T J C result) :
     Groups (fun Γ => Finset Γ.K) X.contexts :=
   X.development.inside
 
 /-- The statements that the rules introduce: what is known about the parts of
 the machine that a rule moved to the environment, and what a rule assumes
 about the environment (`assumed`). -/
-def introduced (X : CompletedDevelopment B T J C result) :
+def introduced (X : CompletedDevelopment N T J C result) :
     Groups (fun Γ => Finset Γ.K) X.contexts :=
   X.development.introduced
 
 /-- The statements of the specifications that no implementation gives. They
 stay a hypothesis of the end-to-end claim. -/
-def unimplemented (X : CompletedDevelopment B T J C result) :
+def unimplemented (X : CompletedDevelopment N T J C result) :
     Groups (fun Γ => Finset Γ.K) X.contexts :=
   .map₂ (fun _ all given => all \ given) X.specification X.implemented
 
 /-- The results of the tools that the implementations trust. -/
-def toolResults (X : CompletedDevelopment B T J C result) :
+def toolResults (X : CompletedDevelopment N T J C result) :
     Groups (fun Γ => List (ToolResult Γ C)) X.contexts :=
   X.implementations.map fun _ Is => Is.map Implementation.result
 
 /-- Where the trusted items are true, the solution solves the result. -/
-theorem solves (X : CompletedDevelopment B T J C result)
+theorem solves (X : CompletedDevelopment N T J C result)
     (I : ∀ Γ : Context F, Γ.Interp B)
     (agree : X.development.InterpsAgree I)
     (trust : X.trusted.All fun Γ ts => ∀ t ∈ ts, Models.satisfies (I Γ) t) :
-    X.solution.SolvesAt result (I Γ) :=
+    X.solution.SolvesAt N result (I Γ) :=
   X.development.solves X.solutions X.scope I agree
     (X.development.holds_of_evidence T X.solutions X.evidence I trust)
 
 /-- In each context, the results of the tools and the platform give the
 statements that the implementations implement. -/
-theorem implemented_holds (X : CompletedDevelopment B T J C result)
+theorem implemented_holds (X : CompletedDevelopment N T J C result)
     (M : ∀ Γ : Context F, Γ.Model B)
     (tools : X.implementations.All fun Γ Is => ∀ I ∈ Is, Models.satisfies (M Γ) I.result)
     (hM : X.platform.Holds M) : X.implemented.Holds M :=
@@ -187,7 +189,7 @@ theorem implemented_holds (X : CompletedDevelopment B T J C result)
 
 /-- The statements that are implemented and those that are not give the
 specifications. -/
-theorem specification_holds (X : CompletedDevelopment B T J C result)
+theorem specification_holds (X : CompletedDevelopment N T J C result)
     (M : ∀ Γ : Context F, Γ.Model B)
     (given : X.implemented.Holds M) (rest : X.unimplemented.Holds M) :
     X.specification.Holds M :=
@@ -201,7 +203,7 @@ where the development goes from one context to another. If each model
 satisfies the trusted items, the results of the tools and the platform of its
 context: the domain knowledge, the introduced statements and the part of the
 specifications that is not implemented give the requirements. -/
-theorem sound (X : CompletedDevelopment B T J C result)
+theorem sound (X : CompletedDevelopment N T J C result)
     (M : ∀ Γ : Context F, Γ.Model B)
     (agree : X.development.Agrees M)
     (trust : X.trusted.All fun Γ ts => ∀ t ∈ ts, Models.satisfies (M Γ).interpretation t)
@@ -221,7 +223,7 @@ theorem sound (X : CompletedDevelopment B T J C result)
 /-! ## Developments in one context -/
 
 /-- `consistent` for a development in one context (`one`), from one model. -/
-theorem consistent_one {D : Development B result} {s : D.Solutions}
+theorem consistent_one {D : Development N result} {s : D.Solutions}
     {Is : Groups (fun Γ => List (Implementation Γ C)) D.contexts}
     (one : D.contexts = [Γ])
     (h : ∃ m : Γ.Model B, (∀ I ∈ Is.head, Models.satisfies m I.result) ∧
@@ -248,7 +250,7 @@ theorem consistent_one {D : Development B result} {s : D.Solutions}
 
 /-- **The end-to-end claim for a development in one context** (`one`). It is
 about one model. The sets are those of the one group. -/
-theorem sound_one (X : CompletedDevelopment B T J C result) (one : X.contexts = [Γ])
+theorem sound_one (X : CompletedDevelopment N T J C result) (one : X.contexts = [Γ])
     (m : Γ.Model B)
     (trust : ∀ t ∈ X.trusted.head, Models.satisfies m.interpretation t)
     (tools : ∀ I ∈ X.implementations.head, Models.satisfies m I.result)

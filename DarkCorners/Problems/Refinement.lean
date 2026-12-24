@@ -1,5 +1,4 @@
 import DarkCorners.Problems.Basic
-import DarkCorners.Problems.Rule
 
 /-! # Problems along a refinement
 
@@ -227,8 +226,8 @@ end Transport
 
 /-! ## From the lower level to the upper level
 
-If the lifted solution solves the lifted problem, the solution solves the
-problem. The rule `refine` uses this. -/
+Each claim about the lifted problem and the lifted solution gives the same
+claim about the problem and the solution. The rule `refine` uses this. -/
 
 section Reflect
 variable (ρ : Context.Refinement Γ₀ Γ₁)
@@ -296,66 +295,6 @@ theorem Solution.RelativelyConsistentAt.of_lift (along : Interpretation.Along ρ
     have := (Restrict.agree ρ.hom _ _ b'').mp (Behavior.agree_mono sub hb'')
     rwa [Extend.restrict_extend] at this
 
-/-- If the lifted solution solves the lifted problem, the solution solves the
-problem. -/
-theorem Solution.SolvesAt.of_lift (along : Interpretation.Along ρ.hom i₀ i₁)
-    (h : (Sol.lift ρ).SolvesAt (P.lift ρ) i₁) : Sol.SolvesAt P i₀ :=
-  ⟨.of_lift ρ h.1, .of_lift ρ along h.2.1, .of_lift ρ along h.2.2⟩
-
 end Reflect
-
-/-! ## Claims -/
-
-section Claims
-variable (ρ : Context.Refinement Γ₀ Γ₁)
-
-/-- An informal statement stays informal after substitution. -/
-theorem Stmt.is_informal_subst {S S' : Signature} (f : S.Hom S') (s : Stmt S (F S)) :
-    (s.subst f).is_informal_statement = s.is_informal_statement := by
-  obtain ⟨_, φ⟩ := s
-  cases φ with
-  | atom a => cases a <;> rfl
-  | _ => rfl
-
-/-- A claim over `Γ₀`, as a claim over `Γ₁`: the same claim about the lifted
-problem, the lifted solution and the lifted keys. -/
-def Claim.lift : Claim Γ₀ -> Claim Γ₁
-  | .adequate P S => .adequate (P.lift ρ) (S.lift ρ)
-  | .relativelyConsistent P S => .relativelyConsistent (P.lift ρ) (S.lift ρ)
-  | .envFeasible P S => .envFeasible (P.lift ρ) (S.lift ρ)
-  | .specFeasible P S => .specFeasible (P.lift ρ) (S.lift ρ)
-  | .conservative P S => .conservative (P.lift ρ) (S.lift ρ)
-  | .reading P informal read isInformal scope =>
-    .reading (P.lift ρ) (ρ.key informal) (ρ.key read)
-      (by rw [ρ.stmts, Stmt.is_informal_subst]; exact isInformal)
-      (by rw [ρ.stmts, ρ.stmts, Stmt.subst_scope, Stmt.subst_scope]
-          exact Finset.image_subset_image scope)
-
-/-- The problem of the lifted claim is the lifted problem. -/
-theorem Claim.lift_problem (c : Claim Γ₀) :
-    (c.lift ρ).problem = c.problem.lift ρ := by
-  cases c <;> rfl
-
-/-- A claim that is true at the upper level gives a lifted claim that is true
-at the lower level. -/
-theorem Claim.satisfies_lift [Extend B]
-    {i₀ : Interpretation Γ₀.signature (B Γ₀.signature)}
-    {i₁ : Interpretation Γ₁.signature (B Γ₁.signature)}
-    (along : Interpretation.Along ρ.hom i₀ i₁) {c : Claim Γ₀}
-    (h : Models.satisfies i₀ c) : Models.satisfies i₁ (c.lift ρ) := by
-  cases c with
-  | adequate P S => exact Solution.AdequateAt.lift ρ along h
-  | relativelyConsistent P S => exact Solution.RelativelyConsistentAt.lift ρ along h
-  | envFeasible P S =>
-    exact fun b hW => (h _ ((ρ.holds_lift along P.W b).mp hW)).lift ρ along
-  | specFeasible P S =>
-    exact fun b hW => (h _ ((ρ.holds_lift along P.W b).mp hW)).lift ρ along
-  | conservative P S =>
-    exact fun b hW => (h _ ((ρ.holds_lift along P.W b).mp hW)).lift ρ along
-  | reading P informal read _ _ =>
-    exact fun b => (ρ.satisfies_lift along informal b).trans
-      ((h _).trans (ρ.satisfies_lift along read b).symm)
-
-end Claims
 
 end
