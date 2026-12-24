@@ -1,0 +1,86 @@
+import DarkCorners.Trace.Game
+import DarkCorners.Problems.Basic
+
+/-!
+# The game form of "consistent", for traces
+
+Source: M. Abadi and L. Lamport, "Composing Specifications", ACM TOPLAS 15(1),
+1993 (AL93). The game is in `DarkCorners.Trace.Game`.
+
+A problem has a machine. The machine and the environment are the two sides
+of the game. Two agents are sufficient (AL93, section 2): `true` is the
+machine, and `false` is the environment.
+
+A specification `S` is consistent for a problem with the domain knowledge
+`W`, in the game form, if:
+
+1. `W ⇒ S` is realizable for the machine: a strategy of the machine wins
+   `W ⇒ S` (AL93, section 3.2.1). The machine does not read the future, and
+   the environment can answer the machine.
+2. `W` is receptive for the environment, apart from its condition on the
+   first state (AL93, section 4.3). So the machine cannot win by making `W`
+   false.
+
+## Differences from the source
+
+- What a side controls and sees is from the context diagram: see differences
+  1 and 2 in `DarkCorners.Trace.Game`.
+- AL93 writes the assumption about the environment as `I ∩ E_S ∩ E_L`, with
+  `I` a set of first states, and asks that `E_S ∩ E_L` is receptive for the
+  environment and that `E_S` is its closure (section 4.3: the pair is
+  machine-realizable). A problem has one set `W`, with no parts. So condition
+  2 is for `I ⇒ W`, where `I` is the set of the first states of the traces of
+  `W` (`Game.fromInit`). Condition 2 does not ask for the closure.
+-/
+
+open DarkCorners
+
+section
+variable {F : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Models (Trace S) (F S)]
+variable {Γ : Context F}
+
+/-- The machine as a side of the game. It controls the phenomena of the
+classes `sv` and `sh`, and it sees all but the class `eh`. -/
+def Problem.machinePlayer (P : Problem Γ) : Game.Player Γ.signature Bool where
+  agents := {true}
+  controls := {p | P.phenomenonClass p ∈ machineControls}
+  sees := {p | P.phenomenonClass p ∈ machineReads}
+  controls_sees := by
+    intro p hp
+    have hp' : P.phenomenonClass p ∈ machineControls := hp
+    show P.phenomenonClass p ∈ machineReads
+    revert hp'
+    cases P.phenomenonClass p <;> decide
+
+/-- The environment as a side of the game. It controls the phenomena of the
+classes `eh` and `ev`, and it sees all but the class `sh`. -/
+def Problem.envPlayer (P : Problem Γ) : Game.Player Γ.signature Bool where
+  agents := {false}
+  controls := {p | P.phenomenonClass p ∈ envControls}
+  sees := {p | P.phenomenonClass p ∈ envReads}
+  controls_sees := by
+    intro p hp
+    have hp' : P.phenomenonClass p ∈ envControls := hp
+    show P.phenomenonClass p ∈ envReads
+    revert hp'
+    cases P.phenomenonClass p <;> decide
+
+/-- The traces that satisfy the domain knowledge of a problem. -/
+def Problem.knowledge (P : Problem Γ) (i : Γ.Interp Trace) : Set (Trace Γ.signature) :=
+  {t | Holds (⟨i, t⟩ : Γ.Model Trace) Γ.stmts P.W}
+
+/-- The traces that satisfy a specification. -/
+def Solution.traces (Sol : Solution Γ.K) (i : Γ.Interp Trace) : Set (Trace Γ.signature) :=
+  {t | Holds (⟨i, t⟩ : Γ.Model Trace) Γ.stmts Sol.S}
+
+/-- The game form of "consistent", at one interpretation of the informal
+statements. See the header of this file. -/
+structure Solution.GameConsistentAt (P : Problem Γ) (Sol : Solution Γ.K) (i : Γ.Interp Trace) :
+    Prop where
+  /-- `W ⇒ S` is realizable for the machine. -/
+  machine : P.machinePlayer.Realizable {t | t ∈ P.knowledge i → t ∈ Sol.traces i}
+  /-- `W` is receptive for the environment, apart from its condition on the
+  first state. -/
+  environment : P.envPlayer.Receptive (Game.fromInit (P.knowledge i))
+
+end

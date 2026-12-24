@@ -53,6 +53,7 @@ roots = ["DarkCorners.Alloy"]
 name = "Examples"
 roots = ["Examples.HelloWorld", "Examples.HelloWorld.Report", "Examples.HelloWorld.Alloy",
          "Examples.Join", "Examples.Join.Report",
+         "Examples.Game",
          "Examples.LanderCalls", "Examples.LanderCalls.Report", "Examples.LanderCalls.Gen",
          "Examples.Lander", "Examples.Lander.Report", "Examples.Lander.Alloy",
          "Examples.Lander.Ghost"]
