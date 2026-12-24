@@ -52,5 +52,6 @@ roots = ["DarkCorners.Alloy"]
 [[lean_lib]]
 name = "Examples"
 roots = ["Examples.HelloWorld", "Examples.HelloWorld.Report", "Examples.HelloWorld.Alloy",
+         "Examples.Join", "Examples.Join.Report",
          "Examples.Lander", "Examples.Lander.Report", "Examples.Lander.Alloy",
          "Examples.Lander.Ghost"]

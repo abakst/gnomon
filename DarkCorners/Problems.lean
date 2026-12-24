@@ -8,4 +8,5 @@ import DarkCorners.Problems.Rule
 import DarkCorners.Problems.Development
 import DarkCorners.Problems.Soundness
 import DarkCorners.Problems.Refine
+import DarkCorners.Problems.Join
 import DarkCorners.Problems.Justification
