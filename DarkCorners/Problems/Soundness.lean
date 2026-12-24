@@ -129,7 +129,7 @@ theorem solves
 := by induction D with
       | leaf P _ =>
         exact ⟨scope, holds (.adequate P s) (by simp [Claim.ofLeaf]),
-          holds (.realizable P s) (by simp [Claim.ofLeaf])⟩
+          holds (.relativelyConsistent P s) (by simp [Claim.ofLeaf])⟩
       | apply r subs ih =>
         exact r.solvesAt _ (fun j => I (r.link j).context) _ (fun j => (agree j).1) scope.1
           holds.1 (fun j => (holds.2 j).1)

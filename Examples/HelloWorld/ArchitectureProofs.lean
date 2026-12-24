@@ -4,7 +4,7 @@ import Examples.HelloWorld.Proofs
 /-!
 # hello_world: the proofs of the architecture level
 
-The proofs about the problem of the program: adequate, realizable, and not
+The proofs about the problem of the program: adequate, relatively consistent, and not
 vacuous. A reviewer does not need to read this file.
 
 The structure `Exec` says what `W` and `S` of `program` mean for a trace in
@@ -148,10 +148,10 @@ def obey (t : Trace Sig) : Trace Sig := fun n p =>
   | req => if t n pc = 0 then some 'h' else if t n pc = 1 then some 'i' else none
   | pc => t n pc
 
-/-- `program` is realizable at each interpretation. `W` is about the program
+/-- `program` is relatively consistent at each interpretation. `W` is about the program
 counter only, and the machine sees the program counter, so `W` stays true. -/
-theorem program_realizable (i : Interpretation Sig (Trace Sig)) :
-    program.solution.RealizableAt program i := by
+theorem program_relativelyConsistent (i : Interpretation Sig (Trace Sig)) :
+    program.solution.RelativelyConsistentAt program i := by
   intro b hW
   constructor
   · refine ⟨obey b, ?_, ?_⟩

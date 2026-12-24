@@ -162,20 +162,20 @@ Zave), at one interpretation of the informal statements:
 
 The visible behavior of the environment stays. The hidden part of the
 environment is selected again, because it can react to the machine. -/
-def Solution.RealizableAt (P : Problem Γ) (Sol : Solution Γ.K) (i : Interpretation Γ.signature B) : Prop :=
+def Solution.RelativelyConsistentAt (P : Problem Γ) (Sol : Solution Γ.K) (i : Interpretation Γ.signature B) : Prop :=
   ∀ b : B,
     Holds (⟨ i, b ⟩ : Structure Γ.signature B) Γ.stmts P.W ->
       Sol.SpecFeasibleAt P i b ∧ Sol.EnvFeasibleAt P i b
 
 /-- A solution solves a problem at the interpretation `i`: it is in scope,
-adequate and realizable.
+adequate and relatively consistent.
 
 Consistency is not a part of this. One witness for the complete development
 shows that the end-to-end claim is not empty: see `CompletedDevelopment`. -/
 def Solution.SolvesAt (Sol : Solution Γ.K) (P : Problem Γ) (i : Interpretation Γ.signature B): Prop :=
     Sol.ScopeOK P
   ∧ Sol.AdequateAt P i
-  ∧ Sol.RealizableAt P i
+  ∧ Sol.RelativelyConsistentAt P i
 
 def Problem.SolutionsAt (P : Problem Γ) (i : Interpretation Γ.signature B): Type := { s: Solution Γ.K // s.SolvesAt P i }
 

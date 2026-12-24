@@ -300,7 +300,7 @@ end Development
 
 /-- The claims about an open problem with a solution. -/
 def Claim.ofLeaf {Γ : Context F} (P : Problem Γ) (S : Solution Γ.K) : List (Claim Γ) :=
-  [.adequate P S, .realizable P S]
+  [.adequate P S, .relativelyConsistent P S]
 
 /-- Each obligation of a development is true at the interpretation of its
 context: the claims about each open problem, and the obligations of each
@@ -330,9 +330,9 @@ variable {Γ : Context F}
 /-- Evidence for an open problem. -/
 def Development.Evidence.leaf {J : ∀ Γ : Context F, Justification (Claim Γ)} {P : Problem Γ}
     {S : Solution Γ.K}
-    (adequate : J Γ (.adequate P S)) (realizable : J Γ (.realizable P S)) :
+    (adequate : J Γ (.adequate P S)) (relativelyConsistent : J Γ (.relativelyConsistent P S)) :
     _root_.Evidence (J Γ) (Claim.ofLeaf P S) :=
-  .cons adequate (.cons realizable .nil)
+  .cons adequate (.cons relativelyConsistent .nil)
 
 /-- Evidence for a use of `narrow`: for its three obligations, and for the
 development of the smaller problem. -/

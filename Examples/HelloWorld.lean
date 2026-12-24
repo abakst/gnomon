@@ -55,7 +55,7 @@ def evidence : development.Evidence J solutions :=
     ⟨fun i b _ => platform_specFeasible i b⟩
     (Development.Evidence.leaf
       (ByProof.ofAdequate program_adequate)
-      ⟨program_realizable⟩)
+      ⟨program_relativelyConsistent⟩)
 
 /-! ## The implementation
 

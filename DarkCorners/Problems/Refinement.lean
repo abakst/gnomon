@@ -184,9 +184,9 @@ theorem Solution.EnvFeasibleAt.lift (along : Interpretation.Along ρ.hom i₀ i�
     rw [Extend.restrict_extend]
     exact hW
 
-/-- Realizable at the upper level gives realizable at the lower level. -/
-theorem Solution.RealizableAt.lift (along : Interpretation.Along ρ.hom i₀ i₁)
-    (h : Sol.RealizableAt P i₀) : (Sol.lift ρ).RealizableAt (P.lift ρ) i₁ := by
+/-- Relative consistency at the upper level gives relative consistency at the lower level. -/
+theorem Solution.RelativelyConsistentAt.lift (along : Interpretation.Along ρ.hom i₀ i₁)
+    (h : Sol.RelativelyConsistentAt P i₀) : (Sol.lift ρ).RelativelyConsistentAt (P.lift ρ) i₁ := by
   intro b hW
   obtain ⟨hspec, henv⟩ := h _ ((ρ.holds_lift along P.W b).mp hW)
   exact ⟨hspec.lift ρ along, henv.lift ρ along⟩
@@ -252,8 +252,8 @@ theorem Solution.AdequateAt.of_lift (along : Interpretation.Along ρ.hom i₀ i�
       rwa [Finset.map_union] at this)
   rwa [ρ.satisfies_lift along, Extend.restrict_extend] at this
 
-theorem Solution.RealizableAt.of_lift (along : Interpretation.Along ρ.hom i₀ i₁)
-    (h : (Sol.lift ρ).RealizableAt (P.lift ρ) i₁) : Sol.RealizableAt P i₀ := by
+theorem Solution.RelativelyConsistentAt.of_lift (along : Interpretation.Along ρ.hom i₀ i₁)
+    (h : (Sol.lift ρ).RelativelyConsistentAt (P.lift ρ) i₁) : Sol.RelativelyConsistentAt P i₀ := by
   intro b hW
   obtain ⟨base⟩ := Behavior.nonempty (Sig := Γ₁.signature) (Bx := B Γ₁.signature)
   let b₁ := Extend.extend ρ.hom ρ.diagram.phenomenon_inj b base
@@ -305,7 +305,7 @@ theorem Stmt.is_informal_subst {S S' : Signature} (f : S.Hom S') (s : Stmt S (F 
 problem, the lifted solution and the lifted keys. -/
 def Claim.lift : Claim Γ₀ -> Claim Γ₁
   | .adequate P S => .adequate (P.lift ρ) (S.lift ρ)
-  | .realizable P S => .realizable (P.lift ρ) (S.lift ρ)
+  | .relativelyConsistent P S => .relativelyConsistent (P.lift ρ) (S.lift ρ)
   | .envFeasible P S => .envFeasible (P.lift ρ) (S.lift ρ)
   | .specFeasible P S => .specFeasible (P.lift ρ) (S.lift ρ)
   | .reading P informal read isInformal scope =>
@@ -328,7 +328,7 @@ theorem Claim.satisfies_lift [Extend B]
     (h : Models.satisfies i₀ c) : Models.satisfies i₁ (c.lift ρ) := by
   cases c with
   | adequate P S => exact Solution.AdequateAt.lift ρ along h
-  | realizable P S => exact Solution.RealizableAt.lift ρ along h
+  | relativelyConsistent P S => exact Solution.RelativelyConsistentAt.lift ρ along h
   | envFeasible P S =>
     exact fun b hW => (h _ ((ρ.holds_lift along P.W b).mp hW)).lift ρ along
   | specFeasible P S =>

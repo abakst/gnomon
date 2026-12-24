@@ -142,7 +142,7 @@ def evidence : development.Evidence J solutions :=
     ⟨fun i b _ => valve_specFeasible (endToEnd.lift refinement) _ (by decide) i b⟩
     (Development.Evidence.leaf
       (ByProof.ofAdequate naive_software_adequate)
-      ⟨naive_software_realizable⟩)
+      ⟨naive_software_relativelyConsistent⟩)
 
 /-- The platform `M`: what VeriFast assumed about what the program runs
 on. -/
@@ -291,7 +291,7 @@ def evidence : development.Evidence J solutions :=
     ⟨fun i b _ => valve_specFeasible (endToEnd.lift refinement) _ (by decide) i b⟩
     (Development.Evidence.leaf
       (ByProof.ofAdequate reviewed_software_adequate)
-      ⟨reviewed_software_realizable⟩)
+      ⟨reviewed_software_relativelyConsistent⟩)
 
 /-- The platform `M`: what VeriFast assumed about what the program runs
 on. `filter.c` has no latch, so the

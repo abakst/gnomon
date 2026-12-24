@@ -20,11 +20,11 @@ inductive Claim where
   /-- In each behavior, `W` and `S` give `R`. -/
   | adequate (P : Problem Γ) (S : Solution Γ.K)
   /-- The machine can satisfy `S`, and it cannot make `W` false. -/
-  | realizable (P : Problem Γ) (S : Solution Γ.K)
+  | relativelyConsistent (P : Problem Γ) (S : Solution Γ.K)
   /-- The machine cannot make `W` false. This is the second part of
-  `realizable`. -/
+  `relativelyConsistent`. -/
   | envFeasible (P : Problem Γ) (S : Solution Γ.K)
-  /-- The machine can satisfy `S`. This is the first part of `realizable`. -/
+  /-- The machine can satisfy `S`. This is the first part of `relativelyConsistent`. -/
   | specFeasible (P : Problem Γ) (S : Solution Γ.K)
   /-- `read` is a reading of the informal statement `informal`: the two are
   true in the same behaviors. A reading is only of an informal statement, and
@@ -36,12 +36,12 @@ inductive Claim where
 
 /-- The problem of a claim. -/
 def Claim.problem : Claim Γ -> Problem Γ
-  | adequate P _ | realizable P _ | envFeasible P _ | specFeasible P _ | reading P _ _ _ _ => P
+  | adequate P _ | relativelyConsistent P _ | envFeasible P _ | specFeasible P _ | reading P _ _ _ _ => P
 
 /-- The solution of a claim. A reading has no solution: the value is a
 solution with no statement. -/
 def Claim.solution : Claim Γ -> Solution Γ.K
-  | adequate _ S | realizable _ S | envFeasible _ S | specFeasible _ S => S
+  | adequate _ S | relativelyConsistent _ S | envFeasible _ S | specFeasible _ S => S
   | reading P _ _ _ _ => ⟨P.name, ∅⟩
 
 /-- The two statements of a reading. -/
@@ -51,7 +51,7 @@ def Claim.statements : Claim Γ -> Option (Γ.K × Γ.K)
 
 /-- The kind of a claim, as a number. -/
 def Claim.tag : Claim Γ -> Nat
-  | adequate _ _ => 0 | realizable _ _ => 1 | envFeasible _ _ => 2 | reading _ _ _ _ _ => 3
+  | adequate _ _ => 0 | relativelyConsistent _ _ => 1 | envFeasible _ _ => 2 | reading _ _ _ _ _ => 3
   | specFeasible _ _ => 4
 
 /-- Lean can decide if two claims are the same. -/
@@ -66,7 +66,7 @@ instance : DecidableEq (Claim Γ) := fun c d =>
 /-- The meaning of a claim at the interpretation `i`. -/
 def Claim.holdsAt (i : Interpretation Γ.signature B) : Claim Γ -> Prop
   | adequate P S => S.AdequateAt P i
-  | realizable P S => S.RealizableAt P i
+  | relativelyConsistent P S => S.RelativelyConsistentAt P i
   | envFeasible P S =>
       ∀ b, Holds (⟨i, b⟩ : Structure Γ.signature B) Γ.stmts P.W -> S.EnvFeasibleAt P i b
   | specFeasible P S =>
@@ -288,7 +288,7 @@ specification `S`. If
   of `G` sees (`visible`),
 
 then the machine of `G` can satisfy `D`. The proof uses the scope, the
-adequacy and the two parts of the realizability of `L`. -/
+adequacy and the two parts of the relative consistency of `L`. -/
 theorem Solution.specFeasible_of_below [DependsOnScope Γ.signature (B Γ.signature) (F Γ.signature)]
     (G L : Problem Γ) (D S : Solution Γ.K) (i : Interpretation Γ.signature (B Γ.signature))
     (requires : L.R = D.S)
@@ -300,11 +300,11 @@ theorem Solution.specFeasible_of_below [DependsOnScope Γ.signature (B Γ.signat
       Holds (⟨i, b⟩ : Structure Γ.signature (B Γ.signature)) Γ.stmts G.W →
         D.SpecFeasibleAt G i b := by
   intro b hW
-  obtain ⟨scope, adequate, realizable⟩ := solves
+  obtain ⟨scope, adequate, relativelyConsistent⟩ := solves
   -- 1. The machine of `G` makes the knowledge of `L` true.
   obtain ⟨b₀, a₀, hK⟩ := can b hW
   -- 2. The machine of `L` satisfies `S`.
-  obtain ⟨⟨b₁, a₁, hS₁⟩, envFeasible⟩ := realizable b₀ hK
+  obtain ⟨⟨b₁, a₁, hS₁⟩, envFeasible⟩ := relativelyConsistent b₀ hK
   -- 3. The knowledge of `L` is true again.
   obtain ⟨b₂, a₂, hK₂⟩ := envFeasible b₁ a₁ hS₁
   -- 4. `S` is still true: it reads nothing that step 3 changed.

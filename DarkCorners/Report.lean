@@ -449,7 +449,7 @@ instance {C : Type → Type} [Certificate C] : Trusted (ToolResult Γ C) where
 /-- The name of the kind of a claim. -/
 def claimKind : Claim Γ → String
   | .adequate _ _ => "adequate"
-  | .realizable _ _ => "realizable"
+  | .relativelyConsistent _ _ => "relatively consistent"
   | .envFeasible _ _ => "environment feasible"
   | .specFeasible _ _ => "can satisfy"
   | .reading _ _ _ _ _ => "reading"

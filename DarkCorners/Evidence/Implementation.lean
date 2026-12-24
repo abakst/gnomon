@@ -22,7 +22,7 @@ one, for a part of a specification. It is not a level of a development:
 implementations of its specification.
 
 An implementation does not have the conditions on the program that are the
-counterpart of realizability: the program returns, and the program cannot
+counterpart of relative consistency: the program returns, and the program cannot
 make a platform statement false.
 -/
 

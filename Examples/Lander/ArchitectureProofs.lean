@@ -5,7 +5,7 @@ import Examples.Lander.Proofs
 # lander: the proofs of the architecture level
 
 The proofs about the problem of the flight software in each development: the
-contract of `step` is adequate, realizable, and not vacuous. A reviewer does
+contract of `step` is adequate, relatively consistent, and not vacuous. A reviewer does
 not need to read this file.
 
 A statement of the system level is true of a behavior of this level exactly
@@ -189,7 +189,7 @@ theorem _root_.Lander.Latching.eq {sensor low out : Nat → Bool} (c : Latching 
     obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hk
     exact c.after k hs d hl
 
-/-! ## Realizability -/
+/-! ## Relative consistency -/
 
 /-- `t` with the values of the phenomenon `p` replaced by `f`. -/
 def setPhen (t : Trace Sig) (p : Phen) (f : Nat → Bool) : Trace Sig :=
@@ -294,14 +294,14 @@ theorem reviewed_software_nonVacuous : Reviewed.software.NonVacuous (B := Trace 
   ⟨⟨noInformal, inside hover⟩, (valve_iff _).mpr (valve_inside _), fun h =>
     hover_not_filtering (system_inside hover ▸ (filter_iff _).mp ((lifted_iff _ _).mp h))⟩
 
-theorem naive_software_realizable (i : Interpretation Sig (Trace Sig)) :
-    Naive.software.solution.RealizableAt Naive.software i := fun b _ =>
+theorem naive_software_relativelyConsistent (i : Interpretation Sig (Trace Sig)) :
+    Naive.software.solution.RelativelyConsistentAt Naive.software i := fun b _ =>
   ⟨⟨_, agree_setPhen _ b cmd _ (by decide),
       (latchContract_iff _).mpr (latchContract_setPhen b)⟩,
     software_envFeasible _ rfl rfl i b⟩
 
-theorem reviewed_software_realizable (i : Interpretation Sig (Trace Sig)) :
-    Reviewed.software.solution.RealizableAt Reviewed.software i := fun b _ =>
+theorem reviewed_software_relativelyConsistent (i : Interpretation Sig (Trace Sig)) :
+    Reviewed.software.solution.RelativelyConsistentAt Reviewed.software i := fun b _ =>
   ⟨⟨_, agree_setPhen _ b cmd _ (by decide),
       (filterContract_iff _).mpr (filterContract_setPhen b)⟩,
     software_envFeasible _ rfl rfl i b⟩
