@@ -56,6 +56,14 @@ The timing part has no implementation.
 the platform statements, the statements about the drivers, the engines and
 the clock, and the specification of the timing part.
 
+## From the informal statements
+
+`informalCompleted` is the same development with one more rule above it:
+`formalize`, from the problem in sentences (`informal`) to `endToEnd`. Its
+obligations are ten readings, one for each sentence of `W` and of `R`. A
+person accepts them; no proof gives them. `informal_final` is the end-to-end
+claim about the sentences, with the readings as a hypothesis.
+
 Theorems about the model:
 
 | theorem | says |
@@ -107,37 +115,42 @@ structure Agree (M : ∀ Γ : Context Temporal, Γ.Model Trace) : Prop where
   timingView : Restrict.restrict TimingPart.refinement.hom (M Architecture.ctx).behavior =
     (M TimingPart.ctx).behavior
 
-/-- A model for each context, from a behavior of the architecture level. Each
-other context has what it sees of that behavior. -/
-noncomputable def models (b : Trace Architecture.Sig) : ∀ Γ : Context Temporal, Γ.Model Trace :=
+/-- A model for each context, from an interpretation and a behavior of the
+architecture level. Each other context has what it sees of them. -/
+noncomputable def models (i : Interpretation Architecture.Sig (Trace Architecture.Sig))
+    (b : Trace Architecture.Sig) : ∀ Γ : Context Temporal, Γ.Model Trace :=
   open Classical in
   Function.update
-    (Function.update (refinement.models ⟨noInformal, b⟩) FunctionPart.ctx
-      ⟨noInformal.restrict FunctionPart.refinement.hom, functionView b⟩)
-    TimingPart.ctx ⟨noInformal.restrict TimingPart.refinement.hom, timingView b⟩
+    (Function.update (refinement.models ⟨i, b⟩) FunctionPart.ctx
+      ⟨i.restrict FunctionPart.refinement.hom, functionView b⟩)
+    TimingPart.ctx ⟨i.restrict TimingPart.refinement.hom, timingView b⟩
 
-theorem models_timing (b : Trace Architecture.Sig) : models b TimingPart.ctx =
-    ⟨noInformal.restrict TimingPart.refinement.hom, timingView b⟩ :=
+theorem models_timing (i : Interpretation Architecture.Sig (Trace Architecture.Sig))
+    (b : Trace Architecture.Sig) : models i b TimingPart.ctx =
+    ⟨i.restrict TimingPart.refinement.hom, timingView b⟩ :=
   open Classical in Function.update_self ..
 
-theorem models_function (b : Trace Architecture.Sig) : models b FunctionPart.ctx =
-    ⟨noInformal.restrict FunctionPart.refinement.hom, functionView b⟩ :=
+theorem models_function (i : Interpretation Architecture.Sig (Trace Architecture.Sig))
+    (b : Trace Architecture.Sig) : models i b FunctionPart.ctx =
+    ⟨i.restrict FunctionPart.refinement.hom, functionView b⟩ :=
   open Classical in
   (Function.update_of_ne (ne_of_interfaces (by decide)) ..).trans (Function.update_self ..)
 
-theorem models_architecture (b : Trace Architecture.Sig) :
-    models b Architecture.ctx = ⟨noInformal, b⟩ :=
+theorem models_architecture (i : Interpretation Architecture.Sig (Trace Architecture.Sig))
+    (b : Trace Architecture.Sig) : models i b Architecture.ctx = ⟨i, b⟩ :=
   open Classical in
   (Function.update_of_ne (ne_of_card (by decide)) ..).trans
     ((Function.update_of_ne (ne_of_card (by decide)) ..).trans (refinement.models_lower differ _))
 
-theorem models_system (b : Trace Architecture.Sig) : models b ctx =
-    ⟨noInformal.restrict refinement.hom, system b⟩ :=
+theorem models_system (i : Interpretation Architecture.Sig (Trace Architecture.Sig))
+    (b : Trace Architecture.Sig) : models i b ctx =
+    ⟨i.restrict refinement.hom, system b⟩ :=
   open Classical in
   (Function.update_of_ne (ne_of_card (by decide)) ..).trans
     ((Function.update_of_ne (ne_of_card (by decide)) ..).trans (refinement.models_upper _))
 
-theorem models_agree (b : Trace Architecture.Sig) : Agree (models b) where
+theorem models_agree (i : Interpretation Architecture.Sig (Trace Architecture.Sig))
+    (b : Trace Architecture.Sig) : Agree (models i b) where
   words := by rw [models_system, models_architecture]; exact Interpretation.restrict_along _ _
   finer := by rw [models_system, models_architecture]
   functionWords := by
@@ -202,13 +215,23 @@ It is in the context of the function part. -/
 abbrev platform : Finset FunctionPart.K :=
   {↑Tool.harness, ↑Tool.c_semantics}
 
-/-- The platform statements are informal. In `models` each one is true. -/
-theorem platform_models (b : Trace Architecture.Sig) :
-    Holds (models b FunctionPart.ctx) FunctionPart.stmts platform := by
+/-- The interpretation `i` says nothing about the platform statements: each
+one is true. -/
+abbrev SilentAboutPlatform (i : Interpretation Architecture.Sig (Trace Architecture.Sig)) : Prop :=
+  ∀ inf : _root_.Informal Architecture.Sig, inf.name ∈ ["harness", "c_semantics"] →
+    ∀ b, (i inf).val b
+
+theorem noInformal_silent : SilentAboutPlatform noInformal := fun _ _ _ => trivial
+
+/-- The platform statements are informal. In `models` each one is true, if
+the interpretation says nothing about them. -/
+theorem platform_models {i : Interpretation Architecture.Sig (Trace Architecture.Sig)}
+    (silent : SilentAboutPlatform i) (b : Trace Architecture.Sig) :
+    Holds (models i b FunctionPart.ctx) FunctionPart.stmts platform := by
   rw [models_function]
   intro k hk
   simp only [Finset.mem_insert, Finset.mem_singleton] at hk
-  rcases hk with rfl | rfl <;> exact ⟨_, (Behavior.equiv _).refl _, trivial⟩
+  rcases hk with rfl | rfl <;> exact ⟨_, (Behavior.equiv _).refl _, silent _ (by decide) _⟩
 
 /-- The result of a tool about the program of the function part. -/
 abbrev FunctionTrust : Type := ToolResult FunctionPart.ctx Cert
@@ -246,15 +269,14 @@ def implementation : Implementation FunctionPart.ctx Cert where
   assumed := by decide
   proved := by decide
 
-/-- `models descent.trace` is a model for each context: the descent of
+/-- `models i descent.trace` is a model for each context: the descent of
 `Descent.lean`, with a false report of the sensor, a landing and a shutdown.
-It satisfies the domain
-knowledge of the software, the result of VeriFast, and the specification of
-the timing part. -/
-theorem good_below :
-    Holds (models descent.trace Architecture.ctx) Architecture.stmts software.W ∧
-      Models.satisfies (models descent.trace FunctionPart.ctx) implementation.result ∧
-      Holds (models descent.trace TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S := by
+It satisfies the domain knowledge of the software, the result of VeriFast,
+and the specification of the timing part. -/
+theorem good_below (i : Interpretation Architecture.Sig (Trace Architecture.Sig)) :
+    Holds (models i descent.trace Architecture.ctx) Architecture.stmts software.W ∧
+      Models.satisfies (models i descent.trace FunctionPart.ctx) implementation.result ∧
+      Holds (models i descent.trace TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S := by
   obtain ⟨w, d, e, c, r, f, ps, tm⟩ := descent_spec
   refine ⟨?_, fun _ _ => ?_, ?_⟩
   · rw [models_architecture]
@@ -262,13 +284,14 @@ theorem good_below :
   · have proved : Certificate.proved vf = FunctionPart.reviewed.solution.S := by decide
     change Holds _ FunctionPart.stmts (Certificate.proved vf)
     rw [proved, models_function]
-    exact (function_lifted ⟨noInformal, descent.trace⟩ _).mp ((filter_iff _).mpr ⟨f, ps⟩)
+    exact (function_lifted ⟨i, descent.trace⟩ _).mp ((filter_iff _).mpr ⟨f, ps⟩)
   · rw [models_timing]
-    exact (timing_lifted ⟨noInformal, descent.trace⟩ _).mp ((timingP_iff _).mpr tm)
+    exact (timing_lifted ⟨i, descent.trace⟩ _).mp ((timingP_iff _).mpr tm)
 
 /-- The same model satisfies the domain knowledge of the system level. -/
-theorem good_known : Holds (models descent.trace ctx) stmts endToEnd.W := by
-  have h := good_below.1
+theorem good_known (i : Interpretation Architecture.Sig (Trace Architecture.Sig)) :
+    Holds (models i descent.trace ctx) stmts endToEnd.W := by
+  have h := (good_below i).1
   rw [models_architecture] at h
   rw [models_system]
   exact (Architecture.lifted_iff _ _).mp (h.mono (by decide))
@@ -282,15 +305,15 @@ def completed : CompletedDevelopment (.game) (Claim (.game)) J Cert endToEnd whe
   evidence := evidence
   implementations := .cons [] (.cons [] (.cons [implementation] (.one [])))
   consistent := by
-    obtain ⟨known, tool, timing⟩ := good_below
-    have none : ∀ {Γ : Context Temporal}, Holds (models descent.trace Γ) Γ.stmts ∅ :=
+    obtain ⟨known, tool, timing⟩ := good_below noInformal
+    have none : ∀ {Γ : Context Temporal}, Holds (models noInformal descent.trace Γ) Γ.stmts ∅ :=
       (holds_empty _ _).mpr trivial
-    exact ⟨_, agrees (models_agree _),
+    exact ⟨_, agrees (models_agree _ _),
       ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩,
-      good_known,
+      good_known _,
       ⟨none.mono (by decide), known.mono (by decide), none.mono (by decide),
         none.mono (by decide), trivial⟩,
-      ⟨none.mono (by decide), none.mono (by decide), (platform_models _).mono (by decide),
+      ⟨none.mono (by decide), none.mono (by decide), (platform_models noInformal_silent _).mono (by decide),
         none.mono (by decide), trivial⟩,
       ⟨none.mono (by decide), none.mono (by decide), none.mono (by decide),
         timing.mono (by decide), trivial⟩⟩
@@ -363,6 +386,196 @@ theorem final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : Agree M)
 
 /-- info: 'LanderSteps.final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms final
+
+/-! # From the informal statements to the formulas
+
+The development above starts from formulas. Each formula has a sentence
+beside it, and nothing says that the two agree.
+
+The development below is larger. It starts from the informal problem
+(`informal`): each statement of `W` and of `R` is a sentence with no
+formula. The rule `formalize` replaces each sentence by its formula. Its
+obligations are the readings: a sentence and its formula are true in the
+same behaviors. No proof gives a reading, so each reading has a text as
+evidence, and it is a trusted item. The development above is the part below
+the rule, with no change. -/
+
+/-- Each sentence with its reading. -/
+abbrev allReadings : List (K × K) := readings ++ missionReadings
+
+/-- The interpretation of the system level in which each sentence means its
+formula. -/
+def asRead : Interpretation Sig (Trace Sig) :=
+  Ltl.interpretation
+    [("informal_contact_reads", contactReads),
+     ("informal_landed_is_low", landedIsLow),
+     ("informal_stays_landed", staysLanded),
+     ("informal_low_stays", lowStays),
+     ("informal_spurious_at_deploy", spuriousAtDeploy),
+     ("informal_deploys_high", deploysHigh),
+     ("informal_slow_descent", slowDescent),
+     ("informal_engines_run", enginesRun),
+     ("informal_no_early_cutoff", noEarlyCutoff),
+     ("informal_cutoff_after_landing", cutoffAfterLanding)]
+
+/-- The readings can be true together: in `asRead`, each one is true. Lean
+calculates the meaning of each sentence in `asRead`: it is the meaning of the
+formula. -/
+theorem asRead_reads : ∀ p ∈ allReadings, ∀ b : Trace Sig,
+    Models.satisfies (⟨asRead, b⟩ : M) (stmts p.1) ↔
+      Models.satisfies (⟨asRead, b⟩ : M) (stmts p.2) := by
+  intro p hp
+  simp only [allReadings, readings, missionReadings, List.cons_append, List.nil_append,
+    List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    exact fun _ => Iff.rfl
+
+/-- `asRead` at the architecture level: a sentence of the system level has
+its meaning in `asRead`, and each other informal statement is true. -/
+noncomputable def asReadBelow : Interpretation Architecture.Sig (Trace Architecture.Sig) :=
+  asRead.extend refinement.hom
+
+/-- At the system level, `asReadBelow` is `asRead`. -/
+theorem asReadBelow_system (b : Trace Architecture.Sig) :
+    models asReadBelow b ctx = ⟨asRead, system b⟩ := by
+  rw [models_system, asReadBelow,
+    Interpretation.restrict_extend _ refinement.diagram.phenomenon_inj]
+
+/-- The sentences are about the system level: `asReadBelow` says nothing
+about the platform statements. -/
+theorem asReadBelow_silent : SilentAboutPlatform asReadBelow := by
+  intro inf name b
+  unfold asReadBelow Interpretation.extend
+  split
+  · rename_i h
+    refine Ltl.interpretation_none ?_ _
+    have e : h.choose.name = inf.name := congrArg _root_.Informal.name h.choose_spec
+    rw [e]
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at name
+    rcases name with h | h <;> rw [h] <;> decide
+  · trivial
+
+/-- The evidence for a claim: a proof in Lean, or a text. -/
+abbrev JInformal (Γ : Context Temporal) : Justification (Claim (.game) Γ) :=
+  fun c => ByProof (Γ.Interp Trace) c ⊕ ByText c
+
+/-- The text of each reading. -/
+def accepted (c : Claim (.game) ctx) : ByText c :=
+  "accepted in the review of the model: the formula says what the sentence says"
+
+/-- The development from the informal statements: `formalize`, and below it
+the development of `endToEnd` with no change. -/
+def informalDevelopment : Development (.game) informal :=
+  .formalize informal endToEnd readings missionReadings development
+
+def informalSolutions : informalDevelopment.Solutions := fun _ => solutions
+
+/-- The evidence: a text for each reading, and below the rule the proofs in
+Lean of `evidence`. -/
+def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions :=
+  Development.Evidence.formalize (Evidence.all (fun c => .inr (accepted c)) _)
+    (Development.Evidence.map (fun _ _ j => .inl j) development solutions evidence)
+
+/-- The descent, with each sentence as its formula, satisfies the sentences
+of `W`: each sentence is true, because its formula is true. -/
+theorem told_descent : Holds (models asReadBelow descent.trace ctx) stmts informal.W := by
+  have informalW : informal.W = (readings.map Prod.fst).toFinset := by decide
+  have read : endToEnd.W = (readings.map Prod.snd).toFinset := by decide
+  have known : ∀ p ∈ readings, p ∈ allReadings := by decide
+  have formal := good_known asReadBelow
+  rw [asReadBelow_system, read, holds_map_toFinset] at formal
+  rw [asReadBelow_system, informalW, holds_map_toFinset]
+  exact fun p hp => (asRead_reads p (known p hp) _).mpr (formal p hp)
+
+/-- **The development from the informal statements, with its
+implementation.** -/
+def informalCompleted : CompletedDevelopment (.game) (Claim (.game)) JInformal Cert informal where
+  development := informalDevelopment
+  solutions := informalSolutions
+  evidence := informalEvidence
+  implementations := .cons [] (.cons [] (.cons [implementation] (.one [])))
+  consistent := by
+    obtain ⟨known, tool, timing⟩ := good_below asReadBelow
+    have none : ∀ {Γ : Context Temporal}, Holds (models asReadBelow descent.trace Γ) Γ.stmts ∅ :=
+      (holds_empty _ _).mpr trivial
+    exact ⟨_, fun _ => ⟨⟨rfl, rfl⟩, agrees (models_agree _ _)⟩,
+      ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩,
+      told_descent,
+      ⟨none.mono (by decide), known.mono (by decide), none.mono (by decide),
+        none.mono (by decide), trivial⟩,
+      ⟨none.mono (by decide), none.mono (by decide),
+        (platform_models asReadBelow_silent _).mono (by decide), none.mono (by decide), trivial⟩,
+      ⟨none.mono (by decide), none.mono (by decide), none.mono (by decide),
+        timing.mono (by decide), trivial⟩⟩
+
+/-! ## What follows from the larger development -/
+
+/-- The evidence trusts the readings, and no other claim: one reading for
+each sentence of `W` and of `R`. They are all at the system level. -/
+theorem informal_trusted : informalCompleted.trusted =
+    .cons (Rule.readings informal allReadings (by decide)).toFinset
+      (.cons ∅ (.cons ∅ (.one ∅))) :=
+  rfl
+
+/-- A person must accept ten readings. -/
+theorem informal_trusted_card : informalCompleted.trusted.head.card = 10 := by
+  decide
+
+/-- The readings can be true together. -/
+theorem informal_readings_hold :
+    ∀ t ∈ informalCompleted.trusted.head, Models.satisfies asRead t := by
+  rw [show informalCompleted.trusted.head =
+      (Rule.readings informal allReadings (by decide)).toFinset from
+    congrArg Groups.head informal_trusted]
+  intro t ht
+  simp only [List.mem_toFinset, Rule.readings, List.mem_pmap, List.mem_filter] at ht
+  obtain ⟨p, ⟨hp, _⟩, rfl⟩ := ht
+  exact asRead_reads p hp
+
+/-- **The end-to-end claim, from the informal statements.** As `final`, but
+about the sentences: at an interpretation of the system level at which each
+reading is true (`reads`), the sentences about the lander give the sentences
+of the mission. -/
+theorem informal_final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : Agree M)
+    (reads : ∀ t ∈ informalCompleted.trusted.head, Models.satisfies (M ctx).interpretation t)
+    (inside : Holds (M Architecture.ctx) Architecture.stmts insideControl)
+    (tool : Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust))
+    (hM : Holds (M FunctionPart.ctx) FunctionPart.stmts platform)
+    (timing : Holds (M TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S)
+    (hW : Holds (M ctx) stmts informal.W) :
+    Holds (M ctx) stmts informal.R := by
+  have none : ∀ {Γ : Context Temporal}, Holds (M Γ) Γ.stmts ∅ :=
+    (holds_empty _ _).mpr trivial
+  have introduced : informalCompleted.introduced =
+      .cons ∅ (.cons insideControl (.cons ∅ (.one ∅))) := rfl
+  have platforms : informalCompleted.platform = .cons ∅ (.cons ∅ (.cons platform (.one ∅))) :=
+    rfl
+  have unimplemented : informalCompleted.unimplemented =
+      .cons ∅ (.cons ∅ (.cons ∅ (.one TimingPart.timing.solution.S))) := rfl
+  exact informalCompleted.sound M (fun _ => ⟨⟨rfl, rfl⟩, agrees agree⟩)
+    (by rw [informal_trusted] at reads ⊢; exact ⟨reads, nofun, nofun, nofun, trivial⟩)
+    ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩
+    (by rw [platforms]; exact ⟨none, none, hM, none, trivial⟩)
+    hW
+    (by rw [introduced]; exact ⟨none, inside, none, none, trivial⟩)
+    (by rw [unimplemented]; exact ⟨none, none, none, timing, trivial⟩)
+
+/-- The hypotheses of `informal_final` can be true together. -/
+theorem informal_final_not_empty : ∃ M : ∀ Γ : Context Temporal, Γ.Model Trace,
+    Agree M ∧
+      (∀ t ∈ informalCompleted.trusted.head, Models.satisfies (M ctx).interpretation t) ∧
+      Holds (M Architecture.ctx) Architecture.stmts insideControl ∧
+      Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust) ∧
+      Holds (M FunctionPart.ctx) FunctionPart.stmts platform ∧
+      Holds (M TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S ∧
+      Holds (M ctx) stmts informal.W :=
+  have ⟨known, tool, timing⟩ := good_below asReadBelow
+  ⟨models asReadBelow descent.trace, models_agree _ _,
+    by rw [asReadBelow_system]; exact informal_readings_hold,
+    known.mono (by decide), tool, platform_models asReadBelow_silent _, timing, told_descent⟩
+
+/-- info: 'LanderSteps.informal_final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms informal_final
 
 /-! # What a part cannot say, and what the software sees -/
 

@@ -8,6 +8,10 @@ Run these commands in the root directory of the project.
 
     lake env lean --run Examples/LanderSteps/Report.lean
     lake env lean --run Examples/LanderSteps/Report.lean reports/lander_steps.html
+    lake env lean --run Examples/LanderSteps/Report.lean informal
+
+With `informal` as the first argument, the report is that of the development
+that starts from the informal statements.
 
 The extension of the file name selects the form: `.txt`, `.json` (the data
 for `viewer/index.html`), or `.html` (the viewer with the data inside it).
@@ -39,6 +43,12 @@ def write (title : String) (text : String) (json : Lean.Json) : List String → 
     IO.println s!"wrote {file} ({title})"
 
 def main (args : List String) : IO UInt32 := do
-  let title := "lander with steps"
-  write title (completed.report title) (completed.reportJson title) args
-  return 0
+  match args with
+  | "informal" :: rest =>
+    let title := "lander with steps (from the informal statements)"
+    write title (informalCompleted.report title) (informalCompleted.reportJson title) rest
+    return 0
+  | _ =>
+    let title := "lander with steps"
+    write title (completed.report title) (completed.reportJson title) args
+    return 0

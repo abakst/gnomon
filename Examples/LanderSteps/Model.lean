@@ -444,15 +444,69 @@ def World.stmt : Table World (Stmt Sig (Temporal Sig))
       (cited "At the first moment, the descent engines are not shut down."
         "Not from the report: an assumption of the example. The descent that the report describes starts with the engines in operation (p. 114).")
 
+/-! # The informal statements
+
+Each statement of `W` and of `R` as an informal statement: a sentence with
+no formula. It has the text of the statement, and the phenomena that the
+sentence is about. The rule `formalize` (`Examples/LanderSteps.lean`) goes
+from the sentences to the formulas. -/
+
+/-- An informal statement with the text of the statement `of`. -/
+def sentence (name : String) (scope : PhenSet Sig) (of : Stmt Sig (Temporal Sig)) :
+    Stmt Sig (Temporal Sig) :=
+  ⟨of.text, .atom (.informal ⟨name, ⟨"a sentence of the model"⟩, scope⟩)⟩
+
+/-- The informal statements. -/
+inductive Informal where
+  | contact_reads
+  | landed_is_low
+  | stays_landed
+  | low_stays
+  | spurious_at_deploy
+  | deploys_high
+  | slow_descent
+  | engines_run
+  | no_early_cutoff
+  | cutoff_after_landing
+  deriving DecidableEq, Repr
+
+instance : Fintype Informal :=
+  ⟨{.contact_reads, .landed_is_low, .stays_landed, .low_stays, .spurious_at_deploy,
+    .deploys_high, .slow_descent, .engines_run, .no_early_cutoff, .cutoff_after_landing},
+    by intro k; cases k <;> decide⟩
+
+/-- The name of an informal statement is `informal_` and the name of its
+formula. -/
+instance : KeyName Informal where
+  name := fun k => "informal_" ++ (KeyName.ofRepr (K := Informal)).name k
+
+def Informal.stmt : Table Informal (Stmt Sig (Temporal Sig))
+  | .contact_reads =>
+    sentence "informal_contact_reads" {landed, sensor} (Landing.stmt .contact_reads)
+  | .landed_is_low => sentence "informal_landed_is_low" {landed, low} (Landing.stmt .landed_is_low)
+  | .stays_landed => sentence "informal_stays_landed" {landed} (Landing.stmt .stays_landed)
+  | .low_stays => sentence "informal_low_stays" {low} (Landing.stmt .low_stays)
+  | .spurious_at_deploy =>
+    sentence "informal_spurious_at_deploy" {landed, sensor, deploying}
+      (Landing.stmt .spurious_at_deploy)
+  | .deploys_high => sentence "informal_deploys_high" {deploying, low} (Landing.stmt .deploys_high)
+  | .slow_descent =>
+    sentence "informal_slow_descent" {deploying, low, period} (World.stmt .slow_descent)
+  | .engines_run => sentence "informal_engines_run" {cutoff} (World.stmt .engines_run)
+  | .no_early_cutoff =>
+    sentence "informal_no_early_cutoff" {cutoff, landed} (Mission.stmt .no_early_cutoff)
+  | .cutoff_after_landing =>
+    sentence "informal_cutoff_after_landing" {cutoff, landed} (Mission.stmt .cutoff_after_landing)
+
 /-! # The table of the system level -/
 
-abbrev K : Type := Landing ⊕ Mission ⊕ Design ⊕ World
+abbrev K : Type := Landing ⊕ Mission ⊕ Design ⊕ World ⊕ Informal
 
 /-- Lean can decide if two keys are the same. -/
 instance : DecidableEq K := KeyEq.dec
 
 abbrev stmts : Table K (Stmt Sig (Temporal Sig)) :=
-  Landing.stmt ⊕ₜ Mission.stmt ⊕ₜ Design.stmt ⊕ₜ World.stmt
+  Landing.stmt ⊕ₜ Mission.stmt ⊕ₜ Design.stmt ⊕ₜ World.stmt ⊕ₜ Informal.stmt
 
 /-- The context of the system level. -/
 abbrev ctx : Context Temporal where
@@ -485,5 +539,33 @@ def design : Solution K where
   name := "reviewed"
   S := {↑Design.cuts_only_on_reading, ↑Design.cuts_later}
 
+
+/-! # The problem in informal statements -/
+
+/-- Each sentence of `W` with its reading. -/
+abbrev readings : List (K × K) :=
+  [(↑Informal.contact_reads, ↑Landing.contact_reads),
+   (↑Informal.landed_is_low, ↑Landing.landed_is_low),
+   (↑Informal.stays_landed, ↑Landing.stays_landed),
+   (↑Informal.low_stays, ↑Landing.low_stays),
+   (↑Informal.spurious_at_deploy, ↑Landing.spurious_at_deploy),
+   (↑Informal.deploys_high, ↑Landing.deploys_high),
+   (↑Informal.slow_descent, ↑World.slow_descent),
+   (↑Informal.engines_run, ↑World.engines_run)]
+
+/-- Each sentence of `R` with its reading. -/
+abbrev missionReadings : List (K × K) :=
+  [(↑Informal.no_early_cutoff, ↑Mission.no_early_cutoff),
+   (↑Informal.cutoff_after_landing, ↑Mission.cutoff_after_landing)]
+
+/-- The problem in informal statements: each statement of `W` and of `R` is
+informal. No statement has a formula. -/
+def informal : Problem ctx where
+  name := "reviewed_informal"
+  machine := controlMachine
+  W := {↑Informal.contact_reads, ↑Informal.landed_is_low, ↑Informal.stays_landed,
+    ↑Informal.low_stays, ↑Informal.spurious_at_deploy, ↑Informal.deploys_high,
+    ↑Informal.slow_descent, ↑Informal.engines_run}
+  R := {↑Informal.no_early_cutoff, ↑Informal.cutoff_after_landing}
 
 end LanderSteps
