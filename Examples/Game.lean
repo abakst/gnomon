@@ -1,5 +1,5 @@
 import DarkCorners.Trace
-import DarkCorners.Trace.GameForm
+import DarkCorners.Trace.GameNotion
 import DarkCorners.Problems
 
 /-!
@@ -21,6 +21,9 @@ two answers.
      is possible only if `out` changes.
    - The game form is true (`Echo.game`). The environment answers the
      machine of the specification, not another machine.
+
+   So the specification solves the problem for the game form (`Echo.solves`),
+   and not for relative consistency (`Echo.not_solves_relative`).
 
 2. **`Predict`: the specification needs the future.** No domain knowledge.
    The specification: `out` is equal to the next value of `inp`.
@@ -194,7 +197,7 @@ theorem game (i : Interpretation Sig (Trace Sig)) : spec.GameConsistentAt proble
   have eq : problem.knowledge i = {t : Trace Sig | ∀ n, a (t n) (t (n + 1))} :=
     Set.ext fun t => knowledge_iff i t
   refine ⟨?_, ?_⟩
-  · refine (problem.machinePlayer.realizable_iff (e := false) (by simp [Problem.machinePlayer])
+  · refine (problem.machinePlayer.realizable_iff (e := false) (by simp [Context.machinePlayer])
       _).mpr ⟨Game.Strategy.idle _, fun σ hσ _ => ?_⟩
     rw [traces_iff]
     exact fun n => Game.Strategy.idle_fairOutcomes hσ n out hout
@@ -210,6 +213,16 @@ theorem game (i : Interpretation Sig (Trace Sig)) : spec.GameConsistentAt proble
     · intro s
       refine ⟨(fun _ => s : Trace Sig), ?_, rfl⟩
       exact (knowledge_iff i _).mpr fun _ => Or.inl rfl
+
+/-- The specification solves the problem, for the game form. -/
+theorem solves (i : Interpretation Sig (Trace Sig)) : spec.SolvesAt (.game) problem i :=
+  ⟨spec_scope, fun _ hr _ h => ((holds_union _ _ _ _).mp h).2 _ hr, game i⟩
+
+/-- The specification does not solve the problem, for relative
+consistency. -/
+theorem not_solves_relative (i : Interpretation Sig (Trace Sig)) :
+    ¬ spec.SolvesAt (.relative Trace) problem i :=
+  fun h => not_relative i h.2.2
 
 end Echo
 
@@ -252,7 +265,7 @@ theorem relative (i : Interpretation Sig (Trace Sig)) :
 fair outcome that starts with this step. -/
 theorem not_game (i : Interpretation Sig (Trace Sig)) : ¬ spec.GameConsistentAt problem i := by
   intro h
-  have he : false ∉ problem.machinePlayer.agents := by simp [Problem.machinePlayer]
+  have he : false ∉ problem.machinePlayer.agents := by simp [Context.machinePlayer]
   obtain ⟨f, hf⟩ := (problem.machinePlayer.realizable_iff he _).mp h.machine
   let s₀ : State Sig := fun _ => false
   let s₁ : State Sig := fun p => match p with
@@ -273,6 +286,15 @@ theorem not_game (i : Interpretation Sig (Trace Sig)) : ¬ spec.GameConsistentAt
   rw [ht₀, ht₁] at hS
   exact absurd hS (by decide)
 
+/-- The specification solves the problem, for relative consistency. -/
+theorem solves_relative (i : Interpretation Sig (Trace Sig)) :
+    spec.SolvesAt (.relative Trace) problem i :=
+  ⟨spec_scope, fun _ hr _ h => ((holds_union _ _ _ _).mp h).2 _ hr, relative i⟩
+
+/-- The specification does not solve the problem, for the game form. -/
+theorem not_solves (i : Interpretation Sig (Trace Sig)) : ¬ spec.SolvesAt (.game) problem i :=
+  fun h => not_game i h.2.2
+
 end Predict
 
 end GameExample
@@ -282,3 +304,6 @@ end GameExample
 
 /-- info: 'GameExample.Predict.not_game' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms GameExample.Predict.not_game
+
+/-- info: 'ConsistencyNotion.game' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ConsistencyNotion.game

@@ -39,31 +39,43 @@ section
 variable {F : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Models (Trace S) (F S)]
 variable {Γ : Context F}
 
-/-- The machine as a side of the game. It controls the phenomena of the
-classes `sv` and `sh`, and it sees all but the class `eh`. -/
-def Problem.machinePlayer (P : Problem Γ) : Game.Player Γ.signature Bool where
+/-- The domains `M` as a side of the game, with the agent `true`. The side
+controls the phenomena of the classes `sv` and `sh` for the machine `M`, and
+it sees all but the class `eh`. -/
+def Context.machinePlayer (Γ : Context F) (M : Finset Γ.diagram.Dom) :
+    Game.Player Γ.signature Bool where
   agents := {true}
-  controls := {p | P.phenomenonClass p ∈ machineControls}
-  sees := {p | P.phenomenonClass p ∈ machineReads}
+  controls := {p | Γ.diagram.classOf M p ∈ machineControls}
+  sees := {p | Γ.diagram.classOf M p ∈ machineReads}
   controls_sees := by
     intro p hp
-    have hp' : P.phenomenonClass p ∈ machineControls := hp
-    show P.phenomenonClass p ∈ machineReads
+    have hp' : Γ.diagram.classOf M p ∈ machineControls := hp
+    show Γ.diagram.classOf M p ∈ machineReads
     revert hp'
-    cases P.phenomenonClass p <;> decide
+    cases Γ.diagram.classOf M p <;> decide
 
-/-- The environment as a side of the game. It controls the phenomena of the
-classes `eh` and `ev`, and it sees all but the class `sh`. -/
-def Problem.envPlayer (P : Problem Γ) : Game.Player Γ.signature Bool where
+/-- The other domains as a side of the game, with the agent `false`. The
+side controls the phenomena of the classes `eh` and `ev` for the machine `M`,
+and it sees all but the class `sh`. -/
+def Context.envPlayer (Γ : Context F) (M : Finset Γ.diagram.Dom) :
+    Game.Player Γ.signature Bool where
   agents := {false}
-  controls := {p | P.phenomenonClass p ∈ envControls}
-  sees := {p | P.phenomenonClass p ∈ envReads}
+  controls := {p | Γ.diagram.classOf M p ∈ envControls}
+  sees := {p | Γ.diagram.classOf M p ∈ envReads}
   controls_sees := by
     intro p hp
-    have hp' : P.phenomenonClass p ∈ envControls := hp
-    show P.phenomenonClass p ∈ envReads
+    have hp' : Γ.diagram.classOf M p ∈ envControls := hp
+    show Γ.diagram.classOf M p ∈ envReads
     revert hp'
-    cases P.phenomenonClass p <;> decide
+    cases Γ.diagram.classOf M p <;> decide
+
+/-- The machine of a problem as a side of the game. -/
+abbrev Problem.machinePlayer (P : Problem Γ) : Game.Player Γ.signature Bool :=
+  Γ.machinePlayer P.machine
+
+/-- The environment of a problem as a side of the game. -/
+abbrev Problem.envPlayer (P : Problem Γ) : Game.Player Γ.signature Bool :=
+  Γ.envPlayer P.machine
 
 /-- The traces that satisfy the domain knowledge of a problem. -/
 def Problem.knowledge (P : Problem Γ) (i : Γ.Interp Trace) : Set (Trace Γ.signature) :=

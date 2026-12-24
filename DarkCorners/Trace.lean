@@ -6,3 +6,5 @@ import DarkCorners.Trace.Tactic
 import DarkCorners.Trace.Stutter
 import DarkCorners.Trace.Game
 import DarkCorners.Trace.GameForm
+import DarkCorners.Trace.GameMaps
+import DarkCorners.Trace.GameNotion
