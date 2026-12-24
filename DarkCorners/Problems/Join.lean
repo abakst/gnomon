@@ -43,6 +43,19 @@ def Solution.union {K : Type} [DecidableEq K] {n : Nat} (name : String)
     (S : Fin n → Solution K) : Solution K :=
   ⟨name, Finset.univ.biUnion fun j => (S j).S⟩
 
+section
+variable {M K X : Type} [Models M X] [DecidableEq K] (m : M) (t : Table K X)
+
+/-- A union of sets holds exactly when each set holds. -/
+theorem holds_biUnion {n : Nat} (f : Fin n → Finset K) :
+    Holds m t (Finset.univ.biUnion f) ↔ ∀ j, Holds m t (f j) :=
+  ⟨fun h j k hk => h k (Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ _, hk⟩),
+    fun h k hk => by
+      obtain ⟨j, _, hj⟩ := Finset.mem_biUnion.mp hk
+      exact h j k hj⟩
+
+end
+
 /-- Join: split the goal `G` into `parts` for the same machine. `name` is the
 name of the combined specification. See the header of this file. -/
 def Rule.join (G : Problem Γ) {n : Nat} (parts : Fin n → Problem Γ) (name : String)

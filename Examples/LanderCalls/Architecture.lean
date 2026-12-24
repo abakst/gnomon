@@ -327,10 +327,16 @@ def Clock.stmt : Table Clock (Stmt Sig (Temporal Sig))
 
 /-! ## The lander against the clock -/
 
-/-- While the legs deploy, the radar does not sense 40 m before the next
-tick. -/
+/-- From a moment in which the sensor reports contact and the radar has not
+sensed 40 m, the radar does not sense 40 m before the next tick.
+
+Such a report is a false report at the deployment of the legs: the lander is
+high then, and it does not come down to 40 m in one period. The statement
+does not name the deployment, because the descent control cannot see it: a
+statement that the rule `refineNarrow` introduces can read only what the
+descent control sees or controls (`platformScope`). -/
 def slowDescent : Ltl Sig :=
-  .always (.implies (.action (atom% fun s => s deploying = true))
+  .always (.implies (.action (atom% fun s => s sensor = true ∧ s low = false))
     (.weakUntil (.action (atom% fun s => s low = false))
       (.action (atom% fun s => s tick = true))))
 
@@ -345,8 +351,8 @@ instance : Fintype World := ⟨{.slow_descent}, by intro k; cases k; decide⟩
 
 def World.stmt : Table World (Stmt Sig (Temporal Sig))
   | .slow_descent => Architecture.stmt slowDescent
-      (cited "From a moment in which the legs deploy, the radar does not sense 40 m before the next tick."
-        "JPL D-18709, p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'. The statement needs much less: not in the same period of 10 ms.")
+      (cited "From a moment in which the touchdown sensor reports contact and the radar has not sensed 40 m, the radar does not sense 40 m before the next tick."
+        "JPL D-18709, p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'. A report above 40 m is a false report at a deployment. The statement needs much less than the report gives: not in the same period of 10 ms.")
 
 /-! # The function part
 
@@ -461,17 +467,30 @@ def inPeriod : Ltl Sig :=
 def passesRecur : Ltl Sig :=
   .always (.eventually (.action (atom% fun s => s call = Call.wait_period)))
 
+/-- A report of the sensor stays to the next tick. It is about the world,
+not about the software: see `Timing.world_waits`. -/
+def worldWaits : Ltl Sig :=
+  .always (.implies (.action (atom% fun s => s sensor = true))
+    (.weakUntil (.action (atom% fun s => s sensor = true))
+      (.action (atom% fun s => s tick = true))))
+
 /-- The statements of the timing part. `waits_at_tick` is the specification.
-`in_period` and `passes_recur` are the designed behavior. -/
+`in_period` and `passes_recur` are the designed behavior.
+
+`world_waits` is a test. It is a wrong way to write the timing part: it says
+that the world waits for the software. It is in the scope of a
+specification, but the software cannot satisfy it
+(`world_waits_not_consistent`). No problem uses it. -/
 inductive Timing where
   | waits_at_tick
   | in_period
   | passes_recur
+  | world_waits
   deriving DecidableEq, Repr
 
 instance : KeyName Timing := .ofRepr
 instance : Fintype Timing :=
-  ⟨{.waits_at_tick, .in_period, .passes_recur}, by intro k; cases k <;> decide⟩
+  ⟨{.waits_at_tick, .in_period, .passes_recur, .world_waits}, by intro k; cases k <;> decide⟩
 
 def Timing.stmt : Table Timing (Stmt Sig (Temporal Sig))
   | .waits_at_tick => Architecture.stmt waitsAtTick
@@ -481,6 +500,8 @@ def Timing.stmt : Table Timing (Stmt Sig (Temporal Sig))
       "From each call of read_sensor, below_40m or engine_cutoff to the next call of wait_period, there is no tick: each pass is inside one period."
   | .passes_recur => Architecture.stmt passesRecur
       "After each moment, the software calls wait_period again."
+  | .world_waits => Architecture.stmt worldWaits
+      "From a moment in which the touchdown sensor reports contact, it reports contact at each moment before the next tick. (A test: not a specification of the software.)"
 
 /-! ## The platform -/
 
@@ -608,3 +629,115 @@ theorem softwareClass_eq : diagram.classOf softwareMachine = softwareClass := by
   decide
 
 end LanderCalls.Architecture
+
+/-! # Evidence -/
+
+namespace LanderCalls.Architecture
+
+abbrev Cert : Type → Type := VerifierCertificate
+
+abbrev Trust : Type := ToolResult ctx Cert
+
+/-- The evidence for a claim: a proof in Lean at each interpretation of the
+informal statements. -/
+abbrev J (Γ : Context Temporal) : Justification (Claim Γ) :=
+  fun c => ByProof (Γ.Interp Trace) c
+
+end LanderCalls.Architecture
+
+/-! # The problem of the software, and its two parts
+
+The rule `refineNarrow` goes from the problem of the system level to the
+problem of the software (`software`). Its requirement is the design.
+
+The rule `join` splits `software` into two parts for the same machine:
+
+| Part | Domain knowledge | Designed behavior (`R`) | Specification | Evidence |
+|---|---|---|---|---|
+| function | none | which calls, in which order: `Function` | the same statements | VeriFast |
+| timing | the clock | `Timing.in_period`, `Timing.passes_recur` | `Timing.waits_at_tick` | none |
+
+No statement of the function part reads `tick`. No statement of the timing
+part reads `sensor` or `low`. Obligation 1 of the join is where the two meet:
+with the domain knowledge of `software`, the two designed behaviors give the
+design. -/
+
+namespace LanderCalls
+
+open Architecture
+
+/-- The timing part. It is the same in the two developments. -/
+def timing : Problem Architecture.ctx where
+  name := "timing"
+  machine := softwareMachine
+  W := {↑Clock.ticks_recur, ↑Clock.room}
+  R := {↑Timing.in_period, ↑Timing.passes_recur}
+
+/-- The specification of the timing part. No program implements it in this
+example. -/
+def timing.solution : Solution Architecture.K where
+  name := "timing"
+  S := {↑Timing.waits_at_tick}
+
+/-- What the software knows about the engines and the clock. The rule
+`refineNarrow` introduces these statements. -/
+abbrev insideControl : Finset Architecture.K :=
+  {↑Engine.cutoff_on_call, ↑Engine.cutoff_only_on_call, ↑Clock.ticks_recur, ↑Clock.room}
+
+namespace Naive
+
+/-- `endToEnd` in the finer context, with the drivers, the clock and the
+engines in the environment. The machine is the flight software. The domain
+knowledge is that of `endToEnd`, the engines, and the clock. The requirement
+is the latching design. -/
+abbrev software : Problem Architecture.ctx :=
+  endToEnd.refineNarrow refinement design {.engine, .drivers, .clock} "naive_software"
+    (endToEnd.W.map refinement.key ∪ insideControl)
+
+/-- The function part: the calls of the latching design. -/
+def function : Problem Architecture.ctx where
+  name := "naive_function"
+  machine := softwareMachine
+  W := ∅
+  R := {↑Function.latch_cut_needs_reading, ↑Function.latch_pass_complete}
+
+/-- The specification of the function part: the contracts of the driver
+functions. -/
+def function.solution : Solution Architecture.K where
+  name := "naive_function"
+  S := {↑Function.latch_cut_needs_reading, ↑Function.latch_pass_complete}
+
+/-- The two parts of `software`. -/
+abbrev parts : Fin 2 → Problem Architecture.ctx := ![function, timing]
+
+end Naive
+
+namespace Reviewed
+
+/-- `endToEnd` in the finer context, with the drivers, the clock and the
+engines in the environment. The domain knowledge also has
+`World.slow_descent`: the lander against the clock. The requirement is the
+filtering design. -/
+abbrev software : Problem Architecture.ctx :=
+  endToEnd.refineNarrow refinement design {.engine, .drivers, .clock} "reviewed_software"
+    (endToEnd.W.map refinement.key ∪ insideControl ∪ {↑World.slow_descent})
+
+/-- The function part: the calls of the filtering design. -/
+def function : Problem Architecture.ctx where
+  name := "reviewed_function"
+  machine := softwareMachine
+  W := ∅
+  R := {↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete}
+
+/-- The specification of the function part: the contracts of the driver
+functions. -/
+def function.solution : Solution Architecture.K where
+  name := "reviewed_function"
+  S := {↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete}
+
+/-- The two parts of `software`. -/
+abbrev parts : Fin 2 → Problem Architecture.ctx := ![function, timing]
+
+end Reviewed
+
+end LanderCalls
