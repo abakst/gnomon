@@ -237,7 +237,7 @@ theorem world_iff : Holds m stmts (endToEnd.W.map refinement.key) ↔ WorldW (sy
 
 theorem design_iff :
     Holds m stmts (design.S.map refinement.key) ↔
-      LanderCalls.FilterDesign (calls (system m.behavior)) :=
+      FilterDesign (system m.behavior) :=
   (lifted_iff m _).trans (LanderSteps.design_iff _)
 
 theorem drivers_iff :

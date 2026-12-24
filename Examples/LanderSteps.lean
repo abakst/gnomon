@@ -10,13 +10,13 @@ import Examples.LanderSteps.Generated
 /-!
 # The Lander with steps: the development
 
-The problem of `Examples/LanderCalls`, with the game form of the consistency
-check (`ConsistencyNotion.game`). One step of a behavior is one move of one
+The problem of `Examples/LanderSteps/Model.lean`, with the game form of the
+consistency check (`ConsistencyNotion.game`). One step of a behavior is one move of one
 side. A call of a driver function is two steps: the software issues the
 call, and the drivers return with `result`.
 `Examples/LanderSteps/Architecture.lean` has the model.
 
-The development has the rules of `Examples/LanderCalls`, and four contexts:
+The development has three rules and four contexts:
 the system level, the architecture level, and one context for each part of
 the software problem.
 
@@ -75,7 +75,6 @@ open DarkCorners
 namespace LanderSteps
 
 open Architecture
-open Lander (noInformal)
 
 /-! # The four contexts -/
 

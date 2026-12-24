@@ -1,4 +1,3 @@
-import Examples.LanderCalls.Proofs
 import Examples.LanderSteps.Model
 
 /-!
@@ -6,9 +5,9 @@ import Examples.LanderSteps.Model
 
 A reviewer does not need to read this file.
 
-- `WorldW`: the domain knowledge in ordinary Lean.
-- `design_adequate`: the filtering design is adequate. The proof is that of
-  `Examples/LanderCalls`.
+- `WorldW`, `FilterDesign`, `Requirements`: the statements in ordinary Lean.
+  A theorem `…_iff` proves that each set of statements means its structure.
+- `design_adequate`: the filtering design is adequate.
 - `WorldW.frozen`: the domain knowledge stays true when the lander, the legs
   and the radar stop to change. It gives the side claim of the game form:
   the descent control cannot make the domain knowledge false
@@ -19,17 +18,37 @@ open DarkCorners
 
 namespace LanderSteps
 
-open Lander (Surface ReviewedWorld Requirements)
-open LanderCalls (FilterDesign Landing Mission Design)
-
 abbrev M := Structure Sig (Trace Sig)
 
-/-- The behavior of `Examples/LanderCalls` that a behavior of this level
-gives. -/
-abbrev calls (t : Trace Sig) : Trace Lander.Sig :=
-  Restrict.restrict fromCallsDiagram.hom t
+/-- The interpretation of the informal statements in which each one is
+true. -/
+def noInformal {S : Signature} : Interpretation S (Trace S) :=
+  fun _ => ⟨fun _ => True, fun _ _ _ => Iff.rfl⟩
+
+local macro "unfold_system" : tactic => `(tactic|
+  unfold_ltl [endToEnd, design,
+    holds_union, holds_insert, holds_singleton, and_assoc,
+    KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
+    stmts, Table.sum, Landing.stmt, Mission.stmt, Design.stmt, World.stmt, LanderSteps.stmt,
+    contactReads, landedIsLow, staysLanded, lowStays, readsOnlyOnContact, spuriousAtDeploy,
+    deploysHigh, slowDescent, enginesRun, noEarlyCutoff, cutoffAfterLanding, cutsOnlyLow,
+    waitsForReading, cutsOnlyOnReading, cutsLater] at *)
 
 /-! ## The statements in ordinary Lean -/
+
+/-- The statements about the lander on the surface and about the radar. -/
+structure Surface (t : Trace Sig) : Prop where
+  contact : ∀ n, t n landed = true → t n sensor = true
+  low : ∀ n, t n landed = true → t n LanderSteps.low = true
+  stays : ∀ n, t n landed = true → t (n + 1) landed = true
+  lowStays : ∀ n, t n LanderSteps.low = true → t (n + 1) LanderSteps.low = true
+
+/-- The domain knowledge about the lander, its legs and its radar, after the
+review. -/
+structure ReviewedWorld (t : Trace Sig) : Prop where
+  surface : Surface t
+  spurious : ∀ n, t n sensor = true ∧ t n landed = false → t n deploying = true
+  high : ∀ n, t n deploying = true → t n low = false
 
 /-- `World.slow_descent`. -/
 def SlowDescent (t : Trace Sig) : Prop :=
@@ -38,24 +57,37 @@ def SlowDescent (t : Trace Sig) : Prop :=
 
 /-- The domain knowledge of the system level. -/
 structure WorldW (t : Trace Sig) : Prop where
-  reviewed : ReviewedWorld (calls t)
+  reviewed : ReviewedWorld t
   slow : SlowDescent t
   run : t 0 cutoff = false
+
+/-- The filtering design: the engines are shut down only below 40 m and with
+a report of the sensor, and a report below 40 m gives a shutdown at that
+moment or later. -/
+structure FilterDesign (t : Trace Sig) : Prop where
+  only : ∀ n, t n cutoff = true → t n low = true ∧ t n sensor = true
+  later : ∀ n, t n sensor = true ∧ t n low = true → ∃ k, t (n + k) cutoff = true
+
+/-- The requirements of the mission. -/
+structure Requirements (t : Trace Sig) : Prop where
+  noEarly : ∀ n, t n cutoff = true → t n landed = true
+  after : ∀ n, t n landed = true → ∃ k, t (n + k) cutoff = true
+
+/-- A value that stays to the next moment stays at each later moment. -/
+theorem stays_iff (f : Nat → Bool) :
+    (∀ n, f n = true → f (n + 1) = true) ↔ ∀ n, f n = true → ∀ k, f (n + k) = true := by
+  constructor
+  · intro h n hn k
+    induction k with
+    | zero => exact hn
+    | succ k ih => exact h _ ih
+  · exact fun h n hn => h n hn 1
 
 section
 variable (m : M)
 
-/-- Statements of `Examples/LanderCalls` are true in a behavior of this level
-exactly when they are true in its restriction. -/
-theorem lifted_iff (ks : Finset LanderCalls.K) :
-    Holds m stmts (ks.map fromCalls.key) ↔
-      Holds (⟨m.interpretation.restrict fromCallsDiagram.hom, calls m.behavior⟩ : LanderCalls.M)
-        LanderCalls.stmts ks :=
-  fromCalls.holds_lift (m.interpretation.restrict_along _) ks m.behavior
-
 theorem slow_iff : Holds m stmts {↑World.slow_descent} ↔ SlowDescent m.behavior := by
-  unfold_ltl [holds_singleton, KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl,
-    Sum.elim_inl, Sum.elim_inr, stmts, Table.sum, World.stmt, LanderSteps.stmt, slowDescent]
+  unfold_system
   constructor
   · rintro ⟨h₁, h₂⟩ n hd k hk
     cases hp : m.behavior n period
@@ -68,28 +100,48 @@ theorem slow_iff : Holds m stmts {↑World.slow_descent} ↔ SlowDescent m.behav
     · rw [hd.2]
       exact Bool.not_eq_true _ ▸ (hk j hj)
 
+theorem reviewed_iff :
+    Holds m stmts {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
+      ↑Landing.low_stays, ↑Landing.spurious_at_deploy, ↑Landing.deploys_high} ↔
+      ReviewedWorld m.behavior := by
+  unfold_system
+  exact ⟨fun ⟨c, l, s, ls, sp, h⟩ =>
+      ⟨⟨c, l, (stays_iff (m.behavior · landed)).mpr s, (stays_iff (m.behavior · low)).mpr ls⟩,
+        sp, h⟩,
+    fun ⟨⟨c, l, s, ls⟩, sp, h⟩ =>
+      ⟨c, l, (stays_iff (m.behavior · landed)).mp s, (stays_iff (m.behavior · low)).mp ls, sp, h⟩⟩
+
 theorem run_iff : Holds m stmts {↑World.engines_run} ↔ m.behavior 0 cutoff = false := by
-  unfold_ltl [holds_singleton, KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl,
-    Sum.elim_inl, Sum.elim_inr, stmts, Table.sum, World.stmt, LanderSteps.stmt, enginesRun]
+  unfold_system
 
 theorem world_iff : Holds m stmts endToEnd.W ↔ WorldW m.behavior := by
-  have e : ({↑World.slow_descent, ↑World.engines_run} : Finset K) =
-      {↑World.slow_descent} ∪ {↑World.engines_run} := by decide
-  rw [endToEnd_W, holds_union, e, holds_union, lifted_iff, LanderCalls.reviewedW_iff, slow_iff,
-    run_iff]
+  have e : endToEnd.W = {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
+      ↑Landing.low_stays, ↑Landing.spurious_at_deploy, ↑Landing.deploys_high} ∪
+      ({↑World.slow_descent} ∪ {↑World.engines_run}) := by decide
+  rw [e, holds_union, holds_union, reviewed_iff, slow_iff, run_iff]
   exact ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
 
-theorem design_iff : Holds m stmts design.S ↔ FilterDesign (calls m.behavior) := by
-  have e : design.S = LanderCalls.Reviewed.design.S.map fromCalls.key := by decide
-  rw [e, lifted_iff, LanderCalls.filterDesign_iff]
+theorem design_iff : Holds m stmts design.S ↔ FilterDesign m.behavior := by
+  unfold_system
+  exact ⟨fun ⟨a, o⟩ => ⟨a, o⟩, fun ⟨a, o⟩ => ⟨a, o⟩⟩
 
-theorem mission_iff : Holds m stmts endToEnd.R ↔ Requirements (calls m.behavior) := by
-  have e : endToEnd.R =
-      ({↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing} : Finset LanderCalls.K).map
-        fromCalls.key := by decide
-  rw [e, lifted_iff, LanderCalls.mission_iff]
+theorem mission_iff : Holds m stmts endToEnd.R ↔ Requirements m.behavior := by
+  unfold_system
+  exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
 end
+
+/-- With the reviewed domain knowledge, the filtering design gives the
+requirements. -/
+theorem filterDesign_reviewed {t : Trace Sig} (w : ReviewedWorld t) (d : FilterDesign t) :
+    Requirements t where
+  noEarly n hc := by
+    obtain ⟨hlow, hs⟩ := d.only n hc
+    by_contra hl
+    have := w.high n (w.spurious n ⟨hs, by simpa using hl⟩)
+    rw [hlow] at this
+    exact Bool.noConfusion this
+  after n hl := d.later n ⟨w.surface.contact n hl, w.surface.low n hl⟩
 
 /-- A problem is adequate if, in each behavior, `W` and `S` give all of `R`. -/
 theorem adequate_of_holds {P : Problem ctx} {S : Solution K}
@@ -102,7 +154,7 @@ theorem design_adequate : design.Adequate (B := Trace Sig) endToEnd :=
   adequate_of_holds fun m h => by
     rw [holds_union] at h
     exact (mission_iff m).mpr
-      (LanderCalls.filterDesign_reviewed ((world_iff m).mp h.1).reviewed ((design_iff m).mp h.2))
+      (filterDesign_reviewed ((world_iff m).mp h.1).reviewed ((design_iff m).mp h.2))
 
 /-! ## The descent control cannot make the domain knowledge false -/
 

@@ -524,7 +524,7 @@ designed behavior of the function part and the designed behavior of the
 timing part give the filtering design. -/
 theorem filter_design (w : WorldW (system t)) (d : DriversW t) (e : EngineW t) (c : ClockW t)
     (r : ReplyW t) (f : FunctionB false t) (b : TimingB t) :
-    LanderCalls.FilterDesign (calls (system t)) := by
+    FilterDesign (system t) := by
   have landed_stays : ∀ a n, a ≤ n → t a landed = true → t n landed = true := fun a n h ha =>
     stays (f := fun n => t n landed) w.reviewed.surface.stays h ha
   have low_stays : ∀ a n, a ≤ n → t a low = true → t n low = true := fun a n h ha =>

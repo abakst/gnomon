@@ -76,7 +76,6 @@ open DarkCorners
 
 namespace LanderSteps.Architecture
 
-open Lander (BodyPhen LegsPhen RadarPhen cited)
 
 /-! ## Phenomena -/
 
@@ -190,9 +189,9 @@ instance : (d : Dom) → (p : PhenOf d) → Nonempty (Val d p)
   | .clock, _ => ⟨false⟩
 
 def phenName : (d : Dom) → PhenOf d → String
-  | .body, p => Lander.phenName .body p
-  | .legs, p => Lander.phenName .legs p
-  | .radar, p => Lander.phenName .radar p
+  | .body, p => LanderSteps.phenName .body p
+  | .legs, p => LanderSteps.phenName .legs p
+  | .radar, p => LanderSteps.phenName .radar p
   | .engine, .cutoff => "cutoff"
   | .drivers, .result => "result"
   | .drivers, .rbit => "rbit"
@@ -201,9 +200,9 @@ def phenName : (d : Dom) → PhenOf d → String
   | .software, .cbit => "cbit"
 
 def phenDesignation : (d : Dom) → PhenOf d → Designation
-  | .body, p => Lander.phenDesignation .body p
-  | .legs, p => Lander.phenDesignation .legs p
-  | .radar, p => Lander.phenDesignation .radar p
+  | .body, p => LanderSteps.phenDesignation .body p
+  | .legs, p => LanderSteps.phenDesignation .legs p
+  | .radar, p => LanderSteps.phenDesignation .radar p
   | .engine, .cutoff => ⟨"the descent engines are shut down"⟩
   | .drivers, .result => ⟨"the value that the last call of a driver function returned"⟩
   | .drivers, .rbit => ⟨"the return wire: the drivers change the value to return from a call"⟩

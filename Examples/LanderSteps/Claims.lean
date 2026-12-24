@@ -176,7 +176,6 @@ theorem env_receptive {P : Problem ctx} (hm : P.machine = {.software})
 
 /-! ## The obligations -/
 
-open Lander (noInformal)
 
 /-- The domain knowledge of the software, in ordinary Lean. -/
 theorem software_iff (m : M) : Holds m stmts software.W ↔
