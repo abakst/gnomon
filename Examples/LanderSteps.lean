@@ -5,10 +5,18 @@ import Examples.LanderSteps.Architecture
 import Examples.LanderSteps.Claims
 import Examples.LanderSteps.Counterexamples
 import Examples.LanderSteps.Descent
+import Examples.LanderSteps.Calm
 import Examples.LanderSteps.Generated
 
 /-!
-# The Lander with steps: the development
+# The Lander with steps: the developments
+
+The file has two developments of the same requirements
+(`Examples/LanderSteps/Model.lean`): the reviewed one (`completed`, `final`)
+and the naive one (`Naive.completed`, `Naive.final`). Each one also has a
+form that starts from the informal statements. The text below describes the
+reviewed development. The naive development has the same form, with the
+naive domain knowledge, the latching design and `vf/latch.c`.
 
 The problem of `Examples/LanderSteps/Model.lean`, with the game form of the
 consistency check (`ConsistencyNotion.game`). One step of a behavior is one move of one
@@ -63,6 +71,13 @@ the clock, and the specification of the timing part.
 obligations are ten readings, one for each sentence of `W` and of `R`. A
 person accepts them; no proof gives them. `informal_final` is the end-to-end
 claim about the sentences, with the readings as a hypothesis.
+
+## What the review changed
+
+`review_removed`, `review_added`, `same_requirements`, `same_inside`,
+`tool_results_differ`: the two developments differ in four statements of
+`W`, in the design, and in the function part with its program. All the rest
+is the same.
 
 Theorems about the model:
 
@@ -400,8 +415,19 @@ same behaviors. No proof gives a reading, so each reading has a text as
 evidence, and it is a trusted item. The development above is the part below
 the rule, with no change. -/
 
-/-- Each sentence with its reading. -/
-abbrev allReadings : List (K × K) := readings ++ missionReadings
+/-- Each sentence with its reading, for the two developments. -/
+abbrev allReadings : List (K × K) :=
+  [(↑Informal.contact_reads, ↑Landing.contact_reads),
+   (↑Informal.landed_is_low, ↑Landing.landed_is_low),
+   (↑Informal.stays_landed, ↑Landing.stays_landed),
+   (↑Informal.low_stays, ↑Landing.low_stays),
+   (↑Informal.reads_only_on_contact, ↑Landing.reads_only_on_contact),
+   (↑Informal.spurious_at_deploy, ↑Landing.spurious_at_deploy),
+   (↑Informal.deploys_high, ↑Landing.deploys_high),
+   (↑Informal.slow_descent, ↑World.slow_descent),
+   (↑Informal.engines_run, ↑World.engines_run),
+   (↑Informal.no_early_cutoff, ↑Mission.no_early_cutoff),
+   (↑Informal.cutoff_after_landing, ↑Mission.cutoff_after_landing)]
 
 /-- The interpretation of the system level in which each sentence means its
 formula. -/
@@ -411,6 +437,7 @@ def asRead : Interpretation Sig (Trace Sig) :=
      ("informal_landed_is_low", landedIsLow),
      ("informal_stays_landed", staysLanded),
      ("informal_low_stays", lowStays),
+     ("informal_reads_only_on_contact", readsOnlyOnContact),
      ("informal_spurious_at_deploy", spuriousAtDeploy),
      ("informal_deploys_high", deploysHigh),
      ("informal_slow_descent", slowDescent),
@@ -425,9 +452,8 @@ theorem asRead_reads : ∀ p ∈ allReadings, ∀ b : Trace Sig,
     Models.satisfies (⟨asRead, b⟩ : M) (stmts p.1) ↔
       Models.satisfies (⟨asRead, b⟩ : M) (stmts p.2) := by
   intro p hp
-  simp only [allReadings, readings, missionReadings, List.cons_append, List.nil_append,
-    List.mem_cons, List.not_mem_nil, or_false] at hp
-  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  simp only [allReadings, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     exact fun _ => Iff.rfl
 
 /-- `asRead` at the architecture level: a sentence of the system level has
@@ -513,7 +539,7 @@ def informalCompleted : CompletedDevelopment (.game) (Claim (.game)) JInformal C
 /-- The evidence trusts the readings, and no other claim: one reading for
 each sentence of `W` and of `R`. They are all at the system level. -/
 theorem informal_trusted : informalCompleted.trusted =
-    .cons (Rule.readings informal allReadings (by decide)).toFinset
+    .cons (Rule.readings informal (readings ++ missionReadings) (by decide)).toFinset
       (.cons ∅ (.cons ∅ (.one ∅))) :=
   rfl
 
@@ -525,12 +551,13 @@ theorem informal_trusted_card : informalCompleted.trusted.head.card = 10 := by
 theorem informal_readings_hold :
     ∀ t ∈ informalCompleted.trusted.head, Models.satisfies asRead t := by
   rw [show informalCompleted.trusted.head =
-      (Rule.readings informal allReadings (by decide)).toFinset from
+      (Rule.readings informal (readings ++ missionReadings) (by decide)).toFinset from
     congrArg Groups.head informal_trusted]
   intro t ht
   simp only [List.mem_toFinset, Rule.readings, List.mem_pmap, List.mem_filter] at ht
   obtain ⟨p, ⟨hp, _⟩, rfl⟩ := ht
-  exact asRead_reads p hp
+  have known : ∀ p ∈ readings ++ missionReadings, p ∈ allReadings := by decide
+  exact asRead_reads p (known p hp)
 
 /-- **The end-to-end claim, from the informal statements.** As `final`, but
 about the sentences: at an interpretation of the system level at which each
@@ -576,6 +603,308 @@ theorem informal_final_not_empty : ∃ M : ∀ Γ : Context Temporal, Γ.Model T
 
 /-- info: 'LanderSteps.informal_final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms informal_final
+
+/-! # The naive development
+
+The development of the problem as the designers saw it (`Naive.endToEnd`),
+with the latching design. It has the same rules, the same contexts and the
+same timing part as the development above. The function part is that of the
+latching design, and `vf/latch.c` implements it. Each obligation has a proof
+in Lean: with the naive domain knowledge, the design that flew is correct. -/
+
+namespace Naive
+
+/-- The two parts, each as an open problem in its own context. -/
+def open_ : ∀ j, Development (.game) (parts j) :=
+  Fin.both
+    (.project FunctionPart.refinement (.leaf FunctionPart.latch latch_part_nonVacuous))
+    (.project TimingPart.refinement (.leaf TimingPart.timing timing_part_nonVacuous))
+
+/-- The development of `software`: the join of the two parts. -/
+def joined : Development (.game) software :=
+  .join software parts "software" open_
+
+def joined.solutions : joined.Solutions :=
+  Fin.both (α := fun j => (open_ j).Solutions)
+    (fun _ => FunctionPart.latch.solution) (fun _ => TimingPart.timing.solution)
+
+def development : Development (.game) endToEnd :=
+  .refineNarrow refinement endToEnd design joined
+
+def solutions : development.Solutions := fun _ => joined.solutions
+
+/-- The evidence: a proof in Lean for each obligation. -/
+def evidence : development.Evidence J solutions :=
+  Development.Evidence.refineNarrow
+    (ByProof.ofAdequate design_adequate)
+    ⟨knowledge_receptive⟩
+    ⟨naive_inside_realizable⟩
+    (Development.Evidence.join (s := joined.solutions)
+      (ByProof.ofAdequate naive_join_adequate)
+      ⟨naive_join_consistent⟩
+      (Fin.both (α := fun j => (open_ j).Evidence J (joined.solutions j))
+        (Development.Evidence.project
+          (Development.Evidence.leaf (P := FunctionPart.latch)
+            (S := FunctionPart.latch.solution)
+            (ByProof.ofAdequate latch_part_adequate)
+            ⟨latch_part_consistent⟩))
+        (Development.Evidence.project
+          (Development.Evidence.leaf (P := TimingPart.timing) (S := TimingPart.timing.solution)
+            (ByProof.ofAdequate timing_part_adequate)
+            ⟨timing_part_consistent⟩))))
+
+/-- Models that agree, agree along each link of the development. -/
+theorem agrees {M : ∀ Γ : Context Temporal, Γ.Model Trace} (a : Agree M) :
+    development.Agrees M :=
+  fun _ => ⟨⟨a.words, a.finer⟩, Fin.both
+    ⟨⟨rfl, rfl⟩, fun _ => ⟨⟨a.functionWords, a.functionView⟩, trivial⟩⟩
+    ⟨⟨rfl, rfl⟩, fun _ => ⟨⟨a.timingWords, a.timingView⟩, trivial⟩⟩⟩
+
+/-- The certificate of VeriFast for `latch.c`. A person wrote this value, as
+the reading of the result of the tool. -/
+def vf : Cert FunctionPart.K where
+  entry_proved := [⟨"flight_software", [], []⟩]
+  extern_assumed := [
+    ⟨"below_40m", [Function.pass_short], []⟩,
+    ⟨"engine_cutoff", [Function.latch_cut_needs_reading, Function.pass_short], []⟩,
+    ⟨"read_sensor", [Function.pass_short], []⟩,
+    ⟨"wait_period", [Function.latch_pass_complete], []⟩]
+  other := []
+  context := [Tool.harness, Tool.c_semantics]
+  description := "VeriFast 26.10 on latch.c with gen_latch.h: 0 errors found (8 statements verified)"
+
+/-- **The certificate is the one that the generator made** from the manifest
+and the result of VeriFast (`vf/verify.sh`). -/
+theorem vf_generated : vf = Generated.latch := by
+  decide
+
+/-- `M, P ⊢ S` for the function part of the latching design: `latch.c` on
+the platform implements it. -/
+def implementation : Implementation FunctionPart.ctx Cert where
+  program := "Examples/LanderSteps/vf/latch.c"
+  specification := FunctionPart.latch.solution.S
+  platform := platform
+  certificate := vf
+  complete := rfl
+  assumed := by decide
+  proved := by decide
+
+/-- `models i calm.trace` is a model for each context: the descent with no
+false report of `Calm.lean`. It satisfies the domain knowledge of the
+software, the result of VeriFast, and the specification of the timing
+part. -/
+theorem good_below (i : Interpretation Architecture.Sig (Trace Architecture.Sig)) :
+    Holds (models i calm.trace Architecture.ctx) Architecture.stmts software.W ∧
+      Models.satisfies (models i calm.trace FunctionPart.ctx) implementation.result ∧
+      Holds (models i calm.trace TimingPart.ctx) TimingPart.stmts
+        TimingPart.timing.solution.S := by
+  obtain ⟨w, d, e, c, r, f, ps, tm⟩ := calm_spec
+  refine ⟨?_, fun _ _ => ?_, ?_⟩
+  · rw [models_architecture]
+    exact (naive_software_iff _).mpr ⟨w, d, e, c, r⟩
+  · have proved : Certificate.proved vf = FunctionPart.latch.solution.S := by decide
+    change Holds _ FunctionPart.stmts (Certificate.proved vf)
+    rw [proved, models_function]
+    exact (function_lifted ⟨i, calm.trace⟩ _).mp ((latch_iff _).mpr ⟨f, ps⟩)
+  · rw [models_timing]
+    exact (timing_lifted ⟨i, calm.trace⟩ _).mp ((timingP_iff _).mpr tm)
+
+/-- The same model satisfies the naive domain knowledge of the system
+level. -/
+theorem good_known (i : Interpretation Architecture.Sig (Trace Architecture.Sig)) :
+    Holds (models i calm.trace ctx) stmts endToEnd.W := by
+  have h := (good_below i).1
+  rw [models_architecture] at h
+  rw [models_system]
+  exact (Architecture.lifted_iff _ _).mp (h.mono (by decide))
+
+/-- **The naive development, with its implementation.** -/
+def completed : CompletedDevelopment (.game) (Claim (.game)) J Cert endToEnd where
+  development := development
+  solutions := solutions
+  evidence := evidence
+  implementations := .cons [] (.cons [] (.cons [implementation] (.one [])))
+  consistent := by
+    obtain ⟨known, tool, timing⟩ := good_below noInformal
+    have none : ∀ {Γ : Context Temporal}, Holds (models noInformal calm.trace Γ) Γ.stmts ∅ :=
+      (holds_empty _ _).mpr trivial
+    exact ⟨_, agrees (models_agree _ _),
+      ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩,
+      good_known _,
+      ⟨none.mono (by decide), known.mono (by decide), none.mono (by decide),
+        none.mono (by decide), trivial⟩,
+      ⟨none.mono (by decide), none.mono (by decide),
+        (platform_models noInformal_silent _).mono (by decide), none.mono (by decide), trivial⟩,
+      ⟨none.mono (by decide), none.mono (by decide), none.mono (by decide),
+        timing.mono (by decide), trivial⟩⟩
+
+/-- The specification of `endToEnd` is the latching design. -/
+theorem completed_solution : completed.solution = design := rfl
+
+theorem completed_specification : completed.specification =
+    .cons ∅ (.cons ∅ (.cons FunctionPart.latch.solution.S
+      (.one TimingPart.timing.solution.S))) := by
+  rfl
+
+theorem completed_introduced : completed.introduced =
+    .cons ∅ (.cons insideControl (.cons ∅ (.one ∅))) := by
+  rfl
+
+/-- The evidence trusts no claim: each obligation has a proof in Lean. -/
+theorem trusted : completed.trusted = .cons ∅ (.cons ∅ (.cons ∅ (.one ∅))) :=
+  rfl
+
+theorem completed_platform : completed.platform =
+    .cons ∅ (.cons ∅ (.cons platform (.one ∅))) :=
+  rfl
+
+theorem completed_unimplemented : completed.unimplemented =
+    .cons ∅ (.cons ∅ (.cons ∅ (.one TimingPart.timing.solution.S))) := by
+  rfl
+
+/-- **The end-to-end claim of the naive development.** The hypotheses are
+those of `LanderSteps.final`, with the result of VeriFast for `latch.c`.
+Then at the system level the naive domain knowledge gives the requirements
+of the mission.
+
+The claim is true, and it says nothing about the real lander: the real
+lander does not satisfy `hW`, because `Landing.reads_only_on_contact` is
+false for it. -/
+theorem final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : Agree M)
+    (inside : Holds (M Architecture.ctx) Architecture.stmts insideControl)
+    (tool : Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust))
+    (hM : Holds (M FunctionPart.ctx) FunctionPart.stmts platform)
+    (timing : Holds (M TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S)
+    (hW : Holds (M ctx) stmts endToEnd.W) :
+    Holds (M ctx) stmts endToEnd.R := by
+  have none : ∀ {Γ : Context Temporal}, Holds (M Γ) Γ.stmts ∅ :=
+    (holds_empty _ _).mpr trivial
+  exact completed.sound M (agrees agree)
+    (by rw [trusted]; exact ⟨nofun, nofun, nofun, nofun, trivial⟩)
+    ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩
+    (by rw [completed_platform]; exact ⟨none, none, hM, none, trivial⟩)
+    hW
+    (by rw [completed_introduced]; exact ⟨none, inside, none, none, trivial⟩)
+    (by rw [completed_unimplemented]; exact ⟨none, none, none, timing, trivial⟩)
+
+/-- info: 'LanderSteps.Naive.final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms final
+
+/-! ## From the informal statements -/
+
+/-- The naive development from the informal statements. -/
+def informalDevelopment : Development (.game) informal :=
+  .formalize informal endToEnd readings missionReadings development
+
+def informalSolutions : informalDevelopment.Solutions := fun _ => solutions
+
+def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions :=
+  Development.Evidence.formalize (Evidence.all (fun c => .inr (accepted c)) _)
+    (Development.Evidence.map (fun _ _ j => .inl j) development solutions evidence)
+
+/-- The descent with no false report, with each sentence as its formula,
+satisfies the sentences of the naive `W`. -/
+theorem told_calm : Holds (models asReadBelow calm.trace ctx) stmts informal.W := by
+  have informalW : informal.W = (readings.map Prod.fst).toFinset := by decide
+  have read : endToEnd.W = (readings.map Prod.snd).toFinset := by decide
+  have known : ∀ p ∈ readings, p ∈ allReadings := by decide
+  have formal := good_known asReadBelow
+  rw [asReadBelow_system, read, holds_map_toFinset] at formal
+  rw [asReadBelow_system, informalW, holds_map_toFinset]
+  exact fun p hp => (asRead_reads p (known p hp) _).mpr (formal p hp)
+
+/-- **The naive development from the informal statements, with its
+implementation.** -/
+def informalCompleted : CompletedDevelopment (.game) (Claim (.game)) JInformal Cert informal where
+  development := informalDevelopment
+  solutions := informalSolutions
+  evidence := informalEvidence
+  implementations := .cons [] (.cons [] (.cons [implementation] (.one [])))
+  consistent := by
+    obtain ⟨known, tool, timing⟩ := good_below asReadBelow
+    have none : ∀ {Γ : Context Temporal}, Holds (models asReadBelow calm.trace Γ) Γ.stmts ∅ :=
+      (holds_empty _ _).mpr trivial
+    exact ⟨_, fun _ => ⟨⟨rfl, rfl⟩, agrees (models_agree _ _)⟩,
+      ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩,
+      told_calm,
+      ⟨none.mono (by decide), known.mono (by decide), none.mono (by decide),
+        none.mono (by decide), trivial⟩,
+      ⟨none.mono (by decide), none.mono (by decide),
+        (platform_models asReadBelow_silent _).mono (by decide), none.mono (by decide), trivial⟩,
+      ⟨none.mono (by decide), none.mono (by decide), none.mono (by decide),
+        timing.mono (by decide), trivial⟩⟩
+
+/-- The evidence trusts the readings, and no other claim. -/
+theorem informal_trusted : informalCompleted.trusted =
+    .cons (Rule.readings informal (readings ++ missionReadings) (by decide)).toFinset
+      (.cons ∅ (.cons ∅ (.one ∅))) :=
+  rfl
+
+/-- A person must accept eight readings. One of them is the reading of "the
+touchdown sensor reports contact only when the lander is on the surface".
+The formula says what the sentence says; the sentence is false. -/
+theorem informal_trusted_card : informalCompleted.trusted.head.card = 8 := by
+  decide
+
+/-- **The end-to-end claim of the naive development, from the informal
+statements.** -/
+theorem informal_final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : Agree M)
+    (reads : ∀ t ∈ informalCompleted.trusted.head, Models.satisfies (M ctx).interpretation t)
+    (inside : Holds (M Architecture.ctx) Architecture.stmts insideControl)
+    (tool : Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust))
+    (hM : Holds (M FunctionPart.ctx) FunctionPart.stmts platform)
+    (timing : Holds (M TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S)
+    (hW : Holds (M ctx) stmts informal.W) :
+    Holds (M ctx) stmts informal.R := by
+  have none : ∀ {Γ : Context Temporal}, Holds (M Γ) Γ.stmts ∅ :=
+    (holds_empty _ _).mpr trivial
+  have introduced : informalCompleted.introduced =
+      .cons ∅ (.cons insideControl (.cons ∅ (.one ∅))) := rfl
+  have platforms : informalCompleted.platform = .cons ∅ (.cons ∅ (.cons platform (.one ∅))) :=
+    rfl
+  have unimplemented : informalCompleted.unimplemented =
+      .cons ∅ (.cons ∅ (.cons ∅ (.one TimingPart.timing.solution.S))) := rfl
+  exact informalCompleted.sound M (fun _ => ⟨⟨rfl, rfl⟩, agrees agree⟩)
+    (by rw [informal_trusted] at reads ⊢; exact ⟨reads, nofun, nofun, nofun, trivial⟩)
+    ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩
+    (by rw [platforms]; exact ⟨none, none, hM, none, trivial⟩)
+    hW
+    (by rw [introduced]; exact ⟨none, inside, none, none, trivial⟩)
+    (by rw [unimplemented]; exact ⟨none, none, none, timing, trivial⟩)
+
+/-- info: 'LanderSteps.Naive.informal_final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms informal_final
+
+end Naive
+
+/-! # What the review changed -/
+
+/-- The two developments have the same requirements. -/
+theorem same_requirements : Naive.endToEnd.R = endToEnd.R := rfl
+
+/-- The review removed one statement from the domain knowledge: what the
+designers believed about the sensor. -/
+theorem review_removed : Naive.endToEnd.W \ endToEnd.W = {↑Landing.reads_only_on_contact} := by
+  decide
+
+/-- The review added three statements: the two about the legs that the
+tests permit, and the requirement on the deployment. -/
+theorem review_added : endToEnd.W \ Naive.endToEnd.W =
+    {↑Landing.spurious_at_deploy, ↑Landing.deploys_high, ↑World.slow_descent} := by
+  decide
+
+/-- The two developments have the same statements about the drivers, the
+engines and the clock, the same platform, and the same timing part. -/
+theorem same_inside : Naive.completed.introduced = completed.introduced ∧
+    Naive.completed.platform = completed.platform ∧
+    Naive.completed.unimplemented = completed.unimplemented :=
+  ⟨Naive.completed_introduced.trans completed_introduced.symm,
+    Naive.completed_platform.trans completed_platform.symm,
+    Naive.completed_unimplemented.trans completed_unimplemented.symm⟩
+
+/-- The two implementations trust a different result of VeriFast each. -/
+theorem tool_results_differ : Naive.implementation.result ≠ implementation.result := by
+  decide
 
 /-! # What a part cannot say, and what the software sees -/
 

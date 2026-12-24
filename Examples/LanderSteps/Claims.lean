@@ -81,11 +81,12 @@ theorem world_controls : cutoff ∈ worldPlayer.controls ∧ result ∈ worldPla
 
 /-! ## What the programs win -/
 
-/-- The software has a strategy for the function part, and for the
-specification of the timing part if each call returns. -/
-theorem soft_wins :
-    softPlayer.Realizable {t | FunctionB false t ∧ PassShort t ∧ (ReplyW t → TimingP t)} :=
-  (softProgram softPlayer (Set.mem_singleton _) soft_sees).realizable (e := false)
+/-- The software has a strategy for the function part of each design, and
+for the specification of the timing part if each call returns. `keep` is
+true for the latching design. -/
+theorem soft_wins (keep : Bool) :
+    softPlayer.Realizable {t | FunctionB keep t ∧ PassShort t ∧ (ReplyW t → TimingP t)} :=
+  (softProgram keep softPlayer (Set.mem_singleton _) soft_sees).realizable (e := false)
     (by simp [Context.machinePlayer]) fun _ _ run =>
       have r := softRun_of_run soft_controls.1 soft_controls.2.1 soft_controls.2.2 run
       ⟨r.function, r.short, r.timingP⟩
@@ -127,7 +128,7 @@ theorem cutRun_congr {t u : Trace Sig} {n : Nat} (h : ∀ j, j < n → u j = t j
 which the lander, the legs and the radar do not change. -/
 def Rescued (t u : Trace Sig) : Prop :=
   (DriversW t → DriversW u) ∧ (EngineW t → EngineW u) ∧ (ClockW t → ClockW u) ∧ ReplyW u ∧
-    (WorldW (system t) → WorldW (system u))
+    (WorldW (system t) → WorldW (system u)) ∧ (NaiveW (system t) → NaiveW (system u))
 
 theorem rescued {t u : Trace Sig} {k : Nat} {own : Nat → Prop} (same : ∀ n, n ≤ k → u n = t n)
     (run : (serveProgram worldPlayer false (Set.mem_singleton _)
@@ -139,7 +140,7 @@ theorem rescued {t u : Trace Sig} {k : Nat} {own : Nat → Prop} (same : ∀ n, 
   have cut : ∀ n, n ≤ k → cutRun u n = cutRun t n := fun n hn =>
     cutRun_congr fun j hj => same j (by omega)
   refine ⟨fun d => sv.drivers fun n hn => ?_, fun e => sv.engine fun n hn => ?_,
-    fun c => ⟨sv.inPass fun n hn => ?_, sv.runs⟩, sv.reply, fun w => ?_⟩
+    fun c => ⟨sv.inPass fun n hn => ?_, sv.runs⟩, sv.reply, fun w => ?_, fun w => ?_⟩
   · have := driversW_iff.mp d n
     unfold DriversAt Returned at this ⊢
     rw [hist n hn, same n hn]
@@ -152,6 +153,13 @@ theorem rescued {t u : Trace Sig} {k : Nat} {own : Nat → Prop} (same : ∀ n, 
     unfold InPassAt Ticked
     rw [hist n hn, same n hn]
     exact this
+  · refine w.frozen (k := k)
+      (fun n hn => congrArg (State.restrict diagramRefinement.hom) (same n hn))
+      fun n hn => ⟨?_, ?_, ?_, ?_⟩
+    · exact serve_keeps run (p := landed) (fun _ _ => rfl) c₅ n hn
+    · exact serve_keeps run (p := deploying) (fun _ _ => rfl) c₆ n hn
+    · exact serve_keeps run (p := sensor) (fun _ _ => rfl) c₇ n hn
+    · exact serve_keeps run (p := low) (fun _ _ => rfl) c₈ n hn
   · refine w.frozen (k := k)
       (fun n hn => congrArg (State.restrict diagramRefinement.hom) (same n hn))
       fun n hn => ⟨?_, ?_, ?_, ?_⟩
@@ -231,11 +239,11 @@ theorem join_consistent (i : Interpretation Sig (Trace Sig)) :
   machine := by
     show (ctx.machinePlayer software.machine).Realizable _
     rw [show software.machine = ({.software} : Finset Dom) by decide]
-    refine soft_wins.mono fun t ⟨f, ps, tm⟩ hW => ?_
+    refine (soft_wins false).mono fun t ⟨f, ps, tm⟩ hW => ?_
     obtain ⟨-, -, -, -, r⟩ := (software_iff ⟨i, t⟩).mp hW
     exact (joined_holds ⟨i, t⟩).mpr
       ⟨(filter_iff ⟨i, t⟩).mpr ⟨f, ps⟩, (timingP_iff ⟨i, t⟩).mpr (tm r)⟩
-  environment := env_receptive (by decide) i fun t u ht ⟨d, e, c, r, w⟩ => by
+  environment := env_receptive (by decide) i fun t u ht ⟨d, e, c, r, w, _⟩ => by
     obtain ⟨w₀, d₀, e₀, c₀, -⟩ := (software_iff ⟨i, t⟩).mp ht
     exact (software_iff ⟨i, u⟩).mpr ⟨w w₀, d d₀, e e₀, c c₀, r⟩
 
@@ -246,7 +254,7 @@ theorem function_consistent (i : Interpretation Sig (Trace Sig)) :
   machine := by
     show (ctx.machinePlayer function.machine).Realizable _
     rw [show function.machine = ({.software} : Finset Dom) by decide]
-    exact soft_wins.mono fun t ⟨f, ps, _⟩ _ => (filter_iff ⟨i, t⟩).mpr ⟨f, ps⟩
+    exact (soft_wins false).mono fun t ⟨f, ps, _⟩ _ => (filter_iff ⟨i, t⟩).mpr ⟨f, ps⟩
   environment := env_receptive (by decide) i fun t u _ _ => by
     show Holds ⟨i, u⟩ stmts function.W
     rw [show function.W = ∅ by decide]
@@ -260,7 +268,7 @@ theorem timing_consistent (i : Interpretation Sig (Trace Sig)) :
   machine := by
     show (ctx.machinePlayer timing.machine).Realizable _
     rw [show timing.machine = ({.software} : Finset Dom) by decide]
-    exact soft_wins.mono fun t ⟨_, _, tm⟩ hW =>
+    exact (soft_wins false).mono fun t ⟨_, _, tm⟩ hW =>
       (timingP_iff ⟨i, t⟩).mpr (tm ((timingW_iff ⟨i, t⟩).mp hW).2)
   environment := env_receptive (by decide) i fun t u ht ⟨_, _, c, r, _⟩ =>
     (timingW_iff ⟨i, u⟩).mpr ⟨c ((timingW_iff ⟨i, t⟩).mp ht).1, r⟩
@@ -359,7 +367,112 @@ theorem function_nonVacuous : function.NonVacuous (B := Trace Sig) := by
     revert this
     decide
 
+/-! ### The naive development
+
+The same obligations for the naive problem and the latching design. The
+software program is the same, with the ghost of the latching design. The
+timing part is that of the reviewed development. -/
+
+/-- The domain knowledge of the software in the naive development. -/
+theorem naive_software_iff (m : M) : Holds m stmts Naive.software.W ↔
+    NaiveW (system m.behavior) ∧ DriversW m.behavior ∧ EngineW m.behavior ∧
+      ClockW m.behavior ∧ ReplyW m.behavior := by
+  show Holds m stmts (Naive.endToEnd.W.map refinement.key ∪ insideControl) ↔ _
+  rw [holds_union, naive_iff, inside_iff]
+
+/-- The obligation of `refineNarrow` about the parts that left the machine,
+for the naive problem. -/
+theorem naive_inside_realizable (i : Interpretation Sig (Trace Sig)) :
+    (ctx.machinePlayer
+        ((Naive.endToEnd.lift refinement).machine \ Naive.software.machine)).Realizable
+      {t | t ∈ (Naive.endToEnd.lift refinement).knowledge i →
+        t ∈ (⟨Naive.software.name, Naive.software.W⟩ : Solution K).traces i} := by
+  have e : (Naive.endToEnd.lift refinement).machine \ Naive.software.machine =
+      ({.engine, .drivers, .clock} : Finset Dom) := by
+    decide
+  rw [e]
+  refine serve_wins.mono fun t ⟨d, en, c, r⟩ hW => ?_
+  show Holds ⟨i, t⟩ stmts (Naive.endToEnd.W.map refinement.key ∪ insideControl)
+  exact (holds_union _ _ _ _).mpr ⟨hW, (inside_iff ⟨i, t⟩).mpr ⟨d, en, c, r⟩⟩
+
+/-- **Obligation 1 of the join, for the latching design.** With the naive
+domain knowledge, the two designed behaviors give the latching design. -/
+theorem naive_join_adequate :
+    (Problem.designed "software" Naive.parts).Adequate (B := Trace Sig) Naive.software :=
+  adequate_of_holds fun m h => by
+    obtain ⟨hW, hB⟩ := (holds_union _ _ _ _).mp h
+    have hB' := (holds_biUnion m stmts fun j => (Naive.parts j).R).mp hB
+    obtain ⟨w, d, e, c, r⟩ := (naive_software_iff m).mp hW
+    obtain ⟨f, ps⟩ := (latch_iff m).mp (hB' 0)
+    have tm : TimingS m.behavior := (timingS_iff_parts _).mpr ⟨(timingP_iff m).mp (hB' 1), ps⟩
+    exact (latchDesign_iff m).mpr (latch_design w d e c r f (timing_design c tm))
+
+/-- The specifications of the two parts of the naive development, as one
+set. -/
+abbrev naiveJoined : Solution K :=
+  Solution.union "software" ![Naive.function.solution, timing.solution]
+
+theorem naiveJoined_holds (m : M) :
+    Holds m stmts naiveJoined.S ↔
+      Holds m stmts Naive.function.solution.S ∧ Holds m stmts timing.solution.S := by
+  unfold naiveJoined Solution.union
+  rw [holds_biUnion]
+  exact ⟨fun h => ⟨h 0, h 1⟩, fun h => Fin.both h.1 h.2⟩
+
+/-- Obligation 2 of the join, for the latching design. -/
+theorem naive_join_consistent (i : Interpretation Sig (Trace Sig)) :
+    naiveJoined.GameConsistentAt Naive.software i where
+  machine := by
+    show (ctx.machinePlayer Naive.software.machine).Realizable _
+    rw [show Naive.software.machine = ({.software} : Finset Dom) by decide]
+    refine (soft_wins true).mono fun t ⟨f, ps, tm⟩ hW => ?_
+    obtain ⟨-, -, -, -, r⟩ := (naive_software_iff ⟨i, t⟩).mp hW
+    exact (naiveJoined_holds ⟨i, t⟩).mpr
+      ⟨(latch_iff ⟨i, t⟩).mpr ⟨f, ps⟩, (timingP_iff ⟨i, t⟩).mpr (tm r)⟩
+  environment := env_receptive (by decide) i fun t u ht ⟨d, e, c, r, _, w⟩ => by
+    obtain ⟨w₀, d₀, e₀, c₀, -⟩ := (naive_software_iff ⟨i, t⟩).mp ht
+    exact (naive_software_iff ⟨i, u⟩).mpr ⟨w w₀, d d₀, e e₀, c c₀, r⟩
+
+/-- The function part of the latching design at this level, in the game
+form. -/
+theorem latch_consistent (i : Interpretation Sig (Trace Sig)) :
+    Naive.function.solution.GameConsistentAt Naive.function i where
+  machine := by
+    show (ctx.machinePlayer Naive.function.machine).Realizable _
+    rw [show Naive.function.machine = ({.software} : Finset Dom) by decide]
+    exact (soft_wins true).mono fun t ⟨f, ps, _⟩ _ => (latch_iff ⟨i, t⟩).mpr ⟨f, ps⟩
+  environment := env_receptive (by decide) i fun t u _ _ => by
+    show Holds ⟨i, u⟩ stmts Naive.function.W
+    rw [show Naive.function.W = ∅ by decide]
+    exact (holds_empty _ _).mpr trivial
+
+/-- The function part of the latching design is not vacuous: `rash` has a
+call of `engine_cutoff` before a read. -/
+theorem latch_nonVacuous : Naive.function.NonVacuous (B := Trace Sig) := by
+  refine ⟨⟨noInformal, rash⟩, ?_, fun h => ?_⟩
+  · show Holds _ stmts Naive.function.W
+    rw [show Naive.function.W = ∅ by decide]
+    exact (holds_empty _ _).mpr trivial
+  · have := (((latch_iff ⟨noInformal, rash⟩).mp h).1.cutNeeds 1 ⟨by decide, rfl⟩).1
+    revert this
+    decide
+
 /-! ### The leaves, each in its context -/
+
+theorem latch_part_adequate :
+    FunctionPart.latch.solution.Adequate (B := Trace FunctionPart.Sig) FunctionPart.latch :=
+  fun _ r hr _ hm => ((holds_union _ _ _ _).mp hm).2 r hr
+
+theorem latch_part_consistent (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
+    FunctionPart.latch.solution.GameConsistentAt FunctionPart.latch i :=
+  .of_lift FunctionPart.refinement
+    (Interpretation.extend_along _ FunctionPart.refinement.diagram.phenomenon_inj i)
+    (latch_consistent _)
+
+theorem latch_part_nonVacuous :
+    FunctionPart.latch.NonVacuous (B := Trace FunctionPart.Sig) :=
+  .of_lift FunctionPart.refinement latch_nonVacuous
+
 
 theorem function_part_adequate :
     FunctionPart.reviewed.solution.Adequate (B := Trace FunctionPart.Sig) FunctionPart.reviewed :=

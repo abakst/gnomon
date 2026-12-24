@@ -24,12 +24,27 @@ other failure modes cannot be ruled out. The software kept ("latched") a
 touchdown indication that it read at deployment. At 40 m it began to use the
 indication, and it shut the engines down. The lander fell about 40 m.
 
+## Two developments
+
+The example has two developments of the same requirements. They differ in
+the domain knowledge `W` about the touchdown sensor.
+
+- **naive** (`Naive.endToEnd`): "the sensor reports contact only when the
+  lander is on the surface" (`Landing.reads_only_on_contact`). With this
+  `W`, a design that latches the indication is adequate, and its code
+  verifies.
+- **reviewed** (`endToEnd`): a person who knows the legs reads the `W` of
+  the naive development and rejects that statement. The reviewed `W` says
+  what the test of the legs showed. With this `W`, the latching design is
+  not adequate. A design that uses the reading of the present pass only is
+  adequate.
+
 ## The problem and its machine
 
-The development starts from one problem, `endToEnd`: the lander, its legs
-and its radar (`W`), and the requirements of the mission (`R`). The machine
-is the descent control (`controlMachine`). Its specification is a design
-(`design`): when the engines are shut down.
+Each development starts from one problem: the lander, its legs and its radar
+(`W`), and the requirements of the mission (`R`). The machine is the descent
+control (`controlMachine`). Its specification is a design: when the engines
+are shut down.
 
 This is the system level. It does not say what is inside the descent
 control. The architecture level (`Architecture.lean`) does.
@@ -268,16 +283,17 @@ def lowStays : Ltl Sig :=
   .always (.implies (.action (atom% fun s => s low = true))
     (.always (.action (atom% fun s => s low = true))))
 
-/-- What the designers believed: the sensor reports contact only at contact.
-The report shows that it is false. No problem of this file has it. -/
+/-- **Naive.** What the designers believed: the sensor reports contact only
+at contact. The report shows that it is false. -/
 def readsOnlyOnContact : Ltl Sig :=
   .always (.action (atom% fun s => s sensor = true → s landed = true))
 
-/-- A report without contact happens only while the legs deploy. -/
+/-- **Reviewed.** A report without contact happens only while the legs
+deploy. -/
 def spuriousAtDeploy : Ltl Sig :=
   .always (.action (atom% fun s => s sensor = true ∧ s landed = false → s deploying = true))
 
-/-- The legs deploy above 40 m. -/
+/-- **Reviewed.** The legs deploy above 40 m. -/
 def deploysHigh : Ltl Sig :=
   .always (.action (atom% fun s => s deploying = true → s low = false))
 
@@ -336,8 +352,9 @@ def cutsLater : Ltl Sig :=
 /-! # The statements -/
 
 /-- The lander, its legs and its radar. A person who knows the hardware
-reviews these statements. `reads_only_on_contact` is what the designers
-believed; no problem of this file has it. -/
+reviews these statements. `reads_only_on_contact` is in the naive
+development only. `spurious_at_deploy` and `deploys_high` are in the
+reviewed development only. -/
 inductive Landing where
   | contact_reads
   | landed_is_low
@@ -427,7 +444,8 @@ def Design.stmt : Table Design (Stmt Sig (Temporal Sig))
         "JPL D-18709, p. 114: thrust must end 'within 50 milliseconds after touchdown'. This statement is weaker: it has no time limit. The software needs more than one moment to answer.")
 
 /-- A requirement on the deployment of the legs, and the first moment. A
-person who knows the descent reviews these statements. -/
+person who knows the descent reviews these statements. `slow_descent` is in
+the reviewed development only. -/
 inductive World where
   | slow_descent
   | engines_run
@@ -462,6 +480,7 @@ inductive Informal where
   | landed_is_low
   | stays_landed
   | low_stays
+  | reads_only_on_contact
   | spurious_at_deploy
   | deploys_high
   | slow_descent
@@ -471,7 +490,8 @@ inductive Informal where
   deriving DecidableEq, Repr
 
 instance : Fintype Informal :=
-  ⟨{.contact_reads, .landed_is_low, .stays_landed, .low_stays, .spurious_at_deploy,
+  ⟨{.contact_reads, .landed_is_low, .stays_landed, .low_stays, .reads_only_on_contact,
+    .spurious_at_deploy,
     .deploys_high, .slow_descent, .engines_run, .no_early_cutoff, .cutoff_after_landing},
     by intro k; cases k <;> decide⟩
 
@@ -486,6 +506,9 @@ def Informal.stmt : Table Informal (Stmt Sig (Temporal Sig))
   | .landed_is_low => sentence "informal_landed_is_low" {landed, low} (Landing.stmt .landed_is_low)
   | .stays_landed => sentence "informal_stays_landed" {landed} (Landing.stmt .stays_landed)
   | .low_stays => sentence "informal_low_stays" {low} (Landing.stmt .low_stays)
+  | .reads_only_on_contact =>
+    sentence "informal_reads_only_on_contact" {landed, sensor}
+      (Landing.stmt .reads_only_on_contact)
   | .spurious_at_deploy =>
     sentence "informal_spurious_at_deploy" {landed, sensor, deploying}
       (Landing.stmt .spurious_at_deploy)
@@ -519,13 +542,48 @@ no action of it reads the next state. -/
 theorem stutterFree : ∀ k : K, (stmts k).stutterFree = true := by
   decide
 
-/-! # The problem -/
+/-! # The two developments
+
+The example has two developments of the same requirements. They differ in
+the domain knowledge `W` about the touchdown sensor, and in the design.
+
+- **naive** (`Naive.endToEnd`, `Naive.design`): "the sensor reports contact
+  only when the lander is on the surface" (`Landing.reads_only_on_contact`).
+  With this `W`, the latching design, which flew, is adequate, and its code
+  verifies.
+- **reviewed** (`endToEnd`, `design`): a person who knows the legs reads the
+  `W` of the naive development and rejects that statement. The reviewed `W`
+  says what the test of the legs showed: a false report happens only while
+  the legs deploy (`Landing.spurious_at_deploy`), the legs deploy above
+  40 m (`Landing.deploys_high`), and the lander does not come to 40 m in
+  the control period of the deployment (`World.slow_descent`). With this
+  `W` the latching design is not adequate
+  (`Architecture.latch_not_adequate`), and the filtering design is. -/
 
 /-- The machine: the descent control. -/
 abbrev controlMachine : Finset Dom := {.control}
 
-/-- The problem, after the review: the lander (`W`), and the requirements of
-the mission (`R`). -/
+namespace Naive
+
+/-- The problem as the designers saw it: the lander (`W`), with the
+statement that the sensor reports contact only at contact, and the
+requirements of the mission (`R`). -/
+def endToEnd : Problem ctx where
+  name := "naive"
+  machine := controlMachine
+  W := {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
+    ↑Landing.low_stays, ↑Landing.reads_only_on_contact, ↑World.engines_run}
+  R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
+
+/-- The specification of `endToEnd`: the latching design. -/
+def design : Solution K where
+  name := "naive"
+  S := {↑Design.cuts_only_low, ↑Design.waits_for_reading, ↑Design.cuts_later}
+
+end Naive
+
+/-- The problem after the review: `reads_only_on_contact` is out of `W`, and
+three statements that agree with the test of the legs are in. -/
 def endToEnd : Problem ctx where
   name := "reviewed"
   machine := controlMachine
@@ -567,5 +625,26 @@ def informal : Problem ctx where
     ↑Informal.low_stays, ↑Informal.spurious_at_deploy, ↑Informal.deploys_high,
     ↑Informal.slow_descent, ↑Informal.engines_run}
   R := {↑Informal.no_early_cutoff, ↑Informal.cutoff_after_landing}
+
+namespace Naive
+
+/-- Each sentence of the naive `W` with its reading. -/
+abbrev readings : List (K × K) :=
+  [(↑Informal.contact_reads, ↑Landing.contact_reads),
+   (↑Informal.landed_is_low, ↑Landing.landed_is_low),
+   (↑Informal.stays_landed, ↑Landing.stays_landed),
+   (↑Informal.low_stays, ↑Landing.low_stays),
+   (↑Informal.reads_only_on_contact, ↑Landing.reads_only_on_contact),
+   (↑Informal.engines_run, ↑World.engines_run)]
+
+/-- The naive problem in informal statements. -/
+def informal : Problem ctx where
+  name := "naive_informal"
+  machine := controlMachine
+  W := {↑Informal.contact_reads, ↑Informal.landed_is_low, ↑Informal.stays_landed,
+    ↑Informal.low_stays, ↑Informal.reads_only_on_contact, ↑Informal.engines_run}
+  R := {↑Informal.no_early_cutoff, ↑Informal.cutoff_after_landing}
+
+end Naive
 
 end LanderSteps

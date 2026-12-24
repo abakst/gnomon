@@ -281,6 +281,20 @@ theorem St.step_seen_keeps (h₁ : g.seen = true) (h₂ : ¬(cd = true ∧ cl = 
   cases cd <;> cases rt <;> cases cl <;> cases fn <;>
     simp_all [St.step, St.call, St.ret]
 
+/-- For the latching design, `seen` is kept from one pass to the next. -/
+theorem St.step_seen_kept (h : (St.step true g cd cl rt fn res).seen = true) :
+    (rt = true ∧ fn = Fn.read_sensor ∧ res = true) ∨ g.seen = true := by
+  obtain ⟨seen, low, rs, rr, cut⟩ := g
+  cases cd <;> cases rt <;> cases cl <;> cases fn <;>
+    simp_all [St.step, St.call, St.ret] <;> exact h.symm
+
+/-- For the latching design, `low` is kept from one pass to the next. -/
+theorem St.step_low_kept (h : (St.step true g cd cl rt fn res).low = true) :
+    (rt = true ∧ fn = Fn.below_40m ∧ res = true) ∨ g.low = true := by
+  obtain ⟨seen, low, rs, rr, cut⟩ := g
+  cases cd <;> cases rt <;> cases cl <;> cases fn <;>
+    simp_all [St.step, St.call, St.ret]
+
 end Step
 
 /-- For the filtering design, `seen` comes from a return of `read_sensor`
@@ -322,6 +336,36 @@ theorem low_source : ∀ n, (callsRun false t n).st.low = true →
       · exact no j h₃ hlt
       · obtain rfl : j = n := by omega
         exact h₂
+
+/-- For the latching design, `seen` comes from a return of `read_sensor` with
+the value true, in this pass or in an earlier one. -/
+theorem seen_ever : ∀ n, (callsRun true t n).st.seen = true →
+    ∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).fn = Fn.read_sensor ∧ t r result = true := by
+  intro n
+  induction n with
+  | zero => intro h; exact absurd h (by simp [callsRun])
+  | succ n ih =>
+    intro h
+    rw [st_succ] at h
+    rcases St.step_seen_kept _ _ _ _ _ _ h with ⟨h₁, h₂, h₃⟩ | h₁
+    · exact ⟨n, Nat.lt_succ_self n, h₁, h₂, h₃⟩
+    · obtain ⟨r, hr, a, b, c⟩ := ih h₁
+      exact ⟨r, by omega, a, b, c⟩
+
+/-- For the latching design, `low` comes from a return of `below_40m` with
+the value true, in this pass or in an earlier one. -/
+theorem low_ever : ∀ n, (callsRun true t n).st.low = true →
+    ∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).fn = Fn.below_40m ∧ t r result = true := by
+  intro n
+  induction n with
+  | zero => intro h; exact absurd h (by simp [callsRun])
+  | succ n ih =>
+    intro h
+    rw [st_succ] at h
+    rcases St.step_low_kept _ _ _ _ _ _ h with ⟨h₁, h₂, h₃⟩ | h₁
+    · exact ⟨n, Nat.lt_succ_self n, h₁, h₂, h₃⟩
+    · obtain ⟨r, hr, a, b, c⟩ := ih h₁
+      exact ⟨r, by omega, a, b, c⟩
 
 /-- `cut` comes from a call of `engine_cutoff` in the same pass. -/
 theorem cut_source (keep : Bool) : ∀ n, (callsRun keep t n).st.cut = true →
@@ -519,9 +563,74 @@ theorem period_const (d : DriversW t) (b : TimingB t) {r e : Nat} (hr : Returned
     by_contra hne
     exact no_tick_in_pass d b hr hj (fun i a b' => no i a (by omega)) hne
 
-/-- **Obligation 1 of the join.** The domain knowledge of the software, the
-designed behavior of the function part and the designed behavior of the
-timing part give the filtering design. -/
+/-- With the lander on the surface, the engines are shut down at that instant
+or later, for each of the two designs. A full pass after this instant reads
+the two values, so it has a call of `engine_cutoff`, and the call returns. -/
+theorem cuts_after_landing (keep : Bool) (w : Surface (system t)) (d : DriversW t) (c : ClockW t)
+    (r : ReplyW t) (f : FunctionB keep t) (b : TimingB t) {n : Nat}
+    (land : t n landed = true) : ∃ k, t (n + k) cutoff = true := by
+  have landed_stays : ∀ a n, a ≤ n → t a landed = true → t n landed = true := fun a n h ha =>
+    stays (f := fun n => t n landed) w.stays h ha
+  have fn_at : ∀ {x : Nat} {g : Fn}, Returned t x → (histRun t (x + 1)).fn = g →
+      (histRun t x).fn = g := fun ret h => by
+    rw [← fn_of_not_called fun h => not_both d b h ret]
+    exact h
+  have sensor_on : ∀ j, n ≤ j → t j sensor = true := fun j hj =>
+    w.contact j (landed_stays n j hj land)
+  have low_on : ∀ j, n ≤ j → t j low = true := fun j hj =>
+    w.low j (landed_stays n j hj land)
+  obtain ⟨e₁, he₁, w₁⟩ := waits_after c b n
+  obtain ⟨e₂, he₂, w₂⟩ := waits_after c b (e₁ + 1)
+  obtain ⟨rs, rr, cut⟩ := f.pass e₂ ⟨by rw [called_eq]; exact w₂.1, w₂.2⟩
+  have after : ∀ {x : Nat}, (∀ j, x < j → j < e₂ → ¬Waits t j) → e₁ ≤ x := fun no => by
+    by_contra h
+    exact no e₁ (by omega) (by omega) w₁
+  have seen : (callsRun keep t e₂).st.seen = true := by
+    rcases readSensor_source keep e₂ rs with ⟨x, hx, ret, fn, no⟩ | no
+    · refine seen_of_return keep ret fn ?_ e₂ hx no
+      rw [d.sensor x ⟨ret, fn_at ret fn⟩]
+      exact sensor_on x (by have := after no; omega)
+    · exact absurd w₁ (no e₁ (by omega))
+  have low : (callsRun keep t e₂).st.low = true := by
+    rcases readRadar_source keep e₂ rr with ⟨x, hx, ret, fn, val, no⟩ | no
+    · rw [val, d.low x ⟨ret, fn_at ret fn⟩]
+      exact low_on x (by have := after no; omega)
+    · exact absurd w₁ (no e₁ (by omega))
+  obtain ⟨c₀, hc₀, called, hfn, no⟩ := cut_source keep e₂ (cut ⟨seen, low⟩)
+  have hc₁ := after no
+  obtain ⟨hp, hf⟩ := pending_of_called called
+  have busy₀ : (histRun t (c₀ + 1)).busy = true :=
+    (Hist.busy_iff _).mpr ⟨hp, by rw [hf, hfn]; decide⟩
+  obtain ⟨k, hk⟩ := r (c₀ + 1)
+  obtain ⟨x, hx₁, -, -, hx₃, hall⟩ :=
+    rise_after (fun j => !(histRun t j).busy) (c₀ + 1) k (by simp [busy₀]) (by simp [hk])
+  have busy_on : ∀ j, c₀ + 1 ≤ j → j ≤ x → (histRun t j).busy = true := fun j a b' => by
+    simpa using hall j a b'
+  have no_call : ∀ j, c₀ + 1 ≤ j → j ≤ x → ¬Called t j := fun j a b' hc => by
+    have := b.legal j hc
+    rw [((Hist.busy_iff _).mp (busy_on j a b')).1] at this
+    exact Bool.noConfusion this
+  have fnx : (histRun t x).fn = Fn.engine_cutoff := by
+    rw [fn_stable hx₁ fun j a b' => no_call j a (by omega), hf, hfn]
+  obtain ⟨px, fx⟩ := (Hist.busy_iff _).mp (busy_on x hx₁ (le_refl x))
+  have ncx := no_call x hx₁ (le_refl x)
+  have ret : Returned t x := by
+    have np : (histRun t (x + 1)).pending = false := by
+      by_contra hpp
+      rw [Bool.not_eq_false] at hpp
+      have : (histRun t (x + 1)).busy = true :=
+        (Hist.busy_iff _).mpr ⟨hpp, by rw [fn_of_not_called ncx]; exact fx⟩
+      simp [this] at hx₃
+    rcases (ended_of_pending px np).2 with ⟨h, -⟩ | ⟨-, h⟩
+    · exact h
+    · exact absurd h fx
+  refine ⟨x - n, ?_⟩
+  rw [show n + (x - n) = x by omega]
+  exact d.cutoff x ⟨ret, fnx⟩
+
+/-- **Obligation 1 of the join, for the filtering design.** The domain
+knowledge of the software, the designed behavior of the function part and the
+designed behavior of the timing part give the filtering design. -/
 theorem filter_design (w : WorldW (system t)) (d : DriversW t) (e : EngineW t) (c : ClockW t)
     (r : ReplyW t) (f : FunctionB false t) (b : TimingB t) :
     FilterDesign (system t) := by
@@ -569,8 +678,7 @@ theorem filter_design (w : WorldW (system t)) (d : DriversW t) (e : EngineW t) (
         exact Bool.noConfusion h₂
     have here : t n landed = true := landed_stays r₁ n (by omega) land
     exact ⟨w.reviewed.surface.low n here, w.reviewed.surface.contact n here⟩
-  · -- The lander is on the surface. A full pass after this instant reads the
-    -- two values, so it has a call of `engine_cutoff`, and the call returns.
+  · -- A report below 40 m is a report at contact.
     obtain ⟨hs, hl⟩ : t n sensor = true ∧ t n low = true := hn
     have land : t n landed = true := by
       by_contra h
@@ -578,58 +686,44 @@ theorem filter_design (w : WorldW (system t)) (d : DriversW t) (e : EngineW t) (
       have h₂ : t n low = false := w.reviewed.high n (w.reviewed.spurious n ⟨hs, h⟩)
       rw [hl] at h₂
       exact Bool.noConfusion h₂
-    have sensor_on : ∀ j, n ≤ j → t j sensor = true := fun j hj =>
-      w.reviewed.surface.contact j (landed_stays n j hj land)
-    have low_on : ∀ j, n ≤ j → t j low = true := fun j hj =>
-      w.reviewed.surface.low j (landed_stays n j hj land)
-    obtain ⟨e₁, he₁, w₁⟩ := waits_after c b n
-    obtain ⟨e₂, he₂, w₂⟩ := waits_after c b (e₁ + 1)
-    obtain ⟨rs, rr, cut⟩ := f.pass e₂ ⟨by rw [called_eq]; exact w₂.1, w₂.2⟩
-    have after : ∀ {x : Nat}, (∀ j, x < j → j < e₂ → ¬Waits t j) → e₁ ≤ x := fun no => by
-      by_contra h
-      exact no e₁ (by omega) (by omega) w₁
-    have seen : (callsRun false t e₂).st.seen = true := by
-      rcases readSensor_source false e₂ rs with ⟨x, hx, ret, fn, no⟩ | no
-      · refine seen_of_return false ret fn ?_ e₂ hx no
-        rw [d.sensor x ⟨ret, fn_at ret fn⟩]
-        exact sensor_on x (by have := after no; omega)
-      · exact absurd w₁ (no e₁ (by omega))
-    have low : (callsRun false t e₂).st.low = true := by
-      rcases readRadar_source false e₂ rr with ⟨x, hx, ret, fn, val, no⟩ | no
-      · rw [val, d.low x ⟨ret, fn_at ret fn⟩]
-        exact low_on x (by have := after no; omega)
-      · exact absurd w₁ (no e₁ (by omega))
-    obtain ⟨c₀, hc₀, called, hfn, no⟩ := cut_source false e₂ (cut ⟨seen, low⟩)
-    have hc₁ := after no
-    obtain ⟨hp, hf⟩ := pending_of_called called
-    have busy₀ : (histRun t (c₀ + 1)).busy = true :=
-      (Hist.busy_iff _).mpr ⟨hp, by rw [hf, hfn]; decide⟩
-    obtain ⟨k, hk⟩ := r (c₀ + 1)
-    obtain ⟨x, hx₁, -, -, hx₃, hall⟩ :=
-      rise_after (fun j => !(histRun t j).busy) (c₀ + 1) k (by simp [busy₀]) (by simp [hk])
-    have busy_on : ∀ j, c₀ + 1 ≤ j → j ≤ x → (histRun t j).busy = true := fun j a b' => by
-      simpa using hall j a b'
-    have no_call : ∀ j, c₀ + 1 ≤ j → j ≤ x → ¬Called t j := fun j a b' hc => by
-      have := b.legal j hc
-      rw [((Hist.busy_iff _).mp (busy_on j a b')).1] at this
-      exact Bool.noConfusion this
-    have fnx : (histRun t x).fn = Fn.engine_cutoff := by
-      rw [fn_stable hx₁ fun j a b' => no_call j a (by omega), hf, hfn]
-    obtain ⟨px, fx⟩ := (Hist.busy_iff _).mp (busy_on x hx₁ (le_refl x))
-    have ncx := no_call x hx₁ (le_refl x)
-    have ret : Returned t x := by
-      have np : (histRun t (x + 1)).pending = false := by
-        by_contra hpp
-        rw [Bool.not_eq_false] at hpp
-        have : (histRun t (x + 1)).busy = true :=
-          (Hist.busy_iff _).mpr ⟨hpp, by rw [fn_of_not_called ncx]; exact fx⟩
-        simp [this] at hx₃
-      rcases (ended_of_pending px np).2 with ⟨h, -⟩ | ⟨-, h⟩
-      · exact h
-      · exact absurd h fx
-    refine ⟨x - n, ?_⟩
-    show t (n + (x - n)) cutoff = true
-    rw [show n + (x - n) = x by omega]
-    exact d.cutoff x ⟨ret, fnx⟩
+    exact cuts_after_landing false w.reviewed.surface d c r f b land
+
+/-- **Obligation 1 of the join, for the latching design.** With the naive
+domain knowledge, the designed behavior of the function part of the latching
+design and the designed behavior of the timing part give the latching
+design. -/
+theorem latch_design (w : NaiveW (system t)) (d : DriversW t) (e : EngineW t) (c : ClockW t)
+    (r : ReplyW t) (f : FunctionB true t) (b : TimingB t) :
+    LatchDesign (system t) := by
+  have fn_at : ∀ {x : Nat} {g : Fn}, Returned t x → (histRun t (x + 1)).fn = g →
+      (histRun t x).fn = g := fun ret h => by
+    rw [← fn_of_not_called fun h => not_both d b h ret]
+    exact h
+  -- The first step where the engines are shut down is in a call of
+  -- `engine_cutoff`. The call needs `seen` and `low`: two returns before it.
+  have source : ∀ n, t n cutoff = true →
+      ∃ r₁ r₂, r₁ < n ∧ r₂ < n ∧ t r₁ sensor = true ∧ t r₂ low = true := by
+    intro n hc
+    have h0 : t 0 cutoff = false := w.run
+    obtain ⟨m, -, hmn, hm₀, hm₁, -⟩ := rise_after (fun j => t j cutoff) 0 n h0 (by simpa using hc)
+    obtain ⟨hp, hf⟩ := e (m + 1) ⟨rfl, hm₀, hm₁⟩
+    obtain ⟨c₀, hc₀, hcalled, hfn, -⟩ := called_of_pending (m + 1) hp
+    obtain ⟨hseen, hlow⟩ :=
+      f.cutNeeds c₀ ⟨by rw [called_eq]; exact hcalled, by rw [← hfn]; exact hf⟩
+    obtain ⟨r₁, hr₁, ret₁, fn₁, val₁⟩ := seen_ever c₀ hseen
+    obtain ⟨r₂, hr₂, ret₂, fn₂, val₂⟩ := low_ever c₀ hlow
+    refine ⟨r₁, r₂, by omega, by omega, ?_, ?_⟩
+    · rw [← d.sensor r₁ ⟨ret₁, fn_at ret₁ fn₁⟩]
+      exact val₁
+    · rw [← d.low r₂ ⟨ret₂, fn_at ret₂ fn₂⟩]
+      exact val₂
+  refine ⟨fun n hc => ?_, fun n no => ?_, fun n hn => ?_⟩
+  · obtain ⟨-, r₂, -, h₂, -, l⟩ := source n hc
+    exact stays (f := fun n => t n low) w.surface.lowStays (show r₂ ≤ n by omega) l
+  · by_contra hc
+    rw [Bool.not_eq_false] at hc
+    obtain ⟨r₁, -, h₁, -, s, -⟩ := source n hc
+    exact no r₁ (by omega) s
+  · exact cuts_after_landing true w.surface d c r f b (w.onlyContact n hn.1)
 
 end LanderSteps.Architecture

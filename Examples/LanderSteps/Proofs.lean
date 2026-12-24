@@ -26,7 +26,7 @@ def noInformal {S : Signature} : Interpretation S (Trace S) :=
   fun _ => ⟨fun _ => True, fun _ _ _ => Iff.rfl⟩
 
 local macro "unfold_system" : tactic => `(tactic|
-  unfold_ltl [endToEnd, design,
+  unfold_ltl [endToEnd, design, Naive.endToEnd, Naive.design,
     holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
     stmts, Table.sum, Landing.stmt, Mission.stmt, Design.stmt, World.stmt, LanderSteps.stmt,
@@ -50,6 +50,13 @@ structure ReviewedWorld (t : Trace Sig) : Prop where
   spurious : ∀ n, t n sensor = true ∧ t n landed = false → t n deploying = true
   high : ∀ n, t n deploying = true → t n low = false
 
+/-- The domain knowledge of the naive development: the sensor reports
+contact only at contact. -/
+structure NaiveW (t : Trace Sig) : Prop where
+  surface : Surface t
+  onlyContact : ∀ n, t n sensor = true → t n landed = true
+  run : t 0 cutoff = false
+
 /-- `World.slow_descent`. -/
 def SlowDescent (t : Trace Sig) : Prop :=
   ∀ n, t n deploying = true →
@@ -66,6 +73,14 @@ a report of the sensor, and a report below 40 m gives a shutdown at that
 moment or later. -/
 structure FilterDesign (t : Trace Sig) : Prop where
   only : ∀ n, t n cutoff = true → t n low = true ∧ t n sensor = true
+  later : ∀ n, t n sensor = true ∧ t n low = true → ∃ k, t (n + k) cutoff = true
+
+/-- The latching design: the engines are shut down only below 40 m and not
+before a report of the sensor, and a report below 40 m gives a shutdown at
+that moment or later. -/
+structure LatchDesign (t : Trace Sig) : Prop where
+  onlyLow : ∀ n, t n cutoff = true → t n low = true
+  waits : ∀ n, (∀ k ≤ n, ¬t k sensor = true) → t n cutoff = false
   later : ∀ n, t n sensor = true ∧ t n low = true → ∃ k, t (n + k) cutoff = true
 
 /-- The requirements of the mission. -/
@@ -129,7 +144,42 @@ theorem mission_iff : Holds m stmts endToEnd.R ↔ Requirements m.behavior := by
   unfold_system
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
+theorem naive_iff : Holds m stmts Naive.endToEnd.W ↔ NaiveW m.behavior := by
+  unfold_system
+  exact ⟨fun ⟨c, l, s, ls, o, r⟩ =>
+      ⟨⟨c, l, (stays_iff (m.behavior · landed)).mpr s, (stays_iff (m.behavior · low)).mpr ls⟩,
+        o, r⟩,
+    fun ⟨⟨c, l, s, ls⟩, o, r⟩ =>
+      ⟨c, l, (stays_iff (m.behavior · landed)).mp s, (stays_iff (m.behavior · low)).mp ls, o, r⟩⟩
+
+theorem latchDesign_iff : Holds m stmts Naive.design.S ↔ LatchDesign m.behavior := by
+  unfold_system
+  exact ⟨fun ⟨a, o, w⟩ => ⟨a, o, w⟩, fun ⟨a, o, w⟩ => ⟨a, o, w⟩⟩
+
+theorem naive_mission_iff : Holds m stmts Naive.endToEnd.R ↔ Requirements m.behavior := by
+  unfold_system
+  exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
+
 end
+
+/-- A lander on the surface stays there. -/
+theorem Surface.landed_of_le {t : Trace Sig} (w : Surface t) {k n : Nat}
+    (hk : t k landed = true) (h : k ≤ n) : t n landed = true := by
+  induction h with
+  | refl => exact hk
+  | step _ ih => exact w.stays _ ih
+
+/-- **The design that flew gives the requirements, if the sensor reports
+contact only at contact.** -/
+theorem latchDesign_naive {t : Trace Sig} (w : NaiveW t) (d : LatchDesign t) :
+    Requirements t where
+  noEarly n hc := by
+    by_contra hl
+    have : ∀ k ≤ n, ¬t k sensor = true := fun k hk hs =>
+      hl (w.surface.landed_of_le (w.onlyContact k hs) hk)
+    rw [d.waits n this] at hc
+    exact Bool.false_ne_true hc
+  after n hl := d.later n ⟨w.surface.contact n hl, w.surface.low n hl⟩
 
 /-- With the reviewed domain knowledge, the filtering design gives the
 requirements. -/
@@ -156,15 +206,23 @@ theorem design_adequate : design.Adequate (B := Trace Sig) endToEnd :=
     exact (mission_iff m).mpr
       (filterDesign_reviewed ((world_iff m).mp h.1).reviewed ((design_iff m).mp h.2))
 
+/-- The latching design is adequate with the naive domain knowledge. -/
+theorem Naive.design_adequate : Naive.design.Adequate (B := Trace Sig) Naive.endToEnd :=
+  adequate_of_holds fun m h => by
+    rw [holds_union] at h
+    exact (naive_mission_iff m).mpr
+      (latchDesign_naive ((naive_iff m).mp h.1) ((latchDesign_iff m).mp h.2))
+
 /-! ## The descent control cannot make the domain knowledge false -/
 
-/-- The domain knowledge stays true when the world stops: `u` is `t` to the
-instant `k`, and from `k` the lander, the legs and the radar do not change in
-`u`. -/
-theorem WorldW.frozen {t u : Trace Sig} {k : Nat} (w : WorldW t) (same : ∀ n, n ≤ k → u n = t n)
+/-- `u` is `t` to the instant `k`, and from `k` the lander, the legs and the
+radar do not change in `u`. Then the world of `u` at `n` is the world of `t`
+at `n`, or at `k` if `n` is after `k`. -/
+theorem frozen_world {t u : Trace Sig} {k : Nat} (same : ∀ n, n ≤ k → u n = t n)
     (stop : ∀ n, k ≤ n → u (n + 1) landed = u n landed ∧ u (n + 1) deploying = u n deploying ∧
-      u (n + 1) sensor = u n sensor ∧ u (n + 1) low = u n low) : WorldW u := by
-  -- After `k`, the world of `u` is the world of `t` at `k`.
+      u (n + 1) sensor = u n sensor ∧ u (n + 1) low = u n low) :
+    ∀ n, u n landed = t (min n k) landed ∧ u n deploying = t (min n k) deploying ∧
+      u n sensor = t (min n k) sensor ∧ u n low = t (min n k) low := by
   have at_k : ∀ n, k ≤ n → u n landed = t k landed ∧ u n deploying = t k deploying ∧
       u n sensor = t k sensor ∧ u n low = t k low := by
     intro n hn
@@ -174,31 +232,33 @@ theorem WorldW.frozen {t u : Trace Sig} {k : Nat} (w : WorldW t) (same : ∀ n, 
       obtain ⟨a, b, c, d⟩ := stop n hn
       rw [a, b, c, d]
       exact ih
-  have world : ∀ n, u n landed = t (min n k) landed ∧ u n deploying = t (min n k) deploying ∧
-      u n sensor = t (min n k) sensor ∧ u n low = t (min n k) low := by
-    intro n
-    rcases Nat.le_total n k with h | h
-    · rw [Nat.min_eq_left h, same n h]
-      exact ⟨rfl, rfl, rfl, rfl⟩
-    · rw [Nat.min_eq_right h]
-      exact at_k n h
+  intro n
+  rcases Nat.le_total n k with h | h
+  · rw [Nat.min_eq_left h, same n h]
+    exact ⟨rfl, rfl, rfl, rfl⟩
+  · rw [Nat.min_eq_right h]
+    exact at_k n h
+
+/-- The statements about the surface stay true when the world stops. -/
+theorem surface_frozen {t u : Trace Sig} {k : Nat} (w : Surface t)
+    (world : ∀ n, u n landed = t (min n k) landed ∧ u n deploying = t (min n k) deploying ∧
+      u n sensor = t (min n k) sensor ∧ u n low = t (min n k) low) : Surface u := by
   have step : ∀ n, min (n + 1) k = min n k + 1 ∨ min (n + 1) k = min n k := by
     intro n
     omega
-  refine ⟨⟨⟨fun n h => ?_, fun n h => ?_, fun n h => ?_, fun n h => ?_⟩, fun n h => ?_,
-    fun n h => ?_⟩, fun n hd j hj => ?_, by rw [same 0 (Nat.zero_le k)]; exact w.run⟩
+  refine ⟨fun n h => ?_, fun n h => ?_, fun n h => ?_, fun n h => ?_⟩
   · show u n sensor = true
     rw [(world n).2.2.1]
-    exact w.reviewed.surface.contact _ (show t (min n k) landed = true by rw [← (world n).1]; exact h)
+    exact w.contact _ (show t (min n k) landed = true by rw [← (world n).1]; exact h)
   · show u n low = true
     rw [(world n).2.2.2]
-    exact w.reviewed.surface.low _ (show t (min n k) landed = true by rw [← (world n).1]; exact h)
+    exact w.low _ (show t (min n k) landed = true by rw [← (world n).1]; exact h)
   · show u (n + 1) landed = true
     have h' : t (min n k) landed = true := by rw [← (world n).1]; exact h
     rw [(world (n + 1)).1]
     rcases step n with e | e
     · rw [e]
-      exact w.reviewed.surface.stays _ h'
+      exact w.stays _ h'
     · rw [e]
       exact h'
   · show u (n + 1) low = true
@@ -206,9 +266,33 @@ theorem WorldW.frozen {t u : Trace Sig} {k : Nat} (w : WorldW t) (same : ∀ n, 
     rw [(world (n + 1)).2.2.2]
     rcases step n with e | e
     · rw [e]
-      exact w.reviewed.surface.lowStays _ h'
+      exact w.lowStays _ h'
     · rw [e]
       exact h'
+
+/-- The naive domain knowledge stays true when the world stops. -/
+theorem NaiveW.frozen {t u : Trace Sig} {k : Nat} (w : NaiveW t) (same : ∀ n, n ≤ k → u n = t n)
+    (stop : ∀ n, k ≤ n → u (n + 1) landed = u n landed ∧ u (n + 1) deploying = u n deploying ∧
+      u (n + 1) sensor = u n sensor ∧ u (n + 1) low = u n low) : NaiveW u := by
+  have world := frozen_world same stop
+  refine ⟨surface_frozen w.surface world, fun n h => ?_, by rw [same 0 (Nat.zero_le k)]; exact w.run⟩
+  show u n landed = true
+  rw [(world n).1]
+  exact w.onlyContact _ (show t (min n k) sensor = true by rw [← (world n).2.2.1]; exact h)
+
+/-- The domain knowledge stays true when the world stops: `u` is `t` to the
+instant `k`, and from `k` the lander, the legs and the radar do not change in
+`u`. -/
+theorem WorldW.frozen {t u : Trace Sig} {k : Nat} (w : WorldW t) (same : ∀ n, n ≤ k → u n = t n)
+    (stop : ∀ n, k ≤ n → u (n + 1) landed = u n landed ∧ u (n + 1) deploying = u n deploying ∧
+      u (n + 1) sensor = u n sensor ∧ u (n + 1) low = u n low) : WorldW u := by
+  have world := frozen_world same stop
+  have at_k : ∀ n, k ≤ n → u n landed = t k landed ∧ u n deploying = t k deploying ∧
+      u n sensor = t k sensor ∧ u n low = t k low := fun n hn => by
+    have := world n
+    rwa [Nat.min_eq_right hn] at this
+  refine ⟨⟨surface_frozen w.reviewed.surface world, fun n h => ?_, fun n h => ?_⟩,
+    fun n hd j hj => ?_, by rw [same 0 (Nat.zero_le k)]; exact w.run⟩
   · show u n deploying = true
     rw [(world n).2.1]
     refine w.reviewed.spurious _ ⟨?_, ?_⟩
@@ -256,6 +340,19 @@ theorem knowledge_receptive (i : Interpretation Sig (Trace Sig)) :
   refine (world_iff ⟨i, u⟩).mpr (((world_iff ⟨i, t⟩).mp ht).frozen same fun n hn => ?_)
   have c : ∀ p : Phen, diagram.classOf controlMachine p ∈ envControls →
       p ∈ endToEnd.envPlayer.controls := fun _ h => h
+  exact ⟨stop n hn landed (c _ (by decide)), stop n hn deploying (c _ (by decide)),
+    stop n hn sensor (c _ (by decide)), stop n hn low (c _ (by decide))⟩
+
+/-- The same side claim, for the naive problem. -/
+theorem Naive.knowledge_receptive (i : Interpretation Sig (Trace Sig)) :
+    Naive.endToEnd.envPlayer.Receptive (Game.fromInit (Naive.endToEnd.knowledge i)) := by
+  refine Game.Player.receptive_fromInit_of_program _ (Naive.endToEnd.knowledge_viewClosed i)
+    (Game.Program.idle _ false rfl) fun t u k own ht view run => ?_
+  have same : ∀ n, n ≤ k → u n = t n := fun n hn => funext fun p => view n hn p (control_sees p)
+  have stop := Game.Program.idle_runFrom run
+  refine (naive_iff ⟨i, u⟩).mpr (((naive_iff ⟨i, t⟩).mp ht).frozen same fun n hn => ?_)
+  have c : ∀ p : Phen, diagram.classOf controlMachine p ∈ envControls →
+      p ∈ Naive.endToEnd.envPlayer.controls := fun _ h => h
   exact ⟨stop n hn landed (c _ (by decide)), stop n hn deploying (c _ (by decide)),
     stop n hn sensor (c _ (by decide)), stop n hn low (c _ (by decide))⟩
 

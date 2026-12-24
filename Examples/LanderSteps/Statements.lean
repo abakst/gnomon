@@ -240,6 +240,14 @@ theorem design_iff :
       FilterDesign (system m.behavior) :=
   (lifted_iff m _).trans (LanderSteps.design_iff _)
 
+theorem naive_iff :
+    Holds m stmts (Naive.endToEnd.W.map refinement.key) ↔ NaiveW (system m.behavior) :=
+  (lifted_iff m _).trans (LanderSteps.naive_iff _)
+
+theorem latchDesign_iff :
+    Holds m stmts (Naive.design.S.map refinement.key) ↔ LatchDesign (system m.behavior) :=
+  (lifted_iff m _).trans (LanderSteps.latchDesign_iff _)
+
 theorem drivers_iff :
     Holds m stmts {↑Drivers.legal_returner, ↑Drivers.returns_sensor, ↑Drivers.returns_low,
       ↑Drivers.returns_after_cutoff} ↔ DriversW m.behavior := by

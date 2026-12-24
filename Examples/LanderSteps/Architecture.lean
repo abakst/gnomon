@@ -1234,13 +1234,20 @@ def Architecture.FunctionPart.reviewed.solution : Solution FunctionPart.K where
   S := {↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete,
     ↑Function.pass_short}
 
-/-- The function part of the latching design, in its context. No development
-of this example uses it: see `latch_not_adequate`. -/
+/-- The function part of the latching design, in its context. The naive
+development uses it. With the reviewed domain knowledge it is not adequate:
+see `latch_not_adequate`. -/
 def Architecture.FunctionPart.latch : Problem FunctionPart.ctx where
   name := "latch_function"
   machine := {.software}
   W := ∅
   R := {↑Function.latch_cut_needs_reading, ↑Function.latch_pass_complete,
+    ↑Function.pass_short}
+
+/-- Its specification: the contracts of the driver functions. -/
+def Architecture.FunctionPart.latch.solution : Solution FunctionPart.K where
+  name := "latch_function"
+  S := {↑Function.latch_cut_needs_reading, ↑Function.latch_pass_complete,
     ↑Function.pass_short}
 
 /-- The timing part at this level: the lifted problem. The rule `project`
@@ -1276,5 +1283,27 @@ abbrev function.solution : Solution Architecture.K :=
 
 /-- The two parts of `software`. -/
 abbrev parts : Fin 2 → Problem Architecture.ctx := ![function, timing]
+
+namespace Naive
+
+/-- `Naive.endToEnd` in the finer context, as `LanderSteps.software`. The
+domain knowledge is that of `Naive.endToEnd`, and `insideControl`. The
+requirement is the latching design. -/
+abbrev software : Problem Architecture.ctx :=
+  endToEnd.refineNarrow refinement design {.engine, .drivers, .clock} "software"
+    (endToEnd.W.map refinement.key ∪ insideControl)
+
+/-- The function part of the latching design at this level. -/
+abbrev function : Problem Architecture.ctx := FunctionPart.latch.lift FunctionPart.refinement
+
+/-- Its specification at this level. -/
+abbrev function.solution : Solution Architecture.K :=
+  FunctionPart.latch.solution.lift FunctionPart.refinement
+
+/-- The two parts of `Naive.software`. The timing part is that of the
+reviewed development. -/
+abbrev parts : Fin 2 → Problem Architecture.ctx := ![function, timing]
+
+end Naive
 
 end LanderSteps

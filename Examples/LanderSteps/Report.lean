@@ -9,9 +9,11 @@ Run these commands in the root directory of the project.
     lake env lean --run Examples/LanderSteps/Report.lean
     lake env lean --run Examples/LanderSteps/Report.lean reports/lander_steps.html
     lake env lean --run Examples/LanderSteps/Report.lean informal
+    lake env lean --run Examples/LanderSteps/Report.lean naive
 
-With `informal` as the first argument, the report is that of the development
-that starts from the informal statements.
+The first argument selects the development: none for the reviewed one,
+`informal` for the reviewed one from the informal statements, `naive`, or
+`naive_informal`.
 
 The extension of the file name selects the form: `.txt`, `.json` (the data
 for `viewer/index.html`), or `.html` (the viewer with the data inside it).
@@ -47,6 +49,15 @@ def main (args : List String) : IO UInt32 := do
   | "informal" :: rest =>
     let title := "lander with steps (from the informal statements)"
     write title (informalCompleted.report title) (informalCompleted.reportJson title) rest
+    return 0
+  | "naive" :: rest =>
+    let title := "lander with steps (naive)"
+    write title (Naive.completed.report title) (Naive.completed.reportJson title) rest
+    return 0
+  | "naive_informal" :: rest =>
+    let title := "lander with steps (naive, from the informal statements)"
+    write title (Naive.informalCompleted.report title)
+      (Naive.informalCompleted.reportJson title) rest
     return 0
   | _ =>
     let title := "lander with steps"
