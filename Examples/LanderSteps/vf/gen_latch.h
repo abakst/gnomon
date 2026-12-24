@@ -9,30 +9,33 @@
 // The ghost of the function part: St.
 //@ predicate st(bool seen, bool low, bool readSensor, bool readRadar, bool cut);
 
-// The platform starts one function of this type, with the first ghost.
+// The calls of the present pass: Pass.
+//@ predicate pass(bool calledSensor, bool calledRadar, bool calledCutoff);
+
+// The platform starts one function of this type, with the first ghosts.
 // (Tool.harness)
 typedef void entry(void);
-    //@ requires st(false, false, true, true, false);
+    //@ requires st(false, false, true, true, false) &*& pass(false, false, false);
     //@ ensures false;
 
-// Step of the call: Function.latch_pass_complete. Step of the return: St.call and St.ret at wait_period.
+// Step of the call: Function.latch_pass_complete. Step of the return: St.call, St.ret and Pass.next at wait_period.
 void wait_period(void);
-    //@ requires st(?seen, ?low, ?readSensor, ?readRadar, ?cut) &*& (readSensor && (readRadar && (!(seen && low) || cut)));
-    //@ ensures st(seen, low, false, false, false);
+    //@ requires st(?seen, ?low, ?readSensor, ?readRadar, ?cut) &*& pass(?calledSensor, ?calledRadar, ?calledCutoff) &*& (readSensor && (readRadar && (!(seen && low) || cut)));
+    //@ ensures st(seen, low, false, false, false) &*& pass(false, false, false);
 
-// Step of the return: St.call and St.ret at read_sensor.
+// Step of the call: Function.pass_short. Step of the return: St.call, St.ret and Pass.next at read_sensor.
 bool read_sensor(void);
-    //@ requires st(?seen, ?low, ?readSensor, ?readRadar, ?cut);
-    //@ ensures st((seen || result), low, true, readRadar, cut);
+    //@ requires st(?seen, ?low, ?readSensor, ?readRadar, ?cut) &*& pass(?calledSensor, ?calledRadar, ?calledCutoff) &*& !calledSensor;
+    //@ ensures st((seen || result), low, true, readRadar, cut) &*& pass(true, calledRadar, calledCutoff);
 
-// Step of the return: St.call and St.ret at below_40m.
+// Step of the call: Function.pass_short. Step of the return: St.call, St.ret and Pass.next at below_40m.
 bool below_40m(void);
-    //@ requires st(?seen, ?low, ?readSensor, ?readRadar, ?cut);
-    //@ ensures st(seen, result, readSensor, true, cut);
+    //@ requires st(?seen, ?low, ?readSensor, ?readRadar, ?cut) &*& pass(?calledSensor, ?calledRadar, ?calledCutoff) &*& !calledRadar;
+    //@ ensures st(seen, result, readSensor, true, cut) &*& pass(calledSensor, true, calledCutoff);
 
-// Step of the call: Function.latch_cut_needs_reading. Step of the return: St.call and St.ret at engine_cutoff.
+// Step of the call: Function.latch_cut_needs_reading, Function.pass_short. Step of the return: St.call, St.ret and Pass.next at engine_cutoff.
 void engine_cutoff(void);
-    //@ requires st(?seen, ?low, ?readSensor, ?readRadar, ?cut) &*& (seen && low);
-    //@ ensures st(seen, low, readSensor, readRadar, true);
+    //@ requires st(?seen, ?low, ?readSensor, ?readRadar, ?cut) &*& pass(?calledSensor, ?calledRadar, ?calledCutoff) &*& ((seen && low) && !calledCutoff);
+    //@ ensures st(seen, low, readSensor, readRadar, true) &*& pass(calledSensor, calledRadar, true);
 
 #endif

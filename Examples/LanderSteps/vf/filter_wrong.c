@@ -6,11 +6,11 @@
 #include "gen_filter.h"
 
 void flight_software(void) //@ : entry
-    //@ requires st(false, false, true, true, false);
+    //@ requires st(false, false, true, true, false) &*& pass(false, false, false);
     //@ ensures false;
 {
     for (;;)
-        //@ invariant st(?s, ?l, true, true, ?c) &*& (!(s && l) || c);
+        //@ invariant st(?s, ?l, true, true, ?c) &*& pass(_, _, _) &*& (!(s && l) || c);
     {
         wait_period();
         bool touchdown = read_sensor();

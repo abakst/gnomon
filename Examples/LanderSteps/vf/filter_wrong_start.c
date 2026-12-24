@@ -5,12 +5,12 @@
 #include "gen_filter.h"
 
 void flight_software(void) //@ : entry
-    //@ requires st(true, true, true, true, false);
+    //@ requires st(true, true, true, true, false) &*& pass(false, false, false);
     //@ ensures false;
 {
     engine_cutoff();
     for (;;)
-        //@ invariant st(?s, ?l, true, true, ?c) &*& (!(s && l) || c);
+        //@ invariant st(?s, ?l, true, true, ?c) &*& pass(_, _, _) &*& (!(s && l) || c);
     {
         wait_period();
         bool touchdown = read_sensor();

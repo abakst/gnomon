@@ -7,8 +7,10 @@ A reviewer reads the two theorems at the end, and the two behaviors.
 
 - `latch_not_adequate`: the latching design is not adequate with the
   reviewed domain knowledge. The timing part does not help.
+- `filter_needs_pass_short`: without `Function.pass_short`, the filtering
+  design is not adequate.
 - `filter_needs_timing`: the function part of the filtering design alone is
-  not adequate.
+  not adequate. Its behavior is `still`: the software issues no call.
 
 Each behavior is a lasso: a list of states, then a loop of states with no
 end. A statement about each instant is true for a lasso, if it is true at
@@ -341,8 +343,8 @@ theorem loss_good : loss.Good true :=
     loss_slow
 
 set_option maxRecDepth 100000 in
-/-- `loss` satisfies the specification of the timing part: each pass is
-inside one period. -/
+/-- `loss` satisfies the specification of the timing part and
+`Function.pass_short`: each pass is inside one period. -/
 theorem loss_timing : TimingS loss.trace := by
   have tm := loss.all (by decide) loss_period (fun g s s' => TimingOK (g.next s).h s')
     (by decide)
@@ -357,8 +359,8 @@ theorem loss_timing : TimingS loss.trace := by
 
 /-- **The design that flew is not adequate with the reviewed domain
 knowledge.** `loss` satisfies the domain knowledge of the software, the
-function part of the latching design, and the specification of the timing
-part. The software keeps the report of instant 4. In the next period the
+function part of the latching design with `Function.pass_short`, and the
+specification of the timing part. The software keeps the report of instant 4. In the next period the
 radar senses 40 m, and the engines shut down at instant 14. The lander is not
 on the surface. The timing part does not help. -/
 theorem latch_not_adequate (i : Interpretation Sig (Trace Sig)) :
@@ -368,9 +370,10 @@ theorem latch_not_adequate (i : Interpretation Sig (Trace Sig)) :
       ¬Holds (⟨i, loss.trace⟩ : M) stmts software.R ∧
       ¬Holds (⟨i, loss.trace⟩ : M) stmts (endToEnd.R.map refinement.key) := by
   have g := loss_good
+  obtain ⟨tp, ps⟩ := (timingS_iff_parts _).mp loss_timing
   refine ⟨(holds_union _ _ _ _).mpr ⟨(holds_union _ _ _ _).mpr
       ⟨(software_iff _).mpr ⟨g.world, g.drivers, g.engine, g.clock, g.reply⟩,
-        (latch_iff _).mpr g.function⟩, (timingS_iff _).mpr loss_timing⟩,
+        (latch_iff _).mpr ⟨g.function, ps⟩⟩, (timingP_iff _).mpr tp⟩,
     fun h => ?_, fun h => ?_⟩
   · have d := (design_iff _).mp h
     have h₂ : (loss.snap 14).sensor = true := (d.only 14 rfl).2
@@ -379,7 +382,7 @@ theorem latch_not_adequate (i : Interpretation Sig (Trace Sig)) :
     have h₂ : (loss.snap 14).landed = true := r.noEarly 14 rfl
     exact absurd h₂ (by decide)
 
-/-! ## The filtering design without the timing part -/
+/-! ## The filtering design without `Function.pass_short` -/
 
 /-- **A late pass of the filtering design.**
 
@@ -457,23 +460,61 @@ theorem late_good : late.Good false :=
   Lasso.good late false (by decide) late_period (by decide) rfl ⟨0, by decide⟩ ⟨0, by decide⟩
     late_slow
 
-/-- **The filtering design needs the timing part.** `late` satisfies the
-domain knowledge of the software and the function part of the filtering
-design. Its pass is not inside one period: the period ends at instant 7,
-between the two reads. The engines shut down at instant 11, and the lander is
-not on the surface. -/
-theorem filter_needs_timing (i : Interpretation Sig (Trace Sig)) :
-    Holds (⟨i, late.trace⟩ : M) stmts (software.W ∪ function.solution.S) ∧
-      ¬TimingB late.trace ∧ ¬TimingS late.trace ∧
+set_option maxRecDepth 100000 in
+/-- `late` satisfies the specification of the timing part. -/
+theorem late_timing : TimingP late.trace := by
+  have tm := late.all (by decide) late_period
+    (fun g s s' => (g.next s).h.called s'.cbit = true → (g.next s).h.pending = false)
+    (by decide)
+  refine ⟨fun n h => ?_, ?_⟩
+  · cases n with
+    | zero => exact absurd h (not_called_zero _)
+    | succ n => exact tm n h
+  · exact late.often (by decide) late_period (fun g => g.h.waiting = true) 5 (by decide)
+
+/-- **The filtering design needs `Function.pass_short`.** `late` satisfies
+the domain knowledge of the software, the two other statements of the
+function part, and the specification of the timing part. Its first pass has
+two calls of `read_sensor`, so the schedule permits a tick in it: the period
+ends at instant 7, between the reads. The engines shut down at instant 11,
+and the lander is not on the surface. -/
+theorem filter_needs_pass_short (i : Interpretation Sig (Trace Sig)) :
+    Holds (⟨i, late.trace⟩ : M) stmts (software.W ∪ filterOnly ∪ timing.solution.S) ∧
+      ¬Holds (⟨i, late.trace⟩ : M) stmts passOnly ∧
+      ¬TimingB late.trace ∧
       ¬Holds (⟨i, late.trace⟩ : M) stmts software.R := by
   have g := late_good
-  refine ⟨(holds_union _ _ _ _).mpr
+  refine ⟨(holds_union _ _ _ _).mpr ⟨(holds_union _ _ _ _).mpr
       ⟨(software_iff _).mpr ⟨g.world, g.drivers, g.engine, g.clock, g.reply⟩,
-        (filter_iff _).mpr g.function⟩, fun b => ?_, fun s => ?_, fun h => ?_⟩
+        (filterOnly_iff _).mpr g.function⟩, (timingP_iff _).mpr late_timing⟩,
+    fun s => ?_, fun b => ?_, fun h => ?_⟩
+  · have ps : PassShort late.trace := (passOnly_iff _).mp s
+    exact absurd ((passShort_iff _).mp ps 5 (by decide)) (by decide)
   · exact absurd (b.waits 7 (by decide)) (by decide)
-  · exact absurd (s.short 5 (by decide)) (by decide)
   · have d := (design_iff _).mp h
     have h₂ : (late.snap 11).sensor = true := (d.only 11 rfl).2
     exact absurd h₂ (by decide)
+
+/-! ## The filtering design without the timing part -/
+
+/-- **The filtering design needs the timing part.** In `still` the lander is
+on the surface, the sensor reports contact, the radar has sensed 40 m, and
+the software issues no call. `still` satisfies the domain knowledge of the
+software and the function part: no statement of the function part says that
+the software issues a call. It does not satisfy the specification of the
+timing part (`passes_recur`). The engines are never shut down. -/
+theorem filter_needs_timing (i : Interpretation Sig (Trace Sig)) :
+    Holds (⟨i, still⟩ : M) stmts (software.W ∪ function.solution.S) ∧
+      ¬Holds (⟨i, still⟩ : M) stmts timing.solution.S ∧
+      ¬Holds (⟨i, still⟩ : M) stmts software.R := by
+  obtain ⟨w, d, e, c, r, f, ps⟩ := still_spec
+  refine ⟨(holds_union _ _ _ _).mpr
+      ⟨(software_iff _).mpr ⟨w, d, e, c, r⟩, (filter_iff _).mpr ⟨f, ps⟩⟩, fun h => ?_, fun h => ?_⟩
+  · obtain ⟨k, hk⟩ := ((timingP_iff _).mp h).recur 0
+    have hp := ((Hist.waiting_iff _).mp hk).1
+    rw [still_not_pending] at hp
+    exact Bool.noConfusion hp
+  · obtain ⟨k, hk⟩ := ((design_iff _).mp h).later 0 ⟨rfl, rfl⟩
+    exact Bool.noConfusion (show false = true from hk)
 
 end LanderSteps.Architecture

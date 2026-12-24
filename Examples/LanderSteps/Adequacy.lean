@@ -7,8 +7,8 @@ A reviewer does not need to read this file.
 
 - Facts about the histories `histRun` and `callsRun`: where a pending call and
   a value of the ghost come from.
-- `timing_design`: the clock and the specification of the timing part give
-  its designed behavior.
+- `timing_design`: `Schedule.pass_fits` and `Function.pass_short` give that
+  the software is in `wait_period` at each tick.
 - `filter_design`: obligation 1 of the join. The domain knowledge and the
   two designed behaviors give the filtering design.
 -/
@@ -181,10 +181,9 @@ theorem not_long (h : ∀ n, Called t n → (histRun t n).repeats (t n call) = f
       rw [hc]
       exact ih
 
-/-- **The timing part.** The clock and the specification of the timing part
-give its designed behavior: a pass with at most one call of each driver
-function is inside one period, so the software is in `wait_period` at each
-tick. -/
+/-- **The software is in `wait_period` at each tick.** `Schedule.pass_fits`
+says that a pass with at most one call of each driver function is inside one
+period. `Function.pass_short` says that each pass has this form. -/
 theorem timing_design (c : ClockW t) (s : TimingS t) : TimingB t where
   legal := s.legal
   waits n h := by

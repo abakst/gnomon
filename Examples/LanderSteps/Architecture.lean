@@ -46,21 +46,28 @@ Abadi, Lamport and Merz. `Drivers.legal_returner` is their `LegalReturner`.
 |---|---|---|
 | `Drivers` | what a call returns | domain knowledge of the software |
 | `Engine` | the engines | domain knowledge of the software |
-| `Clock` | the clock against the calls | domain knowledge of the software |
+| `Schedule` | the speed of the processor against the period | domain knowledge of the software |
+| `Clock` | the clock does not stop | domain knowledge of the software |
 | `Reply` | each call returns | domain knowledge of the software |
 | `Function` | which calls the software issues, in which order | designed behavior and specification of the function part |
-| `Timing` | the calls of the software against the tick | designed behavior and specification of the timing part |
+| `Timing` | the software issues one call at a time, and it waits for the period again and again | designed behavior and specification of the timing part |
 | `Tool` | what the program runs on | platform of an implementation |
 
-A statement about calls has a ghost: `Calls` for the function part, `Hist` for
-the others. A ghost is not a phenomenon.
+A statement about calls has a ghost: `Calls` and `Pass` for the function
+part, `Hist` for the others. A ghost is not a phenomenon.
 
 ## Time
 
-No statement counts steps. `Clock.period_in_pass` limits the clock by the
-form of a pass: the period does not end in a pass that has at most one call
-of each driver function. It is the speed of the processor against the
-period, as a timing analysis of one path of the program gives it.
+No statement counts steps. `Schedule.pass_fits` is the synchrony hypothesis
+(Benveniste and Berry, 1991) for a pass of a given form: the period does not
+end in a pass that has at most one call of each driver function. It is not a
+statement about the clock alone: it is the speed of the processor against
+the period, as a timing analysis of one path of the program gives it.
+
+That each pass has this form is `Function.pass_short`. It is a statement of
+the function part: it reads the calls only, and VeriFast proves it. The two
+statements give "when a period ends, the software is in `wait_period`"
+(`timing_design` in `Adequacy.lean`).
 
 This file has the definitions that a reviewer must read. It has no proofs.
 -/
@@ -417,6 +424,51 @@ def next (g : Hist) (call : Fn) (cbit rbit period : Bool) : Hist :=
 
 end Hist
 
+/-- The calls of the present pass, with no clock: the fields of `Hist` that
+the function part can keep. Its update reads `call` and `cbit` only.
+
+- `started`, `cbit`: as for `Calls`.
+- `sensor`, `radar`, `cut`: this pass has a call of `read_sensor`, of
+  `below_40m`, of `engine_cutoff`. A pass ends at a call of `wait_period`.
+
+`Statements.lean` proves that these fields are equal to those of `Hist` at
+each instant (`passRun_eq`). -/
+structure Pass where
+  started : Bool := false
+  cbit : Bool := false
+  sensor : Bool := false
+  radar : Bool := false
+  cut : Bool := false
+  deriving DecidableEq, Repr
+
+namespace Pass
+
+/-- The step to this state is a call. -/
+def called (g : Pass) (cbit : Bool) : Bool := g.started && (cbit != g.cbit)
+
+/-- This pass has a call of the function before. -/
+def repeats (g : Pass) : Fn → Bool
+  | .wait_period => false
+  | .read_sensor => g.sensor
+  | .below_40m => g.radar
+  | .engine_cutoff => g.cut
+
+/-- The history after a state with these values. -/
+def next (g : Pass) (call : Fn) (cbit : Bool) : Pass :=
+  { started := true
+    cbit := cbit
+    sensor :=
+      if g.called cbit then (decide (call ≠ .wait_period) && (g.sensor || decide (call = .read_sensor)))
+      else g.sensor
+    radar :=
+      if g.called cbit then (decide (call ≠ .wait_period) && (g.radar || decide (call = .below_40m)))
+      else g.radar
+    cut :=
+      if g.called cbit then (decide (call ≠ .wait_period) && (g.cut || decide (call = .engine_cutoff)))
+      else g.cut }
+
+end Pass
+
 /-- A statement that is a formula with no ghost. -/
 def stmt (φ : Ltl Sig) (text : String) : Stmt Sig (Temporal Sig) :=
   ⟨text, .atom (.formal (.ofLtl φ))⟩
@@ -717,8 +769,28 @@ def TimingPart.hist : GStep TimingPart.Sig Hist :=
     Hist.next g (s TimingPart.call) (s TimingPart.cbit) (s TimingPart.rbit) (s TimingPart.period)
 
 /-- The period ends only while the software is in `wait_period`, or in a
-pass that has two calls of one driver function. -/
-def periodInPass : Ltl TimingPart.Sig Hist :=
+pass that has two calls of one driver function.
+
+This is the synchrony hypothesis of Benveniste and Berry, "The synchronous
+approach to reactive and real-time systems", Proc. IEEE 79(9), 1991. Section
+IV, p. 1273: "ideal reactive systems that produce their outputs synchronously
+with their inputs, their reaction taking no observable time". Section V,
+p. 1275: the model is realistic for a machine in which "internal actions and
+communications occur within a clock cycle". Here a reaction is a pass, and
+the clock cycle is the period.
+
+**Differences:**
+1. The source has the hypothesis as a property of the model. Here it is a
+   statement of `W`. Reason: the game has no time, so a clock with no limit
+   can end the period before any pass ends.
+2. The statement is only for a pass with at most one call of each driver
+   function. Reason: the processor is not fast for each program. The
+   software must show that its passes have this form (`Function.pass_short`).
+   A statement about the environment that holds while the machine keeps a
+   statement is the assumption/guarantee form of Abadi and Lamport,
+   "Conjoining Specifications" (1995). Here it is an ordinary statement of
+   `W`, not the operator of that paper. -/
+def passFits : Ltl TimingPart.Sig Hist :=
   .always (.action (atom% fun g s =>
     g.ticked (s TimingPart.period) = true → g.waiting = true ∨ g.long = true))
 
@@ -726,21 +798,33 @@ def periodInPass : Ltl TimingPart.Sig Hist :=
 def clockRuns : Ltl TimingPart.Sig Hist :=
   .always (.eventually (.action (atom% fun g _ => g.waiting = false)))
 
+/-- The processor against the clock: the speed of the software and the
+length of the period together. It is not a statement about the clock alone.
+A person who knows the timing of the flight computer reviews this
+statement. -/
+inductive Schedule where
+  | pass_fits
+  deriving DecidableEq, Repr
+
+instance : KeyName Schedule := .ofRepr
+instance : Fintype Schedule := ⟨{.pass_fits}, by intro k; cases k; decide⟩
+
+def TimingPart.scheduleStmt : Table Schedule (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
+  | .pass_fits =>
+      ⟨cited "A period ends only while the software is in wait_period, or in a pass that has two calls of one driver function: a pass with at most one call of each driver function is inside one period."
+        "Not from the report: an assumption of the example. It is the synchrony hypothesis of Benveniste and Berry (1991), for a pass with at most one call of each driver function: the pass is inside one cycle of the clock. The period is 10 ms (JPL D-18709, p. 118: 'sampled at 100-Hz rate'). A timing analysis of the binary supports it.",
+       .atom (.formal (.ghosted TimingPart.hist passFits))⟩
+
 /-- The clock of the control cycle. A person who knows the flight computer
-reviews these statements. -/
+reviews this statement. -/
 inductive Clock where
-  | period_in_pass
   | clock_runs
   deriving DecidableEq, Repr
 
 instance : KeyName Clock := .ofRepr
-instance : Fintype Clock := ⟨{.period_in_pass, .clock_runs}, by intro k; cases k <;> decide⟩
+instance : Fintype Clock := ⟨{.clock_runs}, by intro k; cases k; decide⟩
 
 def TimingPart.clockStmt : Table Clock (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
-  | .period_in_pass =>
-      ⟨cited "A period ends only while the software is in wait_period, or in a pass that has two calls of one driver function: a pass with at most one call of each driver function is inside one period."
-        "Not from the report: an assumption of the example. It is the speed of the processor against the period of 10 ms (p. 118: 'sampled at 100-Hz rate'). A timing analysis of the binary supports it.",
-       .atom (.formal (.ghosted TimingPart.hist periodInPass))⟩
   | .clock_runs =>
       ⟨cited "The software does not stay in wait_period: the period ends."
         "JPL D-18709, p. 118: 'The touchdown sensors shall be sampled at 100-Hz rate.' The statement says only that the cycle does not stop.",
@@ -798,19 +882,36 @@ def passComplete : Ltl FunctionPart.Sig Calls :=
       g.st.readSensor = true ∧ g.st.readRadar = true ∧
         (g.st.seen = true ∧ g.st.low = true → g.st.cut = true)))
 
-/-- The statements of the function part, for each design. A person compares
-each one with the contract of a driver function in the generated header. -/
+/-- The calls of the present pass, in the context of the function part. -/
+def passStep : GStep FunctionPart.Sig Pass :=
+  gstep% (init := {}) fun g s _ => Pass.next g (s FunctionPart.call) (s FunctionPart.cbit)
+
+/-- A pass has at most one call of each driver function: a call of a driver
+function needs that this pass has no call of it before. -/
+def passShort : Ltl FunctionPart.Sig Pass :=
+  .always (.action (atom% fun g s =>
+    (g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.read_sensor →
+      g.sensor = false) ∧
+    (g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.below_40m →
+      g.radar = false) ∧
+    (g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.engine_cutoff →
+      g.cut = false)))
+
+/-- The statements of the function part. `pass_short` is for the two
+designs. The others are for one design each. A person compares each one with
+the contract of a driver function in the generated header. -/
 inductive Function where
   | latch_cut_needs_reading
   | latch_pass_complete
   | filter_cut_needs_reading
   | filter_pass_complete
+  | pass_short
   deriving DecidableEq, Repr
 
 instance : KeyName Function := .ofRepr
 instance : Fintype Function :=
   ⟨{.latch_cut_needs_reading, .latch_pass_complete, .filter_cut_needs_reading,
-    .filter_pass_complete}, by intro k; cases k <;> decide⟩
+    .filter_pass_complete, .pass_short}, by intro k; cases k <;> decide⟩
 
 /-- The statements of the function part, in its context. -/
 def FunctionPart.functionStmt :
@@ -831,6 +932,10 @@ def FunctionPart.functionStmt :
       ⟨cited "When the software calls wait_period, this pass has a return of read_sensor and a return of below_40m. If a call of read_sensor returned true in this pass and the last call of below_40m in this pass returned true, this pass also has a call of engine_cutoff."
         "JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.'",
        .atom (.formal (.ghosted filterStep passComplete))⟩
+  | .pass_short =>
+      ⟨cited "From one call of wait_period to the next, the software calls each of read_sensor, below_40m and engine_cutoff at most one time."
+        "Not from the report: an assumption of the example about the form of the control loop. Schedule.pass_fits is about a pass of this form.",
+       .atom (.formal (.ghosted passStep passShort))⟩
 
 /-! # The timing part -/
 
@@ -841,32 +946,21 @@ history, not from the two wires (see the header). -/
 def legalCaller : Ltl TimingPart.Sig Hist :=
   .always (.action (atom% fun g s => g.called (s TimingPart.cbit) = true → g.pending = false))
 
-/-- A pass has at most one call of each driver function. -/
-def passShort : Ltl TimingPart.Sig Hist :=
-  .always (.action (atom% fun g s =>
-    g.called (s TimingPart.cbit) = true → g.repeats (s TimingPart.call) = false))
-
 /-- The software is in `wait_period` again and again. -/
 def passesRecur : Ltl TimingPart.Sig Hist :=
   .always (.eventually (.action (atom% fun g _ => g.waiting = true)))
 
-/-- When a period ends, the software is in `wait_period`. -/
-def waitsAtTick : Ltl TimingPart.Sig Hist :=
-  .always (.action (atom% fun g s => g.ticked (s TimingPart.period) = true → g.waiting = true))
-
-/-- The statements of the timing part. `legal_caller`, `pass_short` and
-`passes_recur` are the specification. `legal_caller`, `waits_at_tick` and
-`passes_recur` are the designed behavior. -/
+/-- The statements of the timing part: its specification, which is also its
+designed behavior. Their ghost reads `period`: a call of `wait_period` is
+pending until the period ends. -/
 inductive Timing where
   | legal_caller
-  | pass_short
   | passes_recur
-  | waits_at_tick
   deriving DecidableEq, Repr
 
 instance : KeyName Timing := .ofRepr
 instance : Fintype Timing :=
-  ⟨{.legal_caller, .pass_short, .passes_recur, .waits_at_tick}, by intro k; cases k <;> decide⟩
+  ⟨{.legal_caller, .passes_recur}, by intro k; cases k <;> decide⟩
 
 /-- The statements of the timing part, in its context. -/
 def TimingPart.timingStmt : Table Timing (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
@@ -874,16 +968,9 @@ def TimingPart.timingStmt : Table Timing (Stmt TimingPart.Sig (Temporal TimingPa
       ⟨cited "The software issues no call while a call is pending: the history of the calls is well-formed."
         "Not from the report. It is LegalCaller of Abadi, Lamport and Merz (1996), and a well-formed history of Herlihy and Wing (1990). A sequential C program satisfies it.",
        .atom (.formal (.ghosted TimingPart.hist legalCaller))⟩
-  | .pass_short =>
-      ⟨"From one call of wait_period to the next, the software calls each of read_sensor, below_40m and engine_cutoff at most one time.",
-       .atom (.formal (.ghosted TimingPart.hist passShort))⟩
   | .passes_recur =>
       ⟨"After each moment, the software is in wait_period again.",
        .atom (.formal (.ghosted TimingPart.hist passesRecur))⟩
-  | .waits_at_tick =>
-      ⟨cited "When a period ends, the software is in wait_period: it ended its pass before the tick."
-        "JPL D-18709, p. 118: 'The touchdown sensors shall be sampled at 100-Hz rate.' That the software ends each pass in its period comes from Clock.period_in_pass and Timing.pass_short.",
-       .atom (.formal (.ghosted TimingPart.hist waitsAtTick))⟩
 
 /-! ## The platform -/
 
@@ -935,13 +1022,14 @@ end FunctionPart
 
 namespace TimingPart
 
-/-- The keys of the timing part: the clock, the returns, and its
-statements. -/
-abbrev K : Type := Clock ⊕ Reply ⊕ Timing
+/-- The keys of the timing part: the schedule, the clock, the returns, and
+its statements. -/
+abbrev K : Type := Schedule ⊕ Clock ⊕ Reply ⊕ Timing
 
 instance : DecidableEq K := KeyEq.dec
 
-abbrev stmts : Table K (Stmt Sig (Temporal Sig)) := clockStmt ⊕ₜ replyStmt ⊕ₜ timingStmt
+abbrev stmts : Table K (Stmt Sig (Temporal Sig)) :=
+  scheduleStmt ⊕ₜ clockStmt ⊕ₜ replyStmt ⊕ₜ timingStmt
 
 /-- The context of the timing part. -/
 abbrev ctx : Context Temporal where
@@ -960,6 +1048,9 @@ def Function.stmt : Table Function (Stmt Sig (Temporal Sig)) :=
 def Tool.stmt : Table Tool (Stmt Sig (Temporal Sig)) :=
   Stmt.subst (F := Temporal) FunctionPart.diagramRefinement.hom ∘ FunctionPart.toolStmt
 
+def Schedule.stmt : Table Schedule (Stmt Sig (Temporal Sig)) :=
+  Stmt.subst (F := Temporal) TimingPart.diagramRefinement.hom ∘ TimingPart.scheduleStmt
+
 def Clock.stmt : Table Clock (Stmt Sig (Temporal Sig)) :=
   Stmt.subst (F := Temporal) TimingPart.diagramRefinement.hom ∘ TimingPart.clockStmt
 
@@ -970,7 +1061,8 @@ def Timing.stmt : Table Timing (Stmt Sig (Temporal Sig)) :=
   Stmt.subst (F := Temporal) TimingPart.diagramRefinement.hom ∘ TimingPart.timingStmt
 
 /-- The keys of the new statements. -/
-abbrev New : Type := Drivers ⊕ Engine ⊕ Clock ⊕ Reply ⊕ Function ⊕ Timing ⊕ Tool
+abbrev New : Type :=
+  Drivers ⊕ Engine ⊕ Schedule ⊕ Clock ⊕ Reply ⊕ Function ⊕ Timing ⊕ Tool
 
 /-- Lean can decide if two keys are the same. -/
 instance : DecidableEq New := KeyEq.dec
@@ -983,8 +1075,8 @@ instance : DecidableEq K := KeyEq.dec
 
 /-- The new statements. -/
 abbrev newStmts : Table New (Stmt Sig (Temporal Sig)) :=
-  Drivers.stmt ⊕ₜ Engine.stmt ⊕ₜ Clock.stmt ⊕ₜ Reply.stmt ⊕ₜ Function.stmt ⊕ₜ Timing.stmt ⊕ₜ
-    Tool.stmt
+  Drivers.stmt ⊕ₜ Engine.stmt ⊕ₜ Schedule.stmt ⊕ₜ Clock.stmt ⊕ₜ Reply.stmt ⊕ₜ Function.stmt ⊕ₜ
+    Timing.stmt ⊕ₜ Tool.stmt
 
 /-- The statements of the system level after substitution, and the new
 statements. -/
@@ -1017,8 +1109,9 @@ abbrev TimingPart.refinement : Context.Refinement TimingPart.ctx Architecture.ct
   diagram := TimingPart.diagramRefinement
   key := ⟨Sum.elim (fun k => (KeyIn.lift k : Architecture.K))
     (Sum.elim (fun k => (KeyIn.lift k : Architecture.K))
-      (fun k => (KeyIn.lift k : Architecture.K))), by decide⟩
-  stmts := fun k => by rcases k with k | k | k <;> rfl
+      (Sum.elim (fun k => (KeyIn.lift k : Architecture.K))
+        (fun k => (KeyIn.lift k : Architecture.K)))), by decide⟩
+  stmts := fun k => by rcases k with k | k | k | k <;> rfl
 
 /-! # The check for steps -/
 
@@ -1103,12 +1196,13 @@ lifted problem to the problem in its context:
 | Part | Domain knowledge | Designed behavior (`R`) | Specification | Evidence |
 |---|---|---|---|---|
 | function | none | which calls, in which order: `Function` | the same statements | VeriFast |
-| timing | `Clock`, `Reply` | `legal_caller`, `waits_at_tick`, `passes_recur` | `legal_caller`, `pass_short`, `passes_recur` | none |
+| timing | `Schedule`, `Clock`, `Reply` | `legal_caller`, `passes_recur` | the same statements | none |
 
 No statement of the function part reads `period`. No statement of the timing
 part reads `result`, `sensor` or `low`. Obligation 1 of the join is where the
 two meet: with the domain knowledge of `software`, the two designed behaviors
-give the design. -/
+give the design. `Schedule.pass_fits` is used there, with
+`Function.pass_short`. -/
 
 namespace LanderSteps
 
@@ -1118,26 +1212,28 @@ open Architecture
 def Architecture.TimingPart.timing : Problem TimingPart.ctx where
   name := "timing"
   machine := {.software}
-  W := {↑Clock.period_in_pass, ↑Clock.clock_runs, ↑Reply.drivers_return}
-  R := {↑Timing.legal_caller, ↑Timing.waits_at_tick, ↑Timing.passes_recur}
+  W := {↑Schedule.pass_fits, ↑Clock.clock_runs, ↑Reply.drivers_return}
+  R := {↑Timing.legal_caller, ↑Timing.passes_recur}
 
 /-- The specification of the timing part. No program implements it in this
 example. -/
 def Architecture.TimingPart.timing.solution : Solution TimingPart.K where
   name := "timing"
-  S := {↑Timing.legal_caller, ↑Timing.pass_short, ↑Timing.passes_recur}
+  S := {↑Timing.legal_caller, ↑Timing.passes_recur}
 
 /-- The function part of the filtering design, in its context. -/
 def Architecture.FunctionPart.reviewed : Problem FunctionPart.ctx where
   name := "reviewed_function"
   machine := {.software}
   W := ∅
-  R := {↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete}
+  R := {↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete,
+    ↑Function.pass_short}
 
 /-- Its specification: the contracts of the driver functions. -/
 def Architecture.FunctionPart.reviewed.solution : Solution FunctionPart.K where
   name := "reviewed_function"
-  S := {↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete}
+  S := {↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete,
+    ↑Function.pass_short}
 
 /-- The function part of the latching design, in its context. No development
 of this example uses it: see `latch_not_adequate`. -/
@@ -1145,7 +1241,8 @@ def Architecture.FunctionPart.latch : Problem FunctionPart.ctx where
   name := "latch_function"
   machine := {.software}
   W := ∅
-  R := {↑Function.latch_cut_needs_reading, ↑Function.latch_pass_complete}
+  R := {↑Function.latch_cut_needs_reading, ↑Function.latch_pass_complete,
+    ↑Function.pass_short}
 
 /-- The timing part at this level: the lifted problem. The rule `project`
 goes from it to `TimingPart.timing`. -/
@@ -1159,7 +1256,7 @@ abbrev timing.solution : Solution Architecture.K :=
 The rule `refineNarrow` introduces these statements. -/
 abbrev insideControl : Finset Architecture.K :=
   {↑Drivers.legal_returner, ↑Drivers.returns_sensor, ↑Drivers.returns_low,
-    ↑Drivers.returns_after_cutoff, ↑Engine.cutoff_only_on_call, ↑Clock.period_in_pass,
+    ↑Drivers.returns_after_cutoff, ↑Engine.cutoff_only_on_call, ↑Schedule.pass_fits,
     ↑Clock.clock_runs, ↑Reply.drivers_return}
 
 /-- `endToEnd` in the finer context, with the drivers, the clock and the

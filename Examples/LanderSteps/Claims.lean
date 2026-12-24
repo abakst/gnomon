@@ -85,11 +85,11 @@ theorem world_controls : cutoff ∈ worldPlayer.controls ∧ result ∈ worldPla
 /-- The software has a strategy for the function part, and for the
 specification of the timing part if each call returns. -/
 theorem soft_wins :
-    softPlayer.Realizable {t | FunctionB false t ∧ (ReplyW t → TimingS t)} :=
+    softPlayer.Realizable {t | FunctionB false t ∧ PassShort t ∧ (ReplyW t → TimingP t)} :=
   (softProgram softPlayer (Set.mem_singleton _) soft_sees).realizable (e := false)
     (by simp [Context.machinePlayer]) fun _ _ run =>
       have r := softRun_of_run soft_controls.1 soft_controls.2.1 soft_controls.2.2 run
-      ⟨r.function, r.timing⟩
+      ⟨r.function, r.short, r.timingP⟩
 
 /-- The drivers, the clock and the engines have a strategy for the statements
 about them. -/
@@ -203,15 +203,17 @@ theorem inside_realizable (i : Interpretation Sig (Trace Sig)) :
 
 /-- **Obligation 1 of the join.** The proof uses `World.slow_descent`, the
 statements about the drivers, the clock and the engines, and the two designed
-behaviors. -/
+behaviors. `Schedule.pass_fits` and `Function.pass_short` give that the
+software is in `wait_period` at each tick (`timing_design`). -/
 theorem join_adequate :
     (Problem.designed "software" parts).Adequate (B := Trace Sig) software :=
   adequate_of_holds fun m h => by
     obtain ⟨hW, hB⟩ := (holds_union _ _ _ _).mp h
     have hB' := (holds_biUnion m stmts fun j => (parts j).R).mp hB
     obtain ⟨w, d, e, c, r⟩ := (software_iff m).mp hW
-    exact (design_iff m).mpr
-      (filter_design w d e c r ((filter_iff m).mp (hB' 0)) ((timingB_iff m).mp (hB' 1)))
+    obtain ⟨f, ps⟩ := (filter_iff m).mp (hB' 0)
+    have tm : TimingS m.behavior := (timingS_iff_parts _).mpr ⟨(timingP_iff m).mp (hB' 1), ps⟩
+    exact (design_iff m).mpr (filter_design w d e c r f (timing_design c tm))
 
 /-- The specifications of the two parts, as one set. -/
 abbrev joined : Solution K := Solution.union "software" ![function.solution, timing.solution]
@@ -231,9 +233,10 @@ theorem join_consistent (i : Interpretation Sig (Trace Sig)) :
   machine := by
     show (ctx.machinePlayer software.machine).Realizable _
     rw [show software.machine = ({.software} : Finset Dom) by decide]
-    refine soft_wins.mono fun t ⟨f, tm⟩ hW => ?_
+    refine soft_wins.mono fun t ⟨f, ps, tm⟩ hW => ?_
     obtain ⟨-, -, -, -, r⟩ := (software_iff ⟨i, t⟩).mp hW
-    exact (joined_holds ⟨i, t⟩).mpr ⟨(filter_iff ⟨i, t⟩).mpr f, (timingS_iff ⟨i, t⟩).mpr (tm r)⟩
+    exact (joined_holds ⟨i, t⟩).mpr
+      ⟨(filter_iff ⟨i, t⟩).mpr ⟨f, ps⟩, (timingP_iff ⟨i, t⟩).mpr (tm r)⟩
   environment := env_receptive (by decide) i fun t u ht ⟨d, e, c, r, w⟩ => by
     obtain ⟨w₀, d₀, e₀, c₀, -⟩ := (software_iff ⟨i, t⟩).mp ht
     exact (software_iff ⟨i, u⟩).mpr ⟨w w₀, d d₀, e e₀, c c₀, r⟩
@@ -245,7 +248,7 @@ theorem function_consistent (i : Interpretation Sig (Trace Sig)) :
   machine := by
     show (ctx.machinePlayer function.machine).Realizable _
     rw [show function.machine = ({.software} : Finset Dom) by decide]
-    exact soft_wins.mono fun t ⟨f, _⟩ _ => (filter_iff ⟨i, t⟩).mpr f
+    exact soft_wins.mono fun t ⟨f, ps, _⟩ _ => (filter_iff ⟨i, t⟩).mpr ⟨f, ps⟩
   environment := env_receptive (by decide) i fun t u _ _ => by
     show Holds ⟨i, u⟩ stmts function.W
     rw [show function.W = ∅ by decide]
@@ -259,17 +262,15 @@ theorem timing_consistent (i : Interpretation Sig (Trace Sig)) :
   machine := by
     show (ctx.machinePlayer timing.machine).Realizable _
     rw [show timing.machine = ({.software} : Finset Dom) by decide]
-    exact soft_wins.mono fun t ⟨_, tm⟩ hW =>
-      (timingS_iff ⟨i, t⟩).mpr (tm ((timingW_iff ⟨i, t⟩).mp hW).2)
+    exact soft_wins.mono fun t ⟨_, _, tm⟩ hW =>
+      (timingP_iff ⟨i, t⟩).mpr (tm ((timingW_iff ⟨i, t⟩).mp hW).2)
   environment := env_receptive (by decide) i fun t u ht ⟨_, _, c, r, _⟩ =>
     (timingW_iff ⟨i, u⟩).mpr ⟨c ((timingW_iff ⟨i, t⟩).mp ht).1, r⟩
 
-/-- The timing part at this level: the clock and its specification give its
-designed behavior. -/
+/-- The timing part at this level: its specification is its designed
+behavior. -/
 theorem timing_adequate : timing.solution.Adequate (B := Trace Sig) timing :=
-  adequate_of_holds fun m h => by
-    obtain ⟨hW, hS⟩ := (holds_union _ _ _ _).mp h
-    exact (timingB_iff m).mpr (timing_design ((timingW_iff m).mp hW).1 ((timingS_iff m).mp hS))
+  adequate_of_holds fun _ h => ((holds_union _ _ _ _).mp h).2
 
 /-! ### Behaviors -/
 
@@ -311,10 +312,36 @@ theorem timing_nonVacuous : timing.NonVacuous (B := Trace Sig) := by
     | succ n => exact absurd rfl ((ticked_iff still n).mp h)
   · exact ⟨0, by simp [Hist.waiting, still_not_pending]⟩
   · exact ⟨0, by simp [Hist.busy, still_not_pending]⟩
-  · obtain ⟨k, hk⟩ := ((timingB_iff _).mp h).recur 0
+  · obtain ⟨k, hk⟩ := ((timingP_iff _).mp h).recur 0
     have hp := ((Hist.waiting_iff _).mp hk).1
     rw [still_not_pending] at hp
     exact Bool.noConfusion hp
+
+/-- In `still` the domain knowledge of the software is true, and the software
+issues no call. -/
+theorem still_spec : WorldW (system still) ∧ DriversW still ∧ EngineW still ∧ ClockW still ∧
+    ReplyW still ∧ FunctionB false still ∧ PassShort still := by
+  have nr : ∀ n, ¬Returned still n := fun n => by
+    cases n with
+    | zero => simp [Returned, histRun, Hist.returned]
+    | succ n => simp [Returned, histRun, Hist.returned, Hist.next, still]
+  have nc : ∀ n, ¬(callsRun false still n).called (still n cbit) = true := fun n h =>
+    still_no_call n (by rw [called_eq] at h; exact h)
+  refine ⟨⟨⟨⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩,
+      fun n h => ?_, fun n h => ?_⟩, fun n h => ?_, rfl⟩,
+    ⟨fun n h => absurd h (nr n), fun n h => absurd h.1 (nr n), fun n h => absurd h.1 (nr n),
+      fun n h => absurd h.1 (nr n)⟩,
+    fun n h => Bool.noConfusion (show false = true from h.2.2),
+    ⟨fun n h => ?_, fun n => ⟨0, by simp [Hist.waiting, still_not_pending]⟩⟩,
+    fun n => ⟨0, by simp [Hist.busy, still_not_pending]⟩,
+    ⟨fun n h => absurd h.1 (nc n), fun n h => absurd h.1 (nc n)⟩,
+    (passShort_iff _).mpr fun n h => absurd h (still_no_call n)⟩
+  · exact Bool.noConfusion (show true = false from h.2)
+  · exact Bool.noConfusion (show false = true from h)
+  · exact Bool.noConfusion (show false = true from h)
+  · cases n with
+    | zero => exact absurd h (by simp [histRun, Hist.ticked])
+    | succ n => exact absurd rfl ((ticked_iff still n).mp h)
 
 /-- A behavior with a call of `engine_cutoff` in the first step. -/
 def rash : Trace Sig := fun n p =>
@@ -330,7 +357,7 @@ theorem function_nonVacuous : function.NonVacuous (B := Trace Sig) := by
   · show Holds _ stmts function.W
     rw [show function.W = ∅ by decide]
     exact (holds_empty _ _).mpr trivial
-  · have := (((filter_iff ⟨noInformal, rash⟩).mp h).cutNeeds 1 ⟨by decide, rfl⟩).1
+  · have := (((filter_iff ⟨noInformal, rash⟩).mp h).1.cutNeeds 1 ⟨by decide, rfl⟩).1
     revert this
     decide
 
@@ -383,7 +410,8 @@ noncomputable def landedRun : Trace Sig :=
   softP.against serveP start
 
 theorem landedRun_spec : WorldW (system landedRun) ∧ DriversW landedRun ∧ EngineW landedRun ∧
-    ClockW landedRun ∧ ReplyW landedRun ∧ FunctionB false landedRun ∧ TimingS landedRun := by
+    ClockW landedRun ∧ ReplyW landedRun ∧ FunctionB false landedRun ∧ PassShort landedRun ∧
+    TimingP landedRun := by
   have hd : ∀ p, p ∈ softPlayer.controls → p ∉ servePlayer.controls := by
     show ∀ p : Phen, diagram.classOf ({.software} : Finset Dom) p ∈ machineControls →
       diagram.classOf ({.engine, .drivers, .clock} : Finset Dom) p ∉ machineControls
@@ -406,7 +434,7 @@ theorem landedRun_spec : WorldW (system landedRun) ∧ DriversW landedRun ∧ En
       fun n h => ?_, fun n h => ?_⟩, fun n h => ?_, rfl⟩,
     sv.drivers fun n hn => zero hn ▸ driversAt_zero _,
     sv.engine fun n hn => zero hn ▸ engineAt_zero _,
-    ⟨sv.inPass fun n hn => zero hn ▸ inPassAt_zero _, sv.runs⟩, rp, r.function, r.timing rp⟩
+    ⟨sv.inPass fun n hn => zero hn ▸ inPassAt_zero _, sv.runs⟩, rp, r.function, r.short, r.timingP rp⟩
   · have h₂ : landedRun n landed = false := h.2
     rw [on n] at h₂
     exact Bool.noConfusion h₂

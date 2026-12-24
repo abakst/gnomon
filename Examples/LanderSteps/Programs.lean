@@ -396,8 +396,8 @@ theorem SoftRun.reach (r : SoftRun t) (rp : ReplyW t) : ∀ d m,
       obtain ⟨k, hk⟩ := ih _ (by omega) (x + 1) np (le_refl _)
       exact at_ (P := fun j => (histRun t j).waiting = true) (show m ≤ x + 1 + k by omega) hk
 
-/-- A fair run satisfies the specification of the timing part, if each call
-returns. -/
+/-- A fair run satisfies the specification of the timing part and
+`Function.pass_short`, if each call returns. -/
 theorem SoftRun.timing (r : SoftRun t) (rp : ReplyW t) : TimingS t where
   legal n h := (r.issue n h).1
   short n h := by
@@ -412,6 +412,18 @@ theorem SoftRun.timing (r : SoftRun t) (rp : ReplyW t) : TimingS t where
       · obtain ⟨x, hx, -, -, -, np⟩ := r.settle rp ((Hist.busy_iff _).mpr ⟨hp, hf⟩)
         obtain ⟨k, hk⟩ := r.reach rp _ (x + 1) np (le_refl _)
         exact at_ (P := fun j => (histRun t j).waiting = true) (show n ≤ x + 1 + k by omega) hk
+
+/-- A fair run has at most one call of each driver function in a pass. -/
+theorem SoftRun.short (r : SoftRun t) : PassShort t :=
+  (passShort_iff t).mpr fun n h => by
+    obtain ⟨hp, hc, -⟩ := r.issue n h
+    rw [hc]
+    exact short_of_inv (r.inv n) hp
+
+/-- A fair run satisfies the specification of the timing part, if each call
+returns. -/
+theorem SoftRun.timingP (r : SoftRun t) (rp : ReplyW t) : TimingP t :=
+  ((timingS_iff_parts t).mp (r.timing rp)).1
 
 /-! ### The program -/
 
@@ -615,7 +627,7 @@ def EngineAt (u : Trace Sig) (n : Nat) : Prop :=
   (histRun u n).started = true ∧ cutRun u n = false ∧ u n cutoff = true →
     (histRun u n).pending = true ∧ (histRun u n).fn = Fn.engine_cutoff
 
-/-- `Clock.period_in_pass`, at one instant. -/
+/-- `Schedule.pass_fits`, at one instant. -/
 def InPassAt (u : Trace Sig) (n : Nat) : Prop :=
   Ticked u n → (histRun u n).waiting = true ∨ (histRun u n).long = true
 
@@ -681,7 +693,7 @@ theorem engine (pre : ∀ n, n ≤ k → EngineAt u n) : EngineW u := fun n => b
   · obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
     exact sv.engineAt (by omega)
 
-/-- `Clock.period_in_pass`, if it is true to the instant `k`. -/
+/-- `Schedule.pass_fits`, if it is true to the instant `k`. -/
 theorem inPass (pre : ∀ n, n ≤ k → InPassAt u n) : ∀ n, InPassAt u n := fun n => by
   by_cases h : n ≤ k
   · exact pre n h

@@ -25,7 +25,8 @@ the software problem.
 2. `join`: the software problem has two parts for the same machine.
    - The function part: which calls, in which order. Its statements read
      `call` and `result`. They do not read `period`.
-   - The timing part: the software is in `wait_period` when a period ends.
+   - The timing part: the software issues one call at a time, and it is in
+     `wait_period` again and again. Its statements read `period`.
 3. `project`, one time for each part: from the part at the architecture
    level to the same problem in the context of the part.
 4. Two open problems, one for each part, each in its context.
@@ -59,7 +60,8 @@ Theorems about the model:
 | theorem | says |
 |---|---|
 | `Architecture.latch_not_adequate` | with the reviewed `W`, the latching design shuts the engines down above the surface. The timing part does not help. |
-| `Architecture.filter_needs_timing` | the function part of the filtering design alone is not adequate: a late pass has the two reads in different periods. |
+| `Architecture.filter_needs_pass_short` | without `Function.pass_short` the filtering design is not adequate: a pass with two calls of `read_sensor` has its reads in different periods. |
+| `Architecture.filter_needs_timing` | the function part of the filtering design alone is not adequate: a software that issues no call satisfies it. |
 | `Architecture.stutterFree` | each new statement passes the check for steps. |
 | `function_has_no_period` | the context of the function part has no `period`. |
 | `timing_reads_no_result` | the context of the timing part has no `result`, no `sensor` and no `low`. |
@@ -211,17 +213,17 @@ theorem platform_models (b : Trace Architecture.Sig) :
 abbrev FunctionTrust : Type := ToolResult FunctionPart.ctx Cert
 
 /-- The certificate of VeriFast for `filter.c`. The function part is in the
-contracts of the calls: the tool proved the precondition of `engine_cutoff`
-and of `wait_period` at each call. A person wrote this value, as the reading
+contracts of the calls: the tool proved the precondition of each driver
+function at each call. A person wrote this value, as the reading
 of the result of the tool. No reading says what a driver function returns:
 that is a statement about the drivers (`Drivers.returns_sensor`,
 `Drivers.returns_low`), not a platform statement. -/
 def vf : Cert FunctionPart.K where
   entry_proved := [⟨"flight_software", [], []⟩]
   extern_assumed := [
-    ⟨"below_40m", [], []⟩,
-    ⟨"engine_cutoff", [Function.filter_cut_needs_reading], []⟩,
-    ⟨"read_sensor", [], []⟩,
+    ⟨"below_40m", [Function.pass_short], []⟩,
+    ⟨"engine_cutoff", [Function.filter_cut_needs_reading, Function.pass_short], []⟩,
+    ⟨"read_sensor", [Function.pass_short], []⟩,
     ⟨"wait_period", [Function.filter_pass_complete], []⟩]
   other := []
   context := [Tool.harness, Tool.c_semantics]
@@ -250,16 +252,16 @@ theorem good_below :
     Holds (models landedRun Architecture.ctx) Architecture.stmts software.W ∧
       Models.satisfies (models landedRun FunctionPart.ctx) implementation.result ∧
       Holds (models landedRun TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S := by
-  obtain ⟨w, d, e, c, r, f, tm⟩ := landedRun_spec
+  obtain ⟨w, d, e, c, r, f, ps, tm⟩ := landedRun_spec
   refine ⟨?_, fun _ _ => ?_, ?_⟩
   · rw [models_architecture]
     exact (software_iff _).mpr ⟨w, d, e, c, r⟩
   · have proved : Certificate.proved vf = FunctionPart.reviewed.solution.S := by decide
     change Holds _ FunctionPart.stmts (Certificate.proved vf)
     rw [proved, models_function]
-    exact (function_lifted ⟨noInformal, landedRun⟩ _).mp ((filter_iff _).mpr f)
+    exact (function_lifted ⟨noInformal, landedRun⟩ _).mp ((filter_iff _).mpr ⟨f, ps⟩)
   · rw [models_timing]
-    exact (timing_lifted ⟨noInformal, landedRun⟩ _).mp ((timingS_iff _).mpr tm)
+    exact (timing_lifted ⟨noInformal, landedRun⟩ _).mp ((timingP_iff _).mpr tm)
 
 /-- The same model satisfies the domain knowledge of the system level. -/
 theorem good_known : Holds (models landedRun ctx) stmts endToEnd.W := by

@@ -15,9 +15,9 @@ open Architecture
 def latch : Cert FunctionPart.K where
   entry_proved := [⟨"flight_software", [], []⟩]
   extern_assumed := [
-    ⟨"below_40m", [], []⟩,
-    ⟨"engine_cutoff", [Function.latch_cut_needs_reading], []⟩,
-    ⟨"read_sensor", [], []⟩,
+    ⟨"below_40m", [Function.pass_short], []⟩,
+    ⟨"engine_cutoff", [Function.latch_cut_needs_reading, Function.pass_short], []⟩,
+    ⟨"read_sensor", [Function.pass_short], []⟩,
     ⟨"wait_period", [Function.latch_pass_complete], []⟩]
   other := []
   context := [Tool.harness, Tool.c_semantics]
@@ -27,9 +27,9 @@ def latch : Cert FunctionPart.K where
 def filter : Cert FunctionPart.K where
   entry_proved := [⟨"flight_software", [], []⟩]
   extern_assumed := [
-    ⟨"below_40m", [], []⟩,
-    ⟨"engine_cutoff", [Function.filter_cut_needs_reading], []⟩,
-    ⟨"read_sensor", [], []⟩,
+    ⟨"below_40m", [Function.pass_short], []⟩,
+    ⟨"engine_cutoff", [Function.filter_cut_needs_reading, Function.pass_short], []⟩,
+    ⟨"read_sensor", [Function.pass_short], []⟩,
     ⟨"wait_period", [Function.filter_pass_complete], []⟩]
   other := []
   context := [Tool.harness, Tool.c_semantics]

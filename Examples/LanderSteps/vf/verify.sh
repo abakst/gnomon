@@ -1,9 +1,10 @@
 #!/bin/sh
-# Generate the headers, run VeriFast 26.10 on the five programs, generate the
+# Generate the headers, run VeriFast 26.10 on the six programs, generate the
 # certificates, and test the printed ghost. Set VERIFAST to the binary.
 #
-# Expected: latch.c and filter.c accepted. latch_wrong.c, filter_wrong.c and
-# filter_wrong_start.c (a wrong first ghost) rejected.
+# Expected: latch.c and filter.c accepted. latch_wrong.c, filter_wrong.c,
+# filter_wrong_start.c (a wrong first ghost) and filter_wrong_twice.c (two
+# reads in one pass) rejected.
 #
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -36,7 +37,7 @@ for f in latch filter; do
   fi
   mv -f $f.vfmanifest "$out/" 2>/dev/null || true
 done
-for f in latch_wrong filter_wrong filter_wrong_start; do
+for f in latch_wrong filter_wrong filter_wrong_start filter_wrong_twice; do
   if "$VERIFAST" -target Linux64 -prover z3v4.5 -c $f.c > "$out/$f.txt" 2>&1; then
     echo "$f.c: ACCEPTED (expected: rejected)"
   else
@@ -45,7 +46,7 @@ for f in latch_wrong filter_wrong filter_wrong_start; do
   fi
 done
 echo "$accepted accepted, $rejected rejected"
-[ $accepted -eq 2 ] && [ $rejected -eq 3 ]
+[ $accepted -eq 2 ] && [ $rejected -eq 4 ]
 
 echo "== certificates"
 gen certificate "$out/latch.vfmanifest" "$out/latch.json" \

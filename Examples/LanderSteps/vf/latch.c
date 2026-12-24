@@ -6,12 +6,12 @@
 #include "gen_latch.h"
 
 void flight_software(void) //@ : entry
-    //@ requires st(false, false, true, true, false);
+    //@ requires st(false, false, true, true, false) &*& pass(false, false, false);
     //@ ensures false;
 {
     bool indicator = false;
     for (;;)
-        //@ invariant st(indicator, ?l, true, true, ?c) &*& (!(indicator && l) || c);
+        //@ invariant st(indicator, ?l, true, true, ?c) &*& pass(_, _, _) &*& (!(indicator && l) || c);
     {
         wait_period();
         if (read_sensor()) {
