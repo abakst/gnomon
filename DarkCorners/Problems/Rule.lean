@@ -92,13 +92,15 @@ inductive Link (B : Signature → Type) [∀ S, Behavior S (B S)] (Γ : Context 
   | same
   /-- The subproblem is in the context `Γ'`. The link says when two
   interpretations agree, when two behaviors agree, and which domains of `Γ'`
-  a machine of `Γ` is. `phenomenon` says which phenomenon of `Γ'` a phenomenon
-  of `Γ` is: a report shows it, and no proof uses it. -/
+  a machine of `Γ` is. `phenomenon p q` says that the phenomenon `p` of `Γ`
+  is the phenomenon `q` of `Γ'`: a report shows it, and no proof uses it. A
+  phenomenon of `Γ` can have no phenomenon in `Γ'` (the link forgets it), and
+  a phenomenon of `Γ'` can have none in `Γ` (it is new). -/
   | to (Γ' : Context F)
       (interp : Γ.Interp B → Γ'.Interp B → Prop)
       (behavior : B Γ.signature → B Γ'.signature → Prop)
       (machine : Finset Γ.diagram.Dom → Finset Γ'.diagram.Dom)
-      (phenomenon : Γ.signature.Phenomenon → Γ'.signature.Phenomenon)
+      (phenomenon : Γ.signature.Phenomenon → Γ'.signature.Phenomenon → Bool)
 
 namespace Link
 

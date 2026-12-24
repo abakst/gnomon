@@ -260,6 +260,206 @@ abbrev diagramRefinement : ContextDiagram.Refinement Lander.diagram diagram wher
 def stmt (φ : Ltl Sig) (text : String) : Stmt Sig (Temporal Sig) :=
   ⟨text, .atom (.formal (.ofLtl φ))⟩
 
+/-! # A context for each part of the software problem
+
+The software problem has two parts (rule `join`). Each part has its own
+context, with only what the part is about. The domains are the same. A
+domain has fewer phenomena, or none.
+
+| Context | Phenomena | It forgets |
+|---|---|---|
+| `FunctionPart` | `sensor`, `low`, `call` | `landed`, `deploying`, `cutoff`, `tick` |
+| `TimingPart` | `tick`, `call` | `landed`, `deploying`, `sensor`, `low`, `cutoff` |
+
+The statements of a part are written in its context. The table of this level
+has them after substitution, as it has the statements of the system level.
+So a statement of the function part cannot read `tick`: its context has no
+name for it. The timing part keeps `call` whole: `Timing.in_period` names the
+calls of a pass. -/
+
+namespace FunctionPart
+
+inductive LegsPhen where
+  | sensor
+  deriving DecidableEq, Repr
+
+instance : Fintype LegsPhen := ⟨{.sensor}, by intro p; cases p; decide⟩
+
+/-- The phenomena of each domain in the context of the function part. -/
+abbrev PhenOf : Dom → Type
+  | .body => Empty
+  | .legs => LegsPhen
+  | .radar => RadarPhen
+  | .engine => Empty
+  | .drivers => Empty
+  | .clock => Empty
+  | .software => SoftwarePhen
+
+instance : (d : Dom) → Fintype (PhenOf d)
+  | .body => inferInstanceAs (Fintype Empty)
+  | .legs => inferInstanceAs (Fintype LegsPhen)
+  | .radar => inferInstanceAs (Fintype RadarPhen)
+  | .engine => inferInstanceAs (Fintype Empty)
+  | .drivers => inferInstanceAs (Fintype Empty)
+  | .clock => inferInstanceAs (Fintype Empty)
+  | .software => inferInstanceAs (Fintype SoftwarePhen)
+
+instance : (d : Dom) → DecidableEq (PhenOf d)
+  | .body => inferInstanceAs (DecidableEq Empty)
+  | .legs => inferInstanceAs (DecidableEq LegsPhen)
+  | .radar => inferInstanceAs (DecidableEq RadarPhen)
+  | .engine => inferInstanceAs (DecidableEq Empty)
+  | .drivers => inferInstanceAs (DecidableEq Empty)
+  | .clock => inferInstanceAs (DecidableEq Empty)
+  | .software => inferInstanceAs (DecidableEq SoftwarePhen)
+
+abbrev Val : (d : Dom) → PhenOf d → Type
+  | .software, .call => Call
+  | .legs, _ => Bool
+  | .radar, _ => Bool
+
+instance : (d : Dom) → (p : PhenOf d) → Nonempty (Val d p)
+  | .software, .call => ⟨.none⟩
+  | .legs, _ => ⟨false⟩
+  | .radar, _ => ⟨false⟩
+
+def phenName : (d : Dom) → PhenOf d → String
+  | .legs, .sensor => Architecture.phenName .legs .sensor
+  | .radar, p => Architecture.phenName .radar p
+  | .software, p => Architecture.phenName .software p
+
+def phenDesignation : (d : Dom) → PhenOf d → Designation
+  | .legs, .sensor => Architecture.phenDesignation .legs .sensor
+  | .radar, p => Architecture.phenDesignation .radar p
+  | .software, p => Architecture.phenDesignation .software p
+
+/-- The context diagram of the function part: the diagram of this level
+without the phenomena that the part forgets. -/
+abbrev diagram : ContextDiagram where
+  Dom := Dom
+  domain := fun d =>
+    { Phenomenon := PhenOf d
+      phenomenonName := phenName d
+      denotation := Val d
+      designation := phenDesignation d }
+  interfaces := [
+    { domains := {.legs, .drivers, .software}, phenomena := {⟨.legs, .sensor⟩} },
+    { domains := {.radar, .drivers, .software}, phenomena := {⟨.radar, .low⟩} },
+    { domains := {.software, .drivers}, phenomena := {⟨.software, .call⟩} }]
+
+abbrev Sig : Signature := diagram.signature
+
+abbrev Phen : Type := Sig.Phenomenon
+
+@[match_pattern] abbrev sensor : Phen := ⟨.legs, .sensor⟩
+@[match_pattern] abbrev low : Phen := ⟨.radar, .low⟩
+@[match_pattern] abbrev call : Phen := ⟨.software, .call⟩
+
+/-- The diagram of this level has each phenomenon of the function part, with
+the same domains around it. -/
+abbrev diagramRefinement : ContextDiagram.Refinement diagram Architecture.diagram where
+  parent := id
+  hom :=
+    { map := fun
+        | ⟨.legs, .sensor⟩ => Architecture.sensor
+        | ⟨.radar, p⟩ => ⟨.radar, p⟩
+        | ⟨.software, p⟩ => ⟨.software, p⟩
+      denotation := by rintro ⟨_ | _, _ | _⟩ <;> rfl }
+  phenomenon_inj := by decide
+  owner := by decide
+  shared := by decide
+
+/-- A statement that is a formula with no ghost. -/
+def stmt (φ : Ltl Sig) (text : String) : Stmt Sig (Temporal Sig) :=
+  ⟨text, .atom (.formal (.ofLtl φ))⟩
+
+end FunctionPart
+
+namespace TimingPart
+
+/-- The phenomena of each domain in the context of the timing part. -/
+abbrev PhenOf : Dom → Type
+  | .body => Empty
+  | .legs => Empty
+  | .radar => Empty
+  | .engine => Empty
+  | .drivers => Empty
+  | .clock => ClockPhen
+  | .software => SoftwarePhen
+
+instance : (d : Dom) → Fintype (PhenOf d)
+  | .body => inferInstanceAs (Fintype Empty)
+  | .legs => inferInstanceAs (Fintype Empty)
+  | .radar => inferInstanceAs (Fintype Empty)
+  | .engine => inferInstanceAs (Fintype Empty)
+  | .drivers => inferInstanceAs (Fintype Empty)
+  | .clock => inferInstanceAs (Fintype ClockPhen)
+  | .software => inferInstanceAs (Fintype SoftwarePhen)
+
+instance : (d : Dom) → DecidableEq (PhenOf d)
+  | .body => inferInstanceAs (DecidableEq Empty)
+  | .legs => inferInstanceAs (DecidableEq Empty)
+  | .radar => inferInstanceAs (DecidableEq Empty)
+  | .engine => inferInstanceAs (DecidableEq Empty)
+  | .drivers => inferInstanceAs (DecidableEq Empty)
+  | .clock => inferInstanceAs (DecidableEq ClockPhen)
+  | .software => inferInstanceAs (DecidableEq SoftwarePhen)
+
+abbrev Val : (d : Dom) → PhenOf d → Type
+  | .software, .call => Call
+  | .clock, _ => Bool
+
+instance : (d : Dom) → (p : PhenOf d) → Nonempty (Val d p)
+  | .software, .call => ⟨.none⟩
+  | .clock, _ => ⟨false⟩
+
+def phenName : (d : Dom) → PhenOf d → String
+  | .clock, p => Architecture.phenName .clock p
+  | .software, p => Architecture.phenName .software p
+
+def phenDesignation : (d : Dom) → PhenOf d → Designation
+  | .clock, p => Architecture.phenDesignation .clock p
+  | .software, p => Architecture.phenDesignation .software p
+
+/-- The context diagram of the timing part: the diagram of this level
+without the phenomena that the part forgets. -/
+abbrev diagram : ContextDiagram where
+  Dom := Dom
+  domain := fun d =>
+    { Phenomenon := PhenOf d
+      phenomenonName := phenName d
+      denotation := Val d
+      designation := phenDesignation d }
+  interfaces := [
+    { domains := {.software, .drivers}, phenomena := {⟨.software, .call⟩} },
+    { domains := {.clock, .software}, phenomena := {⟨.clock, .tick⟩} }]
+
+abbrev Sig : Signature := diagram.signature
+
+abbrev Phen : Type := Sig.Phenomenon
+
+@[match_pattern] abbrev tick : Phen := ⟨.clock, .tick⟩
+@[match_pattern] abbrev call : Phen := ⟨.software, .call⟩
+
+/-- The diagram of this level has each phenomenon of the timing part, with
+the same domains around it. -/
+abbrev diagramRefinement : ContextDiagram.Refinement diagram Architecture.diagram where
+  parent := id
+  hom :=
+    { map := fun
+        | ⟨.clock, p⟩ => ⟨.clock, p⟩
+        | ⟨.software, p⟩ => ⟨.software, p⟩
+      denotation := by rintro ⟨_ | _, _ | _⟩ <;> rfl }
+  phenomenon_inj := by decide
+  owner := by decide
+  shared := by decide
+
+/-- A statement that is a formula with no ghost. -/
+def stmt (φ : Ltl Sig) (text : String) : Stmt Sig (Temporal Sig) :=
+  ⟨text, .atom (.formal (.ofLtl φ))⟩
+
+end TimingPart
+
 /-! ## The engines -/
 
 /-- From a call of `engine_cutoff`, the engines are shut down. -/
@@ -296,16 +496,16 @@ def Engine.stmt : Table Engine (Stmt Sig (Temporal Sig))
 /-! ## The clock -/
 
 /-- The clock does not stop. -/
-def ticksRecur : Ltl Sig :=
-  .always (.eventually (.action (atom% fun s => s tick = true)))
+def ticksRecur : Ltl TimingPart.Sig :=
+  .always (.eventually (.action (atom% fun s => s TimingPart.tick = true)))
 
 /-- After a tick, three moments have no tick: a period has room for the
 calls of one pass. -/
-def room : Ltl Sig :=
-  .always (.implies (.action (atom% fun s => s tick = true))
-    (.next (.and (.action (atom% fun s => s tick = false))
-      (.next (.and (.action (atom% fun s => s tick = false))
-        (.next (.action (atom% fun s => s tick = false))))))))
+def room : Ltl TimingPart.Sig :=
+  .always (.implies (.action (atom% fun s => s TimingPart.tick = true))
+    (.next (.and (.action (atom% fun s => s TimingPart.tick = false))
+      (.next (.and (.action (atom% fun s => s TimingPart.tick = false))
+        (.next (.action (atom% fun s => s TimingPart.tick = false))))))))
 
 /-- The clock of the control cycle. A person who knows the flight computer
 reviews these statements. -/
@@ -317,13 +517,19 @@ inductive Clock where
 instance : KeyName Clock := .ofRepr
 instance : Fintype Clock := ⟨{.ticks_recur, .room}, by intro k; cases k <;> decide⟩
 
-def Clock.stmt : Table Clock (Stmt Sig (Temporal Sig))
-  | .ticks_recur => Architecture.stmt Architecture.ticksRecur
+/-- The statements about the clock, in the context of the timing part. -/
+def TimingPart.clockStmt : Table Clock (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
+  | .ticks_recur => TimingPart.stmt Architecture.ticksRecur
       (cited "After each moment there is a tick."
         "JPL D-18709, p. 118: 'The touchdown sensors shall be sampled at 100-Hz rate.' The statement says only that the cycle does not stop.")
-  | .room => Architecture.stmt Architecture.room
+  | .room => TimingPart.stmt Architecture.room
       (cited "After a tick, the next three moments have no tick: a period has room for the three calls of one pass."
         "Not from the report: an assumption of the example. It is the speed of the processor against the period of 10 ms. A timing analysis of the binary supports it. It is the one statement that counts moments.")
+
+/-- The statements about the clock at this level: those of the timing part,
+after substitution. -/
+def Clock.stmt : Table Clock (Stmt Sig (Temporal Sig)) :=
+  Stmt.subst (F := Temporal) TimingPart.diagramRefinement.hom ∘ TimingPart.clockStmt
 
 /-! ## The lander against the clock -/
 
@@ -397,23 +603,25 @@ theorem St.next_none (keep : Bool) (g : St) (sensor low : Bool) :
     St.next keep g .none sensor low = g := rfl
 
 /-- The ghost of the latching design. -/
-def latchStep : GStep Sig St :=
-  gstep% (init := {}) fun g s _ => St.next true g (s call) (s sensor) (s low)
+def latchStep : GStep FunctionPart.Sig St :=
+  gstep% (init := {}) fun g s _ =>
+    St.next true g (s FunctionPart.call) (s FunctionPart.sensor) (s FunctionPart.low)
 
 /-- The ghost of the filtering design. -/
-def filterStep : GStep Sig St :=
-  gstep% (init := {}) fun g s _ => St.next false g (s call) (s sensor) (s low)
+def filterStep : GStep FunctionPart.Sig St :=
+  gstep% (init := {}) fun g s _ =>
+    St.next false g (s FunctionPart.call) (s FunctionPart.sensor) (s FunctionPart.low)
 
 /-- A call of `engine_cutoff` needs `seen` and `low`. -/
-def prohibition : Ltl Sig St :=
+def prohibition : Ltl FunctionPart.Sig St :=
   .always (.action (atom% fun g s =>
-    s call = Call.engine_cutoff → g.seen = true ∧ g.low = true))
+    s FunctionPart.call = Call.engine_cutoff → g.seen = true ∧ g.low = true))
 
 /-- A call of `wait_period` needs a complete pass: the two reads, and the
 command if `seen` and `low` are true. -/
-def passComplete : Ltl Sig St :=
+def passComplete : Ltl FunctionPart.Sig St :=
   .always (.action (atom% fun g s =>
-    s call = Call.wait_period →
+    s FunctionPart.call = Call.wait_period →
       g.readSensor = true ∧ g.readRadar = true ∧ (g.seen = true ∧ g.low = true → g.cut = true)))
 
 /-- The statements of the function part, for each design. A person compares
@@ -430,7 +638,9 @@ instance : Fintype Function :=
   ⟨{.latch_cut_needs_reading, .latch_pass_complete, .filter_cut_needs_reading,
     .filter_pass_complete}, by intro k; cases k <;> decide⟩
 
-def Function.stmt : Table Function (Stmt Sig (Temporal Sig))
+/-- The statements of the function part, in its context. -/
+def FunctionPart.functionStmt :
+    Table Function (Stmt FunctionPart.Sig (Temporal FunctionPart.Sig))
   | .latch_cut_needs_reading =>
       ⟨cited "The software calls engine_cutoff only if a call of read_sensor returned true before, in this pass or in an earlier one, and the last call of below_40m returned true."
         "JPL D-18709, p. 117: 'the flight software does not reset the Indicator State to False: instead, the indicator remains as True', and the command needs 'Event Enabled'.",
@@ -448,58 +658,78 @@ def Function.stmt : Table Function (Stmt Sig (Temporal Sig))
         "JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.'",
        .atom (.formal (.ghosted filterStep passComplete))⟩
 
+/-- The statements of the function part at this level: after substitution. -/
+def Function.stmt : Table Function (Stmt Sig (Temporal Sig)) :=
+  Stmt.subst (F := Temporal) FunctionPart.diagramRefinement.hom ∘ FunctionPart.functionStmt
+
 /-! # The timing part -/
 
 /-- At each tick, the software calls `wait_period`: it has ended its pass. -/
-def waitsAtTick : Ltl Sig :=
-  .always (.action (atom% fun s => s tick = true → s call = Call.wait_period))
+def waitsAtTick : Ltl TimingPart.Sig :=
+  .always (.action (atom% fun s =>
+    s TimingPart.tick = true → s TimingPart.call = Call.wait_period))
 
 /-- From a call of a pass to the next call of `wait_period`, there is no
 tick. -/
-def inPeriod : Ltl Sig :=
+def inPeriod : Ltl TimingPart.Sig :=
   .always (.implies
-    (.action (atom% fun s => s call = Call.read_sensor ∨ s call = Call.below_40m ∨
-      s call = Call.engine_cutoff))
-    (.weakUntil (.action (atom% fun s => s tick = false))
-      (.action (atom% fun s => s call = Call.wait_period))))
+    (.action (atom% fun s => s TimingPart.call = Call.read_sensor ∨
+      s TimingPart.call = Call.below_40m ∨ s TimingPart.call = Call.engine_cutoff))
+    (.weakUntil (.action (atom% fun s => s TimingPart.tick = false))
+      (.action (atom% fun s => s TimingPart.call = Call.wait_period))))
 
 /-- The software calls `wait_period` again and again. -/
-def passesRecur : Ltl Sig :=
-  .always (.eventually (.action (atom% fun s => s call = Call.wait_period)))
+def passesRecur : Ltl TimingPart.Sig :=
+  .always (.eventually (.action (atom% fun s => s TimingPart.call = Call.wait_period)))
+
+/-- The statements of the timing part. `waits_at_tick` is the specification.
+`in_period` and `passes_recur` are the designed behavior. -/
+inductive Timing where
+  | waits_at_tick
+  | in_period
+  | passes_recur
+  deriving DecidableEq, Repr
+
+instance : KeyName Timing := .ofRepr
+instance : Fintype Timing :=
+  ⟨{.waits_at_tick, .in_period, .passes_recur}, by intro k; cases k <;> decide⟩
+
+/-- The statements of the timing part, in its context. -/
+def TimingPart.timingStmt : Table Timing (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
+  | .waits_at_tick => TimingPart.stmt waitsAtTick
+      (cited "In each moment with a tick, the software calls wait_period: it ended its pass before the tick."
+        "JPL D-18709, p. 118: 'The touchdown sensors shall be sampled at 100-Hz rate.' That the software ends each pass in its period is an assumption of the example. A bound from a timing analysis of the binary, less than the period, supports it. No tool of this example gives it.")
+  | .in_period => TimingPart.stmt inPeriod
+      "From each call of read_sensor, below_40m or engine_cutoff to the next call of wait_period, there is no tick: each pass is inside one period."
+  | .passes_recur => TimingPart.stmt passesRecur
+      "After each moment, the software calls wait_period again."
+
+/-- The statements of the timing part at this level: after substitution. -/
+def Timing.stmt : Table Timing (Stmt Sig (Temporal Sig)) :=
+  Stmt.subst (F := Temporal) TimingPart.diagramRefinement.hom ∘ TimingPart.timingStmt
+
+/-! ## A statement that the timing part cannot have -/
 
 /-- A report of the sensor stays to the next tick. It is about the world,
-not about the software: see `Timing.world_waits`. -/
+not about the software: see `Wrong.world_waits`. -/
 def worldWaits : Ltl Sig :=
   .always (.implies (.action (atom% fun s => s sensor = true))
     (.weakUntil (.action (atom% fun s => s sensor = true))
       (.action (atom% fun s => s tick = true))))
 
-/-- The statements of the timing part. `waits_at_tick` is the specification.
-`in_period` and `passes_recur` are the designed behavior.
-
-`world_waits` is a test. It is a wrong way to write the timing part: it says
-that the world waits for the software. It is in the scope of a
-specification, but the software cannot satisfy it
-(`world_waits_not_consistent`). No problem uses it. -/
-inductive Timing where
-  | waits_at_tick
-  | in_period
-  | passes_recur
+/-- A wrong way to write the timing part: "the world waits for the software".
+At this level the statement is in the scope of a specification, and the
+software cannot satisfy it (`world_waits_not_consistent`). The context of the
+timing part has no `sensor`, so the statement has no form there. No problem
+uses it. -/
+inductive Wrong where
   | world_waits
   deriving DecidableEq, Repr
 
-instance : KeyName Timing := .ofRepr
-instance : Fintype Timing :=
-  ⟨{.waits_at_tick, .in_period, .passes_recur, .world_waits}, by intro k; cases k <;> decide⟩
+instance : KeyName Wrong := .ofRepr
+instance : Fintype Wrong := ⟨{.world_waits}, by intro k; cases k; decide⟩
 
-def Timing.stmt : Table Timing (Stmt Sig (Temporal Sig))
-  | .waits_at_tick => Architecture.stmt waitsAtTick
-      (cited "In each moment with a tick, the software calls wait_period: it ended its pass before the tick."
-        "JPL D-18709, p. 118: 'The touchdown sensors shall be sampled at 100-Hz rate.' That the software ends each pass in its period is an assumption of the example. A bound from a timing analysis of the binary, less than the period, supports it. No tool of this example gives it.")
-  | .in_period => Architecture.stmt inPeriod
-      "From each call of read_sensor, below_40m or engine_cutoff to the next call of wait_period, there is no tick: each pass is inside one period."
-  | .passes_recur => Architecture.stmt passesRecur
-      "After each moment, the software calls wait_period again."
+def Wrong.stmt : Table Wrong (Stmt Sig (Temporal Sig))
   | .world_waits => Architecture.stmt worldWaits
       "From a moment in which the touchdown sensor reports contact, it reports contact at each moment before the next tick. (A test: not a specification of the software.)"
 
@@ -520,24 +750,29 @@ inductive Tool where
 instance : KeyName Tool := .ofRepr
 instance : Fintype Tool := ⟨{.harness, .drivers, .c_semantics}, by intro k; cases k <;> decide⟩
 
-def Tool.stmt : Table Tool (Stmt Sig (Temporal Sig))
+/-- The platform statements, in the context of the function part. -/
+def FunctionPart.toolStmt : Table Tool (Stmt FunctionPart.Sig (Temporal FunctionPart.Sig))
   | .harness =>
     ⟨(cited "Each call of a driver function by the program is one moment with that value of call, in the order of the program, and each other moment has no call. At each call, the ghost predicate st of the generated header has the value of the ghost of the function part."
       "Not from the report: it describes the generated header of this example."),
-     .atom (.informal ⟨"harness", ⟨"the generated header gen.h"⟩, {call}⟩)⟩
+     .atom (.informal ⟨"harness", ⟨"the generated header gen.h"⟩, {FunctionPart.call}⟩)⟩
   | .drivers =>
     ⟨(cited "A call of read_sensor() returns the value of sensor in the moment of the call, and a call of below_40m() returns the value of low in the moment of the call."
       "Not from the report: it describes the two driver functions. The report says that the software reads the sensors from the input/output card (p. 116)."),
-     .atom (.informal ⟨"drivers", ⟨"read_sensor and below_40m in gen.h"⟩, {call, sensor, low}⟩)⟩
+     .atom (.informal ⟨"drivers", ⟨"read_sensor and below_40m in gen.h"⟩, {FunctionPart.call, FunctionPart.sensor, FunctionPart.low}⟩)⟩
   | .c_semantics =>
     ⟨(cited "The platform runs C as VeriFast models it."
       "Not from the report: it is the trust in VeriFast."),
-     .atom (.informal ⟨"c_semantics", ⟨"VeriFast 26.10, symbolic execution of C"⟩, {call}⟩)⟩
+     .atom (.informal ⟨"c_semantics", ⟨"VeriFast 26.10, symbolic execution of C"⟩, {FunctionPart.call}⟩)⟩
+
+/-- The platform statements at this level: after substitution. -/
+def Tool.stmt : Table Tool (Stmt Sig (Temporal Sig)) :=
+  Stmt.subst (F := Temporal) FunctionPart.diagramRefinement.hom ∘ FunctionPart.toolStmt
 
 /-! # The table of the architecture level -/
 
 /-- The keys of the new statements. -/
-abbrev New : Type := Engine ⊕ Clock ⊕ World ⊕ Function ⊕ Timing ⊕ Tool
+abbrev New : Type := Engine ⊕ Clock ⊕ World ⊕ Function ⊕ Timing ⊕ Tool ⊕ Wrong
 
 /-- Lean can decide if two keys are the same. -/
 instance : DecidableEq New := KeyEq.dec
@@ -550,7 +785,8 @@ instance : DecidableEq K := KeyEq.dec
 
 /-- The new statements. -/
 abbrev newStmts : Table New (Stmt Sig (Temporal Sig)) :=
-  Engine.stmt ⊕ₜ Clock.stmt ⊕ₜ World.stmt ⊕ₜ Function.stmt ⊕ₜ Timing.stmt ⊕ₜ Tool.stmt
+  Engine.stmt ⊕ₜ Clock.stmt ⊕ₜ World.stmt ⊕ₜ Function.stmt ⊕ₜ Timing.stmt ⊕ₜ Tool.stmt ⊕ₜ
+    Wrong.stmt
 
 /-- The statements of the system level after substitution, and the new
 statements. -/
@@ -568,6 +804,59 @@ abbrev ctx : Context Temporal where
 is in the table, after substitution. -/
 abbrev refinement : Context.Refinement LanderCalls.ctx ctx where
   diagram := diagramRefinement
+
+/-! # The contexts of the parts -/
+
+namespace FunctionPart
+
+/-- The keys of the function part: its statements, and the platform of its
+program. -/
+abbrev K : Type := Function ⊕ Tool
+
+instance : DecidableEq K := KeyEq.dec
+
+abbrev stmts : Table K (Stmt Sig (Temporal Sig)) := functionStmt ⊕ₜ toolStmt
+
+/-- The context of the function part. -/
+abbrev ctx : Context Temporal where
+  diagram := diagram
+  K := K
+  stmts := stmts
+
+/-- This level has each phenomenon and each statement of the function
+part. -/
+abbrev refinement : Context.Refinement ctx Architecture.ctx where
+  diagram := diagramRefinement
+  key := ⟨Sum.elim (fun k => (KeyIn.lift k : Architecture.K))
+    (fun k => (KeyIn.lift k : Architecture.K)), by decide⟩
+  stmts := fun k => by rcases k with k | k <;> rfl
+
+end FunctionPart
+
+namespace TimingPart
+
+/-- The keys of the timing part: the clock, and its statements. -/
+abbrev K : Type := Clock ⊕ Timing
+
+instance : DecidableEq K := KeyEq.dec
+
+abbrev stmts : Table K (Stmt Sig (Temporal Sig)) := clockStmt ⊕ₜ timingStmt
+
+/-- The context of the timing part. -/
+abbrev ctx : Context Temporal where
+  diagram := diagram
+  K := K
+  stmts := stmts
+
+/-- This level has each phenomenon and each statement of the timing
+part. -/
+abbrev refinement : Context.Refinement ctx Architecture.ctx where
+  diagram := diagramRefinement
+  key := ⟨Sum.elim (fun k => (KeyIn.lift k : Architecture.K))
+    (fun k => (KeyIn.lift k : Architecture.K)), by decide⟩
+  stmts := fun k => by rcases k with k | k <;> rfl
+
+end TimingPart
 
 /-! # The check for moments -/
 
@@ -650,7 +939,10 @@ end LanderCalls.Architecture
 The rule `refineNarrow` goes from the problem of the system level to the
 problem of the software (`software`). Its requirement is the design.
 
-The rule `join` splits `software` into two parts for the same machine:
+The rule `join` splits `software` into two parts for the same machine. Each
+part is a problem in its own context (`FunctionPart`, `TimingPart`). At this
+level the part is the lifted problem, and the rule `project` goes from the
+lifted problem to the problem in its context:
 
 | Part | Domain knowledge | Designed behavior (`R`) | Specification | Evidence |
 |---|---|---|---|---|
@@ -666,18 +958,51 @@ namespace LanderCalls
 
 open Architecture
 
-/-- The timing part. It is the same in the two developments. -/
-def timing : Problem Architecture.ctx where
+/-- The timing part, in its context. It is the same in the two
+developments. -/
+def Architecture.TimingPart.timing : Problem TimingPart.ctx where
   name := "timing"
-  machine := softwareMachine
+  machine := {.software}
   W := {↑Clock.ticks_recur, ↑Clock.room}
   R := {↑Timing.in_period, ↑Timing.passes_recur}
 
 /-- The specification of the timing part. No program implements it in this
 example. -/
-def timing.solution : Solution Architecture.K where
+def Architecture.TimingPart.timing.solution : Solution TimingPart.K where
   name := "timing"
   S := {↑Timing.waits_at_tick}
+
+/-- The function part of the latching design, in its context. -/
+def Architecture.FunctionPart.naive : Problem FunctionPart.ctx where
+  name := "naive_function"
+  machine := {.software}
+  W := ∅
+  R := {↑Function.latch_cut_needs_reading, ↑Function.latch_pass_complete}
+
+/-- Its specification: the contracts of the driver functions. -/
+def Architecture.FunctionPart.naive.solution : Solution FunctionPart.K where
+  name := "naive_function"
+  S := {↑Function.latch_cut_needs_reading, ↑Function.latch_pass_complete}
+
+/-- The function part of the filtering design, in its context. -/
+def Architecture.FunctionPart.reviewed : Problem FunctionPart.ctx where
+  name := "reviewed_function"
+  machine := {.software}
+  W := ∅
+  R := {↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete}
+
+/-- Its specification: the contracts of the driver functions. -/
+def Architecture.FunctionPart.reviewed.solution : Solution FunctionPart.K where
+  name := "reviewed_function"
+  S := {↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete}
+
+/-- The timing part at this level: the lifted problem. The rule `project`
+goes from it to `TimingPart.timing`. -/
+abbrev timing : Problem Architecture.ctx := TimingPart.timing.lift TimingPart.refinement
+
+/-- The specification of the timing part at this level. -/
+abbrev timing.solution : Solution Architecture.K :=
+  TimingPart.timing.solution.lift TimingPart.refinement
 
 /-- What the software knows about the engines and the clock. The rule
 `refineNarrow` introduces these statements. -/
@@ -694,18 +1019,13 @@ abbrev software : Problem Architecture.ctx :=
   endToEnd.refineNarrow refinement design {.engine, .drivers, .clock} "naive_software"
     (endToEnd.W.map refinement.key ∪ insideControl)
 
-/-- The function part: the calls of the latching design. -/
-def function : Problem Architecture.ctx where
-  name := "naive_function"
-  machine := softwareMachine
-  W := ∅
-  R := {↑Function.latch_cut_needs_reading, ↑Function.latch_pass_complete}
+/-- The function part at this level: the lifted problem. The rule `project`
+goes from it to `FunctionPart.naive`. -/
+abbrev function : Problem Architecture.ctx := FunctionPart.naive.lift FunctionPart.refinement
 
-/-- The specification of the function part: the contracts of the driver
-functions. -/
-def function.solution : Solution Architecture.K where
-  name := "naive_function"
-  S := {↑Function.latch_cut_needs_reading, ↑Function.latch_pass_complete}
+/-- The specification of the function part at this level. -/
+abbrev function.solution : Solution Architecture.K :=
+  FunctionPart.naive.solution.lift FunctionPart.refinement
 
 /-- The two parts of `software`. -/
 abbrev parts : Fin 2 → Problem Architecture.ctx := ![function, timing]
@@ -722,18 +1042,13 @@ abbrev software : Problem Architecture.ctx :=
   endToEnd.refineNarrow refinement design {.engine, .drivers, .clock} "reviewed_software"
     (endToEnd.W.map refinement.key ∪ insideControl ∪ {↑World.slow_descent})
 
-/-- The function part: the calls of the filtering design. -/
-def function : Problem Architecture.ctx where
-  name := "reviewed_function"
-  machine := softwareMachine
-  W := ∅
-  R := {↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete}
+/-- The function part at this level: the lifted problem. The rule `project`
+goes from it to `FunctionPart.reviewed`. -/
+abbrev function : Problem Architecture.ctx := FunctionPart.reviewed.lift FunctionPart.refinement
 
-/-- The specification of the function part: the contracts of the driver
-functions. -/
-def function.solution : Solution Architecture.K where
-  name := "reviewed_function"
-  S := {↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete}
+/-- The specification of the function part at this level. -/
+abbrev function.solution : Solution Architecture.K :=
+  FunctionPart.reviewed.solution.lift FunctionPart.refinement
 
 /-- The two parts of `software`. -/
 abbrev parts : Fin 2 → Problem Architecture.ctx := ![function, timing]

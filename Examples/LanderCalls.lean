@@ -10,7 +10,8 @@ import Examples.LanderCalls.ArchitectureProofs
 The same problem as `Examples/Lander`, with the software as a sequence of
 calls. `Examples/LanderCalls/Architecture.lean` has the model.
 
-Each development has three rules:
+Each development has four rules, and four contexts: the system level, the
+architecture level, and one context for each part of the software problem.
 
 1. `refineNarrow`: the design, and the flight software as the machine. It
    introduces the statements about the engines and the clock
@@ -20,7 +21,9 @@ Each development has three rules:
    - The function part: the order of the calls. Its statements do not read
      `tick`. `latch.c` or `filter.c` implements it, and VeriFast proves it.
    - The timing part: `wait_period` at each tick. It has no implementation.
-3. Two open problems, one for each part.
+3. `project`, one time for each part: from the part at the architecture
+   level to the same problem in the context of the part.
+4. Two open problems, one for each part, each in its context.
 
 The obligations of `join`: the designed behaviors of the parts give the
 design (obligation 1), and one software can satisfy the two specifications
@@ -37,6 +40,8 @@ Theorems about the model, in `Examples/LanderCalls/ArchitectureProofs.lean`:
 | `filter_needs_timing` | the function part of the filtering design alone is not adequate: a late pass has the two reads in different periods. |
 | `run_seen_stays`, `run_seen_forgets` | the latch keeps a report of any age. The filter forgets it at `wait_period`. |
 | `world_waits_not_consistent` | "the world waits for the software" passes the scope check, and relative consistency refuses it. |
+| `function_has_no_tick` | the context of the function part has no `tick`. |
+| `timing_reads_no_sensor` | the context of the timing part has no `sensor` and no `low`. |
 -/
 
 open DarkCorners
@@ -46,22 +51,101 @@ namespace LanderCalls
 open Architecture
 open Lander (noInformal)
 
-/-- The two contexts are different: this level has more domains. -/
-theorem differ : LanderCalls.ctx ≠ Architecture.ctx := fun h =>
-  absurd (congrArg (fun Γ : Context Temporal => Fintype.card Γ.diagram.Dom) h) (by decide)
+/-! # The four contexts -/
+
+/-- Two contexts with a different number of phenomena are different. -/
+theorem ne_of_card {Γ Γ' : Context Temporal}
+    (h : Fintype.card Γ.signature.Phenomenon ≠ Fintype.card Γ'.signature.Phenomenon) : Γ ≠ Γ' :=
+  fun e => h (congrArg (fun Γ : Context Temporal => Fintype.card Γ.signature.Phenomenon) e)
+
+theorem differ : LanderCalls.ctx ≠ Architecture.ctx := ne_of_card (by decide)
+
+/-- The models of the four contexts agree: an informal statement means the
+same, and each context sees the behavior of the architecture level. -/
+structure Agree (M : ∀ Γ : Context Temporal, Γ.Model Trace) : Prop where
+  words : Interpretation.Along refinement.hom (M ctx).interpretation
+    (M Architecture.ctx).interpretation
+  finer : Restrict.restrict refinement.hom (M Architecture.ctx).behavior = (M ctx).behavior
+  functionWords : Interpretation.Along FunctionPart.refinement.hom
+    (M FunctionPart.ctx).interpretation (M Architecture.ctx).interpretation
+  functionView : Restrict.restrict FunctionPart.refinement.hom (M Architecture.ctx).behavior =
+    (M FunctionPart.ctx).behavior
+  timingWords : Interpretation.Along TimingPart.refinement.hom
+    (M TimingPart.ctx).interpretation (M Architecture.ctx).interpretation
+  timingView : Restrict.restrict TimingPart.refinement.hom (M Architecture.ctx).behavior =
+    (M TimingPart.ctx).behavior
+
+/-- A model for each context, from a behavior of the architecture level. Each
+other context has what it sees of that behavior. -/
+noncomputable def models (b : Trace Sig) : ∀ Γ : Context Temporal, Γ.Model Trace :=
+  open Classical in
+  Function.update
+    (Function.update (refinement.models ⟨noInformal, b⟩) FunctionPart.ctx
+      ⟨noInformal.restrict FunctionPart.refinement.hom, functionView b⟩)
+    TimingPart.ctx ⟨noInformal.restrict TimingPart.refinement.hom, timingView b⟩
+
+theorem models_timing (b : Trace Sig) : models b TimingPart.ctx =
+    ⟨noInformal.restrict TimingPart.refinement.hom, timingView b⟩ :=
+  open Classical in Function.update_self ..
+
+theorem models_function (b : Trace Sig) : models b FunctionPart.ctx =
+    ⟨noInformal.restrict FunctionPart.refinement.hom, functionView b⟩ :=
+  open Classical in
+  (Function.update_of_ne (ne_of_card (by decide)) ..).trans (Function.update_self ..)
+
+theorem models_architecture (b : Trace Sig) : models b Architecture.ctx = ⟨noInformal, b⟩ :=
+  open Classical in
+  (Function.update_of_ne (ne_of_card (by decide)) ..).trans
+    ((Function.update_of_ne (ne_of_card (by decide)) ..).trans (refinement.models_lower differ _))
+
+theorem models_system (b : Trace Sig) : models b ctx =
+    ⟨noInformal.restrict refinement.hom, system b⟩ :=
+  open Classical in
+  (Function.update_of_ne (ne_of_card (by decide)) ..).trans
+    ((Function.update_of_ne (ne_of_card (by decide)) ..).trans (refinement.models_upper _))
+
+theorem models_agree (b : Trace Sig) : Agree (models b) where
+  words := by rw [models_system, models_architecture]; exact Interpretation.restrict_along _ _
+  finer := by rw [models_system, models_architecture]
+  functionWords := by
+    rw [models_function, models_architecture]; exact Interpretation.restrict_along _ _
+  functionView := by rw [models_function, models_architecture]
+  timingWords := by
+    rw [models_timing, models_architecture]; exact Interpretation.restrict_along _ _
+  timingView := by rw [models_timing, models_architecture]
+
+/-- The platform `M`: what VeriFast assumed about what the program runs on.
+It is in the context of the function part. -/
+abbrev platform : Finset FunctionPart.K :=
+  {↑Tool.harness, ↑Tool.drivers, ↑Tool.c_semantics}
+
+/-- The platform statements are informal. In `models` each one is true. -/
+theorem platform_models (b : Trace Sig) :
+    Holds (models b FunctionPart.ctx) FunctionPart.stmts platform := by
+  rw [models_function]
+  intro k hk
+  simp only [Finset.mem_insert, Finset.mem_singleton] at hk
+  rcases hk with rfl | rfl | rfl <;> exact ⟨b, (Behavior.equiv _).refl _, trivial⟩
+
+/-- The result of a tool about the program of the function part. -/
+abbrev FunctionTrust : Type := ToolResult FunctionPart.ctx Cert
 
 namespace Naive
 
-/-- The open problems: the two parts of `software`. -/
+/-- The two parts, each as an open problem in its own context. The rule
+`project` goes from the part at the architecture level to it. -/
 def open_ : ∀ j, Development Trace (parts j) :=
-  Fin.both (.leaf function naive_function_nonVacuous) (.leaf timing timing_nonVacuous)
+  Fin.both
+    (.project FunctionPart.refinement (.leaf FunctionPart.naive naive_part_nonVacuous))
+    (.project TimingPart.refinement (.leaf TimingPart.timing timing_part_nonVacuous))
 
 /-- The development of `software`: the join of the two parts. -/
 def joined : Development Trace software :=
   .join software parts "naive_software" open_
 
 def joined.solutions : joined.Solutions :=
-  Fin.both (α := fun j => (open_ j).Solutions) function.solution timing.solution
+  Fin.both (α := fun j => (open_ j).Solutions)
+    (fun _ => FunctionPart.naive.solution) (fun _ => TimingPart.timing.solution)
 
 def development : Development Trace endToEnd :=
   .refineNarrow refinement endToEnd design joined
@@ -77,31 +161,27 @@ def evidence : development.Evidence J solutions :=
       (ByProof.ofAdequate naive_join_adequate)
       ⟨naive_join_consistent⟩
       (Fin.both (α := fun j => (open_ j).Evidence J (joined.solutions j))
-        (Development.Evidence.leaf (P := function) (S := function.solution)
-          (ByProof.ofAdequate (self_adequate (by decide)))
-          ⟨naive_function_relativelyConsistent⟩)
-        (Development.Evidence.leaf (P := timing) (S := timing.solution)
-          (ByProof.ofAdequate timing_adequate)
-          ⟨timing_relativelyConsistent⟩)))
+        (Development.Evidence.project
+          (Development.Evidence.leaf (P := FunctionPart.naive) (S := FunctionPart.naive.solution)
+            (ByProof.ofAdequate naive_part_adequate)
+            ⟨naive_part_relativelyConsistent⟩))
+        (Development.Evidence.project
+          (Development.Evidence.leaf (P := TimingPart.timing) (S := TimingPart.timing.solution)
+            (ByProof.ofAdequate timing_part_adequate)
+            ⟨timing_part_relativelyConsistent⟩))))
 
-/-- Models that agree along the refinement agree along each link of the
-development: the join does not change the context. -/
-theorem agrees (M : ∀ Γ : Context Temporal, Γ.Model Trace)
-    (words : Interpretation.Along refinement.hom (M ctx).interpretation
-      (M Architecture.ctx).interpretation)
-    (finer : Restrict.restrict refinement.hom (M Architecture.ctx).behavior = (M ctx).behavior) :
+/-- Models that agree, agree along each link of the development. The join
+does not change the context. -/
+theorem agrees {M : ∀ Γ : Context Temporal, Γ.Model Trace} (a : Agree M) :
     development.Agrees M :=
-  fun _ => ⟨⟨words, finer⟩, Fin.both ⟨⟨rfl, rfl⟩, trivial⟩ ⟨⟨rfl, rfl⟩, trivial⟩⟩
-
-/-- The platform `M`: what VeriFast assumed about what the program runs
-on. -/
-abbrev platform : Finset Architecture.K :=
-  {↑Tool.harness, ↑Tool.drivers, ↑Tool.c_semantics}
+  fun _ => ⟨⟨a.words, a.finer⟩, Fin.both
+    ⟨⟨rfl, rfl⟩, fun _ => ⟨⟨a.functionWords, a.functionView⟩, trivial⟩⟩
+    ⟨⟨rfl, rfl⟩, fun _ => ⟨⟨a.timingWords, a.timingView⟩, trivial⟩⟩⟩
 
 /-- The certificate of VeriFast for `latch.c`. The function part is in the
 contracts of the calls: the tool proved the precondition of `engine_cutoff`
 and of `wait_period` at each call. A person wrote this value. -/
-def vf : Cert Architecture.K where
+def vf : Cert FunctionPart.K where
   entry_proved := [⟨"main", [], []⟩]
   extern_assumed := [
     ⟨"wait_period", [Function.latch_pass_complete], []⟩,
@@ -114,63 +194,62 @@ def vf : Cert Architecture.K where
 
 /-- `M, P ⊢ S` for the function part: `latch.c` on the platform implements
 it. The timing part has no implementation. -/
-def implementation : Implementation Architecture.ctx Cert where
+def implementation : Implementation FunctionPart.ctx Cert where
   program := "Examples/LanderCalls/vf/latch.c"
-  specification := function.solution.S
+  specification := FunctionPart.naive.solution.S
   platform := platform
   certificate := vf
   complete := rfl
   assumed := by decide
   proved := by decide
 
-/-- A model for each level: the calm descent, with a software of the latching design. -/
-noncomputable def good : ∀ Γ : Context Temporal, Γ.Model Trace :=
-  refinement.models ⟨noInformal, calm⟩
-
-theorem good_architecture : good Architecture.ctx = ⟨noInformal, calm⟩ :=
-  refinement.models_lower differ _
-
-/-- This model satisfies the domain knowledge of the software, the result of
-VeriFast, the platform and the specification of the timing part. -/
+/-- `models calm` is a model for each context: the calm descent, with a software of the latching design.
+It satisfies the domain knowledge of the software, the result of
+VeriFast, and the specification of the timing part. -/
 theorem good_below :
-    Holds (good Architecture.ctx) Architecture.stmts software.W ∧
-      Models.satisfies (good Architecture.ctx) implementation.result ∧
-        Holds (good Architecture.ctx) Architecture.stmts platform ∧
-          Holds (good Architecture.ctx) Architecture.stmts timing.solution.S := by
+    Holds (models calm Architecture.ctx) Architecture.stmts software.W ∧
+      Models.satisfies (models calm FunctionPart.ctx) implementation.result ∧
+        Holds (models calm TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S := by
   obtain ⟨hf, hw⟩ := machine_spec true calmWorld (clock_world _ _ _ _ _)
-  rw [good_architecture]
-  refine ⟨?_, fun _ _ => ?_, ?_, (waits_iff _).mpr hw⟩
-  · exact (compose_holds (by decide) (calmWorld_holds noInformal) _).mono (by decide)
-  · have proved : Certificate.proved vf = function.solution.S := by decide
-    change Holds _ Architecture.stmts (Certificate.proved vf)
-    rw [proved]
-    exact (latch_iff _).mpr hf
-  · intro k hk
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hk
-    rcases hk with rfl | rfl | rfl <;> trivial
+  refine ⟨?_, fun _ _ => ?_, ?_⟩
+  · rw [models_architecture]
+    exact (compose_holds (by decide) (calmWorld_holds noInformal) _).mono (by decide)
+  · have proved : Certificate.proved vf = FunctionPart.naive.solution.S := by decide
+    change Holds _ FunctionPart.stmts (Certificate.proved vf)
+    rw [proved, models_function]
+    exact (function_lifted ⟨noInformal, calm⟩ _).mp ((latch_iff _).mpr hf)
+  · rw [models_timing]
+    exact (timing_lifted ⟨noInformal, calm⟩ _).mp ((waits_iff _).mpr hw)
 
-/-- This model satisfies the domain knowledge of the system level. -/
-theorem good_known : Holds (good ctx) stmts endToEnd.W := by
+/-- The same model satisfies the domain knowledge of the system level. -/
+theorem good_known : Holds (models calm ctx) stmts endToEnd.W := by
   have h := good_below.1
-  rw [good_architecture] at h
-  unfold good
-  rw [refinement.models_upper]
+  rw [models_architecture] at h
+  rw [models_system]
   exact (lifted_iff _ _).mp (h.mono (by decide))
 
 /-- **The naive development, with its implementation.** All that a person
-must review is reachable from this object. -/
+must review is reachable from this object. The groups are in the order of
+the contexts: the system level, the architecture level, the function part,
+the timing part. -/
 def completed : CompletedDevelopment Trace Claim J Cert endToEnd where
   development := development
   solutions := solutions
   evidence := evidence
-  implementations := .cons [] (.one [implementation])
+  implementations := .cons [] (.cons [] (.cons [implementation] (.one [])))
   consistent := by
-    obtain ⟨known, tool, platform, waits⟩ := good_below
-    exact ⟨_, agrees _ (refinement.models_agree differ _).1 (refinement.models_agree differ _).2,
-      ⟨nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, trivial⟩,
+    obtain ⟨known, tool, waits⟩ := good_below
+    have none : ∀ {Γ : Context Temporal}, Holds (models calm Γ) Γ.stmts ∅ :=
+      (holds_empty _ _).mpr trivial
+    exact ⟨_, agrees (models_agree _),
+      ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩,
       good_known,
-      .second (known.mono (by decide)), .second (platform.mono (by decide)),
-      .second (waits.mono (by decide))⟩
+      ⟨none.mono (by decide), known.mono (by decide), none.mono (by decide),
+        none.mono (by decide), trivial⟩,
+      ⟨none.mono (by decide), none.mono (by decide), (platform_models _).mono (by decide),
+        none.mono (by decide), trivial⟩,
+      ⟨none.mono (by decide), none.mono (by decide), none.mono (by decide),
+        waits.mono (by decide), trivial⟩⟩
 
 /-! ## What follows from the development -/
 
@@ -178,57 +257,65 @@ def completed : CompletedDevelopment Trace Claim J Cert endToEnd where
 theorem completed_solution : completed.solution = design := rfl
 
 /-- The specifications of the open problems: the function part and the
-timing part. -/
+timing part, each in its context. -/
 theorem completed_specification : completed.specification =
-    .cons ∅ (.one (function.solution.S ∪ timing.solution.S)) := by
+    .cons ∅ (.cons ∅ (.cons FunctionPart.naive.solution.S
+      (.one TimingPart.timing.solution.S))) := by
   rfl
 
 /-- What a person must accept about the inside of the descent control: the
 statements about the engines and the clock.
-The rule `refineNarrow` introduced them. -/
-theorem completed_introduced : completed.introduced = .cons ∅ (.one (insideControl)) := by
+The rule `refineNarrow` introduced them, at the architecture level. -/
+theorem completed_introduced : completed.introduced =
+    .cons ∅ (.cons (insideControl) (.cons ∅ (.one ∅))) := by
   rfl
 
 /-- The evidence trusts no claim: each obligation has a proof in Lean. -/
-theorem trusted : completed.trusted = .cons ∅ (.one ∅) :=
+theorem trusted : completed.trusted = .cons ∅ (.cons ∅ (.cons ∅ (.one ∅))) :=
   rfl
 
-/-- The platform of the completed development is `platform`. -/
-theorem completed_platform : completed.platform = .cons ∅ (.one platform) :=
+/-- The platform of the completed development is `platform`, in the context
+of the function part. -/
+theorem completed_platform : completed.platform =
+    .cons ∅ (.cons ∅ (.cons platform (.one ∅))) :=
   rfl
 
 /-- **The timing part has no implementation.** VeriFast does not prove it:
 its statement stays a hypothesis of the end-to-end claim. -/
-theorem completed_unimplemented :
-    completed.unimplemented = .cons ∅ (.one {↑Timing.waits_at_tick}) := by
+theorem completed_unimplemented : completed.unimplemented =
+    .cons ∅ (.cons ∅ (.cons ∅ (.one {↑Timing.waits_at_tick}))) := by
   rfl
 
 /-- **The end-to-end claim.** `M` has an interpretation and a behavior for
-each level, and the two levels agree (`words`, `finer`). At the architecture
-level: the result of VeriFast, the platform statements, the statements about
-the engines and the clock, and the
-specification of the timing part (`timing`). Then at the system level the
-domain knowledge about the lander gives the requirements of the mission.
+each context, and they agree (`agree`).
+
+- In the context of the function part: the result of VeriFast and the
+  platform statements.
+- At the architecture level: the statements about the engines and the
+  clock.
+- In the context of the timing part: its specification (`timing`).
+
+Then at the system level the domain knowledge about the lander gives the
+requirements of the mission.
 
 `timing` is a hypothesis because no tool proved it. No statement of the
 function part and no statement of the design is a hypothesis. -/
-theorem final (M : ∀ Γ : Context Temporal, Γ.Model Trace)
-    (words : Interpretation.Along refinement.hom (M ctx).interpretation
-      (M Architecture.ctx).interpretation)
-    (finer : Restrict.restrict refinement.hom (M Architecture.ctx).behavior = (M ctx).behavior)
-    (tool : Models.satisfies (M Architecture.ctx) (⟨vf⟩ : Trust))
-    (hM : Holds (M Architecture.ctx) Architecture.stmts platform)
+theorem final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : Agree M)
+    (tool : Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust))
+    (hM : Holds (M FunctionPart.ctx) FunctionPart.stmts platform)
     (inside : Holds (M Architecture.ctx) Architecture.stmts insideControl)
-    (timing : Holds (M Architecture.ctx) Architecture.stmts {↑Timing.waits_at_tick})
+    (timing : Holds (M TimingPart.ctx) TimingPart.stmts {↑Timing.waits_at_tick})
     (hW : Holds (M ctx) stmts endToEnd.W) :
-    Holds (M ctx) stmts endToEnd.R :=
-  completed.sound M (agrees M words finer)
-    (by rw [trusted]; exact ⟨nofun, nofun, trivial⟩)
-    ⟨nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, trivial⟩
-    (by rw [completed_platform]; exact .second hM)
+    Holds (M ctx) stmts endToEnd.R := by
+  have none : ∀ {Γ : Context Temporal}, Holds (M Γ) Γ.stmts ∅ :=
+    (holds_empty _ _).mpr trivial
+  exact completed.sound M (agrees agree)
+    (by rw [trusted]; exact ⟨nofun, nofun, nofun, nofun, trivial⟩)
+    ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩
+    (by rw [completed_platform]; exact ⟨none, none, hM, none, trivial⟩)
     hW
-    (by rw [completed_introduced]; exact .second (inside))
-    (by rw [completed_unimplemented]; exact .second timing)
+    (by rw [completed_introduced]; exact ⟨none, inside, none, none, trivial⟩)
+    (by rw [completed_unimplemented]; exact ⟨none, none, none, timing, trivial⟩)
 
 /-- info: 'LanderCalls.Naive.final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms final
@@ -237,16 +324,20 @@ end Naive
 
 namespace Reviewed
 
-/-- The open problems: the two parts of `software`. -/
+/-- The two parts, each as an open problem in its own context. The rule
+`project` goes from the part at the architecture level to it. -/
 def open_ : ∀ j, Development Trace (parts j) :=
-  Fin.both (.leaf function reviewed_function_nonVacuous) (.leaf timing timing_nonVacuous)
+  Fin.both
+    (.project FunctionPart.refinement (.leaf FunctionPart.reviewed reviewed_part_nonVacuous))
+    (.project TimingPart.refinement (.leaf TimingPart.timing timing_part_nonVacuous))
 
 /-- The development of `software`: the join of the two parts. -/
 def joined : Development Trace software :=
   .join software parts "reviewed_software" open_
 
 def joined.solutions : joined.Solutions :=
-  Fin.both (α := fun j => (open_ j).Solutions) function.solution timing.solution
+  Fin.both (α := fun j => (open_ j).Solutions)
+    (fun _ => FunctionPart.reviewed.solution) (fun _ => TimingPart.timing.solution)
 
 def development : Development Trace endToEnd :=
   .refineNarrow refinement endToEnd design joined
@@ -262,31 +353,27 @@ def evidence : development.Evidence J solutions :=
       (ByProof.ofAdequate reviewed_join_adequate)
       ⟨reviewed_join_consistent⟩
       (Fin.both (α := fun j => (open_ j).Evidence J (joined.solutions j))
-        (Development.Evidence.leaf (P := function) (S := function.solution)
-          (ByProof.ofAdequate (self_adequate (by decide)))
-          ⟨reviewed_function_relativelyConsistent⟩)
-        (Development.Evidence.leaf (P := timing) (S := timing.solution)
-          (ByProof.ofAdequate timing_adequate)
-          ⟨timing_relativelyConsistent⟩)))
+        (Development.Evidence.project
+          (Development.Evidence.leaf (P := FunctionPart.reviewed) (S := FunctionPart.reviewed.solution)
+            (ByProof.ofAdequate reviewed_part_adequate)
+            ⟨reviewed_part_relativelyConsistent⟩))
+        (Development.Evidence.project
+          (Development.Evidence.leaf (P := TimingPart.timing) (S := TimingPart.timing.solution)
+            (ByProof.ofAdequate timing_part_adequate)
+            ⟨timing_part_relativelyConsistent⟩))))
 
-/-- Models that agree along the refinement agree along each link of the
-development: the join does not change the context. -/
-theorem agrees (M : ∀ Γ : Context Temporal, Γ.Model Trace)
-    (words : Interpretation.Along refinement.hom (M ctx).interpretation
-      (M Architecture.ctx).interpretation)
-    (finer : Restrict.restrict refinement.hom (M Architecture.ctx).behavior = (M ctx).behavior) :
+/-- Models that agree, agree along each link of the development. The join
+does not change the context. -/
+theorem agrees {M : ∀ Γ : Context Temporal, Γ.Model Trace} (a : Agree M) :
     development.Agrees M :=
-  fun _ => ⟨⟨words, finer⟩, Fin.both ⟨⟨rfl, rfl⟩, trivial⟩ ⟨⟨rfl, rfl⟩, trivial⟩⟩
-
-/-- The platform `M`: what VeriFast assumed about what the program runs
-on. -/
-abbrev platform : Finset Architecture.K :=
-  {↑Tool.harness, ↑Tool.drivers, ↑Tool.c_semantics}
+  fun _ => ⟨⟨a.words, a.finer⟩, Fin.both
+    ⟨⟨rfl, rfl⟩, fun _ => ⟨⟨a.functionWords, a.functionView⟩, trivial⟩⟩
+    ⟨⟨rfl, rfl⟩, fun _ => ⟨⟨a.timingWords, a.timingView⟩, trivial⟩⟩⟩
 
 /-- The certificate of VeriFast for `filter.c`. The function part is in the
 contracts of the calls: the tool proved the precondition of `engine_cutoff`
 and of `wait_period` at each call. A person wrote this value. -/
-def vf : Cert Architecture.K where
+def vf : Cert FunctionPart.K where
   entry_proved := [⟨"main", [], []⟩]
   extern_assumed := [
     ⟨"wait_period", [Function.filter_pass_complete], []⟩,
@@ -299,63 +386,62 @@ def vf : Cert Architecture.K where
 
 /-- `M, P ⊢ S` for the function part: `filter.c` on the platform implements
 it. The timing part has no implementation. -/
-def implementation : Implementation Architecture.ctx Cert where
+def implementation : Implementation FunctionPart.ctx Cert where
   program := "Examples/LanderCalls/vf/filter.c"
-  specification := function.solution.S
+  specification := FunctionPart.reviewed.solution.S
   platform := platform
   certificate := vf
   complete := rfl
   assumed := by decide
   proved := by decide
 
-/-- A model for each level: the descent with the false report, with a software of the filtering design. -/
-noncomputable def good : ∀ Γ : Context Temporal, Γ.Model Trace :=
-  refinement.models ⟨noInformal, descent⟩
-
-theorem good_architecture : good Architecture.ctx = ⟨noInformal, descent⟩ :=
-  refinement.models_lower differ _
-
-/-- This model satisfies the domain knowledge of the software, the result of
-VeriFast, the platform and the specification of the timing part. -/
+/-- `models descent` is a model for each context: the descent with the false report, with a software of the filtering design.
+It satisfies the domain knowledge of the software, the result of
+VeriFast, and the specification of the timing part. -/
 theorem good_below :
-    Holds (good Architecture.ctx) Architecture.stmts software.W ∧
-      Models.satisfies (good Architecture.ctx) implementation.result ∧
-        Holds (good Architecture.ctx) Architecture.stmts platform ∧
-          Holds (good Architecture.ctx) Architecture.stmts timing.solution.S := by
+    Holds (models descent Architecture.ctx) Architecture.stmts software.W ∧
+      Models.satisfies (models descent FunctionPart.ctx) implementation.result ∧
+        Holds (models descent TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S := by
   obtain ⟨hf, hw⟩ := machine_spec false lossWorld (clock_world _ _ _ _ _)
-  rw [good_architecture]
-  refine ⟨?_, fun _ _ => ?_, ?_, (waits_iff _).mpr hw⟩
-  · exact (compose_holds (by decide) (lossWorld_holds noInformal) _).mono (by decide)
-  · have proved : Certificate.proved vf = function.solution.S := by decide
-    change Holds _ Architecture.stmts (Certificate.proved vf)
-    rw [proved]
-    exact (filter_iff _).mpr hf
-  · intro k hk
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hk
-    rcases hk with rfl | rfl | rfl <;> trivial
+  refine ⟨?_, fun _ _ => ?_, ?_⟩
+  · rw [models_architecture]
+    exact (compose_holds (by decide) (lossWorld_holds noInformal) _).mono (by decide)
+  · have proved : Certificate.proved vf = FunctionPart.reviewed.solution.S := by decide
+    change Holds _ FunctionPart.stmts (Certificate.proved vf)
+    rw [proved, models_function]
+    exact (function_lifted ⟨noInformal, descent⟩ _).mp ((filter_iff _).mpr hf)
+  · rw [models_timing]
+    exact (timing_lifted ⟨noInformal, descent⟩ _).mp ((waits_iff _).mpr hw)
 
-/-- This model satisfies the domain knowledge of the system level. -/
-theorem good_known : Holds (good ctx) stmts endToEnd.W := by
+/-- The same model satisfies the domain knowledge of the system level. -/
+theorem good_known : Holds (models descent ctx) stmts endToEnd.W := by
   have h := good_below.1
-  rw [good_architecture] at h
-  unfold good
-  rw [refinement.models_upper]
+  rw [models_architecture] at h
+  rw [models_system]
   exact (lifted_iff _ _).mp (h.mono (by decide))
 
 /-- **The reviewed development, with its implementation.** All that a person
-must review is reachable from this object. -/
+must review is reachable from this object. The groups are in the order of
+the contexts: the system level, the architecture level, the function part,
+the timing part. -/
 def completed : CompletedDevelopment Trace Claim J Cert endToEnd where
   development := development
   solutions := solutions
   evidence := evidence
-  implementations := .cons [] (.one [implementation])
+  implementations := .cons [] (.cons [] (.cons [implementation] (.one [])))
   consistent := by
-    obtain ⟨known, tool, platform, waits⟩ := good_below
-    exact ⟨_, agrees _ (refinement.models_agree differ _).1 (refinement.models_agree differ _).2,
-      ⟨nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, trivial⟩,
+    obtain ⟨known, tool, waits⟩ := good_below
+    have none : ∀ {Γ : Context Temporal}, Holds (models descent Γ) Γ.stmts ∅ :=
+      (holds_empty _ _).mpr trivial
+    exact ⟨_, agrees (models_agree _),
+      ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩,
       good_known,
-      .second (known.mono (by decide)), .second (platform.mono (by decide)),
-      .second (waits.mono (by decide))⟩
+      ⟨none.mono (by decide), known.mono (by decide), none.mono (by decide),
+        none.mono (by decide), trivial⟩,
+      ⟨none.mono (by decide), none.mono (by decide), (platform_models _).mono (by decide),
+        none.mono (by decide), trivial⟩,
+      ⟨none.mono (by decide), none.mono (by decide), none.mono (by decide),
+        waits.mono (by decide), trivial⟩⟩
 
 /-! ## What follows from the development -/
 
@@ -363,58 +449,66 @@ def completed : CompletedDevelopment Trace Claim J Cert endToEnd where
 theorem completed_solution : completed.solution = design := rfl
 
 /-- The specifications of the open problems: the function part and the
-timing part. -/
+timing part, each in its context. -/
 theorem completed_specification : completed.specification =
-    .cons ∅ (.one (function.solution.S ∪ timing.solution.S)) := by
+    .cons ∅ (.cons ∅ (.cons FunctionPart.reviewed.solution.S
+      (.one TimingPart.timing.solution.S))) := by
   rfl
 
 /-- What a person must accept about the inside of the descent control: the
 statements about the engines and the clock, the statement about the rate of descent.
-The rule `refineNarrow` introduced them. -/
-theorem completed_introduced : completed.introduced = .cons ∅ (.one (insideControl ∪ {↑World.slow_descent})) := by
+The rule `refineNarrow` introduced them, at the architecture level. -/
+theorem completed_introduced : completed.introduced =
+    .cons ∅ (.cons (insideControl ∪ {↑World.slow_descent}) (.cons ∅ (.one ∅))) := by
   rfl
 
 /-- The evidence trusts no claim: each obligation has a proof in Lean. -/
-theorem trusted : completed.trusted = .cons ∅ (.one ∅) :=
+theorem trusted : completed.trusted = .cons ∅ (.cons ∅ (.cons ∅ (.one ∅))) :=
   rfl
 
-/-- The platform of the completed development is `platform`. -/
-theorem completed_platform : completed.platform = .cons ∅ (.one platform) :=
+/-- The platform of the completed development is `platform`, in the context
+of the function part. -/
+theorem completed_platform : completed.platform =
+    .cons ∅ (.cons ∅ (.cons platform (.one ∅))) :=
   rfl
 
 /-- **The timing part has no implementation.** VeriFast does not prove it:
 its statement stays a hypothesis of the end-to-end claim. -/
-theorem completed_unimplemented :
-    completed.unimplemented = .cons ∅ (.one {↑Timing.waits_at_tick}) := by
+theorem completed_unimplemented : completed.unimplemented =
+    .cons ∅ (.cons ∅ (.cons ∅ (.one {↑Timing.waits_at_tick}))) := by
   rfl
 
 /-- **The end-to-end claim.** `M` has an interpretation and a behavior for
-each level, and the two levels agree (`words`, `finer`). At the architecture
-level: the result of VeriFast, the platform statements, the statements about
-the engines and the clock, the statement about the rate of descent, and the
-specification of the timing part (`timing`). Then at the system level the
-domain knowledge about the lander gives the requirements of the mission.
+each context, and they agree (`agree`).
+
+- In the context of the function part: the result of VeriFast and the
+  platform statements.
+- At the architecture level: the statements about the engines and the
+  clock, the statement about the rate of descent.
+- In the context of the timing part: its specification (`timing`).
+
+Then at the system level the domain knowledge about the lander gives the
+requirements of the mission.
 
 `timing` is a hypothesis because no tool proved it. No statement of the
 function part and no statement of the design is a hypothesis. -/
-theorem final (M : ∀ Γ : Context Temporal, Γ.Model Trace)
-    (words : Interpretation.Along refinement.hom (M ctx).interpretation
-      (M Architecture.ctx).interpretation)
-    (finer : Restrict.restrict refinement.hom (M Architecture.ctx).behavior = (M ctx).behavior)
-    (tool : Models.satisfies (M Architecture.ctx) (⟨vf⟩ : Trust))
-    (hM : Holds (M Architecture.ctx) Architecture.stmts platform)
+theorem final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : Agree M)
+    (tool : Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust))
+    (hM : Holds (M FunctionPart.ctx) FunctionPart.stmts platform)
     (inside : Holds (M Architecture.ctx) Architecture.stmts insideControl)
     (slow : Holds (M Architecture.ctx) Architecture.stmts {↑World.slow_descent})
-    (timing : Holds (M Architecture.ctx) Architecture.stmts {↑Timing.waits_at_tick})
+    (timing : Holds (M TimingPart.ctx) TimingPart.stmts {↑Timing.waits_at_tick})
     (hW : Holds (M ctx) stmts endToEnd.W) :
-    Holds (M ctx) stmts endToEnd.R :=
-  completed.sound M (agrees M words finer)
-    (by rw [trusted]; exact ⟨nofun, nofun, trivial⟩)
-    ⟨nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, trivial⟩
-    (by rw [completed_platform]; exact .second hM)
+    Holds (M ctx) stmts endToEnd.R := by
+  have none : ∀ {Γ : Context Temporal}, Holds (M Γ) Γ.stmts ∅ :=
+    (holds_empty _ _).mpr trivial
+  exact completed.sound M (agrees agree)
+    (by rw [trusted]; exact ⟨nofun, nofun, nofun, nofun, trivial⟩)
+    ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩
+    (by rw [completed_platform]; exact ⟨none, none, hM, none, trivial⟩)
     hW
-    (by rw [completed_introduced]; exact .second ((holds_union _ _ _ _).mpr ⟨inside, slow⟩))
-    (by rw [completed_unimplemented]; exact .second timing)
+    (by rw [completed_introduced]; exact ⟨none, (holds_union _ _ _ _).mpr ⟨inside, slow⟩, none, none, trivial⟩)
+    (by rw [completed_unimplemented]; exact ⟨none, none, none, timing, trivial⟩)
 
 /-- info: 'LanderCalls.Reviewed.final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms final
@@ -440,9 +534,6 @@ the tick: the radar does not sense 40 m in the period of a deployment. -/
 theorem introduced_added : Reviewed.software.W \
     (Naive.software.W ∪ Reviewed.endToEnd.W.map refinement.key) = {↑World.slow_descent} := by
   decide
-
-/-- The platform is the same. -/
-theorem platform_same : Naive.platform = Reviewed.platform := rfl
 
 /-- The timing part is the same problem in the two developments. -/
 theorem timing_same : Naive.parts 1 = Reviewed.parts 1 := rfl

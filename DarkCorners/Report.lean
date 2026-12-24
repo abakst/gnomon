@@ -615,9 +615,12 @@ def Report.stepDocs {Γ : Context F} (a b : Nat) (rule : String) : Link B Γ →
       (KeyName.name d, list ((keys (machine {d})).map KeyName.name))
     let newDomains := (keys (Finset.univ : Finset Γ'.diagram.Dom)).filter (· ∉ machine Finset.univ)
     let phens := (phenomena Γ.signature).map fun p =>
-      (Γ.signature.phenomenonName p, Γ'.signature.phenomenonName (phenomenon p))
+      let after := (phenomena Γ'.signature).filter (phenomenon p)
+      (Γ.signature.phenomenonName p,
+        if after.isEmpty then "(not in this context)"
+        else ", ".intercalate (after.map Γ'.signature.phenomenonName))
     let newPhens := (phenomena Γ'.signature).filter fun q =>
-      (phenomena Γ.signature).all fun p => phenomenon p ≠ q
+      (phenomena Γ.signature).all fun p => !phenomenon p q
     [.part s!"From {contextName a} to {contextName b}" "" "" none true [
       .note s!"Rule: {rule}. The end-to-end claim is about interpretations and behaviors of the two contexts that agree along this step.",
       .part "Domains" "" "" none true [.table (domains ++ new (newDomains.map KeyName.name))],

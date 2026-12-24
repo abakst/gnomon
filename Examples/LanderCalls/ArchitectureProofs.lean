@@ -28,10 +28,21 @@ abbrev M := Structure Sig (Trace Sig)
 local macro "unfold_architecture" : tactic => `(tactic|
   unfold_ltl [holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
-    Architecture.stmts, newStmts, Table.sum, Engine.stmt, Clock.stmt, World.stmt, Function.stmt,
-    Timing.stmt, Architecture.stmt,
-    cutoffOnCall, cutoffOnlyOnCall, ticksRecur, room, slowDescent, waitsAtTick, inPeriod,
-    passesRecur, worldWaits, prohibition, passComplete] at *)
+    Architecture.stmts, newStmts, Table.sum, Engine.stmt, World.stmt, Wrong.stmt,
+    Architecture.stmt, cutoffOnCall, cutoffOnlyOnCall, slowDescent, worldWaits] at *)
+
+/-- Unfold the statements of the function part, in its context. -/
+local macro "unfold_function" : tactic => `(tactic|
+  unfold_ltl [holds_union, holds_insert, holds_singleton, and_assoc,
+    KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
+    FunctionPart.stmts, Table.sum, FunctionPart.functionStmt, prohibition, passComplete] at *)
+
+/-- Unfold the statements of the timing part, in its context. -/
+local macro "unfold_timing" : tactic => `(tactic|
+  unfold_ltl [holds_union, holds_insert, holds_singleton, and_assoc,
+    KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
+    TimingPart.stmts, Table.sum, TimingPart.clockStmt, TimingPart.timingStmt, TimingPart.stmt,
+    Architecture.ticksRecur, Architecture.room, waitsAtTick, inPeriod, passesRecur] at *)
 
 /-- The behavior of the system level that a behavior of this level gives. -/
 abbrev system (t : Trace Sig) : Trace Lander.Sig :=
@@ -49,13 +60,21 @@ def run (keep : Bool) (c : Nat → Call) (sv lv : Nat → Bool) : Nat → St
 abbrev ghost (keep : Bool) (t : Trace Sig) : Nat → St :=
   run keep (t · call) (t · sensor) (t · low)
 
-theorem ghist_latch (t : Trace Sig) : ghist latchStep t = ghost true t := by
+/-- What the function part sees of a behavior of this level. -/
+abbrev functionView (t : Trace Sig) : Trace FunctionPart.Sig :=
+  Restrict.restrict FunctionPart.diagramRefinement.hom t
+
+/-- What the timing part sees of a behavior of this level. -/
+abbrev timingView (t : Trace Sig) : Trace TimingPart.Sig :=
+  Restrict.restrict TimingPart.diagramRefinement.hom t
+
+theorem ghist_latch (t : Trace Sig) : ghist latchStep (functionView t) = ghost true t := by
   funext n
   induction n with
   | zero => rfl
   | succ n ih => rw [ghist_succ, ih]; rfl
 
-theorem ghist_filter (t : Trace Sig) : ghist filterStep t = ghost false t := by
+theorem ghist_filter (t : Trace Sig) : ghist filterStep (functionView t) = ghost false t := by
   funext n
   induction n with
   | zero => rfl
@@ -279,39 +298,64 @@ theorem engine_iff :
   unfold_architecture
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
+/-- Statements of the function part are true in a behavior of this level
+exactly when they are true in what the part sees of it. -/
+theorem function_lifted (ks : Finset FunctionPart.K) :
+    Holds m stmts (ks.map FunctionPart.refinement.key) ↔
+      Holds (⟨m.interpretation.restrict FunctionPart.diagramRefinement.hom,
+          functionView m.behavior⟩ : Structure FunctionPart.Sig (Trace FunctionPart.Sig))
+        FunctionPart.stmts ks :=
+  FunctionPart.refinement.holds_lift (m.interpretation.restrict_along _) ks m.behavior
+
+/-- The same for the timing part. -/
+theorem timing_lifted (ks : Finset TimingPart.K) :
+    Holds m stmts (ks.map TimingPart.refinement.key) ↔
+      Holds (⟨m.interpretation.restrict TimingPart.diagramRefinement.hom,
+          timingView m.behavior⟩ : Structure TimingPart.Sig (Trace TimingPart.Sig))
+        TimingPart.stmts ks :=
+  TimingPart.refinement.holds_lift (m.interpretation.restrict_along _) ks m.behavior
+
 theorem clock_iff : Holds m stmts {↑Clock.ticks_recur, ↑Clock.room} ↔ ClockW m.behavior := by
-  unfold_architecture
+  have e : ({↑Clock.ticks_recur, ↑Clock.room} : Finset K) =
+      ({↑Clock.ticks_recur, ↑Clock.room} : Finset TimingPart.K).map TimingPart.refinement.key := by
+    decide
+  rw [e, timing_lifted]
+  unfold_timing
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
 theorem inside_iff : Holds m stmts insideControl ↔ EngineW m.behavior ∧ ClockW m.behavior := by
-  unfold_architecture
-  exact ⟨fun ⟨a, b, c, d⟩ => ⟨⟨a, b⟩, c, d⟩, fun ⟨⟨a, b⟩, c, d⟩ => ⟨a, b, c, d⟩⟩
+  have e : insideControl = ({↑Engine.cutoff_on_call, ↑Engine.cutoff_only_on_call} : Finset K) ∪
+      {↑Clock.ticks_recur, ↑Clock.room} := by
+    decide
+  rw [e, holds_union, engine_iff, clock_iff]
 
 theorem slow_iff : Holds m stmts {↑World.slow_descent} ↔ SlowDescent m.behavior := by
   unfold_architecture
   exact Iff.rfl
 
 theorem timingB_iff : Holds m stmts timing.R ↔ TimingB m.behavior := by
-  unfold timing
-  unfold_architecture
+  refine (timing_lifted m TimingPart.timing.R).trans ?_
+  unfold TimingPart.timing
+  unfold_timing
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
 theorem waits_iff : Holds m stmts timing.solution.S ↔ WaitsAtTick m.behavior := by
-  unfold timing.solution
-  unfold_architecture
+  refine (timing_lifted m TimingPart.timing.solution.S).trans ?_
+  unfold TimingPart.timing.solution
+  unfold_timing
   exact Iff.rfl
 
-theorem latch_iff :
-    Holds m stmts {↑Function.latch_cut_needs_reading, ↑Function.latch_pass_complete} ↔
-      FunctionB true m.behavior := by
-  unfold_architecture
+theorem latch_iff : Holds m stmts Naive.function.R ↔ FunctionB true m.behavior := by
+  refine (function_lifted m FunctionPart.naive.R).trans ?_
+  unfold FunctionPart.naive
+  unfold_function
   simp only [ghist_latch]
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
-theorem filter_iff :
-    Holds m stmts {↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete} ↔
-      FunctionB false m.behavior := by
-  unfold_architecture
+theorem filter_iff : Holds m stmts Reviewed.function.R ↔ FunctionB false m.behavior := by
+  refine (function_lifted m FunctionPart.reviewed.R).trans ?_
+  unfold FunctionPart.reviewed
+  unfold_function
   simp only [ghist_filter]
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
@@ -1122,7 +1166,7 @@ theorem filter_needs_timing (i : Interpretation Sig (Trace Sig)) :
 /-! ## A statement about the world is not a specification -/
 
 /-- The wrong timing part: "the world waits for the software". -/
-abbrev worldWaitsSolution : Solution K := ⟨"world_waits", {↑Timing.world_waits}⟩
+abbrev worldWaitsSolution : Solution K := ⟨"world_waits", {↑Wrong.world_waits}⟩
 
 /-- It reads only what the software sees, so the scope check accepts it. -/
 theorem world_waits_in_scope : worldWaitsSolution.ScopeOK timing := by
@@ -1167,5 +1211,97 @@ theorem timing_nonVacuous : timing.NonVacuous (B := Trace Sig) :=
   ⟨⟨noInformal, calmWorld⟩, (clock_iff _).mpr (clock_world _ _ _ _ _), fun h => by
     obtain ⟨k, hk⟩ := ((timingB_iff _).mp h).recur 0
     exact absurd (show Call.none = Call.wait_period from hk) (by decide)⟩
+
+/-! ## The claims about each part, in its context
+
+Each claim comes from the claim about the lifted part at this level
+(`of_lift`). The proofs above are about the lifted parts. -/
+
+section
+variable {Γ₀ : Context Temporal} (ρ : Context.Refinement Γ₀ ctx)
+
+theorem adequate_of_lift {P : Problem Γ₀} {S : Solution Γ₀.K}
+    (h : (S.lift ρ).Adequate (B := Trace Sig) (P.lift ρ)) :
+    S.Adequate (B := Trace Γ₀.signature) P :=
+  fun i => .of_lift ρ (Interpretation.extend_along _ ρ.diagram.phenomenon_inj i) (h _)
+
+theorem relativelyConsistent_of_lift {P : Problem Γ₀} {S : Solution Γ₀.K}
+    (h : ∀ i, (S.lift ρ).RelativelyConsistentAt (B := Trace Sig) (P.lift ρ) i)
+    (i : Interpretation Γ₀.signature (Trace Γ₀.signature)) : S.RelativelyConsistentAt P i :=
+  .of_lift ρ (Interpretation.extend_along _ ρ.diagram.phenomenon_inj i) (h _)
+
+end
+
+theorem timing_part_adequate :
+    TimingPart.timing.solution.Adequate (B := Trace TimingPart.Sig) TimingPart.timing :=
+  adequate_of_lift TimingPart.refinement timing_adequate
+
+theorem timing_part_relativelyConsistent (i : Interpretation TimingPart.Sig (Trace TimingPart.Sig)) :
+    TimingPart.timing.solution.RelativelyConsistentAt TimingPart.timing i :=
+  relativelyConsistent_of_lift TimingPart.refinement timing_relativelyConsistent i
+
+theorem timing_part_nonVacuous : TimingPart.timing.NonVacuous (B := Trace TimingPart.Sig) :=
+  .of_lift TimingPart.refinement timing_nonVacuous
+
+theorem naive_part_adequate :
+    FunctionPart.naive.solution.Adequate (B := Trace FunctionPart.Sig) FunctionPart.naive :=
+  fun _ r hr _ hm => ((holds_union _ _ _ _).mp hm).2 r hr
+
+theorem naive_part_relativelyConsistent
+    (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
+    FunctionPart.naive.solution.RelativelyConsistentAt FunctionPart.naive i :=
+  relativelyConsistent_of_lift FunctionPart.refinement naive_function_relativelyConsistent i
+
+theorem naive_part_nonVacuous : FunctionPart.naive.NonVacuous (B := Trace FunctionPart.Sig) :=
+  .of_lift FunctionPart.refinement naive_function_nonVacuous
+
+theorem reviewed_part_adequate :
+    FunctionPart.reviewed.solution.Adequate (B := Trace FunctionPart.Sig) FunctionPart.reviewed :=
+  fun _ r hr _ hm => ((holds_union _ _ _ _).mp hm).2 r hr
+
+theorem reviewed_part_relativelyConsistent
+    (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
+    FunctionPart.reviewed.solution.RelativelyConsistentAt FunctionPart.reviewed i :=
+  relativelyConsistent_of_lift FunctionPart.refinement reviewed_function_relativelyConsistent i
+
+theorem reviewed_part_nonVacuous : FunctionPart.reviewed.NonVacuous (B := Trace FunctionPart.Sig) :=
+  .of_lift FunctionPart.refinement reviewed_function_nonVacuous
+
+/-! ## What a part cannot say -/
+
+/-- **The function part cannot speak of time.** Its context has no
+phenomenon that is `tick` at this level. So no statement of the function
+part, and no platform statement of its program, reads `tick`. -/
+theorem function_has_no_tick :
+    (∀ p : FunctionPart.Phen, FunctionPart.diagramRefinement.hom.map p ≠ tick) ∧
+      ∀ k : FunctionPart.K,
+        tick ∉ (Scope.scope (stmts (FunctionPart.refinement.key k)) : PhenSet Sig) := by
+  decide
+
+/-- **The timing part cannot read a sensor value.** Its context has no
+phenomenon that is `sensor` or `low` at this level. So no statement of the
+timing part reads them. -/
+theorem timing_reads_no_sensor :
+    (∀ p : TimingPart.Phen, TimingPart.diagramRefinement.hom.map p ≠ sensor ∧
+        TimingPart.diagramRefinement.hom.map p ≠ low) ∧
+      ∀ k : TimingPart.K,
+        sensor ∉ (Scope.scope (stmts (TimingPart.refinement.key k)) : PhenSet Sig) ∧
+          low ∉ (Scope.scope (stmts (TimingPart.refinement.key k)) : PhenSet Sig) := by
+  decide
+
+/-- The wrong timing statement reads `sensor`. So it has no form in the
+context of the timing part. -/
+theorem world_waits_reads_sensor :
+    sensor ∈ (Scope.scope (stmts ↑Wrong.world_waits) : PhenSet Sig) := by
+  decide
+
+/-- A phenomenon that a part keeps has the same class in the part as at this
+level. -/
+theorem part_classes :
+    (∀ p, FunctionPart.naive.phenomenonClass p =
+        softwareClass (FunctionPart.diagramRefinement.hom.map p)) ∧
+      ∀ p, TimingPart.timing.phenomenonClass p =
+        softwareClass (TimingPart.diagramRefinement.hom.map p) := by
+  decide
 
 end LanderCalls.Architecture
