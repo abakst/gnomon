@@ -4,6 +4,7 @@ import Examples.LanderSteps.Proofs
 import Examples.LanderSteps.Architecture
 import Examples.LanderSteps.Claims
 import Examples.LanderSteps.Counterexamples
+import Examples.LanderSteps.Generated
 
 /-!
 # The Lander with steps: the development
@@ -41,8 +42,17 @@ the software problem.
 Each strategy is a program: `softProgram` and `serveProgram` in
 `Examples/LanderSteps/Programs.lean`.
 
-`final` is the end-to-end claim. The two specifications are hypotheses of
-it: this file has no implementation.
+## The implementation
+
+`vf/filter.c` implements the function part. VeriFast proved it against the
+header `vf/gen_filter.h`, which `Examples/LanderSteps/Gen.lean` makes from
+the statements of the function part: `requires` is the step of the call, and
+`ensures` is the step of the return, with `result`. `vf` is the certificate.
+The timing part has no implementation.
+
+`final` is the end-to-end claim. Its hypotheses are the result of VeriFast,
+the platform statements, the statements about the drivers, the engines and
+the clock, and the specification of the timing part.
 
 Theorems about the model:
 
@@ -184,18 +194,69 @@ theorem agrees {M : ∀ Γ : Context Temporal, Γ.Model Trace} (a : Agree M) :
     ⟨⟨rfl, rfl⟩, fun _ => ⟨⟨a.functionWords, a.functionView⟩, trivial⟩⟩
     ⟨⟨rfl, rfl⟩, fun _ => ⟨⟨a.timingWords, a.timingView⟩, trivial⟩⟩⟩
 
+/-- The platform `M`: what VeriFast assumed about what the program runs on.
+It is in the context of the function part. -/
+abbrev platform : Finset FunctionPart.K :=
+  {↑Tool.harness, ↑Tool.c_semantics}
+
+/-- The platform statements are informal. In `models` each one is true. -/
+theorem platform_models (b : Trace Architecture.Sig) :
+    Holds (models b FunctionPart.ctx) FunctionPart.stmts platform := by
+  rw [models_function]
+  intro k hk
+  simp only [Finset.mem_insert, Finset.mem_singleton] at hk
+  rcases hk with rfl | rfl <;> exact ⟨_, (Behavior.equiv _).refl _, trivial⟩
+
+/-- The result of a tool about the program of the function part. -/
+abbrev FunctionTrust : Type := ToolResult FunctionPart.ctx Cert
+
+/-- The certificate of VeriFast for `filter.c`. The function part is in the
+contracts of the calls: the tool proved the precondition of `engine_cutoff`
+and of `wait_period` at each call. A person wrote this value, as the reading
+of the result of the tool. No reading says what a driver function returns:
+that is a statement about the drivers (`Drivers.returns_sensor`,
+`Drivers.returns_low`), not a platform statement. -/
+def vf : Cert FunctionPart.K where
+  entry_proved := [⟨"flight_software", [], []⟩]
+  extern_assumed := [
+    ⟨"below_40m", [], []⟩,
+    ⟨"engine_cutoff", [Function.filter_cut_needs_reading], []⟩,
+    ⟨"read_sensor", [], []⟩,
+    ⟨"wait_period", [Function.filter_pass_complete], []⟩]
+  other := []
+  context := [Tool.harness, Tool.c_semantics]
+  description := "VeriFast 26.10 on filter.c with gen_filter.h: 0 errors found (6 statements verified)"
+
+/-- **The certificate is the one that the generator made** from the manifest
+and the result of VeriFast (`vf/verify.sh`). -/
+theorem vf_generated : vf = Generated.filter := by
+  decide
+
+/-- `M, P ⊢ S` for the function part: `filter.c` on the platform implements
+it. The timing part has no implementation. -/
+def implementation : Implementation FunctionPart.ctx Cert where
+  program := "Examples/LanderSteps/vf/filter.c"
+  specification := FunctionPart.reviewed.solution.S
+  platform := platform
+  certificate := vf
+  complete := rfl
+  assumed := by decide
+  proved := by decide
+
 /-- `models landedRun` is a model for each context. It satisfies the domain
-knowledge of the software and the two specifications. -/
+knowledge of the software, the result of VeriFast, and the specification of
+the timing part. -/
 theorem good_below :
     Holds (models landedRun Architecture.ctx) Architecture.stmts software.W ∧
-      Holds (models landedRun FunctionPart.ctx) FunctionPart.stmts
-        FunctionPart.reviewed.solution.S ∧
+      Models.satisfies (models landedRun FunctionPart.ctx) implementation.result ∧
       Holds (models landedRun TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S := by
   obtain ⟨w, d, e, c, r, f, tm⟩ := landedRun_spec
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, fun _ _ => ?_, ?_⟩
   · rw [models_architecture]
     exact (software_iff _).mpr ⟨w, d, e, c, r⟩
-  · rw [models_function]
+  · have proved : Certificate.proved vf = FunctionPart.reviewed.solution.S := by decide
+    change Holds _ FunctionPart.stmts (Certificate.proved vf)
+    rw [proved, models_function]
     exact (function_lifted ⟨noInformal, landedRun⟩ _).mp ((filter_iff _).mpr f)
   · rw [models_timing]
     exact (timing_lifted ⟨noInformal, landedRun⟩ _).mp ((timingS_iff _).mpr tm)
@@ -207,26 +268,26 @@ theorem good_known : Holds (models landedRun ctx) stmts endToEnd.W := by
   rw [models_system]
   exact (Architecture.lifted_iff _ _).mp (h.mono (by decide))
 
-/-- **The development.** All that a person must review is reachable from this
+/-- **The development, with its implementation.** All that a person must review is reachable from this
 object. The groups are in the order of the contexts: the system level, the
 architecture level, the function part, the timing part. -/
 def completed : CompletedDevelopment (.game) (Claim (.game)) J Cert endToEnd where
   development := development
   solutions := solutions
   evidence := evidence
-  implementations := .cons [] (.cons [] (.cons [] (.one [])))
+  implementations := .cons [] (.cons [] (.cons [implementation] (.one [])))
   consistent := by
-    obtain ⟨known, function, timing⟩ := good_below
+    obtain ⟨known, tool, timing⟩ := good_below
     have none : ∀ {Γ : Context Temporal}, Holds (models landedRun Γ) Γ.stmts ∅ :=
       (holds_empty _ _).mpr trivial
     exact ⟨_, agrees (models_agree _),
-      ⟨nofun, nofun, nofun, nofun, trivial⟩,
+      ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩,
       good_known,
       ⟨none.mono (by decide), known.mono (by decide), none.mono (by decide),
         none.mono (by decide), trivial⟩,
-      ⟨none.mono (by decide), none.mono (by decide), none.mono (by decide),
+      ⟨none.mono (by decide), none.mono (by decide), (platform_models _).mono (by decide),
         none.mono (by decide), trivial⟩,
-      ⟨none.mono (by decide), none.mono (by decide), function.mono (by decide),
+      ⟨none.mono (by decide), none.mono (by decide), none.mono (by decide),
         timing.mono (by decide), trivial⟩⟩
 
 /-! ## What follows from the development -/
@@ -252,30 +313,36 @@ theorem completed_introduced : completed.introduced =
 theorem trusted : completed.trusted = .cons ∅ (.cons ∅ (.cons ∅ (.one ∅))) :=
   rfl
 
-/-- No implementation: no platform. -/
-theorem completed_platform : completed.platform = .cons ∅ (.cons ∅ (.cons ∅ (.one ∅))) :=
+/-- The platform of the completed development is `platform`, in the context
+of the function part. -/
+theorem completed_platform : completed.platform =
+    .cons ∅ (.cons ∅ (.cons platform (.one ∅))) :=
   rfl
 
-/-- **The two parts have no implementation here.** Their specifications stay
-hypotheses of the end-to-end claim. -/
+/-- **The timing part has no implementation.** VeriFast does not prove it:
+its specification stays a hypothesis of the end-to-end claim. -/
 theorem completed_unimplemented : completed.unimplemented =
-    .cons ∅ (.cons ∅ (.cons FunctionPart.reviewed.solution.S
-      (.one TimingPart.timing.solution.S))) := by
+    .cons ∅ (.cons ∅ (.cons ∅ (.one TimingPart.timing.solution.S))) := by
   rfl
 
 /-- **The end-to-end claim.** `M` has an interpretation and a behavior for
 each context, and they agree (`agree`).
 
+- In the context of the function part: the result of VeriFast (`tool`) and
+  the platform statements (`hM`).
 - At the architecture level: the statements about the drivers, the engines
   and the clock (`inside`).
-- In the context of the function part: its specification (`function`).
 - In the context of the timing part: its specification (`timing`).
 
 Then at the system level the domain knowledge gives the requirements of the
-mission. No statement of the design is a hypothesis. -/
+mission.
+
+`timing` is a hypothesis because no tool proved it. No statement of the
+function part and no statement of the design is a hypothesis. -/
 theorem final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : Agree M)
     (inside : Holds (M Architecture.ctx) Architecture.stmts insideControl)
-    (function : Holds (M FunctionPart.ctx) FunctionPart.stmts FunctionPart.reviewed.solution.S)
+    (tool : Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust))
+    (hM : Holds (M FunctionPart.ctx) FunctionPart.stmts platform)
     (timing : Holds (M TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S)
     (hW : Holds (M ctx) stmts endToEnd.W) :
     Holds (M ctx) stmts endToEnd.R := by
@@ -283,11 +350,11 @@ theorem final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : Agree M)
     (holds_empty _ _).mpr trivial
   exact completed.sound M (agrees agree)
     (by rw [trusted]; exact ⟨nofun, nofun, nofun, nofun, trivial⟩)
-    ⟨nofun, nofun, nofun, nofun, trivial⟩
-    (by rw [completed_platform]; exact ⟨none, none, none, none, trivial⟩)
+    ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩
+    (by rw [completed_platform]; exact ⟨none, none, hM, none, trivial⟩)
     hW
     (by rw [completed_introduced]; exact ⟨none, inside, none, none, trivial⟩)
-    (by rw [completed_unimplemented]; exact ⟨none, none, function, timing, trivial⟩)
+    (by rw [completed_unimplemented]; exact ⟨none, none, none, timing, trivial⟩)
 
 /-- info: 'LanderSteps.final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms final
