@@ -452,6 +452,7 @@ def claimKind : Claim Γ → String
   | .relativelyConsistent _ _ => "relatively consistent"
   | .envFeasible _ _ => "environment feasible"
   | .specFeasible _ _ => "can satisfy"
+  | .conservative _ _ => "excludes no behavior of the environment"
   | .reading _ _ _ _ _ => "reading"
 
 /-- What a claim is about: the name of its problem, or the two statements of
@@ -471,6 +472,7 @@ def claimDetail (c : Claim Γ) : List String :=
   | none =>
     -- "can satisfy" is about the statements only, not about `W, S ⊢ R`.
     if c.tag = 4 then [s!"    the machine of {c.problem.name} can make {names c.solution.S} true"]
+    else if c.tag = 5 then [s!"    for each behavior of the environment of {c.problem.name}, {names c.solution.S} can be true"]
     else [s!"    {sequent c.problem c.solution}"]
 
 /-- A claim: its kind and the name of its problem. -/
@@ -541,7 +543,7 @@ def obligationLines {os : List (Claim Γ)} (e : Evidence J os)
       let trusted := keys (Justifies.trusted (B := Interpretation Γ.signature (B Γ.signature)) (T := T) j)
       let here := (o.problem, o.solution)
       -- A reading shows its two statements, not its problem in full.
-      let full := o.statements.isNone && o.tag != 4 && !(here ∈ acc.2)
+      let full := o.statements.isNone && o.tag != 4 && o.tag != 5 && !(here ∈ acc.2)
       let lines :=
         s!"{Trusted.name o}: {Described.describe j}" :: claimDetail o ++
         (if trusted.isEmpty then [] else
@@ -851,12 +853,15 @@ def claimDoc (X : CompletedDevelopment B T J C P) : Doc :=
   let mark {Γ : Context F} (open_ : Finset Γ.K) (k : Γ.K) : String :=
     if k ∈ open_ then s!"{KeyName.name k} (no program)" else KeyName.name k
   let introduced := groupNames X.introduced
+  let assumed := groupNames X.assumed
   .part "Claim" "" "" none true ([
     X.namesDoc "Requirements" "R" [(1, (keys P.R).map KeyName.name)],
     X.namesDoc "Environment" "W" [(1, (keys P.W).map KeyName.name)],
     X.namesDoc "Specification" "S" [(1, (keys X.solution.S).map (mark X.unimplemented.head))]] ++
     (if X.sameSpecification ∧ introduced.all (·.2.isEmpty) then [] else [
-      X.namesDoc "Inside the machine" "" introduced,
+      X.namesDoc "Inside the machine" "" (groupNames X.inside)] ++
+    (if assumed.all (·.2.isEmpty) then [] else [
+      X.namesDoc "Environment, added by a rule" "W" assumed]) ++ [
       X.namesDoc (if X.many then "Specification that the programs implement"
           else "Specification of the smaller machine") "S"
         ((numbered X.specificationAndOpen).map fun ⟨n, _, all, open_⟩ =>

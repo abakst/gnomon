@@ -131,6 +131,13 @@ def Problem.envVisible (P : Problem Γ) : PhenSet Γ.signature :=
 def Problem.notEnvHidden (P : Problem Γ) : PhenSet Γ.signature :=
   Finset.univ.filter (fun p => P.phenomenonClass p ≠ .eh)
 
+/-- `S` excludes no behavior of the environment: some behavior satisfies `W`
+and `S`, and is equal to `b` in each phenomenon that the environment
+controls. -/
+def Solution.ConservativeAt (P : Problem Γ) (Sol : Solution Γ.K) (i : Interpretation Γ.signature B) (b : B) : Prop :=
+  ∃ b', Behavior.agree P.envControlled b b'
+      ∧ Holds (⟨ i, b' ⟩ : Structure Γ.signature B) Γ.stmts (P.W ∪ Sol.S)
+
 /-- The machine can satisfy `S`: for the visible behavior of the environment
 in `b`, some behavior of the machine satisfies `S`. -/
 def Solution.SpecFeasibleAt (P : Problem Γ) (Sol : Solution Γ.K) (i : Interpretation Γ.signature B) (b : B) : Prop :=
@@ -145,6 +152,16 @@ def Solution.EnvFeasibleAt (P : Problem Γ) (Sol : Solution Γ.K) (i : Interpret
     Holds (⟨ i, b' ⟩ : Structure Γ.signature B) Γ.stmts Sol.S ->
       ∃ b'', Behavior.agree P.notEnvHidden b' b''
            ∧ Holds (⟨ i, b'' ⟩ : Structure Γ.signature B) Γ.stmts P.W
+
+/-- A set that excludes no behavior of the environment is a set that the
+machine can satisfy. -/
+theorem Solution.ConservativeAt.specFeasible {P : Problem Γ} {Sol : Solution Γ.K}
+    {i : Interpretation Γ.signature B} {b : B} (h : Sol.ConservativeAt P i b) :
+    Sol.SpecFeasibleAt P i b := by
+  obtain ⟨b', hb', hS⟩ := h
+  refine ⟨b', Behavior.agree_mono (fun p hp => ?_) hb', hS.mono Finset.subset_union_right⟩
+  have hv : P.phenomenonClass p = .ev := (Finset.mem_filter.mp hp).2
+  exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, by rw [hv]; decide⟩
 
 def Solution.ScopeOK (P : Problem Γ) (Sol : Solution Γ.K) : Prop :=
   ∀ k ∈ Sol.S, ∀ p ∈ (Scope.scope (Γ.stmts k) : PhenSet Γ.signature),

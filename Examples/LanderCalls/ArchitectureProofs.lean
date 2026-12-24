@@ -259,7 +259,7 @@ structure ClockW (t : Trace Sig) : Prop where
 
 /-- The lander against the clock: `World.slow_descent`. -/
 def SlowDescent (t : Trace Sig) : Prop :=
-  ∀ n, t n sensor = true ∧ t n low = false →
+  ∀ n, t n deploying = true →
     ∀ k, (∀ j ≤ k, ¬t (n + j) tick = true) → t (n + k) low = false
 
 /-- The designed behavior of the timing part: `Timing.in_period` and
@@ -454,7 +454,7 @@ theorem filter_safe {t : Trace Sig} (w : ReviewedWorld (system t)) (e : EngineW 
           · exact hw₁ rfl (n₁ + i) (by omega) (by omega) hwait)
         rw [this] at ht
         exact Bool.noConfusion ht
-      have := x n₁ ⟨hs₁, w.high n₁ hdep⟩ d notick
+      have := x n₁ hdep d notick
       rw [hl₂] at this
       exact Bool.noConfusion this
   exact w.surface.landed_of_le landed₁ (by omega)
@@ -830,17 +830,18 @@ theorem firstLow_spec {b : Trace Sig} {m : Nat} (h : b m low = true) :
 /-- With a tick at the moment at which the radar senses 40 m, the radar does
 not sense 40 m in a period that starts before that moment. -/
 theorem slow_of_firstLow {b t : Trace Sig} (w : ReviewedWorld (system b))
-    (hl : ∀ n, t n low = b n low)
+    (hd : ∀ n, t n deploying = b n deploying) (hl : ∀ n, t n low = b n low)
     (ht : ∀ n, t n tick = period (firstLow b) n) : SlowDescent t := by
-  intro n hsl k hno
+  intro n hdep k hno
+  rw [hd] at hdep
   by_contra hlow
   have hlow' : b (n + k) low = true := by rw [← hl]; exact Bool.of_not_eq_false hlow
   obtain ⟨hspec, hle⟩ := firstLow_spec hlow'
   have hgt : n < firstLow b := by
     by_contra hge
     have hn : b n low = true := w.surface.low_of_le hspec (Nat.le_of_not_lt hge)
-    have hh := hsl.2
-    rw [hl, hn] at hh
+    have hh : b n low = false := w.high n hdep
+    rw [hn] at hh
     exact Bool.noConfusion hh
   obtain ⟨j, hj⟩ := Nat.exists_eq_add_of_le (Nat.le_of_lt hgt)
   exact hno j (by omega) (by rw [ht, ← hj]; simp [period])
@@ -877,19 +878,37 @@ theorem naive_canSatisfy (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
   · exact holds_of_agree (X := landerPhen) (by decide) (quiet_agree b _) hW
   · exact (inside_iff ⟨i, _⟩).mpr ⟨compose_engine _ _, clock_of_period (r := 0) fun _ => rfl⟩
 
-/-- The same obligation for the reviewed development. The clock has a tick at
-the moment at which the radar senses 40 m, so `World.slow_descent` is true. -/
-theorem reviewed_canSatisfy (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
+/-- A behavior with other ticks, no calls and no shutdown is the same for the
+environment of the descent control: the lander, the legs and the radar. -/
+theorem quiet_controlled (P : Problem LanderCalls.ctx) (hm : P.machine = Lander.controlMachine)
+    (b : Trace Sig) (tk : Nat → Bool) :
+    Behavior.agree (P.lift refinement).envControlled b
+      (compose (setTick b tk) (fun _ => .none)) := by
+  intro n p hp
+  have hc : diagram.classOf (diagramRefinement.fiber P.machine) p ∈ envControls :=
+    (Finset.mem_filter.mp hp).2
+  rw [hm, controlMachine_eq, controlClass_eq] at hc
+  obtain ⟨d, q⟩ := p
+  cases d <;> cases q <;> first | rfl | exact absurd hc (by decide)
+
+/-- The obligation of `refineAssume` for the reviewed development: the
+statements about the engines and the clock, and `World.slow_descent`, exclude
+no behavior of the lander, the legs and the radar. The witness keeps these,
+and it has a tick at the moment at which the radar senses 40 m. -/
+theorem reviewed_conservative (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
     (hW : Holds (⟨i, b⟩ : M) stmts (Reviewed.endToEnd.lift refinement).W) :
-    (⟨"reviewed_software", Reviewed.software.W⟩ : Solution K).SpecFeasibleAt
+    (⟨"reviewed_software", Reviewed.software.W⟩ : Solution K).ConservativeAt
       (Reviewed.endToEnd.lift refinement) i b := by
   have w := (reviewedW_iff _).mp ((lifted_iff ⟨i, b⟩ _).mp hW)
-  refine ⟨compose (setTick b (period (firstLow b))) (fun _ => .none), quiet_visible _ rfl b _, ?_⟩
-  refine (holds_union _ _ _ _).mpr ⟨(holds_union _ _ _ _).mpr ⟨?_, ?_⟩, ?_⟩
-  · exact holds_of_agree (X := landerPhen) (by decide) (quiet_agree b _) hW
+  have hW' := holds_of_agree (X := landerPhen) (by decide)
+    (quiet_agree b (period (firstLow b))) hW
+  refine ⟨compose (setTick b (period (firstLow b))) (fun _ => .none),
+    quiet_controlled _ rfl b _, ?_⟩
+  refine (holds_union _ _ _ _).mpr
+    ⟨hW', (holds_union _ _ _ _).mpr ⟨(holds_union _ _ _ _).mpr ⟨hW', ?_⟩, ?_⟩⟩
   · exact (inside_iff ⟨i, _⟩).mpr ⟨compose_engine _ _, clock_of_period fun _ => rfl⟩
   · exact (slow_iff ⟨i, _⟩).mpr
-      (slow_of_firstLow w (fun _ => rfl) (fun _ => rfl))
+      (slow_of_firstLow w (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))
 
 /-! ## The claims of the two developments -/
 
@@ -1035,7 +1054,7 @@ theorem clock_world (l d r s : Nat → Bool) (k : Nat) : ClockW (worldOf l d r s
 
 theorem slow_lossWorld : SlowDescent lossWorld := by
   intro n hsl k hno
-  have hdep : decide (n = 1) = true := hsl.1
+  have hdep : decide (n = 1) = true := hsl
   change decide (4 ≤ n + k) = false
   simp only [decide_eq_true_eq, decide_eq_false_iff_not] at hdep ⊢
   intro hk

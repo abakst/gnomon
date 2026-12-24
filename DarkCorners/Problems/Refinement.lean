@@ -165,6 +165,22 @@ theorem Solution.SpecFeasibleAt.lift (along : Interpretation.Along ρ.hom i₀ i
     rw [Extend.restrict_extend]
     exact hS
 
+/-- If `S` excludes no behavior of the environment for the restriction of `b`,
+the lifted `S` excludes none for `b`. -/
+theorem Solution.ConservativeAt.lift (along : Interpretation.Along ρ.hom i₀ i₁)
+    {b : B Γ₁.signature} (h : Sol.ConservativeAt P i₀ (Restrict.restrict ρ.hom b)) :
+    (Sol.lift ρ).ConservativeAt (P.lift ρ) i₁ b := by
+  obtain ⟨b₀, hb₀, hS⟩ := h
+  refine ⟨Extend.extend ρ.hom ρ.diagram.phenomenon_inj b₀ b, ?_, ?_⟩
+  · refine (Behavior.equiv _).symm (Behavior.agree_mono
+      (ρ.filter_class_subset P.machine (· ∈ envControls))
+      (Extend.agree ρ.hom ρ.diagram.phenomenon_inj ((Behavior.equiv _).symm hb₀)
+        ((Behavior.equiv _).refl b)))
+  · rw [holds_union] at hS ⊢
+    refine ⟨(ρ.holds_lift along P.W _).mpr ?_, (ρ.holds_lift along Sol.S _).mpr ?_⟩ <;>
+      rw [Extend.restrict_extend]
+    exacts [hS.1, hS.2]
+
 /-- If the machine cannot make `W` false for the restriction of `b`, it cannot
 make the lifted `W` false for `b`. -/
 theorem Solution.EnvFeasibleAt.lift (along : Interpretation.Along ρ.hom i₀ i₁)
@@ -308,6 +324,7 @@ def Claim.lift : Claim Γ₀ -> Claim Γ₁
   | .relativelyConsistent P S => .relativelyConsistent (P.lift ρ) (S.lift ρ)
   | .envFeasible P S => .envFeasible (P.lift ρ) (S.lift ρ)
   | .specFeasible P S => .specFeasible (P.lift ρ) (S.lift ρ)
+  | .conservative P S => .conservative (P.lift ρ) (S.lift ρ)
   | .reading P informal read isInformal scope =>
     .reading (P.lift ρ) (ρ.key informal) (ρ.key read)
       (by rw [ρ.stmts, Stmt.is_informal_subst]; exact isInformal)
@@ -332,6 +349,8 @@ theorem Claim.satisfies_lift [Extend B]
   | envFeasible P S =>
     exact fun b hW => (h _ ((ρ.holds_lift along P.W b).mp hW)).lift ρ along
   | specFeasible P S =>
+    exact fun b hW => (h _ ((ρ.holds_lift along P.W b).mp hW)).lift ρ along
+  | conservative P S =>
     exact fun b hW => (h _ ((ρ.holds_lift along P.W b).mp hW)).lift ρ along
   | reading P informal read _ _ =>
     exact fun b => (ρ.satisfies_lift along informal b).trans

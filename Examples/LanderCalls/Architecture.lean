@@ -533,21 +533,21 @@ def Clock.stmt : Table Clock (Stmt Sig (Temporal Sig)) :=
 
 /-! ## The lander against the clock -/
 
-/-- From a moment in which the sensor reports contact and the radar has not
-sensed 40 m, the radar does not sense 40 m before the next tick.
+/-- From a moment in which the legs deploy, the radar does not sense 40 m
+before the next tick: the lander is high at the deployment, and it does not
+come down to 40 m in one period.
 
-Such a report is a false report at the deployment of the legs: the lander is
-high then, and it does not come down to 40 m in one period. The statement
-does not name the deployment, because the descent control cannot see it: a
-statement that the rule `refineNarrow` introduces can read only what the
-descent control sees or controls (`platformScope`). -/
+The statement reads `deploying`, which the descent control does not see. The
+rule `refineAssume` permits this: its obligation shows that the statement
+excludes no behavior of the lander, the legs and the radar. -/
 def slowDescent : Ltl Sig :=
-  .always (.implies (.action (atom% fun s => s sensor = true ∧ s low = false))
+  .always (.implies (.action (atom% fun s => s deploying = true))
     (.weakUntil (.action (atom% fun s => s low = false))
       (.action (atom% fun s => s tick = true))))
 
 /-- The world is slow against the clock. A person who knows the descent
-reviews this statement. It is in the reviewed development only. -/
+reviews this statement. It is in the reviewed development only. It is about
+the environment, not about the inside of the descent control. -/
 inductive World where
   | slow_descent
   deriving DecidableEq, Repr
@@ -557,8 +557,8 @@ instance : Fintype World := ⟨{.slow_descent}, by intro k; cases k; decide⟩
 
 def World.stmt : Table World (Stmt Sig (Temporal Sig))
   | .slow_descent => Architecture.stmt slowDescent
-      (cited "From a moment in which the touchdown sensor reports contact and the radar has not sensed 40 m, the radar does not sense 40 m before the next tick."
-        "JPL D-18709, p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'. A report above 40 m is a false report at a deployment. The statement needs much less than the report gives: not in the same period of 10 ms.")
+      (cited "From a moment in which the landing legs deploy, the radar does not sense 40 m before the next tick."
+        "JPL D-18709, p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'. The statement needs much less than the report gives: not in the same period of 10 ms.")
 
 /-! # The function part
 
@@ -936,7 +936,8 @@ end LanderCalls.Architecture
 
 /-! # The problem of the software, and its two parts
 
-The rule `refineNarrow` goes from the problem of the system level to the
+The rule `refineNarrow` (`refineAssume` in the reviewed development) goes
+from the problem of the system level to the
 problem of the software (`software`). Its requirement is the design.
 
 The rule `join` splits `software` into two parts for the same machine. Each

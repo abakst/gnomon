@@ -180,6 +180,78 @@ def Rule.refineNarrow [Extend B] [DependsOnScope Γ₁.signature (B Γ₁.signat
             ⟨(ρ.holds_of_agree (hi 0) (hb 0) P.W).mpr (hW.mono Finset.subset_union_left), hI 0⟩)
           (fun _ => (holds_empty _ _).mpr trivial) (Fin.forall_fin_one.mpr (hS 0))) }
 
+/-- As `Rule.refineNarrow`, with statements about the environment.
+
+`W` can have statements that are not about the removed parts: they relate the
+environment to the new phenomena. `assumed` names them. Example: "while the
+legs deploy, the radar does not sense 40 m before the next tick of the
+clock".
+
+The obligation in the finer context is stronger than for `refineNarrow`:
+
+- `conservative`: `W` excludes no behavior of the environment. For each
+  behavior that satisfies the domain knowledge of `P`, a behavior satisfies
+  `W` and has the same values for each phenomenon that the environment of
+  `P` controls, visible or hidden.
+
+So a statement of `W` can read a phenomenon that the machine of `P` does not
+see. The scope check of a completed development (`platformScope`) does not
+apply to the statements of `assumed`, and a report shows them apart from the
+statements about the inside of the machine. A person must still review them:
+they are a hypothesis of the end-to-end claim. -/
+def Rule.refineAssume [Extend B] [DependsOnScope Γ₁.signature (B Γ₁.signature) (F Γ₁.signature)]
+    (ρ : Context.Refinement Γ₀ Γ₁) (P : Problem Γ₀) (S : Solution Γ₀.K)
+    (removed : Finset Γ₁.diagram.Dom) (name : String) (W assumed : Finset Γ₁.K)
+    (scope : S.ScopeOK P := by decide)
+    (W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ₁.stmts k) : PhenSet Γ₁.signature),
+      Γ₁.diagram.classOf ((P.lift ρ).machine \ removed) p ∈ envReads := by decide)
+    (visible : (P.lift ρ).envVisible ⊆
+      (P.refineNarrow ρ S removed name W scope W_scope).envVisible := by decide) :
+    Rule B Γ₀ :=
+  -- The rule `narrow` in the finer context.
+  let below : Rule B Γ₁ :=
+    .narrow (P.lift ρ) (S.lift ρ) removed name W (scope.lift ρ) W_scope visible
+  -- Its obligations follow from the obligations of this rule.
+  have side {i : Γ₀.Interp B} {i' : Γ₁.Interp B} (along : Interpretation.Along ρ.hom i i')
+      (upper : ∀ o ∈ [Claim.adequate P S, Claim.envFeasible P S], Models.satisfies i o)
+      (lower : ∀ o ∈ [Claim.conservative (P.lift ρ) ⟨name, W⟩], Models.satisfies i' o)
+      (S' : Fin 1 → Solution Γ₁.K) : ∀ o ∈ below.obligations S', Models.satisfies i' o := by
+    intro o ho
+    simp only [below, Rule.narrow, Rule.within, List.mem_cons, List.not_mem_nil, or_false] at ho
+    rcases ho with rfl | rfl | rfl
+    · exact Claim.satisfies_lift ρ along (upper (.adequate P S) (by simp))
+    · have h : Models.satisfies i' (Claim.conservative (P.lift ρ) ⟨name, W⟩) :=
+        lower _ (by simp)
+      exact fun b hW => (h b hW).specFeasible
+    · exact Claim.satisfies_lift ρ along (upper (.envFeasible P S) (by simp))
+  { name := "refine, narrow and assume"
+    goal := P
+    arity := 1
+    link := fun _ => ρ.link
+    subproblem := fun _ => P.refineNarrow ρ S removed name W scope W_scope
+    combine := fun _ => S
+    obligations := fun _ => [.adequate P S, .envFeasible P S]
+    below := fun _ _ => [.conservative (P.lift ρ) ⟨name, W⟩]
+    introduced := ∅
+    introducedBelow := fun _ => W \ (P.lift ρ).W
+    assumedBelow := fun _ => assumed
+    solvesAt := fun _ i' S' hi _ upper lower h =>
+      .of_lift ρ (hi 0) (below.solvesAt (i' 0) (fun _ => i' 0) S' (fun _ => rfl) trivial
+        (side (hi 0) upper (lower 0) S') (fun _ => nofun) (Fin.forall_fin_one.mpr (h 0)))
+    knows := fun _ m' S' hi hb upper lower hW hI => Fin.forall_fin_one.mpr
+      (below.knows (m' 0) (fun _ => m' 0) S' (fun _ => rfl) (fun _ => rfl)
+        (side (hi 0) upper (lower 0) S') (fun _ => nofun)
+        ((holds_union _ _ _ _).mpr
+          ⟨(ρ.holds_of_agree (hi 0) (hb 0) P.W).mpr (hW.mono Finset.subset_union_left), hI 0⟩)
+        (fun _ => (holds_empty _ _).mpr trivial) (0 : Fin 1))
+    refines := fun _ m' S' hi hb _ upper lower h hW hI hS =>
+      (ρ.holds_of_agree (hi 0) (hb 0) S.S).mp
+        (below.refines (m' 0) (fun _ => m' 0) S' (fun _ => rfl) (fun _ => rfl) trivial
+          (side (hi 0) upper (lower 0) S') (fun _ => nofun) (Fin.forall_fin_one.mpr (h 0))
+          ((holds_union _ _ _ _).mpr
+            ⟨(ρ.holds_of_agree (hi 0) (hb 0) P.W).mpr (hW.mono Finset.subset_union_left), hI 0⟩)
+          (fun _ => (holds_empty _ _).mpr trivial) (Fin.forall_fin_one.mpr (hS 0))) }
+
 /-! ## Developments -/
 
 /-- `P` with the specification `S`, and a development of `P` in a finer
@@ -203,6 +275,23 @@ def Development.refineNarrow [Extend B]
       (P.refineNarrow ρ S removed name W scope W_scope).envVisible := by decide) :
     Development B P :=
   .apply (Rule.refineNarrow ρ P S removed name W scope W_scope visible) (fun _ => sub)
+
+/-- As `Development.refineNarrow`, for the rule `refineAssume`. `assumed` has
+the statements of the domain knowledge of the smaller problem that are about
+the environment. -/
+def Development.refineAssume [Extend B]
+    [DependsOnScope Γ₁.signature (B Γ₁.signature) (F Γ₁.signature)]
+    (ρ : Context.Refinement Γ₀ Γ₁) (P : Problem Γ₀) (S : Solution Γ₀.K)
+    (assumed : Finset Γ₁.K)
+    {removed : Finset Γ₁.diagram.Dom} {name : String} {W : Finset Γ₁.K}
+    {scope : S.ScopeOK P}
+    {W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ₁.stmts k) : PhenSet Γ₁.signature),
+      Γ₁.diagram.classOf ((P.lift ρ).machine \ removed) p ∈ envReads}
+    (sub : Development B (P.refineNarrow ρ S removed name W scope W_scope))
+    (visible : (P.lift ρ).envVisible ⊆
+      (P.refineNarrow ρ S removed name W scope W_scope).envVisible := by decide) :
+    Development B P :=
+  .apply (Rule.refineAssume ρ P S removed name W assumed scope W_scope visible) (fun _ => sub)
 
 variable {J : ∀ Γ : Context F, Justification (Claim Γ)}
 
@@ -232,5 +321,24 @@ def Development.Evidence.refineNarrow [Extend B]
     (below : sub.Evidence J s) :
     (Development.refineNarrow ρ P S sub visible).Evidence J (fun _ => s) :=
   (.cons adequate (.cons envFeasible .nil), fun _ => (.cons canSatisfy .nil, below))
+
+/-- Evidence for a use of `refineAssume`: as for `refineNarrow`, but the
+obligation in the finer context is `conservative`. -/
+def Development.Evidence.refineAssume [Extend B]
+    [DependsOnScope Γ₁.signature (B Γ₁.signature) (F Γ₁.signature)]
+    {ρ : Context.Refinement Γ₀ Γ₁} {P : Problem Γ₀} {S : Solution Γ₀.K}
+    {assumed : Finset Γ₁.K}
+    {removed : Finset Γ₁.diagram.Dom} {name : String} {W : Finset Γ₁.K}
+    {scope : S.ScopeOK P}
+    {W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ₁.stmts k) : PhenSet Γ₁.signature),
+      Γ₁.diagram.classOf ((P.lift ρ).machine \ removed) p ∈ envReads}
+    {sub : Development B (P.refineNarrow ρ S removed name W scope W_scope)} {s : sub.Solutions}
+    {visible : (P.lift ρ).envVisible ⊆
+      (P.refineNarrow ρ S removed name W scope W_scope).envVisible}
+    (adequate : J Γ₀ (.adequate P S)) (envFeasible : J Γ₀ (.envFeasible P S))
+    (conservative : J Γ₁ (.conservative (P.lift ρ) ⟨name, W⟩))
+    (below : sub.Evidence J s) :
+    (Development.refineAssume ρ P S assumed sub visible).Evidence J (fun _ => s) :=
+  (.cons adequate (.cons envFeasible .nil), fun _ => (.cons conservative .nil, below))
 
 end

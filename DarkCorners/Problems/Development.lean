@@ -244,6 +244,14 @@ def introducedSets : {Γ : Context F} → {P : Problem Γ} → (D : Development 
   | _, _, .leaf _ _ => (∅ : Finset _)
   | _, _, .apply r subs => (r.introduced, fun j => (r.introducedBelow j, (subs j).introducedSets))
 
+/-- At each node, the introduced statements that are about the environment
+(`Rule.assumedBelow`). -/
+def assumedSets : {Γ : Context F} → {P : Problem Γ} → (D : Development B P) →
+    D.Sets fun Γ => Γ.K
+  | _, _, .leaf _ _ => (∅ : Finset _)
+  | _, _, .apply r subs =>
+    ((∅ : Finset _), fun j => (r.introducedBelow j ∩ r.assumedBelow j, (subs j).assumedSets))
+
 /-- The specification at each leaf. -/
 def specificationSets : {Γ : Context F} → {P : Problem Γ} → (D : Development B P) →
     D.Solutions → D.Sets fun Γ => Γ.K
@@ -263,6 +271,18 @@ environment. -/
 def introduced {Γ : Context F} {P : Problem Γ} (D : Development B P) :
     Groups (fun Γ => Finset Γ.K) D.contexts :=
   Sets.groups (Y := fun Γ => Γ.K) D D.introducedSets
+
+/-- The introduced statements that are about the environment, in groups. A
+rule that introduces one has an obligation that shows that these statements
+exclude no behavior of the environment. -/
+def assumed {Γ : Context F} {P : Problem Γ} (D : Development B P) :
+    Groups (fun Γ => Finset Γ.K) D.contexts :=
+  Sets.groups (Y := fun Γ => Γ.K) D D.assumedSets
+
+/-- The introduced statements that are about the machine side, in groups. -/
+def inside {Γ : Context F} {P : Problem Γ} (D : Development B P) :
+    Groups (fun Γ => Finset Γ.K) D.contexts :=
+  .map₂ (fun _ introduced assumed => introduced \ assumed) D.introduced D.assumed
 
 /-- The machine `m` of the problem of a development, in each other context. -/
 def otherMachines : {Γ : Context F} → {P : Problem Γ} → (D : Development B P) →

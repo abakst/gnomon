@@ -26,6 +26,11 @@ inductive Claim where
   | envFeasible (P : Problem Γ) (S : Solution Γ.K)
   /-- The machine can satisfy `S`. This is the first part of `relativelyConsistent`. -/
   | specFeasible (P : Problem Γ) (S : Solution Γ.K)
+  /-- `S` excludes no behavior of the environment: for each behavior that
+  satisfies `W`, a behavior satisfies `W` and `S` and has the same values for
+  each phenomenon that the environment controls. This is stronger than
+  `specFeasible`. -/
+  | conservative (P : Problem Γ) (S : Solution Γ.K)
   /-- `read` is a reading of the informal statement `informal`: the two are
   true in the same behaviors. A reading is only of an informal statement, and
   it reads no phenomenon outside the scope of that statement. -/
@@ -36,12 +41,13 @@ inductive Claim where
 
 /-- The problem of a claim. -/
 def Claim.problem : Claim Γ -> Problem Γ
-  | adequate P _ | relativelyConsistent P _ | envFeasible P _ | specFeasible P _ | reading P _ _ _ _ => P
+  | adequate P _ | relativelyConsistent P _ | envFeasible P _ | specFeasible P _ | conservative P _
+  | reading P _ _ _ _ => P
 
 /-- The solution of a claim. A reading has no solution: the value is a
 solution with no statement. -/
 def Claim.solution : Claim Γ -> Solution Γ.K
-  | adequate _ S | relativelyConsistent _ S | envFeasible _ S | specFeasible _ S => S
+  | adequate _ S | relativelyConsistent _ S | envFeasible _ S | specFeasible _ S | conservative _ S => S
   | reading P _ _ _ _ => ⟨P.name, ∅⟩
 
 /-- The two statements of a reading. -/
@@ -52,7 +58,7 @@ def Claim.statements : Claim Γ -> Option (Γ.K × Γ.K)
 /-- The kind of a claim, as a number. -/
 def Claim.tag : Claim Γ -> Nat
   | adequate _ _ => 0 | relativelyConsistent _ _ => 1 | envFeasible _ _ => 2 | reading _ _ _ _ _ => 3
-  | specFeasible _ _ => 4
+  | specFeasible _ _ => 4 | conservative _ _ => 5
 
 /-- Lean can decide if two claims are the same. -/
 instance : DecidableEq (Claim Γ) := fun c d =>
@@ -71,6 +77,8 @@ def Claim.holdsAt (i : Interpretation Γ.signature B) : Claim Γ -> Prop
       ∀ b, Holds (⟨i, b⟩ : Structure Γ.signature B) Γ.stmts P.W -> S.EnvFeasibleAt P i b
   | specFeasible P S =>
       ∀ b, Holds (⟨i, b⟩ : Structure Γ.signature B) Γ.stmts P.W -> S.SpecFeasibleAt P i b
+  | conservative P S =>
+      ∀ b, Holds (⟨i, b⟩ : Structure Γ.signature B) Γ.stmts P.W -> S.ConservativeAt P i b
   | reading _ informal read _ _ =>
       ∀ b : B, Models.satisfies (⟨i, b⟩ : Structure Γ.signature B) (Γ.stmts informal) ↔
         Models.satisfies (⟨i, b⟩ : Structure Γ.signature B) (Γ.stmts read)
@@ -146,6 +154,11 @@ subproblems. The other fields connect them, for the end-to-end claim:
 - `introduced`: statements that the rule adds for its subproblems, and that
   are not domain knowledge of the goal. They are about the machine of the
   goal. `introducedBelow j` are those in the context of the subproblem `j`;
+- `assumedBelow j`: the statements of `introducedBelow j` that are about the
+  environment and not about the machine. The rule must have an obligation
+  that shows that they exclude no behavior of the environment
+  (`Claim.conservative`). The scope check of a completed development does
+  not apply to them, and a report shows them apart;
 - `knows`: the domain knowledge of the goal and the introduced statements
   give the domain knowledge of each subproblem;
 - `refines`: with these, the specifications of the subproblems give the
@@ -168,6 +181,7 @@ structure Rule where
     fun _ _ => []
   introduced : Finset Γ.K
   introducedBelow : ∀ j, Finset (link j).context.K := fun _ => ∅
+  assumedBelow : ∀ j, Finset (link j).context.K := fun _ => ∅
   solvesAt :
     ∀ (i : Γ.Interp B) (i' : ∀ j, (link j).context.Interp B)
       (S : ∀ j, Solution (link j).context.K),

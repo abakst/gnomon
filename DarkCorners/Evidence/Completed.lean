@@ -11,7 +11,7 @@ A `CompletedDevelopment` has all that a person needs for a review:
 - `implementations`: `M, P ⊢ S`, for parts of the specifications of the open
   problems;
 - `platformScope`: the platform statements `M` and the statements that the
-  rules introduce do not read what the environment hides;
+  rules introduce about the machine do not read what the environment hides;
 - `consistent`: a model that shows that the end-to-end claim is not empty.
 
 A person must accept these sets. They are definitions. All but `result.W` are
@@ -20,7 +20,8 @@ in groups, one for each context of the development (`Groups`):
 | A person must accept | Definition |
 |---|---|
 | the domain knowledge | `result.W` |
-| what the rules say about parts of the machine | `introduced` |
+| what the rules say about parts of the machine | `inside` |
+| what the rules assume about the environment | `assumed` |
 | the platform statements | `platform` |
 | the part of the specifications that no implementation gives | `unimplemented` |
 | the items that the evidence trusts | `trusted` |
@@ -80,10 +81,13 @@ structure CompletedDevelopment (B : Signature → Type) [∀ S, Behavior S (B S)
   The implementations of each context are at the position of the context. -/
   implementations : Groups (fun Γ => List (Implementation Γ C)) development.contexts
   /-- Each platform statement, and each statement that a rule introduces, is
-  about the machine side. Lean can decide it. -/
+  about the machine side. Lean can decide it. The check does not apply to an
+  introduced statement that is about the environment (`Development.assumed`):
+  its rule has an obligation that it excludes no behavior of the
+  environment. -/
   platformScope : OnMachineSide development.machines
     (.map₂ (fun _ platform introduced => platform ∪ introduced)
-      (implementations.map fun _ => Implementation.platforms) development.introduced) := by decide
+      (implementations.map fun _ => Implementation.platforms) development.inside) := by decide
   /-- The end-to-end claim is not empty: models that agree satisfy the result
   of each tool, the domain knowledge, the introduced statements, the platform,
   and the part of the specifications that is not implemented. -/
@@ -135,8 +139,19 @@ def specification (X : CompletedDevelopment B T J C result) :
     Groups (fun Γ => Finset Γ.K) X.contexts :=
   X.development.specification X.solutions
 
+/-- The introduced statements that are about the environment. -/
+def assumed (X : CompletedDevelopment B T J C result) :
+    Groups (fun Γ => Finset Γ.K) X.contexts :=
+  X.development.assumed
+
+/-- The introduced statements that are about the machine side. -/
+def inside (X : CompletedDevelopment B T J C result) :
+    Groups (fun Γ => Finset Γ.K) X.contexts :=
+  X.development.inside
+
 /-- The statements that the rules introduce: what is known about the parts of
-the machine that a rule moved to the environment. -/
+the machine that a rule moved to the environment, and what a rule assumes
+about the environment (`assumed`). -/
 def introduced (X : CompletedDevelopment B T J C result) :
     Groups (fun Γ => Finset Γ.K) X.contexts :=
   X.development.introduced

@@ -16,8 +16,10 @@ architecture level, and one context for each part of the software problem.
 
 1. `refineNarrow`: the design, and the flight software as the machine. It
    introduces the statements about the engines and the clock
-   (`insideControl`). The reviewed development introduces one more:
-   `World.slow_descent`.
+   (`insideControl`). The reviewed development uses `refineAssume`, which
+   also introduces a statement about the environment:
+   `World.slow_descent`. Its obligation is stronger: the introduced
+   statements exclude no behavior of the lander, the legs and the radar.
 2. `join`: the software problem has two parts for the same machine.
    - The function part: the order of the calls. Its statements do not read
      `tick`. `latch.c` or `filter.c` implements it, and VeriFast proves it.
@@ -353,15 +355,15 @@ def joined.solutions : joined.Solutions :=
     (fun _ => FunctionPart.reviewed.solution) (fun _ => TimingPart.timing.solution)
 
 def development : Development Trace endToEnd :=
-  .refineNarrow refinement endToEnd design joined
+  .refineAssume refinement endToEnd design {↑World.slow_descent} joined
 
 def solutions : development.Solutions := fun _ => joined.solutions
 
 def evidence : development.Evidence J solutions :=
-  Development.Evidence.refineNarrow
+  Development.Evidence.refineAssume
     (ByProof.ofAdequate reviewed_design_adequate)
     ⟨reviewed_design_envFeasible⟩
-    ⟨reviewed_canSatisfy⟩
+    ⟨reviewed_conservative⟩
     (Development.Evidence.join (s := joined.solutions)
       (ByProof.ofAdequate reviewed_join_adequate)
       ⟨reviewed_join_consistent⟩
@@ -476,10 +478,29 @@ theorem completed_specification : completed.specification =
 
 /-- What a person must accept about the inside of the descent control: the
 statements about the engines and the clock, the statement about the rate of descent.
-The rule `refineNarrow` introduced them, at the architecture level. -/
+The rule `refineAssume` introduced them, at the architecture level. -/
 theorem completed_introduced : completed.introduced =
     .cons ∅ (.cons (insideControl ∪ {↑World.slow_descent}) (.cons ∅ (.one ∅))) := by
   rfl
+
+/-- Of these, the statement about the rate of descent is about the
+environment. The scope check does not apply to it: it reads `deploying`,
+which the descent control does not see. -/
+theorem completed_assumed : completed.assumed =
+    .cons ∅ (.cons {↑World.slow_descent} (.cons ∅ (.one ∅))) := by
+  rfl
+
+/-- The statements about the inside of the descent control are the same as
+in the naive development. -/
+theorem completed_inside : completed.inside =
+    .cons ∅ (.cons insideControl (.cons ∅ (.one ∅))) := by
+  rfl
+
+/-- Without the rule `refineAssume`, the scope check refuses the introduced
+statements. -/
+theorem introduced_not_onMachineSide :
+    ¬OnMachineSide development.machines development.introduced := by
+  decide
 
 /-- The evidence trusts no claim: each obligation has a proof in Lean. -/
 theorem trusted : completed.trusted = .cons ∅ (.cons ∅ (.cons ∅ (.one ∅))) :=
