@@ -156,6 +156,7 @@ def charOf? (lit : String) : Option Char :=
 partial def chars : IR → List Char
   | .lit t => (charOf? t).toList
   | .var _ => []
+  | .primed _ => []
   | .app _ args => args.flatMap chars
 
 /-- The names of the informal statements of a term. -/
@@ -208,6 +209,7 @@ partial def rename (parts : List (String × String)) : IR → Except String IR
   | .app "as" [_, full] => rename parts full
   | .app op args => .app op <$> args.mapM (rename parts)
   | .lit t => pure (.lit t)
+  | .primed x => pure (.primed x)
   | .var x =>
     if x != ghostName && !x.startsWith (ghostName ++ ".") then pure (.var x)
     else
@@ -263,11 +265,11 @@ partial def exprWith (cond : IR → Except String String) (ctx : Ctx) :
     IR → Except String String
   | .var n =>
     if ctx.bound.contains n then pure (sanitize n)
-    else
-      let (base, prime) :=
-        if n.endsWith "'" then ((n.dropEnd 1).toString, "'") else (n, "")
-      if ctx.phenomena.contains base then pure s!"World.{sanitize base}{prime}"
-      else throw s!"`{n}` is not a phenomenon and not a bound variable"
+    else if ctx.phenomena.contains n then pure s!"World.{sanitize n}"
+    else throw s!"`{n}` is not a phenomenon and not a bound variable"
+  | .primed n =>
+    if ctx.phenomena.contains n then pure s!"World.{sanitize n}'"
+    else throw s!"`{n}` is not a phenomenon"
   | .lit t =>
     match charOf? t with
     | some c => pure (charAtom c)

@@ -143,6 +143,7 @@ def ofTruth (p : IR) : IR := .app "ite" [p, .app "true" [], .app "false" []]
 /-- Replace a variable in a term. -/
 partial def substVar (x : String) (v : IR) : IR → IR
   | .var y => if x == y then v else .var y
+  | .primed y => .primed y
   | .lit t => .lit t
   | .app op args => .app op (args.map (substVar x v))
 
@@ -373,11 +374,15 @@ function that gives the name of a phenomenon. `values` has the parameters: Lean
 calculates each one when it makes the term. -/
 partial def quoteIR (name : Ident) (values : Array Expr) : IR → TermElabM (TSyntax `term)
   | .var n => `(DarkCorners.IR.var $(quote n))
+  | .primed n => `(DarkCorners.IR.primed $(quote n))
   | .lit t => `(DarkCorners.IR.lit $(quote t))
   | .app op args => do
     if op == readMark then
       if let [.lit c, .lit prime] := args then
-        return ← `(DarkCorners.IR.var ($name $(mkCIdent c.toName) ++ $(quote prime)))
+        if prime.isEmpty then
+          return ← `(DarkCorners.IR.var ($name $(mkCIdent c.toName)))
+        else
+          return ← `(DarkCorners.IR.primed ($name $(mkCIdent c.toName)))
     if op == valueMark then
       if let [.lit i] := args then
         let e := values[i.toNat!]!

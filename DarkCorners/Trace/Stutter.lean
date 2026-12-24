@@ -14,8 +14,8 @@ no party moves. A statement must not depend on the number of idle moments.
 - the update of a ghost reads one state.
 
 The check is syntactic. It reads the stored term of a statement
-(`DarkCorners.IR`): the operator `next`, and a read of the next state, which
-has a name that ends with `'`.
+(`DarkCorners.IR`): the operator `next`, and a read of the next state
+(`IR.primed`). It does not calculate with names, so `decide` can run it.
 
 **Limits.** No theorem says that a statement that passes the check has the
 same truth value when idle moments are added or removed. Nothing proves that
@@ -31,7 +31,8 @@ mutual
 
 /-- The term has no operator `next` and no read of the next state. -/
 def IR.stutterFree : IR → Bool
-  | .var name => name.back != '\''
+  | .var _ => true
+  | .primed _ => false
   | .lit _ => true
   | .app op args => op != "next" && IR.stutterFreeAll args
 

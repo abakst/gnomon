@@ -16,12 +16,16 @@ namespace DarkCorners
 /-- A term as data. -/
 inductive IR where
   | var (name : String)
+  /-- The value of `name` in the next state. It is printed `name'`. A check
+  can find it with no calculation on the name. -/
+  | primed (name : String)
   | lit (text : String)
   | app (op : String) (args : List IR)
 
 /-- The form for tools: `(op arg₁ … argₙ)`. -/
 partial def IR.render : IR → String
   | .var n => n
+  | .primed n => n ++ "'"
   | .lit t => t
   | .app op [] => op
   | .app op args => "(" ++ " ".intercalate (op :: args.map IR.render) ++ ")"
@@ -84,6 +88,7 @@ partial def IR.fmt (prec : Nat) (e : IR) : Format :=
       Format.joinSep ((e.operands op).map (IR.fmt (p + 1))) (" " ++ sym ++ Format.line)
   match e with
   | .var n => n
+  | .primed n => n ++ "'"
   | .lit t => t
   | .app "forall" [.var x, body] =>
     paren (prec > 0) <|

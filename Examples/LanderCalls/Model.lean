@@ -199,18 +199,16 @@ abbrev ctx : Context Temporal where
   stmts := stmts
 
 /-- Each statement of the system level passes the check: it has no `○`, and
-no action of it reads the next state. Lean evaluates the check
-(`native_decide`): the kernel does not calculate with the names in a stored
-term. -/
+no action of it reads the next state. -/
 theorem stutterFree : ∀ k : K, (stmts k).stutterFree = true := by
-  native_decide
+  decide
 
 /-- The check refuses the two formulas of the first example that read the
 next state. -/
 theorem first_example_not_stutterFree :
     (LanderCalls.stmt Lander.staysLanded "").stutterFree = false ∧
       (LanderCalls.stmt Lander.lowStays "").stutterFree = false := by
-  native_decide
+  decide
 
 /-! # The two developments -/
 

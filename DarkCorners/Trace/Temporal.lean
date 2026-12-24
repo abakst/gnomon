@@ -79,6 +79,7 @@ partial def DarkCorners.IR.renameGhost (path : String) : IR → IR
     if x == ghostName || x.startsWith (ghostName ++ ".") then
       .var (path ++ (x.drop ghostName.length).toString)
     else .var x
+  | .primed x => .primed x
   | .lit t => .lit t
   | .app op args => .app op (args.map (IR.renameGhost path))
 

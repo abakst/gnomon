@@ -866,11 +866,11 @@ state. `St.next_none` says that a moment with no call does not change the
 ghost. The statements of the system level pass it too
 (`LanderCalls.stutterFree`). -/
 theorem stutterFree : ∀ k : New, k ≠ ↑Clock.room → (newStmts k).stutterFree = true := by
-  native_decide
+  decide
 
 /-- `Clock.room` does not pass: it counts moments. -/
 theorem room_counts_moments : (Clock.stmt .room).stutterFree = false := by
-  native_decide
+  decide
 
 /-! # The machines -/
 
