@@ -1,0 +1,420 @@
+import Examples.LanderSteps.Programs
+
+/-!
+# lander with steps: the obligations of the development
+
+A reviewer does not need to read this file. It has the proof of each
+obligation of the development in `Examples/LanderSteps.lean`.
+
+| Rule | Obligation | Theorem |
+|---|---|---|
+| `refineNarrow` | the design is adequate | `LanderSteps.design_adequate` |
+| | the descent control cannot make the domain knowledge false | `LanderSteps.knowledge_receptive` |
+| | the drivers, the clock and the engines have a strategy for the statements about them | `inside_realizable` |
+| `join` | the two designed behaviors give the design | `join_adequate` |
+| | one software has a strategy for the two specifications, and the environment of the software can keep its domain knowledge true | `join_consistent` |
+| leaf, function part | adequate, consistent, not vacuous | `function_part_adequate`, `function_part_consistent`, `function_part_nonVacuous` |
+| leaf, timing part | adequate, consistent, not vacuous | `timing_part_adequate`, `timing_part_consistent`, `timing_part_nonVacuous` |
+
+`landedRun` is a behavior that satisfies each hypothesis of the end-to-end
+claim: the software program against the program of the drivers, the clock
+and the engines, with the lander on the surface from the first instant.
+-/
+
+open DarkCorners
+
+namespace LanderSteps.Architecture
+
+/-! ## The three players -/
+
+/-- The flight software. -/
+abbrev softPlayer : Game.Player Sig Bool := ctx.machinePlayer ({.software} : Finset Dom)
+
+/-- The drivers, the clock and the engines. -/
+abbrev servePlayer : Game.Player Sig Bool :=
+  ctx.machinePlayer ({.engine, .drivers, .clock} : Finset Dom)
+
+/-- The environment of the flight software: the lander, the legs, the radar,
+the drivers, the clock and the engines. -/
+abbrev worldPlayer : Game.Player Sig Bool := ctx.envPlayer ({.software} : Finset Dom)
+
+theorem soft_sees : ∀ p ∈ softSees, p ∈ softPlayer.sees := by
+  show ∀ p ∈ softSees, diagram.classOf ({.software} : Finset Dom) p ∈ machineReads
+  decide
+
+theorem serve_sees : ∀ p ∈ serveSees, p ∈ servePlayer.sees := by
+  show ∀ p ∈ serveSees,
+    diagram.classOf ({.engine, .drivers, .clock} : Finset Dom) p ∈ machineReads
+  decide
+
+theorem world_sees : ∀ p : Phen, p ∈ worldPlayer.sees := by
+  show ∀ p : Phen, diagram.classOf ({.software} : Finset Dom) p ∈ envReads
+  decide
+
+theorem soft_controls : call ∈ softPlayer.controls ∧ cbit ∈ softPlayer.controls ∧
+    rbit ∉ softPlayer.controls := by
+  show diagram.classOf ({.software} : Finset Dom) call ∈ machineControls ∧
+    diagram.classOf ({.software} : Finset Dom) cbit ∈ machineControls ∧
+    diagram.classOf ({.software} : Finset Dom) rbit ∉ machineControls
+  decide
+
+theorem serve_controls : cutoff ∈ servePlayer.controls ∧ result ∈ servePlayer.controls ∧
+    rbit ∈ servePlayer.controls ∧ period ∈ servePlayer.controls := by
+  show diagram.classOf ({.engine, .drivers, .clock} : Finset Dom) cutoff ∈ machineControls ∧
+    diagram.classOf ({.engine, .drivers, .clock} : Finset Dom) result ∈ machineControls ∧
+    diagram.classOf ({.engine, .drivers, .clock} : Finset Dom) rbit ∈ machineControls ∧
+    diagram.classOf ({.engine, .drivers, .clock} : Finset Dom) period ∈ machineControls
+  decide
+
+theorem world_controls : cutoff ∈ worldPlayer.controls ∧ result ∈ worldPlayer.controls ∧
+    rbit ∈ worldPlayer.controls ∧ period ∈ worldPlayer.controls ∧
+    landed ∈ worldPlayer.controls ∧ deploying ∈ worldPlayer.controls ∧
+    sensor ∈ worldPlayer.controls ∧ low ∈ worldPlayer.controls := by
+  show diagram.classOf ({.software} : Finset Dom) cutoff ∈ envControls ∧
+    diagram.classOf ({.software} : Finset Dom) result ∈ envControls ∧
+    diagram.classOf ({.software} : Finset Dom) rbit ∈ envControls ∧
+    diagram.classOf ({.software} : Finset Dom) period ∈ envControls ∧
+    diagram.classOf ({.software} : Finset Dom) landed ∈ envControls ∧
+    diagram.classOf ({.software} : Finset Dom) deploying ∈ envControls ∧
+    diagram.classOf ({.software} : Finset Dom) sensor ∈ envControls ∧
+    diagram.classOf ({.software} : Finset Dom) low ∈ envControls
+  decide
+
+/-! ## What the programs win -/
+
+/-- The software has a strategy for the function part, and for the
+specification of the timing part if each call returns. -/
+theorem soft_wins :
+    softPlayer.Realizable {t | FunctionB false t ∧ (ReplyW t → TimingS t)} :=
+  (softProgram softPlayer (Set.mem_singleton _) soft_sees).realizable (e := false)
+    (by simp [Context.machinePlayer]) fun _ _ run =>
+      have r := softRun_of_run soft_controls.1 soft_controls.2.1 soft_controls.2.2 run
+      ⟨r.function, r.timing⟩
+
+/-- The drivers, the clock and the engines have a strategy for the statements
+about them. -/
+theorem serve_wins :
+    servePlayer.Realizable {t | DriversW t ∧ EngineW t ∧ ClockW t ∧ ReplyW t} :=
+  (serveProgram servePlayer true (Set.mem_singleton _) serve_sees).realizable (e := false)
+    (by simp [Context.machinePlayer]) fun t _ run => by
+      have sv := served_of_run serve_controls.1 serve_controls.2.1 serve_controls.2.2.1
+        serve_controls.2.2.2 run
+      have zero : ∀ {n : Nat}, n ≤ 0 → n = 0 := fun h => by omega
+      exact ⟨sv.drivers fun n hn => zero hn ▸ driversAt_zero t,
+        sv.engine fun n hn => zero hn ▸ engineAt_zero t,
+        ⟨sv.inPass fun n hn => zero hn ▸ inPassAt_zero t, sv.runs⟩, sv.reply⟩
+
+/-! ## The environment of the software keeps its domain knowledge true -/
+
+theorem histRun_congr {t u : Trace Sig} {n : Nat} (h : ∀ j, j < n → u j = t j) :
+    histRun u n = histRun t n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    show Hist.next (histRun u n) (u n call) (u n cbit) (u n rbit) (u n period) = _
+    rw [ih fun j hj => h j (by omega), h n (Nat.lt_succ_self n)]
+    rfl
+
+theorem cutRun_congr {t u : Trace Sig} {n : Nat} (h : ∀ j, j < n → u j = t j) :
+    cutRun u n = cutRun t n := by
+  cases n with
+  | zero => rfl
+  | succ n =>
+    show u n cutoff = t n cutoff
+    rw [h n (Nat.lt_succ_self n)]
+
+/-- What the program of the drivers, the clock and the engines keeps: `u` is
+`t` to an instant, and from that instant it is a fair run of the program, in
+which the lander, the legs and the radar do not change. -/
+def Rescued (t u : Trace Sig) : Prop :=
+  (DriversW t → DriversW u) ∧ (EngineW t → EngineW u) ∧ (ClockW t → ClockW u) ∧ ReplyW u ∧
+    (WorldW (system t) → WorldW (system u))
+
+theorem rescued {t u : Trace Sig} {k : Nat} {own : Nat → Prop} (same : ∀ n, n ≤ k → u n = t n)
+    (run : (serveProgram worldPlayer false (Set.mem_singleton _)
+      fun p _ => world_sees p).RunFrom k u own) : Rescued t u := by
+  obtain ⟨c₁, c₂, c₃, c₄, c₅, c₆, c₇, c₈⟩ := world_controls
+  have sv := served_of_run c₁ c₂ c₃ c₄ run
+  have hist : ∀ n, n ≤ k → histRun u n = histRun t n := fun n hn =>
+    histRun_congr fun j hj => same j (by omega)
+  have cut : ∀ n, n ≤ k → cutRun u n = cutRun t n := fun n hn =>
+    cutRun_congr fun j hj => same j (by omega)
+  refine ⟨fun d => sv.drivers fun n hn => ?_, fun e => sv.engine fun n hn => ?_,
+    fun c => ⟨sv.inPass fun n hn => ?_, sv.runs⟩, sv.reply, fun w => ?_⟩
+  · have := driversW_iff.mp d n
+    unfold DriversAt Returned at this ⊢
+    rw [hist n hn, same n hn]
+    exact this
+  · have := e n
+    unfold EngineAt
+    rw [hist n hn, cut n hn, same n hn]
+    exact this
+  · have := c.inPass n
+    unfold InPassAt Ticked
+    rw [hist n hn, same n hn]
+    exact this
+  · refine w.frozen (k := k)
+      (fun n hn => congrArg (State.restrict diagramRefinement.hom) (same n hn))
+      fun n hn => ⟨?_, ?_, ?_, ?_⟩
+    · exact serve_keeps run (p := landed) (fun _ _ => rfl) c₅ n hn
+    · exact serve_keeps run (p := deploying) (fun _ _ => rfl) c₆ n hn
+    · exact serve_keeps run (p := sensor) (fun _ _ => rfl) c₇ n hn
+    · exact serve_keeps run (p := low) (fun _ _ => rfl) c₈ n hn
+
+/-- The domain knowledge of a problem of the software is receptive for its
+environment, apart from the first state, if the rescue keeps it. -/
+theorem env_receptive {P : Problem ctx} (hm : P.machine = {.software})
+    (i : Interpretation Sig (Trace Sig))
+    (keep : ∀ t u : Trace Sig, t ∈ P.knowledge i → Rescued t u → u ∈ P.knowledge i) :
+    P.envPlayer.Receptive (Game.fromInit (P.knowledge i)) := by
+  have closed : (ctx.envPlayer P.machine).ViewClosed (P.knowledge i) := P.knowledge_viewClosed i
+  show (ctx.envPlayer P.machine).Receptive _
+  rw [hm] at closed ⊢
+  exact Game.Player.receptive_fromInit_of_program _ closed
+    (serveProgram worldPlayer false (Set.mem_singleton _) fun p _ => world_sees p)
+    fun t u k own ht view run =>
+      keep t u ht (rescued (fun n hn => funext fun p => view n hn p (world_sees p)) run)
+
+/-! ## The obligations -/
+
+open Lander (noInformal)
+
+/-- The domain knowledge of the software, in ordinary Lean. -/
+theorem software_iff (m : M) : Holds m stmts software.W ↔
+    WorldW (system m.behavior) ∧ DriversW m.behavior ∧ EngineW m.behavior ∧
+      ClockW m.behavior ∧ ReplyW m.behavior := by
+  show Holds m stmts (endToEnd.W.map refinement.key ∪ insideControl) ↔ _
+  rw [holds_union, world_iff, inside_iff]
+
+/-- **The obligation of `refineNarrow` about the parts that left the
+machine.** The drivers, the clock and the engines have a strategy that makes
+the statements about them true. -/
+theorem inside_realizable (i : Interpretation Sig (Trace Sig)) :
+    (ctx.machinePlayer ((endToEnd.lift refinement).machine \ software.machine)).Realizable
+      {t | t ∈ (endToEnd.lift refinement).knowledge i →
+        t ∈ (⟨software.name, software.W⟩ : Solution K).traces i} := by
+  have e : (endToEnd.lift refinement).machine \ software.machine =
+      ({.engine, .drivers, .clock} : Finset Dom) := by
+    decide
+  rw [e]
+  refine serve_wins.mono fun t ⟨d, en, c, r⟩ hW => ?_
+  show Holds ⟨i, t⟩ stmts (endToEnd.W.map refinement.key ∪ insideControl)
+  exact (holds_union _ _ _ _).mpr ⟨hW, (inside_iff ⟨i, t⟩).mpr ⟨d, en, c, r⟩⟩
+
+/-- **Obligation 1 of the join.** The proof uses `World.slow_descent`, the
+statements about the drivers, the clock and the engines, and the two designed
+behaviors. -/
+theorem join_adequate :
+    (Problem.designed "software" parts).Adequate (B := Trace Sig) software :=
+  adequate_of_holds fun m h => by
+    obtain ⟨hW, hB⟩ := (holds_union _ _ _ _).mp h
+    have hB' := (holds_biUnion m stmts fun j => (parts j).R).mp hB
+    obtain ⟨w, d, e, c, r⟩ := (software_iff m).mp hW
+    exact (design_iff m).mpr
+      (filter_design w d e c r ((filter_iff m).mp (hB' 0)) ((timingB_iff m).mp (hB' 1)))
+
+/-- The specifications of the two parts, as one set. -/
+abbrev joined : Solution K := Solution.union "software" ![function.solution, timing.solution]
+
+theorem joined_holds (m : M) :
+    Holds m stmts joined.S ↔
+      Holds m stmts function.solution.S ∧ Holds m stmts timing.solution.S := by
+  unfold joined Solution.union
+  rw [holds_biUnion]
+  exact ⟨fun h => ⟨h 0, h 1⟩, fun h => Fin.both h.1 h.2⟩
+
+/-- **Obligation 2 of the join, in the game form.** One software has a
+strategy for the two specifications. The environment of the software can keep
+its domain knowledge true. -/
+theorem join_consistent (i : Interpretation Sig (Trace Sig)) :
+    joined.GameConsistentAt software i where
+  machine := by
+    show (ctx.machinePlayer software.machine).Realizable _
+    rw [show software.machine = ({.software} : Finset Dom) by decide]
+    refine soft_wins.mono fun t ⟨f, tm⟩ hW => ?_
+    obtain ⟨-, -, -, -, r⟩ := (software_iff ⟨i, t⟩).mp hW
+    exact (joined_holds ⟨i, t⟩).mpr ⟨(filter_iff ⟨i, t⟩).mpr f, (timingS_iff ⟨i, t⟩).mpr (tm r)⟩
+  environment := env_receptive (by decide) i fun t u ht ⟨d, e, c, r, w⟩ => by
+    obtain ⟨w₀, d₀, e₀, c₀, -⟩ := (software_iff ⟨i, t⟩).mp ht
+    exact (software_iff ⟨i, u⟩).mpr ⟨w w₀, d d₀, e e₀, c c₀, r⟩
+
+/-- The function part at this level, in the game form. Its domain knowledge
+is empty. -/
+theorem function_consistent (i : Interpretation Sig (Trace Sig)) :
+    function.solution.GameConsistentAt function i where
+  machine := by
+    show (ctx.machinePlayer function.machine).Realizable _
+    rw [show function.machine = ({.software} : Finset Dom) by decide]
+    exact soft_wins.mono fun t ⟨f, _⟩ _ => (filter_iff ⟨i, t⟩).mpr f
+  environment := env_receptive (by decide) i fun t u _ _ => by
+    show Holds ⟨i, u⟩ stmts function.W
+    rw [show function.W = ∅ by decide]
+    exact (holds_empty _ _).mpr trivial
+
+/-- The timing part at this level, in the game form. The software wins its
+specification if each call returns. The clock and the drivers can keep the
+statements about them true. -/
+theorem timing_consistent (i : Interpretation Sig (Trace Sig)) :
+    timing.solution.GameConsistentAt timing i where
+  machine := by
+    show (ctx.machinePlayer timing.machine).Realizable _
+    rw [show timing.machine = ({.software} : Finset Dom) by decide]
+    exact soft_wins.mono fun t ⟨_, tm⟩ hW =>
+      (timingS_iff ⟨i, t⟩).mpr (tm ((timingW_iff ⟨i, t⟩).mp hW).2)
+  environment := env_receptive (by decide) i fun t u ht ⟨_, _, c, r, _⟩ =>
+    (timingW_iff ⟨i, u⟩).mpr ⟨c ((timingW_iff ⟨i, t⟩).mp ht).1, r⟩
+
+/-- The timing part at this level: the clock and its specification give its
+designed behavior. -/
+theorem timing_adequate : timing.solution.Adequate (B := Trace Sig) timing :=
+  adequate_of_holds fun m h => by
+    obtain ⟨hW, hS⟩ := (holds_union _ _ _ _).mp h
+    exact (timingB_iff m).mpr (timing_design ((timingW_iff m).mp hW).1 ((timingS_iff m).mp hS))
+
+/-! ### Behaviors -/
+
+/-- A state with the lander on the surface, and the engines not shut
+down. -/
+def start : State Sig := fun p =>
+  match p with
+  | ⟨.body, _⟩ => true
+  | ⟨.legs, .sensor⟩ => true
+  | ⟨.legs, .deploying⟩ => false
+  | ⟨.radar, _⟩ => true
+  | ⟨.engine, _⟩ => false
+  | ⟨.drivers, _⟩ => false
+  | ⟨.clock, _⟩ => false
+  | ⟨.software, .call⟩ => Fn.wait_period
+  | ⟨.software, .cbit⟩ => false
+
+/-- The behavior in which nothing changes. -/
+def still : Trace Sig := fun _ => start
+
+theorem still_no_call (n : Nat) : ¬Called still n := by
+  cases n with
+  | zero => exact not_called_zero still
+  | succ n => exact fun h => (called_iff still n).mp h rfl
+
+theorem still_not_pending (n : Nat) : (histRun still n).pending = false := by
+  by_contra h
+  rw [Bool.not_eq_false] at h
+  obtain ⟨c, -, hc, -⟩ := called_of_pending n h
+  exact still_no_call c hc
+
+/-- The timing part is not vacuous: in `still` the clock statements are true,
+and the software is never in `wait_period`. -/
+theorem timing_nonVacuous : timing.NonVacuous (B := Trace Sig) := by
+  refine ⟨⟨noInformal, still⟩, (timingW_iff _).mpr ⟨⟨fun n h => ?_, fun n => ?_⟩, fun n => ?_⟩,
+    fun h => ?_⟩
+  · cases n with
+    | zero => exact absurd h (by simp [histRun, Hist.ticked])
+    | succ n => exact absurd rfl ((ticked_iff still n).mp h)
+  · exact ⟨0, by simp [Hist.waiting, still_not_pending]⟩
+  · exact ⟨0, by simp [Hist.busy, still_not_pending]⟩
+  · obtain ⟨k, hk⟩ := ((timingB_iff _).mp h).recur 0
+    have hp := ((Hist.waiting_iff _).mp hk).1
+    rw [still_not_pending] at hp
+    exact Bool.noConfusion hp
+
+/-- A behavior with a call of `engine_cutoff` in the first step. -/
+def rash : Trace Sig := fun n p =>
+  match p with
+  | call => Fn.engine_cutoff
+  | cbit => decide (1 ≤ n)
+  | p => start p
+
+/-- The function part is not vacuous: `rash` has a call of `engine_cutoff`
+before a read. -/
+theorem function_nonVacuous : function.NonVacuous (B := Trace Sig) := by
+  refine ⟨⟨noInformal, rash⟩, ?_, fun h => ?_⟩
+  · show Holds _ stmts function.W
+    rw [show function.W = ∅ by decide]
+    exact (holds_empty _ _).mpr trivial
+  · have := (((filter_iff ⟨noInformal, rash⟩).mp h).cutNeeds 1 ⟨by decide, rfl⟩).1
+    revert this
+    decide
+
+/-! ### The leaves, each in its context -/
+
+theorem function_part_adequate :
+    FunctionPart.reviewed.solution.Adequate (B := Trace FunctionPart.Sig) FunctionPart.reviewed :=
+  fun _ r hr _ hm => ((holds_union _ _ _ _).mp hm).2 r hr
+
+theorem function_part_consistent (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
+    FunctionPart.reviewed.solution.GameConsistentAt FunctionPart.reviewed i :=
+  .of_lift FunctionPart.refinement
+    (Interpretation.extend_along _ FunctionPart.refinement.diagram.phenomenon_inj i)
+    (function_consistent _)
+
+theorem function_part_nonVacuous :
+    FunctionPart.reviewed.NonVacuous (B := Trace FunctionPart.Sig) :=
+  .of_lift FunctionPart.refinement function_nonVacuous
+
+theorem timing_part_adequate :
+    TimingPart.timing.solution.Adequate (B := Trace TimingPart.Sig) TimingPart.timing :=
+  fun i => .of_lift TimingPart.refinement
+    (Interpretation.extend_along _ TimingPart.refinement.diagram.phenomenon_inj i)
+    (timing_adequate _)
+
+theorem timing_part_consistent (i : Interpretation TimingPart.Sig (Trace TimingPart.Sig)) :
+    TimingPart.timing.solution.GameConsistentAt TimingPart.timing i :=
+  .of_lift TimingPart.refinement
+    (Interpretation.extend_along _ TimingPart.refinement.diagram.phenomenon_inj i)
+    (timing_consistent _)
+
+theorem timing_part_nonVacuous : TimingPart.timing.NonVacuous (B := Trace TimingPart.Sig) :=
+  .of_lift TimingPart.refinement timing_nonVacuous
+
+/-! ### A behavior that satisfies each hypothesis of the end-to-end claim -/
+
+/-- The program of the software, for `softPlayer`. -/
+noncomputable abbrev softP : Game.Program softPlayer (Hist × Calls) :=
+  softProgram softPlayer (Set.mem_singleton _) soft_sees
+
+/-- The program of the drivers, the clock and the engines, for
+`servePlayer`. -/
+noncomputable abbrev serveP : Game.Program servePlayer Hist :=
+  serveProgram servePlayer true (Set.mem_singleton _) serve_sees
+
+/-- The software program against the program of the drivers, the clock and
+the engines, from `start`. The lander is on the surface from the first
+instant. -/
+noncomputable def landedRun : Trace Sig :=
+  softP.against serveP start
+
+theorem landedRun_spec : WorldW (system landedRun) ∧ DriversW landedRun ∧ EngineW landedRun ∧
+    ClockW landedRun ∧ ReplyW landedRun ∧ FunctionB false landedRun ∧ TimingS landedRun := by
+  have hd : ∀ p, p ∈ softPlayer.controls → p ∉ servePlayer.controls := by
+    show ∀ p : Phen, diagram.classOf ({.software} : Finset Dom) p ∈ machineControls →
+      diagram.classOf ({.engine, .drivers, .clock} : Finset Dom) p ∉ machineControls
+    decide
+  have r : SoftRun landedRun := softRun_of_run soft_controls.1 soft_controls.2.1
+    soft_controls.2.2 (Game.Program.against_left softP serveP hd start)
+  have sv := served_of_run serve_controls.1 serve_controls.2.1 serve_controls.2.2.1
+    serve_controls.2.2.2 (Game.Program.against_right softP serveP hd start)
+  have zero : ∀ {n : Nat}, n ≤ 0 → n = 0 := fun h => by omega
+  have world : ∀ p : Phen, diagram.classOf ({.software} : Finset Dom) p ∉ machineControls →
+      diagram.classOf ({.engine, .drivers, .clock} : Finset Dom) p ∉ machineControls →
+      ∀ n, landedRun n p = start p := fun p h₁ h₂ n =>
+    Game.Program.against_const softP serveP start h₁ h₂ n
+  have on : ∀ n, landedRun n landed = true := world landed (by decide) (by decide)
+  have sn : ∀ n, landedRun n sensor = true := world sensor (by decide) (by decide)
+  have lw : ∀ n, landedRun n low = true := world low (by decide) (by decide)
+  have dp : ∀ n, landedRun n deploying = false := world deploying (by decide) (by decide)
+  have rp := sv.reply
+  refine ⟨⟨⟨⟨fun n _ => sn n, fun n _ => lw n, fun n _ => on (n + 1), fun n _ => lw (n + 1)⟩,
+      fun n h => ?_, fun n h => ?_⟩, fun n h => ?_, rfl⟩,
+    sv.drivers fun n hn => zero hn ▸ driversAt_zero _,
+    sv.engine fun n hn => zero hn ▸ engineAt_zero _,
+    ⟨sv.inPass fun n hn => zero hn ▸ inPassAt_zero _, sv.runs⟩, rp, r.function, r.timing rp⟩
+  · have h₂ : landedRun n landed = false := h.2
+    rw [on n] at h₂
+    exact Bool.noConfusion h₂
+  · have h₂ : landedRun n deploying = true := h
+    rw [dp n] at h₂
+    exact Bool.noConfusion h₂
+  · have h₂ : landedRun n deploying = true := h
+    rw [dp n] at h₂
+    exact Bool.noConfusion h₂
+
+end LanderSteps.Architecture

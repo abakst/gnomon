@@ -1,0 +1,1184 @@
+import DarkCorners.ContractVerifier
+import Examples.LanderSteps.Model
+
+/-!
+# lander with steps: the architecture level
+
+The descent control of the system level is four domains here: the flight
+software, the drivers, the clock, and the descent engines.
+
+## The call model
+
+One step of a trace is one move of one side. A call of a driver function is
+two steps: the software issues the call, and later the drivers return.
+
+The interface is the procedure interface of Abadi, Lamport and Merz, "A TLA
+Solution to the RPC-Memory Specification Problem" (1996), section 1: a
+channel with four wires.
+
+| Wire | Controlled by | In the source |
+|---|---|---|
+| `call` | the software | `arg`: the function |
+| `cbit` | the software | `cbit`: the software changes it to issue a call |
+| `result` | the drivers | `res`: the value that the call returns |
+| `rbit` | the drivers | `rbit`: the drivers change it to return |
+
+`wait_period` is a call that the clock answers: it returns at the next tick,
+which is a change of `period`.
+
+**Difference from the source.** There a call is pending when `cbit` and
+`rbit` are different, and the first state has no pending call. In the game
+the environment selects the first state, and no statement that a rule
+introduces can limit it. So here a call is pending by the history of the
+steps (`Hist`): a call is a change of `cbit`, and a return is a change of
+`rbit` (or of `period`, for `wait_period`). The first state has an empty
+history. This is "pending" of Herlihy and Wing, "Linearizability" (1990),
+section 2.1: an invocation with no matching response after it. A change of
+`call` or of `result` alone is no event.
+
+**A well-formed history** (the same section) is `Timing.legal_caller`: the
+software issues no call while a call is pending. It is `LegalCaller` of
+Abadi, Lamport and Merz. `Drivers.legal_returner` is their `LegalReturner`.
+
+## The statements
+
+| Table | About | Use |
+|---|---|---|
+| `Drivers` | what a call returns | domain knowledge of the software |
+| `Engine` | the engines | domain knowledge of the software |
+| `Clock` | the clock against the calls | domain knowledge of the software |
+| `Reply` | each call returns | domain knowledge of the software |
+| `Function` | which calls the software issues, in which order | designed behavior and specification of the function part |
+| `Timing` | the calls of the software against the tick | designed behavior and specification of the timing part |
+| `Tool` | what the program runs on | platform of an implementation |
+
+A statement about calls has a ghost: `Calls` for the function part, `Hist` for
+the others. A ghost is not a phenomenon.
+
+## Time
+
+No statement counts steps. `Clock.period_in_pass` limits the clock by the
+form of a pass: the period does not end in a pass that has at most one call
+of each driver function. It is the speed of the processor against the
+period, as a timing analysis of one path of the program gives it.
+
+This file has the definitions that a reviewer must read. It has no proofs.
+-/
+
+open DarkCorners
+
+namespace LanderSteps.Architecture
+
+open Lander (BodyPhen LegsPhen RadarPhen cited)
+
+/-! ## Phenomena -/
+
+/-- The domains. The lander, the legs and the radar are those of the system
+level. -/
+inductive Dom where
+  /-- The lander and the surface of Mars. -/
+  | body
+  /-- The landing legs, with the touchdown sensors. -/
+  | legs
+  /-- The radar altimeter. -/
+  | radar
+  /-- The descent engines, with their valves. -/
+  | engine
+  /-- The driver functions that the software calls. -/
+  | drivers
+  /-- The clock of the control cycle. -/
+  | clock
+  /-- The flight software. -/
+  | software
+  deriving DecidableEq, Repr
+
+instance : Fintype Dom :=
+  ⟨{.body, .legs, .radar, .engine, .drivers, .clock, .software}, by intro d; cases d <;> decide⟩
+
+instance : KeyName Dom := .ofRepr
+
+/-- A driver function. -/
+inductive Fn where
+  /-- `wait_period()`: it returns at the next tick. -/
+  | wait_period
+  /-- `read_sensor()`: it returns the value of `sensor`. -/
+  | read_sensor
+  /-- `below_40m()`: it returns the value of `low`. -/
+  | below_40m
+  /-- `engine_cutoff()`: the command to shut the engines down. -/
+  | engine_cutoff
+  deriving DecidableEq, Repr
+
+inductive EnginePhen where
+  | cutoff
+  deriving DecidableEq, Repr
+
+inductive DriversPhen where
+  | result
+  | rbit
+  deriving DecidableEq, Repr
+
+inductive ClockPhen where
+  | period
+  deriving DecidableEq, Repr
+
+inductive SoftwarePhen where
+  | call
+  | cbit
+  deriving DecidableEq, Repr
+
+instance : Fintype EnginePhen := ⟨{.cutoff}, by intro p; cases p; decide⟩
+instance : Fintype DriversPhen := ⟨{.result, .rbit}, by intro p; cases p <;> decide⟩
+instance : Fintype ClockPhen := ⟨{.period}, by intro p; cases p; decide⟩
+instance : Fintype SoftwarePhen := ⟨{.call, .cbit}, by intro p; cases p <;> decide⟩
+
+/-- The phenomena that a domain controls. -/
+abbrev PhenOf : Dom → Type
+  | .body => BodyPhen
+  | .legs => LegsPhen
+  | .radar => RadarPhen
+  | .engine => EnginePhen
+  | .drivers => DriversPhen
+  | .clock => ClockPhen
+  | .software => SoftwarePhen
+
+instance : (d : Dom) → Fintype (PhenOf d)
+  | .body => inferInstanceAs (Fintype BodyPhen)
+  | .legs => inferInstanceAs (Fintype LegsPhen)
+  | .radar => inferInstanceAs (Fintype RadarPhen)
+  | .engine => inferInstanceAs (Fintype EnginePhen)
+  | .drivers => inferInstanceAs (Fintype DriversPhen)
+  | .clock => inferInstanceAs (Fintype ClockPhen)
+  | .software => inferInstanceAs (Fintype SoftwarePhen)
+
+instance : (d : Dom) → DecidableEq (PhenOf d)
+  | .body => inferInstanceAs (DecidableEq BodyPhen)
+  | .legs => inferInstanceAs (DecidableEq LegsPhen)
+  | .radar => inferInstanceAs (DecidableEq RadarPhen)
+  | .engine => inferInstanceAs (DecidableEq EnginePhen)
+  | .drivers => inferInstanceAs (DecidableEq DriversPhen)
+  | .clock => inferInstanceAs (DecidableEq ClockPhen)
+  | .software => inferInstanceAs (DecidableEq SoftwarePhen)
+
+/-- The type of the values of each phenomenon: `call` is a driver function,
+and each other phenomenon is a Boolean. -/
+abbrev Val : (d : Dom) → PhenOf d → Type
+  | .software, .call => Fn
+  | .software, .cbit => Bool
+  | .body, _ => Bool
+  | .legs, _ => Bool
+  | .radar, _ => Bool
+  | .engine, _ => Bool
+  | .drivers, _ => Bool
+  | .clock, _ => Bool
+
+instance : (d : Dom) → (p : PhenOf d) → Nonempty (Val d p)
+  | .software, .call => ⟨.wait_period⟩
+  | .software, .cbit => ⟨false⟩
+  | .body, _ => ⟨false⟩
+  | .legs, _ => ⟨false⟩
+  | .radar, _ => ⟨false⟩
+  | .engine, _ => ⟨false⟩
+  | .drivers, _ => ⟨false⟩
+  | .clock, _ => ⟨false⟩
+
+def phenName : (d : Dom) → PhenOf d → String
+  | .body, p => Lander.phenName .body p
+  | .legs, p => Lander.phenName .legs p
+  | .radar, p => Lander.phenName .radar p
+  | .engine, .cutoff => "cutoff"
+  | .drivers, .result => "result"
+  | .drivers, .rbit => "rbit"
+  | .clock, .period => "period"
+  | .software, .call => "call"
+  | .software, .cbit => "cbit"
+
+def phenDesignation : (d : Dom) → PhenOf d → Designation
+  | .body, p => Lander.phenDesignation .body p
+  | .legs, p => Lander.phenDesignation .legs p
+  | .radar, p => Lander.phenDesignation .radar p
+  | .engine, .cutoff => ⟨"the descent engines are shut down"⟩
+  | .drivers, .result => ⟨"the value that the last call of a driver function returned"⟩
+  | .drivers, .rbit => ⟨"the return wire: the drivers change the value to return from a call"⟩
+  | .clock, .period => ⟨"the period of the control cycle: the value changes when a period ends (a tick)"⟩
+  | .software, .call => ⟨"the driver function of the last call that the flight software issued"⟩
+  | .software, .cbit => ⟨"the call wire: the flight software changes the value to issue a call"⟩
+
+/-- The signature of each domain. -/
+abbrev domain : Table Dom Signature := fun d =>
+  { Phenomenon := PhenOf d
+    phenomenonName := phenName d
+    denotation := Val d
+    designation := phenDesignation d }
+
+/-- The context diagram.
+
+    legs ──sensor──┐
+    radar ──low────┤
+                   drivers ══ call, cbit, result, rbit ══ software
+    body ──cutoff── engine                 clock ──period── software
+
+The software sees `result`, `rbit` and `period`. It does not see `sensor`,
+`low` and `cutoff`. The drivers, the clock and the engines see the calls. -/
+abbrev diagram : ContextDiagram where
+  Dom := Dom
+  domain := domain
+  interfaces := [
+    { domains := {.legs, .drivers}, phenomena := {⟨.legs, .sensor⟩} },
+    { domains := {.radar, .drivers}, phenomena := {⟨.radar, .low⟩} },
+    { domains := {.software, .drivers, .clock, .engine},
+      phenomena := {⟨.software, .call⟩, ⟨.software, .cbit⟩} },
+    { domains := {.drivers, .software}, phenomena := {⟨.drivers, .result⟩} },
+    { domains := {.drivers, .software, .clock, .engine}, phenomena := {⟨.drivers, .rbit⟩} },
+    { domains := {.clock, .software, .drivers, .engine, .legs, .radar},
+      phenomena := {⟨.clock, .period⟩} },
+    { domains := {.engine, .drivers, .body}, phenomena := {⟨.engine, .cutoff⟩} }]
+
+/-- The signature of the architecture level: calculated from the domains. -/
+abbrev Sig : Signature := diagram.signature
+
+/-- The phenomena. Each one is a domain and a phenomenon of the domain. -/
+abbrev Phen : Type := Sig.Phenomenon
+
+@[match_pattern] abbrev landed : Phen := ⟨.body, .landed⟩
+@[match_pattern] abbrev deploying : Phen := ⟨.legs, .deploying⟩
+@[match_pattern] abbrev low : Phen := ⟨.radar, .low⟩
+@[match_pattern] abbrev sensor : Phen := ⟨.legs, .sensor⟩
+@[match_pattern] abbrev cutoff : Phen := ⟨.engine, .cutoff⟩
+@[match_pattern] abbrev result : Phen := ⟨.drivers, .result⟩
+@[match_pattern] abbrev rbit : Phen := ⟨.drivers, .rbit⟩
+@[match_pattern] abbrev period : Phen := ⟨.clock, .period⟩
+@[match_pattern] abbrev call : Phen := ⟨.software, .call⟩
+@[match_pattern] abbrev cbit : Phen := ⟨.software, .cbit⟩
+
+/-! ## The refinement of the diagram -/
+
+/-- From the system level to this level. `control` became `software`,
+`drivers`, `clock` and `engine`. The engines control `cutoff`, and the clock
+controls `period`. The wires of the channel are new. -/
+abbrev diagramRefinement : ContextDiagram.Refinement LanderSteps.diagram diagram where
+  parent := fun
+    | .body => .body
+    | .legs => .legs
+    | .radar => .radar
+    | .engine | .drivers | .clock | .software => .control
+  hom :=
+    { map := fun
+        | ⟨.body, p⟩ => ⟨.body, p⟩
+        | ⟨.legs, p⟩ => ⟨.legs, p⟩
+        | ⟨.radar, p⟩ => ⟨.radar, p⟩
+        | ⟨.control, .cutoff⟩ => cutoff
+        | ⟨.control, .period⟩ => period
+      denotation := by rintro ⟨_ | _, _ | _⟩ <;> rfl }
+  phenomenon_inj := by decide
+  owner := by decide
+  shared := by decide
+
+/-! # The ghosts -/
+
+/-- The ghost of the function part: what the software has read and done.
+
+- `seen`: a call of `read_sensor` returned true. The filtering design
+  forgets it at a call of `wait_period`.
+- `low`: the last call of `below_40m` returned true. The filtering design
+  forgets it at a call of `wait_period`.
+- `readSensor`, `readRadar`: this pass has a return of `read_sensor`, of
+  `below_40m`.
+- `cut`: this pass has a call of `engine_cutoff`.
+
+At the first moment, no pass is open: the first call of `wait_period` has
+nothing to check. -/
+structure St where
+  seen : Bool := false
+  low : Bool := false
+  readSensor : Bool := true
+  readRadar : Bool := true
+  cut : Bool := false
+  deriving DecidableEq, Repr
+
+/-- The ghost after the step of a call. `keep` is true for the latching
+design: it keeps `seen` and `low` from one pass to the next. -/
+def St.call (keep : Bool) (g : St) : Fn → St
+  | .wait_period => ⟨keep && g.seen, keep && g.low, false, false, false⟩
+  | .read_sensor => g
+  | .below_40m => g
+  | .engine_cutoff => { g with cut := true }
+
+/-- The ghost after the step of a return, with the returned value. -/
+def St.ret (g : St) (f : Fn) (result : Bool) : St :=
+  match f with
+  | .wait_period => g
+  | .read_sensor => { g with seen := g.seen || result, readSensor := true }
+  | .below_40m => { g with low := result, readRadar := true }
+  | .engine_cutoff => g
+
+/-- The history that the function part keeps: the two wires in the state
+before, the function of the last call, and the ghost `St`. `started` is false
+at the first state only: no step is before it. -/
+structure Calls where
+  started : Bool := false
+  cbit : Bool := false
+  rbit : Bool := false
+  fn : Fn := .wait_period
+  st : St := {}
+  deriving DecidableEq, Repr
+
+/-- The step to this state is a call: `cbit` changed. -/
+def Calls.called (g : Calls) (cbit : Bool) : Bool := g.started && (cbit != g.cbit)
+
+/-- The step to this state is a return: `rbit` changed. -/
+def Calls.returned (g : Calls) (rbit : Bool) : Bool := g.started && (rbit != g.rbit)
+
+/-- The history after a state with these values of the wires. -/
+def Calls.next (keep : Bool) (g : Calls) (call : Fn) (cbit result rbit : Bool) : Calls :=
+  let fn := if g.called cbit then call else g.fn
+  let st := if g.called cbit then g.st.call keep call else g.st
+  { started := true
+    cbit := cbit
+    rbit := rbit
+    fn := fn
+    st := if g.returned rbit then st.ret fn result else st }
+
+/-- The history of the calls against the clock: a history of Herlihy and
+Wing, "Linearizability" (1990), section 2.1, with only what the statements
+read. An invocation is a change of `cbit`, and a response is a change of
+`rbit` or, for `wait_period`, of `period`. **Difference:** the source keeps
+the sequence of the events. This record keeps the pending call and the calls
+of the present pass. Reason: the update of a ghost reads one state, and no
+statement reads more.
+
+- `started`, `cbit`, `rbit`, `period`: as for `Calls`.
+- `pending`: a call is pending. `fn` is its function.
+- `sensorRead`, `radarRead`, `cut`: this pass has a call of `read_sensor`, of
+  `below_40m`, of `engine_cutoff`. A pass ends at a call of `wait_period`.
+- `long`: this pass has two calls of one driver function. -/
+structure Hist where
+  started : Bool := false
+  cbit : Bool := false
+  rbit : Bool := false
+  period : Bool := false
+  pending : Bool := false
+  fn : Fn := .wait_period
+  sensorRead : Bool := false
+  radarRead : Bool := false
+  cut : Bool := false
+  long : Bool := false
+  deriving DecidableEq, Repr
+
+namespace Hist
+
+/-- The step to this state is a call. -/
+def called (g : Hist) (cbit : Bool) : Bool := g.started && (cbit != g.cbit)
+
+/-- The step to this state is a return of the drivers. -/
+def returned (g : Hist) (rbit : Bool) : Bool := g.started && (rbit != g.rbit)
+
+/-- The step to this state is a tick. -/
+def ticked (g : Hist) (period : Bool) : Bool := g.started && (period != g.period)
+
+/-- The software is in `wait_period`. -/
+def waiting (g : Hist) : Bool := g.pending && decide (g.fn = .wait_period)
+
+/-- A call that the drivers answer is pending. -/
+def busy (g : Hist) : Bool := g.pending && !decide (g.fn = .wait_period)
+
+/-- This pass has a call of the function before. -/
+def repeats (g : Hist) : Fn → Bool
+  | .wait_period => false
+  | .read_sensor => g.sensorRead
+  | .below_40m => g.radarRead
+  | .engine_cutoff => g.cut
+
+/-- The history after a state with these values. A return of the drivers
+ends a call that they answer. A tick ends a call of `wait_period`. -/
+def next (g : Hist) (call : Fn) (cbit rbit period : Bool) : Hist :=
+  { started := true
+    cbit := cbit
+    rbit := rbit
+    period := period
+    pending :=
+      if g.called cbit then true
+      else if (g.returned rbit && !decide (g.fn = .wait_period)) ||
+          (g.ticked period && decide (g.fn = .wait_period)) then false
+      else g.pending
+    fn := if g.called cbit then call else g.fn
+    sensorRead :=
+      if g.called cbit then (decide (call ≠ .wait_period) && (g.sensorRead || decide (call = .read_sensor)))
+      else g.sensorRead
+    radarRead :=
+      if g.called cbit then (decide (call ≠ .wait_period) && (g.radarRead || decide (call = .below_40m)))
+      else g.radarRead
+    cut :=
+      if g.called cbit then (decide (call ≠ .wait_period) && (g.cut || decide (call = .engine_cutoff)))
+      else g.cut
+    long :=
+      if g.called cbit then (decide (call ≠ .wait_period) && (g.long || g.repeats call))
+      else g.long }
+
+end Hist
+
+/-- A statement that is a formula with no ghost. -/
+def stmt (φ : Ltl Sig) (text : String) : Stmt Sig (Temporal Sig) :=
+  ⟨text, .atom (.formal (.ofLtl φ))⟩
+
+/-! # A context for each part of the software problem
+
+The software problem has two parts (rule `join`). Each part has its own
+context, with only what the part is about. The domains are the same. A
+domain has fewer phenomena, or none.
+
+| Context | Phenomena | It forgets |
+|---|---|---|
+| `FunctionPart` | `call`, `cbit`, `result`, `rbit` | the lander, `cutoff`, `period` |
+| `TimingPart` | `call`, `cbit`, `rbit`, `period` | the lander, `cutoff`, `result` |
+
+So a statement of the function part cannot read `period`: its context has no
+name for it. -/
+
+namespace FunctionPart
+
+/-- The phenomena of each domain in the context of the function part. -/
+abbrev PhenOf : Dom → Type
+  | .body => Empty
+  | .legs => Empty
+  | .radar => Empty
+  | .engine => Empty
+  | .drivers => DriversPhen
+  | .clock => Empty
+  | .software => SoftwarePhen
+
+instance : (d : Dom) → Fintype (PhenOf d)
+  | .body => inferInstanceAs (Fintype Empty)
+  | .legs => inferInstanceAs (Fintype Empty)
+  | .radar => inferInstanceAs (Fintype Empty)
+  | .engine => inferInstanceAs (Fintype Empty)
+  | .drivers => inferInstanceAs (Fintype DriversPhen)
+  | .clock => inferInstanceAs (Fintype Empty)
+  | .software => inferInstanceAs (Fintype SoftwarePhen)
+
+instance : (d : Dom) → DecidableEq (PhenOf d)
+  | .body => inferInstanceAs (DecidableEq Empty)
+  | .legs => inferInstanceAs (DecidableEq Empty)
+  | .radar => inferInstanceAs (DecidableEq Empty)
+  | .engine => inferInstanceAs (DecidableEq Empty)
+  | .drivers => inferInstanceAs (DecidableEq DriversPhen)
+  | .clock => inferInstanceAs (DecidableEq Empty)
+  | .software => inferInstanceAs (DecidableEq SoftwarePhen)
+
+abbrev Val : (d : Dom) → PhenOf d → Type
+  | .software, .call => Fn
+  | .software, .cbit => Bool
+  | .drivers, _ => Bool
+
+instance : (d : Dom) → (p : PhenOf d) → Nonempty (Val d p)
+  | .software, .call => ⟨.wait_period⟩
+  | .software, .cbit => ⟨false⟩
+  | .drivers, _ => ⟨false⟩
+
+def phenName : (d : Dom) → PhenOf d → String
+  | .drivers, p => Architecture.phenName .drivers p
+  | .software, p => Architecture.phenName .software p
+
+def phenDesignation : (d : Dom) → PhenOf d → Designation
+  | .drivers, p => Architecture.phenDesignation .drivers p
+  | .software, p => Architecture.phenDesignation .software p
+
+/-- The context diagram of the function part: the diagram of this level
+without the phenomena that the part forgets. -/
+abbrev diagram : ContextDiagram where
+  Dom := Dom
+  domain := fun d =>
+    { Phenomenon := PhenOf d
+      phenomenonName := phenName d
+      denotation := Val d
+      designation := phenDesignation d }
+  interfaces := [
+    { domains := {.software, .drivers, .clock, .engine},
+      phenomena := {⟨.software, .call⟩, ⟨.software, .cbit⟩} },
+    { domains := {.drivers, .software}, phenomena := {⟨.drivers, .result⟩} },
+    { domains := {.drivers, .software, .clock, .engine}, phenomena := {⟨.drivers, .rbit⟩} }]
+
+abbrev Sig : Signature := diagram.signature
+
+abbrev Phen : Type := Sig.Phenomenon
+
+@[match_pattern] abbrev result : Phen := ⟨.drivers, .result⟩
+@[match_pattern] abbrev rbit : Phen := ⟨.drivers, .rbit⟩
+@[match_pattern] abbrev call : Phen := ⟨.software, .call⟩
+@[match_pattern] abbrev cbit : Phen := ⟨.software, .cbit⟩
+
+/-- The diagram of this level has each phenomenon of the function part, with
+the same domains around it. -/
+abbrev diagramRefinement : ContextDiagram.Refinement diagram Architecture.diagram where
+  parent := id
+  hom :=
+    { map := fun
+        | ⟨.drivers, p⟩ => ⟨.drivers, p⟩
+        | ⟨.software, p⟩ => ⟨.software, p⟩
+      denotation := by rintro ⟨_ | _, _ | _⟩ <;> rfl }
+  phenomenon_inj := by decide
+  owner := by decide
+  shared := by decide
+
+end FunctionPart
+
+namespace TimingPart
+
+inductive DriversPhen where
+  | rbit
+  deriving DecidableEq, Repr
+
+instance : Fintype DriversPhen := ⟨{.rbit}, by intro p; cases p; decide⟩
+
+/-- The phenomena of each domain in the context of the timing part. -/
+abbrev PhenOf : Dom → Type
+  | .body => Empty
+  | .legs => Empty
+  | .radar => Empty
+  | .engine => Empty
+  | .drivers => DriversPhen
+  | .clock => ClockPhen
+  | .software => SoftwarePhen
+
+instance : (d : Dom) → Fintype (PhenOf d)
+  | .body => inferInstanceAs (Fintype Empty)
+  | .legs => inferInstanceAs (Fintype Empty)
+  | .radar => inferInstanceAs (Fintype Empty)
+  | .engine => inferInstanceAs (Fintype Empty)
+  | .drivers => inferInstanceAs (Fintype DriversPhen)
+  | .clock => inferInstanceAs (Fintype ClockPhen)
+  | .software => inferInstanceAs (Fintype SoftwarePhen)
+
+instance : (d : Dom) → DecidableEq (PhenOf d)
+  | .body => inferInstanceAs (DecidableEq Empty)
+  | .legs => inferInstanceAs (DecidableEq Empty)
+  | .radar => inferInstanceAs (DecidableEq Empty)
+  | .engine => inferInstanceAs (DecidableEq Empty)
+  | .drivers => inferInstanceAs (DecidableEq DriversPhen)
+  | .clock => inferInstanceAs (DecidableEq ClockPhen)
+  | .software => inferInstanceAs (DecidableEq SoftwarePhen)
+
+abbrev Val : (d : Dom) → PhenOf d → Type
+  | .software, .call => Fn
+  | .software, .cbit => Bool
+  | .drivers, _ => Bool
+  | .clock, _ => Bool
+
+instance : (d : Dom) → (p : PhenOf d) → Nonempty (Val d p)
+  | .software, .call => ⟨.wait_period⟩
+  | .software, .cbit => ⟨false⟩
+  | .drivers, _ => ⟨false⟩
+  | .clock, _ => ⟨false⟩
+
+def phenName : (d : Dom) → PhenOf d → String
+  | .drivers, .rbit => Architecture.phenName .drivers .rbit
+  | .clock, p => Architecture.phenName .clock p
+  | .software, p => Architecture.phenName .software p
+
+def phenDesignation : (d : Dom) → PhenOf d → Designation
+  | .drivers, .rbit => Architecture.phenDesignation .drivers .rbit
+  | .clock, p => Architecture.phenDesignation .clock p
+  | .software, p => Architecture.phenDesignation .software p
+
+/-- The context diagram of the timing part: the diagram of this level
+without the phenomena that the part forgets. -/
+abbrev diagram : ContextDiagram where
+  Dom := Dom
+  domain := fun d =>
+    { Phenomenon := PhenOf d
+      phenomenonName := phenName d
+      denotation := Val d
+      designation := phenDesignation d }
+  interfaces := [
+    { domains := {.software, .drivers, .clock, .engine},
+      phenomena := {⟨.software, .call⟩, ⟨.software, .cbit⟩} },
+    { domains := {.drivers, .software, .clock, .engine}, phenomena := {⟨.drivers, .rbit⟩} },
+    { domains := {.clock, .software, .drivers, .engine, .legs, .radar},
+      phenomena := {⟨.clock, .period⟩} }]
+
+abbrev Sig : Signature := diagram.signature
+
+abbrev Phen : Type := Sig.Phenomenon
+
+@[match_pattern] abbrev rbit : Phen := ⟨.drivers, .rbit⟩
+@[match_pattern] abbrev period : Phen := ⟨.clock, .period⟩
+@[match_pattern] abbrev call : Phen := ⟨.software, .call⟩
+@[match_pattern] abbrev cbit : Phen := ⟨.software, .cbit⟩
+
+/-- The diagram of this level has each phenomenon of the timing part, with
+the same domains around it. -/
+abbrev diagramRefinement : ContextDiagram.Refinement diagram Architecture.diagram where
+  parent := id
+  hom :=
+    { map := fun
+        | ⟨.drivers, .rbit⟩ => Architecture.rbit
+        | ⟨.clock, p⟩ => ⟨.clock, p⟩
+        | ⟨.software, p⟩ => ⟨.software, p⟩
+      denotation := by rintro ⟨_ | _, _ | _⟩ <;> rfl }
+  phenomenon_inj := by decide
+  owner := by decide
+  shared := by decide
+
+end TimingPart
+
+/-! # The drivers and the engines -/
+
+/-- The history of the calls, at this level. -/
+def hist : GStep Sig Hist :=
+  gstep% (init := {}) fun g s _ => Hist.next g (s call) (s cbit) (s rbit) (s period)
+
+/-- The drivers return only from a call that they answer: `LegalReturner` of
+Abadi, Lamport and Merz (1996), section 1, with "pending" from the
+history. -/
+def legalReturner : Ltl Sig Hist :=
+  .always (.action (atom% fun g s => g.returned (s rbit) = true → g.busy = true))
+
+/-- A return of `read_sensor` has the value of `sensor`. -/
+def returnsSensor : Ltl Sig Hist :=
+  .always (.action (atom% fun g s =>
+    g.returned (s rbit) = true ∧ g.fn = Fn.read_sensor → s result = s sensor))
+
+/-- A return of `below_40m` has the value of `low`. -/
+def returnsLow : Ltl Sig Hist :=
+  .always (.action (atom% fun g s =>
+    g.returned (s rbit) = true ∧ g.fn = Fn.below_40m → s result = s low))
+
+/-- At a return of `engine_cutoff`, the engines are shut down. -/
+def returnsAfterCutoff : Ltl Sig Hist :=
+  .always (.action (atom% fun g s =>
+    g.returned (s rbit) = true ∧ g.fn = Fn.engine_cutoff → s cutoff = true))
+
+/-- The driver functions. A person who knows the drivers reviews these
+statements. -/
+inductive Drivers where
+  | legal_returner
+  | returns_sensor
+  | returns_low
+  | returns_after_cutoff
+  deriving DecidableEq, Repr
+
+instance : KeyName Drivers := .ofRepr
+instance : Fintype Drivers :=
+  ⟨{.legal_returner, .returns_sensor, .returns_low, .returns_after_cutoff},
+    by intro k; cases k <;> decide⟩
+
+def Drivers.stmt : Table Drivers (Stmt Sig (Temporal Sig))
+  | .legal_returner =>
+      ⟨cited "The drivers return only when a call of read_sensor, below_40m or engine_cutoff is pending."
+        "Not from the report: it describes the driver functions. It is LegalReturner of Abadi, Lamport and Merz (1996).",
+       .atom (.formal (.ghosted hist legalReturner))⟩
+  | .returns_sensor =>
+      ⟨cited "A return of read_sensor has the value of sensor in the moment of the return."
+        "Not from the report: it describes the driver function. The report says that the software reads the sensors from the input/output card (p. 116).",
+       .atom (.formal (.ghosted hist returnsSensor))⟩
+  | .returns_low =>
+      ⟨cited "A return of below_40m has the value of low in the moment of the return."
+        "Not from the report: it describes the driver function.",
+       .atom (.formal (.ghosted hist returnsLow))⟩
+  | .returns_after_cutoff =>
+      ⟨cited "At a return of engine_cutoff, the engines are shut down."
+        "JPL D-18709, p. 114: 'The descent engines are shut down by a command initiated by the flight software'. That the function returns after the shutdown is an assumption of the example.",
+       .atom (.formal (.ghosted hist returnsAfterCutoff))⟩
+
+/-- The history of the calls, and `cutoff` in the state before. -/
+def engineHist : GStep Sig (Hist × Bool) :=
+  gstep% (init := ({}, false)) fun g s _ =>
+    (Hist.next g.1 (s call) (s cbit) (s rbit) (s period), s cutoff)
+
+/-- The engines shut down only while a call of `engine_cutoff` is
+pending. -/
+def cutoffOnlyOnCall : Ltl Sig (Hist × Bool) :=
+  .always (.action (atom% fun g s =>
+    g.1.started = true ∧ g.2 = false ∧ s cutoff = true →
+      g.1.pending = true ∧ g.1.fn = Fn.engine_cutoff))
+
+/-- The engines. A person who knows the propulsion system reviews this
+statement. -/
+inductive Engine where
+  | cutoff_only_on_call
+  deriving DecidableEq, Repr
+
+instance : KeyName Engine := .ofRepr
+instance : Fintype Engine := ⟨{.cutoff_only_on_call}, by intro k; cases k; decide⟩
+
+def Engine.stmt : Table Engine (Stmt Sig (Temporal Sig))
+  | .cutoff_only_on_call =>
+      ⟨cited "The engines shut down only while a call of engine_cutoff is pending."
+        "Not from the report: an assumption of the example. The report names other ways to lose thrust; this statement excludes them.",
+       .atom (.formal (.ghosted engineHist cutoffOnlyOnCall))⟩
+
+/-! # The clock, and the returns, against the calls
+
+These statements are in the context of the timing part. -/
+
+/-- The history of the calls, in the context of the timing part. -/
+def TimingPart.hist : GStep TimingPart.Sig Hist :=
+  gstep% (init := {}) fun g s _ =>
+    Hist.next g (s TimingPart.call) (s TimingPart.cbit) (s TimingPart.rbit) (s TimingPart.period)
+
+/-- The period ends only while the software is in `wait_period`, or in a
+pass that has two calls of one driver function. -/
+def periodInPass : Ltl TimingPart.Sig Hist :=
+  .always (.action (atom% fun g s =>
+    g.ticked (s TimingPart.period) = true → g.waiting = true ∨ g.long = true))
+
+/-- The clock does not stop: the software does not stay in `wait_period`. -/
+def clockRuns : Ltl TimingPart.Sig Hist :=
+  .always (.eventually (.action (atom% fun g _ => g.waiting = false)))
+
+/-- The clock of the control cycle. A person who knows the flight computer
+reviews these statements. -/
+inductive Clock where
+  | period_in_pass
+  | clock_runs
+  deriving DecidableEq, Repr
+
+instance : KeyName Clock := .ofRepr
+instance : Fintype Clock := ⟨{.period_in_pass, .clock_runs}, by intro k; cases k <;> decide⟩
+
+def TimingPart.clockStmt : Table Clock (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
+  | .period_in_pass =>
+      ⟨cited "A period ends only while the software is in wait_period, or in a pass that has two calls of one driver function: a pass with at most one call of each driver function is inside one period."
+        "Not from the report: an assumption of the example. It is the speed of the processor against the period of 10 ms (p. 118: 'sampled at 100-Hz rate'). A timing analysis of the binary supports it.",
+       .atom (.formal (.ghosted TimingPart.hist periodInPass))⟩
+  | .clock_runs =>
+      ⟨cited "The software does not stay in wait_period: the period ends."
+        "JPL D-18709, p. 118: 'The touchdown sensors shall be sampled at 100-Hz rate.' The statement says only that the cycle does not stop.",
+       .atom (.formal (.ghosted TimingPart.hist clockRuns))⟩
+
+/-- A call that the drivers answer does not stay pending. -/
+def driversReturn : Ltl TimingPart.Sig Hist :=
+  .always (.eventually (.action (atom% fun g _ => g.busy = false)))
+
+/-- Each call returns. A person who knows the drivers reviews this
+statement. -/
+inductive Reply where
+  | drivers_return
+  deriving DecidableEq, Repr
+
+instance : KeyName Reply := .ofRepr
+instance : Fintype Reply := ⟨{.drivers_return}, by intro k; cases k; decide⟩
+
+def TimingPart.replyStmt : Table Reply (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
+  | .drivers_return =>
+      ⟨cited "A call of read_sensor, below_40m or engine_cutoff does not stay pending: the drivers return."
+        "Not from the report: it describes the driver functions.",
+       .atom (.formal (.ghosted TimingPart.hist driversReturn))⟩
+
+/-! # The function part
+
+The ghost `St` is what the software has read and done. Each statement of the
+function part says what the step of a call needs from the ghost. The header
+for VeriFast has the same ghost as the predicate `st`, and each statement as
+a precondition. -/
+
+/-- The history of the function part, for the latching design. -/
+def latchStep : GStep FunctionPart.Sig Calls :=
+  gstep% (init := {}) fun g s _ =>
+    Calls.next true g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
+      (s FunctionPart.rbit)
+
+/-- The history of the function part, for the filtering design. -/
+def filterStep : GStep FunctionPart.Sig Calls :=
+  gstep% (init := {}) fun g s _ =>
+    Calls.next false g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
+      (s FunctionPart.rbit)
+
+/-- A call of `engine_cutoff` needs `seen` and `low`. -/
+def prohibition : Ltl FunctionPart.Sig Calls :=
+  .always (.action (atom% fun g s =>
+    g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.engine_cutoff →
+      g.st.seen = true ∧ g.st.low = true))
+
+/-- A call of `wait_period` needs a complete pass: the two reads, and the
+command if `seen` and `low` are true. -/
+def passComplete : Ltl FunctionPart.Sig Calls :=
+  .always (.action (atom% fun g s =>
+    g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.wait_period →
+      g.st.readSensor = true ∧ g.st.readRadar = true ∧
+        (g.st.seen = true ∧ g.st.low = true → g.st.cut = true)))
+
+/-- The statements of the function part, for each design. A person compares
+each one with the contract of a driver function in the generated header. -/
+inductive Function where
+  | latch_cut_needs_reading
+  | latch_pass_complete
+  | filter_cut_needs_reading
+  | filter_pass_complete
+  deriving DecidableEq, Repr
+
+instance : KeyName Function := .ofRepr
+instance : Fintype Function :=
+  ⟨{.latch_cut_needs_reading, .latch_pass_complete, .filter_cut_needs_reading,
+    .filter_pass_complete}, by intro k; cases k <;> decide⟩
+
+/-- The statements of the function part, in its context. -/
+def FunctionPart.functionStmt :
+    Table Function (Stmt FunctionPart.Sig (Temporal FunctionPart.Sig))
+  | .latch_cut_needs_reading =>
+      ⟨cited "The software calls engine_cutoff only if a call of read_sensor returned true before, in this pass or in an earlier one, and the last call of below_40m returned true."
+        "JPL D-18709, p. 117: 'the flight software does not reset the Indicator State to False: instead, the indicator remains as True', and the command needs 'Event Enabled'.",
+       .atom (.formal (.ghosted latchStep prohibition))⟩
+  | .latch_pass_complete =>
+      ⟨cited "When the software calls wait_period, this pass has a return of read_sensor and a return of below_40m. If a call of read_sensor returned true before and the last call of below_40m returned true, this pass also has a call of engine_cutoff."
+        "JPL D-18709, p. 116: 'If the Indicator State is True, the Indicator Health is Good, and the Touchdown Event is Enabled, the command to terminate thrust of the descent engines will be issued.' This statement does not have the health test.",
+       .atom (.formal (.ghosted latchStep passComplete))⟩
+  | .filter_cut_needs_reading =>
+      ⟨cited "The software calls engine_cutoff only if a call of read_sensor returned true in this pass, and the last call of below_40m in this pass returned true."
+        "JPL D-18709, p. 116: 'a line of code (Indicator State = False) that the Mars 2001 program added to correct the logic'. With that line, the Indicator State is from the samples of the current cycle.",
+       .atom (.formal (.ghosted filterStep prohibition))⟩
+  | .filter_pass_complete =>
+      ⟨cited "When the software calls wait_period, this pass has a return of read_sensor and a return of below_40m. If a call of read_sensor returned true in this pass and the last call of below_40m in this pass returned true, this pass also has a call of engine_cutoff."
+        "JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.'",
+       .atom (.formal (.ghosted filterStep passComplete))⟩
+
+/-! # The timing part -/
+
+/-- The software issues no call while a call is pending: `LegalCaller` of
+Abadi, Lamport and Merz (1996), section 1, and a well-formed history of
+Herlihy and Wing (1990), section 2.1. **Difference:** "pending" is from the
+history, not from the two wires (see the header). -/
+def legalCaller : Ltl TimingPart.Sig Hist :=
+  .always (.action (atom% fun g s => g.called (s TimingPart.cbit) = true → g.pending = false))
+
+/-- A pass has at most one call of each driver function. -/
+def passShort : Ltl TimingPart.Sig Hist :=
+  .always (.action (atom% fun g s =>
+    g.called (s TimingPart.cbit) = true → g.repeats (s TimingPart.call) = false))
+
+/-- The software is in `wait_period` again and again. -/
+def passesRecur : Ltl TimingPart.Sig Hist :=
+  .always (.eventually (.action (atom% fun g _ => g.waiting = true)))
+
+/-- When a period ends, the software is in `wait_period`. -/
+def waitsAtTick : Ltl TimingPart.Sig Hist :=
+  .always (.action (atom% fun g s => g.ticked (s TimingPart.period) = true → g.waiting = true))
+
+/-- The statements of the timing part. `legal_caller`, `pass_short` and
+`passes_recur` are the specification. `legal_caller`, `waits_at_tick` and
+`passes_recur` are the designed behavior. -/
+inductive Timing where
+  | legal_caller
+  | pass_short
+  | passes_recur
+  | waits_at_tick
+  deriving DecidableEq, Repr
+
+instance : KeyName Timing := .ofRepr
+instance : Fintype Timing :=
+  ⟨{.legal_caller, .pass_short, .passes_recur, .waits_at_tick}, by intro k; cases k <;> decide⟩
+
+/-- The statements of the timing part, in its context. -/
+def TimingPart.timingStmt : Table Timing (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
+  | .legal_caller =>
+      ⟨cited "The software issues no call while a call is pending: the history of the calls is well-formed."
+        "Not from the report. It is LegalCaller of Abadi, Lamport and Merz (1996), and a well-formed history of Herlihy and Wing (1990). A sequential C program satisfies it.",
+       .atom (.formal (.ghosted TimingPart.hist legalCaller))⟩
+  | .pass_short =>
+      ⟨"From one call of wait_period to the next, the software calls each of read_sensor, below_40m and engine_cutoff at most one time.",
+       .atom (.formal (.ghosted TimingPart.hist passShort))⟩
+  | .passes_recur =>
+      ⟨"After each moment, the software is in wait_period again.",
+       .atom (.formal (.ghosted TimingPart.hist passesRecur))⟩
+  | .waits_at_tick =>
+      ⟨cited "When a period ends, the software is in wait_period: it ended its pass before the tick."
+        "JPL D-18709, p. 118: 'The touchdown sensors shall be sampled at 100-Hz rate.' That the software ends each pass in its period comes from Clock.period_in_pass and Timing.pass_short.",
+       .atom (.formal (.ghosted TimingPart.hist waitsAtTick))⟩
+
+/-! ## The platform -/
+
+/-- The platform: what the program runs on, as VeriFast assumed it. The
+statements are informal. They are not domain knowledge about the lander, so
+they are in no `W`. They are in the platform of an implementation. -/
+inductive Tool where
+  /-- How the C program and the ghost state of VeriFast are a behavior. -/
+  | harness
+  /-- The tool has the correct model of the language. -/
+  | c_semantics
+  deriving DecidableEq, Repr
+
+instance : KeyName Tool := .ofRepr
+instance : Fintype Tool := ⟨{.harness, .c_semantics}, by intro k; cases k <;> decide⟩
+
+/-- The platform statements, in the context of the function part. -/
+def FunctionPart.toolStmt : Table Tool (Stmt FunctionPart.Sig (Temporal FunctionPart.Sig))
+  | .harness =>
+    ⟨(cited "The platform starts one function of the type entry of the generated header. Each call of a driver function by the program is one step that changes cbit, with that function as call, in the order of the program. The value that the call returns in the program is result at the step that changes rbit. The software changes cbit in no other step. Before each call and after each return, the ghost predicate st of the generated header has the value of the ghost of the function part."
+      "Not from the report: it describes the generated header of this example."),
+     .atom (.informal ⟨"harness", ⟨"the generated header gen_latch.h or gen_filter.h"⟩,
+       {FunctionPart.call, FunctionPart.cbit, FunctionPart.result, FunctionPart.rbit}⟩)⟩
+  | .c_semantics =>
+    ⟨(cited "The platform runs C as VeriFast models it."
+      "Not from the report: it is the trust in VeriFast."),
+     .atom (.informal ⟨"c_semantics", ⟨"VeriFast 26.10, symbolic execution of C"⟩,
+       {FunctionPart.call, FunctionPart.cbit}⟩)⟩
+
+/-! # The contexts of the parts -/
+
+namespace FunctionPart
+
+/-- The keys of the function part: its statements, and the platform of its
+program. -/
+abbrev K : Type := Function ⊕ Tool
+
+instance : DecidableEq K := KeyEq.dec
+
+abbrev stmts : Table K (Stmt Sig (Temporal Sig)) := functionStmt ⊕ₜ toolStmt
+
+/-- The context of the function part. -/
+abbrev ctx : Context Temporal where
+  diagram := diagram
+  K := K
+  stmts := stmts
+
+end FunctionPart
+
+namespace TimingPart
+
+/-- The keys of the timing part: the clock, the returns, and its
+statements. -/
+abbrev K : Type := Clock ⊕ Reply ⊕ Timing
+
+instance : DecidableEq K := KeyEq.dec
+
+abbrev stmts : Table K (Stmt Sig (Temporal Sig)) := clockStmt ⊕ₜ replyStmt ⊕ₜ timingStmt
+
+/-- The context of the timing part. -/
+abbrev ctx : Context Temporal where
+  diagram := diagram
+  K := K
+  stmts := stmts
+
+end TimingPart
+
+/-! # The table of the architecture level -/
+
+/-- The statements of the function part at this level: after substitution. -/
+def Function.stmt : Table Function (Stmt Sig (Temporal Sig)) :=
+  Stmt.subst (F := Temporal) FunctionPart.diagramRefinement.hom ∘ FunctionPart.functionStmt
+
+def Tool.stmt : Table Tool (Stmt Sig (Temporal Sig)) :=
+  Stmt.subst (F := Temporal) FunctionPart.diagramRefinement.hom ∘ FunctionPart.toolStmt
+
+def Clock.stmt : Table Clock (Stmt Sig (Temporal Sig)) :=
+  Stmt.subst (F := Temporal) TimingPart.diagramRefinement.hom ∘ TimingPart.clockStmt
+
+def Reply.stmt : Table Reply (Stmt Sig (Temporal Sig)) :=
+  Stmt.subst (F := Temporal) TimingPart.diagramRefinement.hom ∘ TimingPart.replyStmt
+
+def Timing.stmt : Table Timing (Stmt Sig (Temporal Sig)) :=
+  Stmt.subst (F := Temporal) TimingPart.diagramRefinement.hom ∘ TimingPart.timingStmt
+
+/-- The keys of the new statements. -/
+abbrev New : Type := Drivers ⊕ Engine ⊕ Clock ⊕ Reply ⊕ Function ⊕ Timing ⊕ Tool
+
+/-- Lean can decide if two keys are the same. -/
+instance : DecidableEq New := KeyEq.dec
+
+/-- The keys: those of the system level, and those of the new statements. -/
+abbrev K : Type := LanderSteps.K ⊕ New
+
+/-- Lean can decide if two keys are the same. -/
+instance : DecidableEq K := KeyEq.dec
+
+/-- The new statements. -/
+abbrev newStmts : Table New (Stmt Sig (Temporal Sig)) :=
+  Drivers.stmt ⊕ₜ Engine.stmt ⊕ₜ Clock.stmt ⊕ₜ Reply.stmt ⊕ₜ Function.stmt ⊕ₜ Timing.stmt ⊕ₜ
+    Tool.stmt
+
+/-- The statements of the system level after substitution, and the new
+statements. -/
+abbrev stmts : Table K (Stmt Sig (Temporal Sig)) :=
+  (Stmt.subst (F := Temporal) diagramRefinement.hom ∘ LanderSteps.stmts) ⊕ₜ newStmts
+
+/-- The context of the architecture level: the context diagram and the
+table. -/
+abbrev ctx : Context Temporal where
+  diagram := diagram
+  K := K
+  stmts := stmts
+
+/-- This level refines the system level. Each statement of the system level
+is in the table, after substitution. -/
+abbrev refinement : Context.Refinement LanderSteps.ctx ctx where
+  diagram := diagramRefinement
+
+/-- This level has each phenomenon and each statement of the function
+part. -/
+abbrev FunctionPart.refinement : Context.Refinement FunctionPart.ctx Architecture.ctx where
+  diagram := FunctionPart.diagramRefinement
+  key := ⟨Sum.elim (fun k => (KeyIn.lift k : Architecture.K))
+    (fun k => (KeyIn.lift k : Architecture.K)), by decide⟩
+  stmts := fun k => by rcases k with k | k <;> rfl
+
+/-- This level has each phenomenon and each statement of the timing
+part. -/
+abbrev TimingPart.refinement : Context.Refinement TimingPart.ctx Architecture.ctx where
+  diagram := TimingPart.diagramRefinement
+  key := ⟨Sum.elim (fun k => (KeyIn.lift k : Architecture.K))
+    (Sum.elim (fun k => (KeyIn.lift k : Architecture.K))
+      (fun k => (KeyIn.lift k : Architecture.K))), by decide⟩
+  stmts := fun k => by rcases k with k | k | k <;> rfl
+
+/-! # The check for steps -/
+
+/-- Each new statement passes the check: it has no `○`, no action of it
+reads the next state, and the update of its ghost reads one state. -/
+theorem stutterFree : ∀ k : New, (newStmts k).stutterFree = true := by
+  decide
+
+/-! # The machines -/
+
+/-- The machine of the system level, in this context. -/
+abbrev controlMachine : Finset Dom := {.software, .drivers, .clock, .engine}
+
+/-- Lean calculates it from the refinement. -/
+theorem controlMachine_eq :
+    diagramRefinement.fiber LanderSteps.controlMachine = controlMachine := by
+  decide
+
+/-- The classes that the context gives for the descent control. -/
+def controlClass : Phen → Class
+  | landed => .eh
+  | deploying => .eh
+  | low => .ev
+  | sensor => .ev
+  | cutoff => .sv
+  | period => .sv
+  | result => .sh
+  | rbit => .sh
+  | call => .sh
+  | cbit => .sh
+
+/-- Lean calculates the classes from the context. They are those of the
+table. -/
+theorem controlClass_eq : diagram.classOf controlMachine = controlClass := by
+  decide
+
+/-- The smaller machine: the flight software. The drivers, the clock and the
+engines are in its environment. -/
+abbrev softwareMachine : Finset Dom := controlMachine \ {.engine, .drivers, .clock}
+
+/-- The classes that the context gives for the flight software. It sees
+`result`, `rbit` and `period`. It does not see `sensor`, `low` and
+`cutoff`. -/
+def softwareClass : Phen → Class
+  | landed => .eh
+  | deploying => .eh
+  | low => .eh
+  | sensor => .eh
+  | cutoff => .eh
+  | period => .ev
+  | result => .ev
+  | rbit => .ev
+  | call => .sv
+  | cbit => .sv
+
+/-- Lean calculates the classes from the context. They are those of the
+table. -/
+theorem softwareClass_eq : diagram.classOf softwareMachine = softwareClass := by
+  decide
+
+/-! # Evidence -/
+
+abbrev Cert : Type → Type := VerifierCertificate
+
+/-- The evidence for a claim: a proof in Lean at each interpretation of the
+informal statements. -/
+abbrev J (Γ : Context Temporal) : Justification (Claim (.game) Γ) :=
+  fun c => ByProof (Γ.Interp Trace) c
+
+end LanderSteps.Architecture
+
+/-! # The problem of the software, and its two parts
+
+The rule `refineNarrow` goes from the problem of the system level to the
+problem of the software (`software`). Its requirement is the design.
+
+The rule `join` splits `software` into two parts for the same machine. Each
+part is a problem in its own context (`FunctionPart`, `TimingPart`). At this
+level the part is the lifted problem, and the rule `project` goes from the
+lifted problem to the problem in its context:
+
+| Part | Domain knowledge | Designed behavior (`R`) | Specification | Evidence |
+|---|---|---|---|---|
+| function | none | which calls, in which order: `Function` | the same statements | VeriFast |
+| timing | `Clock`, `Reply` | `legal_caller`, `waits_at_tick`, `passes_recur` | `legal_caller`, `pass_short`, `passes_recur` | none |
+
+No statement of the function part reads `period`. No statement of the timing
+part reads `result`, `sensor` or `low`. Obligation 1 of the join is where the
+two meet: with the domain knowledge of `software`, the two designed behaviors
+give the design. -/
+
+namespace LanderSteps
+
+open Architecture
+
+/-- The timing part, in its context. -/
+def Architecture.TimingPart.timing : Problem TimingPart.ctx where
+  name := "timing"
+  machine := {.software}
+  W := {↑Clock.period_in_pass, ↑Clock.clock_runs, ↑Reply.drivers_return}
+  R := {↑Timing.legal_caller, ↑Timing.waits_at_tick, ↑Timing.passes_recur}
+
+/-- The specification of the timing part. No program implements it in this
+example. -/
+def Architecture.TimingPart.timing.solution : Solution TimingPart.K where
+  name := "timing"
+  S := {↑Timing.legal_caller, ↑Timing.pass_short, ↑Timing.passes_recur}
+
+/-- The function part of the filtering design, in its context. -/
+def Architecture.FunctionPart.reviewed : Problem FunctionPart.ctx where
+  name := "reviewed_function"
+  machine := {.software}
+  W := ∅
+  R := {↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete}
+
+/-- Its specification: the contracts of the driver functions. -/
+def Architecture.FunctionPart.reviewed.solution : Solution FunctionPart.K where
+  name := "reviewed_function"
+  S := {↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete}
+
+/-- The function part of the latching design, in its context. No development
+of this example uses it: see `latch_not_adequate`. -/
+def Architecture.FunctionPart.latch : Problem FunctionPart.ctx where
+  name := "latch_function"
+  machine := {.software}
+  W := ∅
+  R := {↑Function.latch_cut_needs_reading, ↑Function.latch_pass_complete}
+
+/-- The timing part at this level: the lifted problem. The rule `project`
+goes from it to `TimingPart.timing`. -/
+abbrev timing : Problem Architecture.ctx := TimingPart.timing.lift TimingPart.refinement
+
+/-- The specification of the timing part at this level. -/
+abbrev timing.solution : Solution Architecture.K :=
+  TimingPart.timing.solution.lift TimingPart.refinement
+
+/-- What the software knows about the drivers, the engines and the clock.
+The rule `refineNarrow` introduces these statements. -/
+abbrev insideControl : Finset Architecture.K :=
+  {↑Drivers.legal_returner, ↑Drivers.returns_sensor, ↑Drivers.returns_low,
+    ↑Drivers.returns_after_cutoff, ↑Engine.cutoff_only_on_call, ↑Clock.period_in_pass,
+    ↑Clock.clock_runs, ↑Reply.drivers_return}
+
+/-- `endToEnd` in the finer context, with the drivers, the clock and the
+engines in the environment. The machine is the flight software. The domain
+knowledge is that of `endToEnd`, and `insideControl`. The requirement is the
+filtering design. -/
+abbrev software : Problem Architecture.ctx :=
+  endToEnd.refineNarrow refinement design {.engine, .drivers, .clock} "software"
+    (endToEnd.W.map refinement.key ∪ insideControl)
+
+/-- The function part at this level: the lifted problem. The rule `project`
+goes from it to `FunctionPart.reviewed`. -/
+abbrev function : Problem Architecture.ctx := FunctionPart.reviewed.lift FunctionPart.refinement
+
+/-- The specification of the function part at this level. -/
+abbrev function.solution : Solution Architecture.K :=
+  FunctionPart.reviewed.solution.lift FunctionPart.refinement
+
+/-- The two parts of `software`. -/
+abbrev parts : Fin 2 → Problem Architecture.ctx := ![function, timing]
+
+end LanderSteps
