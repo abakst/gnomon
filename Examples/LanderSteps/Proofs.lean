@@ -29,7 +29,8 @@ local macro "unfold_system" : tactic => `(tactic|
   unfold_ltl [endToEnd, design, Naive.endToEnd, Naive.design,
     holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
-    stmts, Table.sum, Landing.stmt, Mission.stmt, Design.stmt, World.stmt, LanderSteps.stmt,
+    stmts, Table.sum, Landing.stmt, Mission.stmt, Design.stmt, World.stmt, Observation.stmt,
+    LanderSteps.stmt, deployTest,
     contactReads, landedIsLow, staysLanded, lowStays, readsOnlyOnContact, spuriousAtDeploy,
     deploysHigh, slowDescent, enginesRun, noEarlyCutoff, cutoffAfterLanding, cutsOnlyLow,
     waitsForReading, cutsOnlyOnReading, cutsLater] at *)
@@ -61,6 +62,15 @@ structure NaiveW (t : Trace Sig) : Prop where
 def SlowDescent (t : Trace Sig) : Prop :=
   ∀ n, t n deploying = true →
     ∀ k, (∀ j ≤ k, t (n + j) period = t n period) → t (n + k) low = false
+
+/-- `World.slow_descent` gives `Landing.deploys_high`: the moment of the
+deployment is in its period. The reviewed `W` has the two statements: the
+report gives `deploys_high` directly. -/
+theorem SlowDescent.high {t : Trace Sig} (h : SlowDescent t) :
+    ∀ n, t n deploying = true → t n low = false := fun n hd =>
+  h n hd 0 fun j hj => by
+    obtain rfl : j = 0 := by omega
+    rfl
 
 /-- The domain knowledge of the system level. -/
 structure WorldW (t : Trace Sig) : Prop where
@@ -159,6 +169,21 @@ theorem latchDesign_iff : Holds m stmts Naive.design.S ↔ LatchDesign m.behavio
 theorem naive_mission_iff : Holds m stmts Naive.endToEnd.R ↔ Requirements m.behavior := by
   unfold_system
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
+
+theorem test_iff : Holds m stmts {↑Observation.deploy_test} ↔
+    ∃ n, m.behavior n deploying = true ∧ m.behavior n sensor = true ∧
+      m.behavior n landed = false := by
+  unfold_system
+
+/-- **The test of the legs falsifies the naive domain knowledge.** No
+behavior satisfies the two. -/
+theorem deploy_test_refutes_naive (obs : Holds m stmts {↑Observation.deploy_test}) :
+    ¬Holds m stmts Naive.endToEnd.W := by
+  intro h
+  obtain ⟨n, -, hs, hl⟩ := (test_iff m).mp obs
+  have := ((naive_iff m).mp h).onlyContact n hs
+  rw [hl] at this
+  exact Bool.noConfusion this
 
 end
 

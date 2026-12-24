@@ -34,8 +34,9 @@ the domain knowledge `W` about the touchdown sensor.
   `W`, a design that latches the indication is adequate, and its code
   verifies.
 - **reviewed** (`endToEnd`): a person who knows the legs reads the `W` of
-  the naive development and rejects that statement. The reviewed `W` says
-  what the test of the legs showed. With this `W`, the latching design is
+  the naive development and rejects that statement. The test of the legs is
+  a falsifier for it (`Observation.deploy_test`). The reviewed `W` says
+  what the test showed. With this `W`, the latching design is
   not adequate. A design that uses the reading of the present pass only is
   adequate.
 
@@ -349,6 +350,14 @@ def cutsLater : Ltl Sig :=
   .always (.implies (.action (atom% fun s => s sensor = true ∧ s low = true))
     (.eventually (.action (atom% fun s => s cutoff = true))))
 
+/-! ## An observation -/
+
+/-- The test of the legs: at some moment the legs deploy, the sensor reports
+contact, and the lander is not on the surface. -/
+def deployTest : Ltl Sig :=
+  .eventually (.action (atom% fun s =>
+    s deploying = true ∧ s sensor = true ∧ s landed = false))
+
 /-! # The statements -/
 
 /-- The lander, its legs and its radar. A person who knows the hardware
@@ -462,6 +471,22 @@ def World.stmt : Table World (Stmt Sig (Temporal Sig))
       (cited "At the first moment, the descent engines are not shut down."
         "Not from the report: an assumption of the example. The descent that the report describes starts with the engines in operation (p. 114).")
 
+/-- What was observed in tests. An observation is not domain knowledge: it is
+a fact that a statement of `W` must permit. The naive `W` does not permit
+this one (`deploy_test_refutes_naive`), and the reviewed `W` does
+(`Architecture.deploy_test_fits_reviewed`). -/
+inductive Observation where
+  | deploy_test
+  deriving DecidableEq, Repr
+
+instance : KeyName Observation := .ofRepr
+instance : Fintype Observation := ⟨{.deploy_test}, by intro k; cases k; decide⟩
+
+def Observation.stmt : Table Observation (Stmt Sig (Temporal Sig))
+  | .deploy_test => LanderSteps.stmt deployTest
+      (cited "In a test of the legs, the touchdown sensor reported contact while the legs deployed, without contact."
+        "JPL D-18709, p. 118: in two deployment tests of a 2001 lander, the transients were 12, 26.5 and 7.3 ms, and 16, 12 and 25 ms; each test 'would have resulted in a premature descent engine thrust termination'.")
+
 /-! # The informal statements
 
 Each statement of `W` and of `R` as an informal statement: a sentence with
@@ -523,13 +548,14 @@ def Informal.stmt : Table Informal (Stmt Sig (Temporal Sig))
 
 /-! # The table of the system level -/
 
-abbrev K : Type := Landing ⊕ Mission ⊕ Design ⊕ World ⊕ Informal
+abbrev K : Type := Landing ⊕ Mission ⊕ Design ⊕ World ⊕ Observation ⊕ Informal
 
 /-- Lean can decide if two keys are the same. -/
 instance : DecidableEq K := KeyEq.dec
 
 abbrev stmts : Table K (Stmt Sig (Temporal Sig)) :=
-  Landing.stmt ⊕ₜ Mission.stmt ⊕ₜ Design.stmt ⊕ₜ World.stmt ⊕ₜ Informal.stmt
+  Landing.stmt ⊕ₜ Mission.stmt ⊕ₜ Design.stmt ⊕ₜ World.stmt ⊕ₜ Observation.stmt ⊕ₜ
+    Informal.stmt
 
 /-- The context of the system level. -/
 abbrev ctx : Context Temporal where

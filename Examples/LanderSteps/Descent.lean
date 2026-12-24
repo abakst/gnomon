@@ -12,6 +12,8 @@ reads the table of `descent` and the two theorems at the end.
   hypotheses of the end-to-end claim can be true together.
 - `descent_story`: the behavior has a false report of the sensor above 40 m,
   and the engines shut down after the landing and not before.
+- `deploy_test_fits_reviewed`: the behavior satisfies the reviewed domain
+  knowledge and the test of the legs.
 -/
 
 open DarkCorners
@@ -174,5 +176,16 @@ theorem descent_story :
     descent.all (by decide) descent_period (fun _ s _ => s.cutoff = true → s.landed = true)
       (by decide),
     by decide⟩
+
+/-- **The reviewed domain knowledge permits the test of the legs.** The
+descent satisfies the two: at instant 9 the legs deploy, the sensor reports
+contact, and the lander is not on the surface. -/
+theorem deploy_test_fits_reviewed (i : Interpretation LanderSteps.Sig (Trace LanderSteps.Sig)) :
+    Holds (⟨i, system descent.trace⟩ : LanderSteps.M) LanderSteps.stmts
+      (endToEnd.W ∪ {↑Observation.deploy_test}) :=
+  (holds_union _ _ _ _).mpr ⟨(LanderSteps.world_iff _).mpr descent_spec.1,
+    (LanderSteps.test_iff _).mpr ⟨9,
+      (by decide : (descent.snap 9).deploying = true ∧ (descent.snap 9).sensor = true ∧
+        (descent.snap 9).landed = false)⟩⟩
 
 end LanderSteps.Architecture
