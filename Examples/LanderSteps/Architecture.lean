@@ -984,7 +984,7 @@ instance : Fintype Timing :=
 def TimingPart.timingStmt : Table Timing (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
   | .legal_caller =>
       ⟨cited "The software issues no call while a call is pending: the history of the calls is well-formed."
-        "Not from the report. It is LegalCaller of Abadi, Lamport and Merz (1996), and a well-formed history of Herlihy and Wing (1990). A sequential C program satisfies it.",
+        "Not from the report. It is LegalCaller of Abadi, Lamport and Merz (1996), and a well-formed history of Herlihy and Wing (1990). A sequential C program satisfies it, on a platform that runs one call at a time: a call does not return before the step of its return. So it is a platform statement of the implementation (timingImplementation), and no tool proves it.",
        .atom (.formal (.ghosted TimingPart.hist legalCaller))⟩
   | .passes_recur =>
       ⟨"After each moment, the software is in wait_period again.",
@@ -1317,7 +1317,7 @@ lifted problem to the problem in its context:
 | Part | Domain knowledge | Designed behavior (`R`) | Specification | Evidence |
 |---|---|---|---|---|
 | function | none | which calls, in which order: `Function` | the same statements | VeriFast |
-| timing | `Schedule`, `Clock`, `Reply` | `legal_caller`, `passes_recur` | the same statements | none |
+| timing | `Schedule`, `Clock`, `Reply` | `legal_caller`, `passes_recur` | the same statements | `legal_caller`: the platform, with no tool. `passes_recur`: none |
 
 No statement of the function part reads `period`. No statement of the timing
 part reads `result`, `sensor` or `low`. Obligation 1 of the join is where the
@@ -1336,8 +1336,9 @@ def Architecture.TimingPart.timing : Problem TimingPart.ctx where
   W := {↑Schedule.pass_fits, ↑Clock.clock_runs, ↑Reply.drivers_return}
   R := {↑Timing.legal_caller, ↑Timing.passes_recur}
 
-/-- The specification of the timing part. No program implements it in this
-example. -/
+/-- The specification of the timing part. `legal_caller` is a platform
+statement of the implementation. No program implements `passes_recur` in
+this example. -/
 def Architecture.TimingPart.timing.solution : Solution TimingPart.K where
   name := "timing"
   S := {↑Timing.legal_caller, ↑Timing.passes_recur}

@@ -11,24 +11,33 @@ structure FunctionReading (K : Type) where
   deriving DecidableEq
 
 /-- The certificate of a verifier of function contracts. A person writes the
-readings. Each statement is a key of the table of the development. -/
+readings. Each statement is a key of the table of the development.
+
+`given` is for statements that need no tool: the platform gives them. Each
+one is assumed and proved, so the result says nothing about it. Use it for a
+statement of a specification that is a fact about how the platform runs a
+program. The statement is then a platform statement of the implementation,
+and a hypothesis of the end-to-end claim in that place. -/
 structure VerifierCertificate (K : Type) where
   entry_proved : List (FunctionReading K)
   extern_assumed : List (FunctionReading K)
   other : List (String × K)
   context : List K
   description : String
+  given : List K := []
   deriving DecidableEq
 
 def VerifierCertificate.assumed {K : Type} (c: VerifierCertificate K) : List K :=
   c.context ++
   c.entry_proved.flatMap (·.atCall) ++
   c.extern_assumed.flatMap (·.afterCall) ++
-  c.other.map (·.2)
+  c.other.map (·.2) ++
+  c.given
 
 def VerifierCertificate.proved {K : Type} (c : VerifierCertificate K) : List K :=
   c.entry_proved.flatMap (·.afterCall) ++
-  c.extern_assumed.flatMap (·.atCall)
+  c.extern_assumed.flatMap (·.atCall) ++
+  c.given
 
 /-- The same reading, with each key replaced. -/
 def FunctionReading.map {K K' : Type} (f : K → K') (r : FunctionReading K) : FunctionReading K' where
@@ -44,6 +53,7 @@ def VerifierCertificate.map {K K' : Type} (f : K → K') (c : VerifierCertificat
   other := c.other.map fun (label, k) => (label, f k)
   context := c.context.map f
   description := c.description
+  given := c.given.map f
 
 theorem VerifierCertificate.assumed_map {K K' : Type} (f : K → K') (c : VerifierCertificate K) :
     (c.map f).assumed = c.assumed.map f := by

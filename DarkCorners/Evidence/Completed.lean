@@ -164,10 +164,25 @@ def unimplemented (X : CompletedDevelopment N T J C result) :
     Groups (fun Γ => Finset Γ.K) X.contexts :=
   .map₂ (fun _ all given => all \ given) X.specification X.implemented
 
-/-- The results of the tools that the implementations trust. -/
+/-- The results of the tools that the implementations trust. An
+implementation with no tool (`Implementation.NoTool`) has no result here: its
+result is true in each behavior, and its statements are in `platform`. -/
 def toolResults (X : CompletedDevelopment N T J C result) :
     Groups (fun Γ => List (ToolResult Γ C)) X.contexts :=
-  X.implementations.map fun _ Is => Is.map Implementation.result
+  X.implementations.map fun _ Is =>
+    (Is.filter fun I => !decide I.NoTool).map Implementation.result
+
+/-- If each result of `toolResults` is true, the result of each
+implementation is true. This is the hypothesis `tools` of `sound`. -/
+theorem tools_of_toolResults (X : CompletedDevelopment N T J C result)
+    (M : ∀ Γ : Context F, Γ.Model B)
+    (h : X.toolResults.All fun Γ rs => ∀ r ∈ rs, Models.satisfies (M Γ) r) :
+    X.implementations.All fun Γ Is => ∀ I ∈ Is, Models.satisfies (M Γ) I.result := by
+  have h' := Groups.all_map.mp h
+  refine Groups.All.and (fun Γ Is h _ I hI => ?_) h' h'
+  by_cases no : I.NoTool
+  · exact no.result _
+  · exact h _ (List.mem_map_of_mem (List.mem_filter.mpr ⟨hI, by simpa using no⟩))
 
 /-- Where the trusted items are true, the solution solves the result. -/
 theorem solves (X : CompletedDevelopment N T J C result)

@@ -59,6 +59,20 @@ theorem Implementation.gives (I : Implementation Γ C) (m : Structure Γ.signatu
   have result : I.result.holdsIn m := tool
   exact (result I.complete (hM.mono I.assumed)).mono I.proved
 
+/-- The tool proved only statements that it assumed: the result is true in
+each behavior, and nothing is trusted. This is the case for an
+implementation with no tool, in which the platform gives each statement. -/
+def Implementation.NoTool (I : Implementation Γ C) : Prop :=
+  Certificate.proved I.certificate ⊆ Certificate.assumed I.certificate
+
+instance (I : Implementation Γ C) : Decidable I.NoTool := by
+  unfold Implementation.NoTool
+  infer_instance
+
+theorem Implementation.NoTool.result {I : Implementation Γ C} (h : I.NoTool)
+    (m : Structure Γ.signature (B Γ.signature)) : Models.satisfies m I.result :=
+  fun _ assumed => assumed.mono h
+
 /-! ## Several implementations
 
 A specification can have more than one program: each implementation is for a

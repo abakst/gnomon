@@ -518,7 +518,8 @@ instance : Detailed VerifierCertificate where
       ("entryProved", Json.arr (c.entry_proved.map reading).toArray),
       ("externAssumed", Json.arr (c.extern_assumed.map reading).toArray),
       ("other", Json.arr (c.other.map fun (label, k) =>
-        Json.mkObj [("label", label), ("statement", stmt k)]).toArray)]
+        Json.mkObj [("label", label), ("statement", stmt k)]).toArray),
+      ("given", list c.given)]
 
 end
 
@@ -858,7 +859,8 @@ specification of the smaller machine, which the programs implement. The claim
 also has these lines if a rule went to another context. -/
 def claimDoc (X : CompletedDevelopment N T J C P) : Doc :=
   let items : List (Nat × String) :=
-    (X.allImplementations.map fun ⟨n, _, I⟩ => (n, Trusted.name I.result)) ++
+    ((X.allImplementations.filter fun ⟨_, _, I⟩ => !decide I.NoTool).map fun ⟨n, _, I⟩ =>
+      (n, Trusted.name I.result)) ++
       (numbered X.trusted).flatMap fun ⟨n, _, ts⟩ => (keys ts).map fun t => (n, Trusted.name t)
   let trusted := items.map fun (n, name) => if X.many then s!"{contextName n}: {name}" else name
   let mark {Γ : Context F} (open_ : Finset Γ.K) (k : Γ.K) : String :=
@@ -934,9 +936,12 @@ def reviewDoc (X : CompletedDevelopment N T J C P) : Doc :=
       stmtsDoc Γ "Platform" "" "" true I.platform,
       .widget "certificate" [] (Detailed.detail (stmtJson Γ) I.certificate)])
   let trusted : Doc := .part "Trusted" "" "" none true [
-    .part "Tools" "" "trust" (some X.allImplementations.length) true
-      (none_ (X.allImplementations.map fun ⟨n, _, I⟩ =>
-        .part I.program (X.place n) "" none true [trustedDoc I.result])),
+    -- An implementation with no tool has a result that is true in each
+    -- behavior: it is not a trusted item.
+    .part "Tools" "" "trust"
+        (some (X.allImplementations.filter fun ⟨_, _, I⟩ => !decide I.NoTool).length) true
+      (none_ ((X.allImplementations.filter fun ⟨_, _, I⟩ => !decide I.NoTool).map
+        fun ⟨n, _, I⟩ => .part I.program (X.place n) "" none true [trustedDoc I.result])),
     .part "Claims" "" "trust" (some (uses.map fun (_, _, ts) => ts.length).sum) true
       (none_ (uses.filterMap fun (n, name, ts) =>
         if ts.isEmpty then none

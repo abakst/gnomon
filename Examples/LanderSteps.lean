@@ -58,11 +58,20 @@ Each strategy is a program: `softProgram` and `serveProgram` in
 header `vf/gen_filter.h`, which `Examples/LanderSteps/Gen.lean` makes from
 the statements of the function part: `requires` is the step of the call, and
 `ensures` is the step of the return, with `result`. `vf` is the certificate.
-The timing part has no implementation.
+The timing part has two statements, and no tool proves them:
+
+- `Timing.legal_caller` (the software issues no call while a call is
+  pending) is a platform statement: a sequential C program on a platform
+  that runs one call at a time satisfies it. `timingImplementation` says
+  so, with no tool and no trusted result.
+- `Timing.passes_recur` (each pass ends) has no program. VeriFast proves no
+  termination.
 
 `final` is the end-to-end claim. Its hypotheses are the result of VeriFast,
-the platform statements, the statements about the drivers, the engines and
-the clock, and the specification of the timing part.
+the platform statements of the two parts, the statements about the drivers,
+the engines and the clock, and `Timing.passes_recur`. Each one is a value of
+the completed development: `completed_toolResults`, `completed_platform`,
+`completed_introduced`, `completed_unimplemented`.
 
 ## From the informal statements
 
@@ -252,6 +261,43 @@ theorem platform_models {i : Interpretation Architecture.Sig (Trace Architecture
 /-- The result of a tool about the program of the function part. -/
 abbrev FunctionTrust : Type := ToolResult FunctionPart.ctx Cert
 
+/-- The platform of the timing part: the program is one sequential C
+program, so it issues no call while a call is pending. No tool proves this.
+It is a fact about how the platform runs the program, and a hypothesis of
+the end-to-end claim. -/
+abbrev timingPlatform : Finset TimingPart.K := {↑Timing.legal_caller}
+
+/-- The part of the timing specification that no program implements: each
+pass ends. VeriFast proves no termination. -/
+abbrev timingOpen : Finset TimingPart.K := {↑Timing.passes_recur}
+
+/-- The certificate for `Timing.legal_caller`: no tool. The platform gives
+the statement. -/
+def sequential : Cert TimingPart.K where
+  entry_proved := []
+  extern_assumed := []
+  other := []
+  context := []
+  description := "No tool. The platform runs one sequential C program: a call does not return before the step of its return, and the program issues no call before that."
+  given := [Timing.legal_caller]
+
+/-- `M, P ⊢ S` for `Timing.legal_caller`: a program on a platform that runs
+one call at a time. The statement is the platform statement. -/
+def timingImplementation (program : String) : Implementation TimingPart.ctx Cert where
+  program := program
+  specification := timingPlatform
+  platform := timingPlatform
+  certificate := sequential
+  complete := rfl
+  assumed := by decide
+  proved := by decide
+
+/-- No result of a tool is trusted for it. -/
+theorem timingImplementation_noTool (program : String) :
+    (timingImplementation program).NoTool := by
+  show Certificate.proved sequential ⊆ Certificate.assumed sequential
+  decide
+
 /-- The certificate of VeriFast for `filter.c`. The function part is in the
 contracts of the calls: the tool proved the precondition of each driver
 function at each call. A person wrote this value, as the reading
@@ -275,7 +321,7 @@ theorem vf_generated : vf = Generated.filter := by
   decide
 
 /-- `M, P ⊢ S` for the function part: `filter.c` on the platform implements
-it. The timing part has no implementation. -/
+it. `timingImplementation` is for `Timing.legal_caller`. -/
 def implementation : Implementation FunctionPart.ctx Cert where
   program := "Examples/LanderSteps/vf/filter.c"
   specification := FunctionPart.reviewed.solution.S
@@ -319,18 +365,22 @@ def completed : CompletedDevelopment (.game) (Claim (.game)) J Cert endToEnd whe
   development := development
   solutions := solutions
   evidence := evidence
-  implementations := .cons [] (.cons [] (.cons [implementation] (.one [])))
+  implementations := .cons [] (.cons [] (.cons [implementation]
+    (.one [timingImplementation implementation.program])))
   consistent := by
     obtain ⟨known, tool, timing⟩ := good_below noInformal
     have none : ∀ {Γ : Context Temporal}, Holds (models noInformal descent.trace Γ) Γ.stmts ∅ :=
       (holds_empty _ _).mpr trivial
     exact ⟨_, agrees (models_agree _ _),
-      ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩,
+      ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool,
+        fun I hI => by
+          rw [List.mem_singleton.mp hI]; exact (timingImplementation_noTool _).result _,
+        trivial⟩,
       good_known _,
       ⟨none.mono (by decide), known.mono (by decide), none.mono (by decide),
         none.mono (by decide), trivial⟩,
       ⟨none.mono (by decide), none.mono (by decide), (platform_models noInformal_silent _).mono (by decide),
-        none.mono (by decide), trivial⟩,
+        timing.mono (by decide), trivial⟩,
       ⟨none.mono (by decide), none.mono (by decide), none.mono (by decide),
         timing.mono (by decide), trivial⟩⟩
 
@@ -357,16 +407,23 @@ theorem completed_introduced : completed.introduced =
 theorem trusted : completed.trusted = .cons ∅ (.cons ∅ (.cons ∅ (.one ∅))) :=
   rfl
 
-/-- The platform of the completed development is `platform`, in the context
-of the function part. -/
+/-- The platform of the completed development: `platform` in the context of
+the function part, and `Timing.legal_caller` in the context of the timing
+part. -/
 theorem completed_platform : completed.platform =
-    .cons ∅ (.cons ∅ (.cons platform (.one ∅))) :=
+    .cons ∅ (.cons ∅ (.cons platform (.one timingPlatform))) :=
   rfl
 
-/-- **The timing part has no implementation.** VeriFast does not prove it:
-its specification stays a hypothesis of the end-to-end claim. -/
+/-- **One result of a tool is trusted**: that of VeriFast for the function
+part. The implementation of `Timing.legal_caller` has no tool. -/
+theorem completed_toolResults : completed.toolResults =
+    .cons [] (.cons [] (.cons [⟨vf⟩] (.one []))) := by
+  rfl
+
+/-- **`Timing.passes_recur` has no program.** VeriFast does not prove it: it
+stays a hypothesis of the end-to-end claim. -/
 theorem completed_unimplemented : completed.unimplemented =
-    .cons ∅ (.cons ∅ (.cons ∅ (.one TimingPart.timing.solution.S))) := by
+    .cons ∅ (.cons ∅ (.cons ∅ (.one timingOpen))) := by
   rfl
 
 /-- **The end-to-end claim.** `M` has an interpretation and a behavior for
@@ -376,7 +433,9 @@ each context, and they agree (`agree`).
   the platform statements (`hM`).
 - At the architecture level: the statements about the drivers, the engines
   and the clock (`inside`).
-- In the context of the timing part: its specification (`timing`).
+- In the context of the timing part: the platform statement
+  `Timing.legal_caller` (`sequential`), and `Timing.passes_recur`
+  (`timing`).
 
 Then at the system level the domain knowledge gives the requirements of the
 mission.
@@ -387,15 +446,19 @@ theorem final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : Agree M)
     (inside : Holds (M Architecture.ctx) Architecture.stmts insideControl)
     (tool : Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust))
     (hM : Holds (M FunctionPart.ctx) FunctionPart.stmts platform)
-    (timing : Holds (M TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S)
+    (sequential : Holds (M TimingPart.ctx) TimingPart.stmts timingPlatform)
+    (timing : Holds (M TimingPart.ctx) TimingPart.stmts timingOpen)
     (hW : Holds (M ctx) stmts endToEnd.W) :
     Holds (M ctx) stmts endToEnd.R := by
   have none : ∀ {Γ : Context Temporal}, Holds (M Γ) Γ.stmts ∅ :=
     (holds_empty _ _).mpr trivial
   exact completed.sound M (agrees agree)
     (by rw [trusted]; exact ⟨nofun, nofun, nofun, nofun, trivial⟩)
-    ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩
-    (by rw [completed_platform]; exact ⟨none, none, hM, none, trivial⟩)
+    ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool,
+        fun I hI => by
+          rw [List.mem_singleton.mp hI]; exact (timingImplementation_noTool _).result _,
+        trivial⟩
+    (by rw [completed_platform]; exact ⟨none, none, hM, sequential, trivial⟩)
     hW
     (by rw [completed_introduced]; exact ⟨none, inside, none, none, trivial⟩)
     (by rw [completed_unimplemented]; exact ⟨none, none, none, timing, trivial⟩)
@@ -520,18 +583,22 @@ def informalCompleted : CompletedDevelopment (.game) (Claim (.game)) JInformal C
   development := informalDevelopment
   solutions := informalSolutions
   evidence := informalEvidence
-  implementations := .cons [] (.cons [] (.cons [implementation] (.one [])))
+  implementations := .cons [] (.cons [] (.cons [implementation]
+    (.one [timingImplementation implementation.program])))
   consistent := by
     obtain ⟨known, tool, timing⟩ := good_below asReadBelow
     have none : ∀ {Γ : Context Temporal}, Holds (models asReadBelow descent.trace Γ) Γ.stmts ∅ :=
       (holds_empty _ _).mpr trivial
     exact ⟨_, fun _ => ⟨⟨rfl, rfl⟩, agrees (models_agree _ _)⟩,
-      ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩,
+      ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool,
+        fun I hI => by
+          rw [List.mem_singleton.mp hI]; exact (timingImplementation_noTool _).result _,
+        trivial⟩,
       told_descent,
       ⟨none.mono (by decide), known.mono (by decide), none.mono (by decide),
         none.mono (by decide), trivial⟩,
       ⟨none.mono (by decide), none.mono (by decide),
-        (platform_models asReadBelow_silent _).mono (by decide), none.mono (by decide), trivial⟩,
+        (platform_models asReadBelow_silent _).mono (by decide), timing.mono (by decide), trivial⟩,
       ⟨none.mono (by decide), none.mono (by decide), none.mono (by decide),
         timing.mono (by decide), trivial⟩⟩
 
@@ -569,21 +636,25 @@ theorem informal_final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : 
     (inside : Holds (M Architecture.ctx) Architecture.stmts insideControl)
     (tool : Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust))
     (hM : Holds (M FunctionPart.ctx) FunctionPart.stmts platform)
-    (timing : Holds (M TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S)
+    (sequential : Holds (M TimingPart.ctx) TimingPart.stmts timingPlatform)
+    (timing : Holds (M TimingPart.ctx) TimingPart.stmts timingOpen)
     (hW : Holds (M ctx) stmts informal.W) :
     Holds (M ctx) stmts informal.R := by
   have none : ∀ {Γ : Context Temporal}, Holds (M Γ) Γ.stmts ∅ :=
     (holds_empty _ _).mpr trivial
   have introduced : informalCompleted.introduced =
       .cons ∅ (.cons insideControl (.cons ∅ (.one ∅))) := rfl
-  have platforms : informalCompleted.platform = .cons ∅ (.cons ∅ (.cons platform (.one ∅))) :=
+  have platforms : informalCompleted.platform = .cons ∅ (.cons ∅ (.cons platform (.one timingPlatform))) :=
     rfl
   have unimplemented : informalCompleted.unimplemented =
-      .cons ∅ (.cons ∅ (.cons ∅ (.one TimingPart.timing.solution.S))) := rfl
+      .cons ∅ (.cons ∅ (.cons ∅ (.one timingOpen))) := rfl
   exact informalCompleted.sound M (fun _ => ⟨⟨rfl, rfl⟩, agrees agree⟩)
     (by rw [informal_trusted] at reads ⊢; exact ⟨reads, nofun, nofun, nofun, trivial⟩)
-    ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩
-    (by rw [platforms]; exact ⟨none, none, hM, none, trivial⟩)
+    ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool,
+        fun I hI => by
+          rw [List.mem_singleton.mp hI]; exact (timingImplementation_noTool _).result _,
+        trivial⟩
+    (by rw [platforms]; exact ⟨none, none, hM, sequential, trivial⟩)
     hW
     (by rw [introduced]; exact ⟨none, inside, none, none, trivial⟩)
     (by rw [unimplemented]; exact ⟨none, none, none, timing, trivial⟩)
@@ -595,12 +666,14 @@ theorem informal_final_not_empty : ∃ M : ∀ Γ : Context Temporal, Γ.Model T
       Holds (M Architecture.ctx) Architecture.stmts insideControl ∧
       Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust) ∧
       Holds (M FunctionPart.ctx) FunctionPart.stmts platform ∧
-      Holds (M TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S ∧
+      Holds (M TimingPart.ctx) TimingPart.stmts timingPlatform ∧
+      Holds (M TimingPart.ctx) TimingPart.stmts timingOpen ∧
       Holds (M ctx) stmts informal.W :=
   have ⟨known, tool, timing⟩ := good_below asReadBelow
   ⟨models asReadBelow descent.trace, models_agree _ _,
     by rw [asReadBelow_system]; exact informal_readings_hold,
-    known.mono (by decide), tool, platform_models asReadBelow_silent _, timing, told_descent⟩
+    known.mono (by decide), tool, platform_models asReadBelow_silent _,
+    timing.mono (by decide), timing.mono (by decide), told_descent⟩
 
 /-- info: 'LanderSteps.informal_final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms informal_final
@@ -724,18 +797,22 @@ def completed : CompletedDevelopment (.game) (Claim (.game)) J Cert endToEnd whe
   development := development
   solutions := solutions
   evidence := evidence
-  implementations := .cons [] (.cons [] (.cons [implementation] (.one [])))
+  implementations := .cons [] (.cons [] (.cons [implementation]
+    (.one [timingImplementation implementation.program])))
   consistent := by
     obtain ⟨known, tool, timing⟩ := good_below noInformal
     have none : ∀ {Γ : Context Temporal}, Holds (models noInformal calm.trace Γ) Γ.stmts ∅ :=
       (holds_empty _ _).mpr trivial
     exact ⟨_, agrees (models_agree _ _),
-      ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩,
+      ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool,
+        fun I hI => by
+          rw [List.mem_singleton.mp hI]; exact (timingImplementation_noTool _).result _,
+        trivial⟩,
       good_known _,
       ⟨none.mono (by decide), known.mono (by decide), none.mono (by decide),
         none.mono (by decide), trivial⟩,
       ⟨none.mono (by decide), none.mono (by decide),
-        (platform_models noInformal_silent _).mono (by decide), none.mono (by decide), trivial⟩,
+        (platform_models noInformal_silent _).mono (by decide), timing.mono (by decide), trivial⟩,
       ⟨none.mono (by decide), none.mono (by decide), none.mono (by decide),
         timing.mono (by decide), trivial⟩⟩
 
@@ -756,11 +833,11 @@ theorem trusted : completed.trusted = .cons ∅ (.cons ∅ (.cons ∅ (.one ∅)
   rfl
 
 theorem completed_platform : completed.platform =
-    .cons ∅ (.cons ∅ (.cons platform (.one ∅))) :=
+    .cons ∅ (.cons ∅ (.cons platform (.one timingPlatform))) :=
   rfl
 
 theorem completed_unimplemented : completed.unimplemented =
-    .cons ∅ (.cons ∅ (.cons ∅ (.one TimingPart.timing.solution.S))) := by
+    .cons ∅ (.cons ∅ (.cons ∅ (.one timingOpen))) := by
   rfl
 
 /-- **The end-to-end claim of the naive development.** The hypotheses are
@@ -775,15 +852,19 @@ theorem final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : Agree M)
     (inside : Holds (M Architecture.ctx) Architecture.stmts insideControl)
     (tool : Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust))
     (hM : Holds (M FunctionPart.ctx) FunctionPart.stmts platform)
-    (timing : Holds (M TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S)
+    (sequential : Holds (M TimingPart.ctx) TimingPart.stmts timingPlatform)
+    (timing : Holds (M TimingPart.ctx) TimingPart.stmts timingOpen)
     (hW : Holds (M ctx) stmts endToEnd.W) :
     Holds (M ctx) stmts endToEnd.R := by
   have none : ∀ {Γ : Context Temporal}, Holds (M Γ) Γ.stmts ∅ :=
     (holds_empty _ _).mpr trivial
   exact completed.sound M (agrees agree)
     (by rw [trusted]; exact ⟨nofun, nofun, nofun, nofun, trivial⟩)
-    ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩
-    (by rw [completed_platform]; exact ⟨none, none, hM, none, trivial⟩)
+    ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool,
+        fun I hI => by
+          rw [List.mem_singleton.mp hI]; exact (timingImplementation_noTool _).result _,
+        trivial⟩
+    (by rw [completed_platform]; exact ⟨none, none, hM, sequential, trivial⟩)
     hW
     (by rw [completed_introduced]; exact ⟨none, inside, none, none, trivial⟩)
     (by rw [completed_unimplemented]; exact ⟨none, none, none, timing, trivial⟩)
@@ -820,18 +901,22 @@ def informalCompleted : CompletedDevelopment (.game) (Claim (.game)) JInformal C
   development := informalDevelopment
   solutions := informalSolutions
   evidence := informalEvidence
-  implementations := .cons [] (.cons [] (.cons [implementation] (.one [])))
+  implementations := .cons [] (.cons [] (.cons [implementation]
+    (.one [timingImplementation implementation.program])))
   consistent := by
     obtain ⟨known, tool, timing⟩ := good_below asReadBelow
     have none : ∀ {Γ : Context Temporal}, Holds (models asReadBelow calm.trace Γ) Γ.stmts ∅ :=
       (holds_empty _ _).mpr trivial
     exact ⟨_, fun _ => ⟨⟨rfl, rfl⟩, agrees (models_agree _ _)⟩,
-      ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩,
+      ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool,
+        fun I hI => by
+          rw [List.mem_singleton.mp hI]; exact (timingImplementation_noTool _).result _,
+        trivial⟩,
       told_calm,
       ⟨none.mono (by decide), known.mono (by decide), none.mono (by decide),
         none.mono (by decide), trivial⟩,
       ⟨none.mono (by decide), none.mono (by decide),
-        (platform_models asReadBelow_silent _).mono (by decide), none.mono (by decide), trivial⟩,
+        (platform_models asReadBelow_silent _).mono (by decide), timing.mono (by decide), trivial⟩,
       ⟨none.mono (by decide), none.mono (by decide), none.mono (by decide),
         timing.mono (by decide), trivial⟩⟩
 
@@ -854,21 +939,25 @@ theorem informal_final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : 
     (inside : Holds (M Architecture.ctx) Architecture.stmts insideControl)
     (tool : Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust))
     (hM : Holds (M FunctionPart.ctx) FunctionPart.stmts platform)
-    (timing : Holds (M TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S)
+    (sequential : Holds (M TimingPart.ctx) TimingPart.stmts timingPlatform)
+    (timing : Holds (M TimingPart.ctx) TimingPart.stmts timingOpen)
     (hW : Holds (M ctx) stmts informal.W) :
     Holds (M ctx) stmts informal.R := by
   have none : ∀ {Γ : Context Temporal}, Holds (M Γ) Γ.stmts ∅ :=
     (holds_empty _ _).mpr trivial
   have introduced : informalCompleted.introduced =
       .cons ∅ (.cons insideControl (.cons ∅ (.one ∅))) := rfl
-  have platforms : informalCompleted.platform = .cons ∅ (.cons ∅ (.cons platform (.one ∅))) :=
+  have platforms : informalCompleted.platform = .cons ∅ (.cons ∅ (.cons platform (.one timingPlatform))) :=
     rfl
   have unimplemented : informalCompleted.unimplemented =
-      .cons ∅ (.cons ∅ (.cons ∅ (.one TimingPart.timing.solution.S))) := rfl
+      .cons ∅ (.cons ∅ (.cons ∅ (.one timingOpen))) := rfl
   exact informalCompleted.sound M (fun _ => ⟨⟨rfl, rfl⟩, agrees agree⟩)
     (by rw [informal_trusted] at reads ⊢; exact ⟨reads, nofun, nofun, nofun, trivial⟩)
-    ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, nofun, trivial⟩
-    (by rw [platforms]; exact ⟨none, none, hM, none, trivial⟩)
+    ⟨nofun, nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool,
+        fun I hI => by
+          rw [List.mem_singleton.mp hI]; exact (timingImplementation_noTool _).result _,
+        trivial⟩
+    (by rw [platforms]; exact ⟨none, none, hM, sequential, trivial⟩)
     hW
     (by rw [introduced]; exact ⟨none, inside, none, none, trivial⟩)
     (by rw [unimplemented]; exact ⟨none, none, none, timing, trivial⟩)

@@ -204,6 +204,12 @@ function certificateDetail(d) {
       }
       f.body.append(o.details);
     }
+    if (d.given && d.given.length > 0) {
+      const g = fold([span("kind", "given by the platform"), span("count", "(" + d.given.length + ")")], false);
+      g.body.append(el("div", "note", "No tool proved these statements. They are platform statements."));
+      for (const s of d.given) g.body.append(statement(s));
+      f.body.append(g.details);
+    }
     frag.append(f.details);
   } else {
     const f = fold([span("kind", "detail")], false);
