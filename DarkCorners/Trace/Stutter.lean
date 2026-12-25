@@ -17,6 +17,10 @@ The check is syntactic. It reads the stored term of a statement
 (`DarkCorners.IR`): the operator `next`, and a read of the next state
 (`IR.primed`). It does not calculate with names, so `decide` can run it.
 
+`DarkCorners.Trace.StutterClosed` has the condition itself, "closed under
+stuttering", with theorems. Use this check to find a statement that counts
+moments fast. Use that file to prove that a statement does not.
+
 **Limits.** No theorem says that a statement that passes the check has the
 same truth value when idle moments are added or removed. Nothing proves that
 a stored term and the statement have the same meaning. A part of a term that

@@ -31,6 +31,10 @@ A specification `S` is consistent for a problem with the domain knowledge
   machine-realizable). A problem has one set `W`, with no parts. So condition
   2 is for `I ⇒ W`, where `I` is the set of the first states of the traces of
   `W` (`Game.fromInit`). Condition 2 does not ask for the closure.
+- AL93 asks that each property is closed under stuttering. The definition
+  here does not ask for it. A development proves it for its statements:
+  see `DarkCorners.Trace.StutterClosed`, and `Solution.game_stutterClosed`
+  for the two properties of this file.
 -/
 
 open DarkCorners

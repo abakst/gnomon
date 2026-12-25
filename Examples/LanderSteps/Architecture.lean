@@ -1119,6 +1119,109 @@ reads the next state, and the update of its ghost reads one state. -/
 theorem stutterFree : ∀ k : New, (newStmts k).stutterFree = true := by
   decide
 
+/-! # Closed under stuttering
+
+`DarkCorners.Trace.StutterClosed` has the condition and the theorems. Each
+statement with a ghost has one of two forms:
+
+- `□ a`, where `a` says something only at a call, a return, a tick or a
+  shutdown. After the update of the ghost with the same state, the ghost has
+  the value of each wire, so the ghost sees no such event.
+- `□◇ a`, where `a` reads only the ghost.
+
+For each ghost: the update reads one state, and a second update with the
+same state changes nothing. -/
+
+theorem Hist.next_settles (g : Hist) (call : Fn) (cbit rbit period : Bool) :
+    (g.next call cbit rbit period).next call cbit rbit period = g.next call cbit rbit period := by
+  simp [Hist.next, Hist.called, Hist.returned, Hist.ticked]
+
+theorem Calls.next_settles (keep : Bool) (g : Calls) (call : Fn) (cbit result rbit : Bool) :
+    Calls.next keep (Calls.next keep g call cbit result rbit) call cbit result rbit =
+      Calls.next keep g call cbit result rbit := by
+  simp [Calls.next, Calls.called, Calls.returned]
+
+theorem Pass.next_settles (g : Pass) (call : Fn) (cbit : Bool) :
+    (g.next call cbit).next call cbit = g.next call cbit := by
+  simp [Pass.next, Pass.called]
+
+theorem hist_settles : hist.OneState ∧ hist.Settles :=
+  ⟨fun _ _ _ _ => rfl, fun g _ => Hist.next_settles g _ _ _ _⟩
+
+theorem engineHist_settles : engineHist.OneState ∧ engineHist.Settles :=
+  ⟨fun _ _ _ _ => rfl, fun g _ => Prod.ext (Hist.next_settles g.1 _ _ _ _) rfl⟩
+
+theorem TimingPart.hist_settles : TimingPart.hist.OneState ∧ TimingPart.hist.Settles :=
+  ⟨fun _ _ _ _ => rfl, fun g _ => Hist.next_settles g _ _ _ _⟩
+
+theorem latchStep_settles : latchStep.OneState ∧ latchStep.Settles :=
+  ⟨fun _ _ _ _ => rfl, fun g _ => Calls.next_settles true g _ _ _ _⟩
+
+theorem filterStep_settles : filterStep.OneState ∧ filterStep.Settles :=
+  ⟨fun _ _ _ _ => rfl, fun g _ => Calls.next_settles false g _ _ _ _⟩
+
+theorem passStep_settles : passStep.OneState ∧ passStep.Settles :=
+  ⟨fun _ _ _ _ => rfl, fun g _ => Pass.next_settles g _ _⟩
+
+/-- Proves `Action.Quiet st a`: after the update with the same state, the
+ghost sees no event. -/
+macro "quiet" : tactic =>
+  `(tactic| (intro g s _; simp [hist, engineHist, TimingPart.hist, latchStep, filterStep,
+    passStep, Hist.next, Hist.called, Hist.returned, Hist.ticked, Calls.next, Calls.called,
+    Calls.returned, Pass.next, Pass.called]))
+
+/-- Proves that a statement with a ghost is closed under stuttering, from
+the two facts about its ghost. -/
+macro "stutter_closed" h:term : tactic =>
+  `(tactic| first
+    | exact trivial
+    | exact Temporal.ghosted_always_stutterClosed ($h).1 ($h).2 (fun _ _ _ _ => Iff.rfl)
+        (by quiet)
+    | exact Temporal.ghosted_ghostOnly_stutterClosed ($h).1 ($h).2 (by next_free))
+
+/-- **Each formal statement of the function part is closed under
+stuttering.** The two platform statements are informal. -/
+theorem FunctionPart.stutterClosed : ∀ k : FunctionPart.K, (FunctionPart.stmts k).StutterClosed := by
+  intro k
+  rcases k with k | k <;> cases k
+  · stutter_closed latchStep_settles
+  · stutter_closed latchStep_settles
+  · stutter_closed filterStep_settles
+  · stutter_closed filterStep_settles
+  · stutter_closed passStep_settles
+  all_goals exact trivial
+
+/-- **Each statement of the timing part is closed under stuttering.** -/
+theorem TimingPart.stutterClosed : ∀ k : TimingPart.K, (TimingPart.stmts k).StutterClosed := by
+  intro k
+  rcases k with k | k | k | k <;> cases k <;> stutter_closed TimingPart.hist_settles
+
+/-- **Each formal statement of the architecture level is closed under
+stuttering.** The statements of the system level and of the two parts are
+here after substitution, which keeps the condition. -/
+theorem stutterClosed : ∀ k : K, (stmts k).StutterClosed := by
+  intro k
+  rcases k with k | k | k | k | k | k | k | k | k
+  · exact (LanderSteps.stutterClosed k).subst _
+  · cases k <;> stutter_closed hist_settles
+  · cases k; stutter_closed engineHist_settles
+  · exact (TimingPart.stutterClosed (.inl k)).subst _
+  · exact (TimingPart.stutterClosed (.inr (.inl k))).subst _
+  · exact (TimingPart.stutterClosed (.inr (.inr (.inl k)))).subst _
+  · exact (FunctionPart.stutterClosed (.inl k)).subst _
+  · exact (TimingPart.stutterClosed (.inr (.inr (.inr k)))).subst _
+  · exact (FunctionPart.stutterClosed (.inr k)).subst _
+
+/-- **The two properties of the game form are closed under stuttering**, for
+each problem and each specification of this level: `W ⇒ S`, and `W` apart
+from its condition on the first state. The condition on `i` is about the
+informal statements: the reading of each one does not count steps. -/
+theorem game_stutterClosed (P : Problem ctx) (Sol : Solution K)
+    {i : Interpretation Sig (Trace Sig)} (hi : i.StutterClosed) :
+    StutterClosed {t | t ∈ P.knowledge i → t ∈ Sol.traces (Γ := ctx) i} ∧
+      StutterClosed (Game.fromInit (P.knowledge i)) :=
+  Solution.game_stutterClosed P Sol stutterClosed hi
+
 /-! # The machines -/
 
 /-- The machine of the system level, in this context. -/

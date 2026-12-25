@@ -58,8 +58,15 @@ example uses the game form of "consistent" (`DarkCorners.Trace.GameNotion`),
 so the architecture level can have the value that a call returns as a
 phenomenon that the drivers control.
 
-Each statement passes the check `Stmt.stutterFree` (`stutterFree`): it has
-no `○`, and no action of it reads the next state.
+Each formal statement is closed under stuttering (`stutterClosed`, and
+`Architecture.stutterClosed` for the architecture level): it has the same
+truth value on a behavior and on that behavior with states repeated. This is
+the condition of Abadi and Lamport on a property. Without it, a side could
+lose the game only because the other side steps two times. The theorems are
+in `DarkCorners.Trace.StutterClosed`.
+
+Each statement also passes the syntactic check `Stmt.stutterFree`
+(`stutterFree`): it has no `○`, and no action of it reads the next state.
 
 ## Three points that a reviewer must know
 
@@ -567,6 +574,17 @@ abbrev ctx : Context Temporal where
 no action of it reads the next state. -/
 theorem stutterFree : ∀ k : K, (stmts k).stutterFree = true := by
   decide
+
+/-- **Each formal statement of the system level is closed under
+stuttering**: it has the same truth value on a behavior and on that behavior
+with states repeated. No statement has a ghost, so this is the theorem for
+formulas with no `○`. -/
+theorem stutterClosed : ∀ k : K, (stmts k).StutterClosed := by
+  intro k
+  rcases k with k | k | k | k | k | k <;> cases k <;>
+    first
+      | exact trivial
+      | exact Temporal.ofLtl_stutterClosed (by next_free)
 
 /-! # The two developments
 

@@ -47,10 +47,22 @@ this strategy is in the specification.
    agent of each of its own steps. Reason: a machine cannot read a phenomenon
    that the environment hides. If the player sees each phenomenon, this is
    the strategy of AL93.
-3. **No stuttering.** In AL93 a property is closed under stuttering. Here a
-   property is a set of traces, with no condition. Reason: the formulas of
-   this library can have the operator "next". The results of this file do
-   not use the condition.
+3. **Stuttering is not a part of the definitions.** In AL93 a property is
+   closed under stuttering. Here a property is a set of traces, with no
+   condition. Reason: the formulas of this library can have the operator
+   "next". The results of this file do not use the condition.
+
+   The condition is important for the meaning. A step of the other side
+   changes nothing of a player: for the player it is a stuttering step. A
+   fair play gives the player a step again and again, not the next step. So
+   a property that counts steps can be not realizable only for that reason.
+   Example: "`out` at the next instant is equal to `inp` now" is not
+   realizable, because the environment can step two times.
+
+   So use the game for properties that are closed under stuttering.
+   `DarkCorners.Trace.StutterClosed` has the condition (`StutterClosed`) and
+   theorems that give it for statements. A development proves it for its
+   statements.
 4. **A property does not read the agents.** A property is a set of traces, and
    a play is in it if its trace is in it. Reason: the statements of this
    library are about phenomena only. In the words of AL93, each property is
