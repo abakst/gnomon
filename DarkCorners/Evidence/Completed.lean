@@ -235,6 +235,38 @@ theorem sound (X : CompletedDevelopment N T J C result)
   exact fun r hr => (X.solves _ agree.interps trust).2.1 r hr (M Γ).behavior
     ((holds_union _ _ _ _).mpr ⟨hW, hS⟩)
 
+/-! ## The assumptions, as one value
+
+`Assumptions` has each hypothesis of the end-to-end claim, and each part of
+it is a value that Lean calculates from the completed development. So a
+report that shows these values shows each assumption. -/
+
+/-- **All that the end-to-end claim assumes**, for models `M`:
+
+- `trusted`: the items that the evidence of the obligations trusts;
+- `toolResults`: the results of the tools;
+- `platform`: the platform statements;
+- `result.W`: the domain knowledge of the first problem;
+- `introduced`: the statements that the rules introduce;
+- `unimplemented`: the part of the specifications with no program. -/
+structure Assumptions (X : CompletedDevelopment N T J C result)
+    (M : ∀ Γ : Context F, Γ.Model B) : Prop where
+  trusted : X.trusted.All fun Γ ts => ∀ t ∈ ts, Models.satisfies (M Γ).interpretation t
+  tools : X.toolResults.All fun Γ rs => ∀ r ∈ rs, Models.satisfies (M Γ) r
+  platform : X.platform.Holds M
+  knowledge : Holds (M Γ) Γ.stmts result.W
+  introduced : X.introduced.Holds M
+  unimplemented : X.unimplemented.Holds M
+
+/-- **The end-to-end claim, from the calculated assumptions.** In models
+that agree and that satisfy `Assumptions`, the requirements are true. The
+theorem has no other hypothesis. -/
+theorem sound_of_assumptions (X : CompletedDevelopment N T J C result)
+    (M : ∀ Γ : Context F, Γ.Model B) (agree : X.development.Agrees M)
+    (h : X.Assumptions M) : Holds (M Γ) Γ.stmts result.R :=
+  X.sound M agree h.trusted (X.tools_of_toolResults M h.tools) h.platform h.knowledge
+    h.introduced h.unimplemented
+
 /-! ## Developments in one context -/
 
 /-- `consistent` for a development in one context (`one`), from one model. -/
