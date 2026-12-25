@@ -381,4 +381,49 @@ theorem Naive.knowledge_receptive (i : Interpretation Sig (Trace Sig)) :
   exact ⟨stop n hn landed (c _ (by decide)), stop n hn deploying (c _ (by decide)),
     stop n hn sensor (c _ (by decide)), stop n hn low (c _ (by decide))⟩
 
+/-! ## A play in which nothing changes
+
+The game form asks that some play that respects control satisfies the domain
+knowledge. In `quiet` the lander is high, the legs are stowed, and nothing
+changes. A trace in which nothing changes is a play for each machine. -/
+
+/-- The state before the descent: each phenomenon is false. -/
+def quietState : State Sig := fun p =>
+  match p with
+  | ⟨.body, _⟩ => false
+  | ⟨.legs, _⟩ => false
+  | ⟨.radar, _⟩ => false
+  | ⟨.control, _⟩ => false
+
+/-- The behavior in which nothing changes. -/
+def quiet : Trace Sig := fun _ => quietState
+
+theorem quiet_surface : Surface quiet :=
+  ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h⟩
+
+/-- **Some play satisfies the domain knowledge of the system level.** -/
+theorem knowledge_play (i : Interpretation Sig (Trace Sig)) :
+    endToEnd.envPlayer.HasPlay (endToEnd.knowledge i) :=
+  Game.Player.hasPlay_const _ false quietState ((world_iff ⟨i, quiet⟩).mpr
+    ⟨⟨quiet_surface, fun _ h => Bool.noConfusion h.1, fun _ _ => rfl⟩,
+      fun _ h => Bool.noConfusion h, rfl⟩)
+
+/-- The same, for the naive problem. -/
+theorem Naive.knowledge_play (i : Interpretation Sig (Trace Sig)) :
+    Naive.endToEnd.envPlayer.HasPlay (Naive.endToEnd.knowledge i) :=
+  Game.Player.hasPlay_const _ false quietState ((naive_iff ⟨i, quiet⟩).mpr
+    ⟨quiet_surface, fun _ h => Bool.noConfusion h, rfl⟩)
+
+/-- **The side claim of `refineNarrow` about the goal**: the descent control
+cannot make the domain knowledge false, and some play satisfies it. -/
+theorem knowledge_side (i : Interpretation Sig (Trace Sig)) :
+    endToEnd.envPlayer.Receptive (Game.fromInit (endToEnd.knowledge i)) ∧
+      endToEnd.envPlayer.HasPlay (endToEnd.knowledge i) :=
+  ⟨knowledge_receptive i, knowledge_play i⟩
+
+theorem Naive.knowledge_side (i : Interpretation Sig (Trace Sig)) :
+    Naive.endToEnd.envPlayer.Receptive (Game.fromInit (Naive.endToEnd.knowledge i)) ∧
+      Naive.endToEnd.envPlayer.HasPlay (Naive.endToEnd.knowledge i) :=
+  ⟨Naive.knowledge_receptive i, Naive.knowledge_play i⟩
+
 end LanderSteps

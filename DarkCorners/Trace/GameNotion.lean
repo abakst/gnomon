@@ -13,8 +13,9 @@ Specifications", ACM TOPLAS 15(1), 1993 (AL93).
 ## The side claims
 
 - `GameSide.receptive P`: the domain knowledge of `P` is receptive for the
-  environment of `P`, apart from its condition on the first state. This is
-  condition 2 of the check.
+  environment of `P`, apart from its condition on the first state, and some
+  play that respects control satisfies it. These are conditions 2 and 3 of
+  the check.
 - `GameSide.parts G removed S`: the domains `removed` have a strategy that
   wins `G.W ⇒ S`. The rule `narrow` uses it for the parts that leave the
   machine, with the domain knowledge of the smaller problem as `S`.
@@ -232,6 +233,26 @@ theorem Context.Refinement.receptive_lower (along : Interpretation.Along ρ.hom 
   rw [ρ.traces_lift along, Game.fromInit_restrict ρ.diagram.phenomenon_inj] at h
   exact (ρ.envOver M).receptive_lower ρ.diagram.phenomenon_inj h
 
+/-- "Some play satisfies `W`", from a context to a finer context. -/
+theorem Context.Refinement.hasPlay_lift (along : Interpretation.Along ρ.hom i₀ i₁)
+    (M : Finset Γ₀.diagram.Dom) (W : Finset Γ₀.K)
+    (h : (Γ₀.envPlayer M).HasPlay {t₀ : Trace Γ₀.signature |
+      Holds (⟨i₀, t₀⟩ : Γ₀.Model Trace) Γ₀.stmts W}) :
+    (Γ₁.envPlayer (ρ.diagram.fiber M)).HasPlay {t : Trace Γ₁.signature |
+      Holds (⟨i₁, t⟩ : Γ₁.Model Trace) Γ₁.stmts (W.map ρ.key)} := by
+  rw [ρ.traces_lift along]
+  exact (ρ.envOver M).hasPlay_lift ρ.diagram.phenomenon_inj h
+
+/-- The same, from the finer context. -/
+theorem Context.Refinement.hasPlay_lower (along : Interpretation.Along ρ.hom i₀ i₁)
+    (M : Finset Γ₀.diagram.Dom) (W : Finset Γ₀.K)
+    (h : (Γ₁.envPlayer (ρ.diagram.fiber M)).HasPlay {t : Trace Γ₁.signature |
+      Holds (⟨i₁, t⟩ : Γ₁.Model Trace) Γ₁.stmts (W.map ρ.key)}) :
+    (Γ₀.envPlayer M).HasPlay {t₀ : Trace Γ₀.signature |
+      Holds (⟨i₀, t₀⟩ : Γ₀.Model Trace) Γ₀.stmts W} := by
+  rw [ρ.traces_lift along] at h
+  exact (ρ.envOver M).hasPlay_lower h
+
 end Transport
 
 /-! ## The side claims -/
@@ -239,8 +260,8 @@ end Transport
 /-- A side claim of the game form. See the header of this file. -/
 inductive GameSide (Γ : Context F) where
   /-- The domain knowledge of `P` is receptive for the environment of `P`,
-  apart from its condition on the first state. `S` is the specification,
-  for a report. -/
+  apart from its condition on the first state, and some play that respects
+  control satisfies it. `S` is the specification, for a report. -/
   | receptive (P : Problem Γ) (S : Solution Γ.K)
   /-- The domains `removed` have a strategy that wins `G.W ⇒ S`. -/
   | parts (G : Problem Γ) (removed : Finset Γ.diagram.Dom) (S : Solution Γ.K)
@@ -260,7 +281,7 @@ def solution : GameSide Γ → Solution Γ.K
 
 /-- The name of the kind of a side claim, for a report. -/
 def name : GameSide Γ → String
-  | receptive _ _ => "receptive for the environment"
+  | receptive _ _ => "receptive for the environment, with a play"
   | parts _ _ _ => "realizable for the parts"
 
 /-- A side claim as one line of a report. -/
@@ -271,7 +292,8 @@ def text : GameSide Γ → String → String → Option String
 
 /-- The meaning of a side claim, at one interpretation. -/
 def holdsAt (i : Γ.Interp Trace) : GameSide Γ → Prop
-  | receptive P _ => P.envPlayer.Receptive (Game.fromInit (P.knowledge i))
+  | receptive P _ => P.envPlayer.Receptive (Game.fromInit (P.knowledge i)) ∧
+      P.envPlayer.HasPlay (P.knowledge i)
   | parts G removed S =>
     (Γ.machinePlayer removed).Realizable {t | t ∈ G.knowledge i → t ∈ S.traces i}
 
@@ -290,7 +312,8 @@ theorem Solution.GameConsistentAt.lift (ρ : Context.Refinement Γ₀ Γ₁) {i�
     (along : Interpretation.Along ρ.hom i₀ i₁) (h : Sol.GameConsistentAt P i₀) :
     (Sol.lift ρ).GameConsistentAt (P.lift ρ) i₁ :=
   ⟨ρ.realizable_lift along P.machine P.W Sol.S h.machine,
-    ρ.receptive_lift along P.machine P.W h.environment⟩
+    ρ.receptive_lift along P.machine P.W h.environment,
+    ρ.hasPlay_lift along P.machine P.W h.play⟩
 
 /-- Law 2, from the finer context. -/
 theorem Solution.GameConsistentAt.of_lift (ρ : Context.Refinement Γ₀ Γ₁) {i₀ : Γ₀.Interp Trace}
@@ -298,7 +321,8 @@ theorem Solution.GameConsistentAt.of_lift (ρ : Context.Refinement Γ₀ Γ₁) 
     (along : Interpretation.Along ρ.hom i₀ i₁) (h : (Sol.lift ρ).GameConsistentAt (P.lift ρ) i₁) :
     Sol.GameConsistentAt P i₀ :=
   ⟨ρ.realizable_lower along P.machine P.W Sol.S h.machine,
-    ρ.receptive_lower along P.machine P.W h.environment⟩
+    ρ.receptive_lower along P.machine P.W h.environment,
+    ρ.hasPlay_lower along P.machine P.W h.play⟩
 
 omit [Subst F Trace] in
 /-- Law 1: the check reads only the machine and the traces of `W` and `S`. -/
@@ -308,13 +332,16 @@ theorem Solution.GameConsistentAt.same {H L : Problem Γ} {Sol : Solution Γ.K} 
       Holds (⟨i, t⟩ : Γ.Model Trace) Γ.stmts L.W)
     (h : Sol.GameConsistentAt L i) : Sol.GameConsistentAt H i := by
   have e : H.knowledge i = L.knowledge i := Set.ext hW
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · show (Γ.machinePlayer H.machine).Realizable _
     rw [machine, e]
     exact h.machine
   · show (Γ.envPlayer H.machine).Receptive _
     rw [machine, e]
     exact h.environment
+  · show (Γ.envPlayer H.machine).HasPlay _
+    rw [machine, e]
+    exact h.play
 
 omit [Subst F Trace] in
 /-- Law 3. `L` has a smaller machine than `G`, and the specification `D` of
@@ -327,9 +354,10 @@ theorem Solution.GameConsistentAt.below (G L : Problem Γ) (D S : Solution Γ.K)
     (adequate : S.AdequateAt L i) (consistent : S.GameConsistentAt L i)
     (part : (Γ.machinePlayer (G.machine \ L.machine)).Realizable
       {t | t ∈ G.knowledge i → t ∈ L.knowledge i})
-    (goal : G.envPlayer.Receptive (Game.fromInit (G.knowledge i))) :
+    (goal : G.envPlayer.Receptive (Game.fromInit (G.knowledge i)))
+    (play : G.envPlayer.HasPlay (G.knowledge i)) :
     D.GameConsistentAt G i := by
-  refine ⟨?_, goal⟩
+  refine ⟨?_, goal, play⟩
   have controls : (Γ.machinePlayer G.machine).controls =
       (Γ.machinePlayer L.machine).controls ∪
         (Γ.machinePlayer (G.machine \ L.machine)).controls := by
@@ -382,7 +410,8 @@ def ConsistencyNotion.game : ConsistencyNotion F Trace where
   sideLift_problem := fun _ s => by cases s <;> rfl
   sideLift_holds := fun ρ _ _ s along h => by
     cases s with
-    | receptive P S => exact ρ.receptive_lift along P.machine P.W h
+    | receptive P S =>
+      exact ⟨ρ.receptive_lift along P.machine P.W h.1, ρ.hasPlay_lift along P.machine P.W h.2⟩
     | parts G removed S => exact ρ.realizable_lift along removed G.W S.S h
   narrowOK := fun _ _ => True
   narrowDec := fun _ _ => inferInstanceAs (Decidable True)
@@ -392,6 +421,6 @@ def ConsistencyNotion.game : ConsistencyNotion F Trace where
   assume_part := fun _ _ _ h => h
   goalSide_lift := fun _ _ _ => rfl
   below := fun G L D S i hR sub _ _ adequate consistent part goal =>
-    Solution.GameConsistentAt.below G L D S i hR sub adequate consistent part goal
+    Solution.GameConsistentAt.below G L D S i hR sub adequate consistent part goal.1 goal.2
 
 end

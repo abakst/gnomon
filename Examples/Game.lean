@@ -196,7 +196,8 @@ theorem game (i : Interpretation Sig (Trace Sig)) : spec.GameConsistentAt proble
   let a : State Sig → State Sig → Prop := fun s s' => s' inp = s inp ∨ s' inp = s out
   have eq : problem.knowledge i = {t : Trace Sig | ∀ n, a (t n) (t (n + 1))} :=
     Set.ext fun t => knowledge_iff i t
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, problem.envPlayer.hasPlay_const false (fun _ => false)
+    ((knowledge_iff i _).mpr fun _ => Or.inl rfl)⟩
   · refine (problem.machinePlayer.realizable_iff (e := false) (by simp [Context.machinePlayer])
       _).mpr ⟨Game.Strategy.idle _, fun σ hσ _ => ?_⟩
     rw [traces_iff]

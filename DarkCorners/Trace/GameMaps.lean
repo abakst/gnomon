@@ -788,6 +788,44 @@ theorem receptive_lower {Q : Set (Trace S)}
 
 end Player.Over
 
+namespace Player.Over
+
+variable {φ : S.Hom S'} {X₀ : Player S A} {X₁ : Player S' A}
+
+/-- A property that has a play over `S'` has a play over `S`. -/
+theorem hasPlay_lower (O : Player.Over φ X₀ X₁) {Q : Set (Trace S)}
+    (h : X₁.HasPlay {t : Trace S' | t.restrict φ ∈ Q}) : X₀.HasPlay Q := by
+  obtain ⟨τ, hl, hQ⟩ := h
+  exact ⟨τ.restrict φ, O.legal hl, hQ⟩
+
+/-- A property that has a play over `S` has a play over `S'`: the other
+phenomena do not change. -/
+theorem hasPlay_lift (O : Player.Over φ X₀ X₁) (hφ : Function.Injective φ.map)
+    {Q : Set (Trace S)} (h : X₀.HasPlay Q) :
+    X₁.HasPlay {t : Trace S' | t.restrict φ ∈ Q} := by
+  obtain ⟨σ, hl, hQ⟩ := h
+  have base : State S' := fun _ => Classical.choice inferInstance
+  refine ⟨⟨fun n => (σ.state n).extend φ hφ base, σ.agent⟩, ?_, ?_⟩
+  · intro m
+    refine ⟨fun ha q hq => ?_, fun ha q hq => ?_⟩
+    · show ((σ.state (m + 1)).extend φ hφ base) q = ((σ.state m).extend φ hφ base) q
+      rcases image_or_fresh φ q with ⟨p, rfl⟩ | hfresh
+      · rw [State.extend_image φ hφ, State.extend_image φ hφ,
+          (hl m).1 (O.agents ▸ ha) p (fun h' => hq ((O.controls p).mpr h'))]
+      · rw [State.extend_fresh φ hφ _ _ q hfresh, State.extend_fresh φ hφ _ _ q hfresh]
+    · show ((σ.state (m + 1)).extend φ hφ base) q = ((σ.state m).extend φ hφ base) q
+      rcases image_or_fresh φ q with ⟨p, rfl⟩ | hfresh
+      · rw [State.extend_image φ hφ, State.extend_image φ hφ,
+          (hl m).2 (fun h' => ha (O.agents ▸ h')) p ((O.controls p).mp hq)]
+      · rw [State.extend_fresh φ hφ _ _ q hfresh, State.extend_fresh φ hφ _ _ q hfresh]
+  · show Trace.restrict φ (fun n => (σ.state n).extend φ hφ base) ∈ Q
+    have e : Trace.restrict φ (fun n => (σ.state n).extend φ hφ base) = σ.state :=
+      funext fun n => State.restrict_extend φ hφ _ _
+    rw [e]
+    exact hQ
+
+end Player.Over
+
 /-- `fromInit` and the map: a trace over `S'` has its first state in common
 with a trace of the property exactly when this is so over `S`. -/
 theorem fromInit_restrict (hφ : Function.Injective φ.map) (P : Set (Trace S)) :

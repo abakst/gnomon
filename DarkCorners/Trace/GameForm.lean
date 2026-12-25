@@ -20,6 +20,11 @@ A specification `S` is consistent for a problem with the domain knowledge
 2. `W` is receptive for the environment, apart from its condition on the
    first state (AL93, section 4.3). So the machine cannot win by making `W`
    false.
+3. Some play that respects control satisfies `W`. Conditions 1 and 2 speak
+   of plays only, so without condition 3 they can be true for an empty
+   reason: if no play satisfies `W`, each specification passes them.
+   Example: `W` is "each step changes `inp` and `out`", where each side
+   controls one of the two.
 
 ## Differences from the source
 
@@ -31,6 +36,10 @@ A specification `S` is consistent for a problem with the domain knowledge
   machine-realizable). A problem has one set `W`, with no parts. So condition
   2 is for `I ⇒ W`, where `I` is the set of the first states of the traces of
   `W` (`Game.fromInit`). Condition 2 does not ask for the closure.
+- Condition 3 is not in AL93. There each behavior is a play, and the
+  counterpart is the word "nonempty" (Proposition 6 is for a nonempty safety
+  property). Here a step must respect control, so "`W` has a trace" does not
+  give "`W` has a play". It is the price of difference 1.
 - AL93 asks that each property is closed under stuttering. The definition
   here does not ask for it. A development proves it for its statements:
   see `DarkCorners.Trace.StutterClosed`, and `Solution.game_stutterClosed`
@@ -98,5 +107,7 @@ structure Solution.GameConsistentAt (P : Problem Γ) (Sol : Solution Γ.K) (i : 
   /-- `W` is receptive for the environment, apart from its condition on the
   first state. -/
   environment : P.envPlayer.Receptive (Game.fromInit (P.knowledge i))
+  /-- Some play that respects control satisfies `W`. -/
+  play : P.envPlayer.HasPlay (P.knowledge i)
 
 end

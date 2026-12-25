@@ -9,7 +9,7 @@ obligation of the development in `Examples/LanderSteps.lean`.
 | Rule | Obligation | Theorem |
 |---|---|---|
 | `refineNarrow` | the design is adequate | `LanderSteps.design_adequate` |
-| | the descent control cannot make the domain knowledge false | `LanderSteps.knowledge_receptive` |
+| | the descent control cannot make the domain knowledge false, and some play satisfies it | `LanderSteps.knowledge_side` |
 | | the drivers, the clock and the engines have a strategy for the statements about them | `inside_realizable` |
 | `join` | the two designed behaviors give the design | `join_adequate` |
 | | one software has a strategy for the two specifications, and the environment of the software can keep its domain knowledge true | `join_consistent` |
@@ -182,6 +182,71 @@ theorem env_receptive {P : Problem ctx} (hm : P.machine = {.software})
     fun t u k own ht view run =>
       keep t u ht (rescued (fun n hn => funext fun p => view n hn p (world_sees p)) run)
 
+/-! ## A play in which nothing changes
+
+The game form asks that some play that respects control satisfies the domain
+knowledge. In `still` the lander is on the surface and nothing changes. A
+trace in which nothing changes is a play for each machine. -/
+
+/-- A state with the lander on the surface, and the engines not shut
+down. -/
+def start : State Sig := fun p =>
+  match p with
+  | ⟨.body, _⟩ => true
+  | ⟨.legs, .sensor⟩ => true
+  | ⟨.legs, .deploying⟩ => false
+  | ⟨.radar, _⟩ => true
+  | ⟨.engine, _⟩ => false
+  | ⟨.drivers, _⟩ => false
+  | ⟨.clock, _⟩ => false
+  | ⟨.software, .call⟩ => Fn.wait_period
+  | ⟨.software, .cbit⟩ => false
+
+/-- The behavior in which nothing changes. -/
+def still : Trace Sig := fun _ => start
+
+theorem still_no_call (n : Nat) : ¬Called still n := by
+  cases n with
+  | zero => exact not_called_zero still
+  | succ n => exact fun h => (called_iff still n).mp h rfl
+
+theorem still_not_pending (n : Nat) : (histRun still n).pending = false := by
+  by_contra h
+  rw [Bool.not_eq_false] at h
+  obtain ⟨c, -, hc, -⟩ := called_of_pending n h
+  exact still_no_call c hc
+
+/-- In `still` the domain knowledge of the software is true, and the software
+issues no call. -/
+theorem still_spec : WorldW (system still) ∧ DriversW still ∧ EngineW still ∧ ClockW still ∧
+    ReplyW still ∧ FunctionB false still ∧ PassShort still := by
+  have nr : ∀ n, ¬Returned still n := fun n => by
+    cases n with
+    | zero => simp [Returned, histRun, Hist.returned]
+    | succ n => simp [Returned, histRun, Hist.returned, Hist.next, still]
+  have nc : ∀ n, ¬(callsRun false still n).called (still n cbit) = true := fun n h =>
+    still_no_call n (by rw [called_eq] at h; exact h)
+  refine ⟨⟨⟨⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩,
+      fun n h => ?_, fun n h => ?_⟩, fun n h => ?_, rfl⟩,
+    ⟨fun n h => absurd h (nr n), fun n h => absurd h.1 (nr n), fun n h => absurd h.1 (nr n),
+      fun n h => absurd h.1 (nr n)⟩,
+    fun n h => Bool.noConfusion (show false = true from h.2.2),
+    ⟨fun n h => ?_, fun n => ⟨0, by simp [Hist.waiting, still_not_pending]⟩⟩,
+    fun n => ⟨0, by simp [Hist.busy, still_not_pending]⟩,
+    ⟨fun n h => absurd h.1 (nc n), fun n h => absurd h.1 (nc n)⟩,
+    (passShort_iff _).mpr fun n h => absurd h (still_no_call n)⟩
+  · exact Bool.noConfusion (show true = false from h.2)
+  · exact Bool.noConfusion (show false = true from h)
+  · exact Bool.noConfusion (show false = true from h)
+  · cases n with
+    | zero => exact absurd h (by simp [histRun, Hist.ticked])
+    | succ n => exact absurd rfl ((ticked_iff still n).mp h)
+
+/-- `still` is a play for the domain knowledge of a problem. -/
+theorem still_play {P : Problem ctx} {i : Interpretation Sig (Trace Sig)}
+    (h : still ∈ P.knowledge i) : P.envPlayer.HasPlay (P.knowledge i) :=
+  Game.Player.hasPlay_const _ false start h
+
 /-! ## The obligations -/
 
 
@@ -246,6 +311,9 @@ theorem join_consistent (i : Interpretation Sig (Trace Sig)) :
   environment := env_receptive (by decide) i fun t u ht ⟨d, e, c, r, w, _⟩ => by
     obtain ⟨w₀, d₀, e₀, c₀, -⟩ := (software_iff ⟨i, t⟩).mp ht
     exact (software_iff ⟨i, u⟩).mpr ⟨w w₀, d d₀, e e₀, c c₀, r⟩
+  play := by
+    obtain ⟨w, d, e, c, r, -⟩ := still_spec
+    exact still_play ((software_iff ⟨i, still⟩).mpr ⟨w, d, e, c, r⟩)
 
 /-- The function part at this level, in the game form. Its domain knowledge
 is empty. -/
@@ -259,6 +327,10 @@ theorem function_consistent (i : Interpretation Sig (Trace Sig)) :
     show Holds ⟨i, u⟩ stmts function.W
     rw [show function.W = ∅ by decide]
     exact (holds_empty _ _).mpr trivial
+  play := still_play (by
+    show Holds ⟨i, still⟩ stmts function.W
+    rw [show function.W = ∅ by decide]
+    exact (holds_empty _ _).mpr trivial)
 
 /-- The timing part at this level, in the game form. The software wins its
 specification if each call returns. The clock and the drivers can keep the
@@ -272,6 +344,9 @@ theorem timing_consistent (i : Interpretation Sig (Trace Sig)) :
       (timingP_iff ⟨i, t⟩).mpr (tm ((timingW_iff ⟨i, t⟩).mp hW).2)
   environment := env_receptive (by decide) i fun t u ht ⟨_, _, c, r, _⟩ =>
     (timingW_iff ⟨i, u⟩).mpr ⟨c ((timingW_iff ⟨i, t⟩).mp ht).1, r⟩
+  play := by
+    obtain ⟨-, -, -, c, r, -⟩ := still_spec
+    exact still_play ((timingW_iff ⟨i, still⟩).mpr ⟨c, r⟩)
 
 /-- The timing part at this level: its specification is its designed
 behavior. -/
@@ -279,34 +354,6 @@ theorem timing_adequate : timing.solution.Adequate (B := Trace Sig) timing :=
   adequate_of_holds fun _ h => ((holds_union _ _ _ _).mp h).2
 
 /-! ### Behaviors -/
-
-/-- A state with the lander on the surface, and the engines not shut
-down. -/
-def start : State Sig := fun p =>
-  match p with
-  | ⟨.body, _⟩ => true
-  | ⟨.legs, .sensor⟩ => true
-  | ⟨.legs, .deploying⟩ => false
-  | ⟨.radar, _⟩ => true
-  | ⟨.engine, _⟩ => false
-  | ⟨.drivers, _⟩ => false
-  | ⟨.clock, _⟩ => false
-  | ⟨.software, .call⟩ => Fn.wait_period
-  | ⟨.software, .cbit⟩ => false
-
-/-- The behavior in which nothing changes. -/
-def still : Trace Sig := fun _ => start
-
-theorem still_no_call (n : Nat) : ¬Called still n := by
-  cases n with
-  | zero => exact not_called_zero still
-  | succ n => exact fun h => (called_iff still n).mp h rfl
-
-theorem still_not_pending (n : Nat) : (histRun still n).pending = false := by
-  by_contra h
-  rw [Bool.not_eq_false] at h
-  obtain ⟨c, -, hc, -⟩ := called_of_pending n h
-  exact still_no_call c hc
 
 /-- The timing part is not vacuous: in `still` the clock statements are true,
 and the software is never in `wait_period`. -/
@@ -322,32 +369,6 @@ theorem timing_nonVacuous : timing.NonVacuous (B := Trace Sig) := by
     have hp := ((Hist.waiting_iff _).mp hk).1
     rw [still_not_pending] at hp
     exact Bool.noConfusion hp
-
-/-- In `still` the domain knowledge of the software is true, and the software
-issues no call. -/
-theorem still_spec : WorldW (system still) ∧ DriversW still ∧ EngineW still ∧ ClockW still ∧
-    ReplyW still ∧ FunctionB false still ∧ PassShort still := by
-  have nr : ∀ n, ¬Returned still n := fun n => by
-    cases n with
-    | zero => simp [Returned, histRun, Hist.returned]
-    | succ n => simp [Returned, histRun, Hist.returned, Hist.next, still]
-  have nc : ∀ n, ¬(callsRun false still n).called (still n cbit) = true := fun n h =>
-    still_no_call n (by rw [called_eq] at h; exact h)
-  refine ⟨⟨⟨⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩,
-      fun n h => ?_, fun n h => ?_⟩, fun n h => ?_, rfl⟩,
-    ⟨fun n h => absurd h (nr n), fun n h => absurd h.1 (nr n), fun n h => absurd h.1 (nr n),
-      fun n h => absurd h.1 (nr n)⟩,
-    fun n h => Bool.noConfusion (show false = true from h.2.2),
-    ⟨fun n h => ?_, fun n => ⟨0, by simp [Hist.waiting, still_not_pending]⟩⟩,
-    fun n => ⟨0, by simp [Hist.busy, still_not_pending]⟩,
-    ⟨fun n h => absurd h.1 (nc n), fun n h => absurd h.1 (nc n)⟩,
-    (passShort_iff _).mpr fun n h => absurd h (still_no_call n)⟩
-  · exact Bool.noConfusion (show true = false from h.2)
-  · exact Bool.noConfusion (show false = true from h)
-  · exact Bool.noConfusion (show false = true from h)
-  · cases n with
-    | zero => exact absurd h (by simp [histRun, Hist.ticked])
-    | succ n => exact absurd rfl ((ticked_iff still n).mp h)
 
 /-- A behavior with a call of `engine_cutoff` in the first step. -/
 def rash : Trace Sig := fun n p =>
@@ -432,6 +453,10 @@ theorem naive_join_consistent (i : Interpretation Sig (Trace Sig)) :
   environment := env_receptive (by decide) i fun t u ht ⟨d, e, c, r, _, w⟩ => by
     obtain ⟨w₀, d₀, e₀, c₀, -⟩ := (naive_software_iff ⟨i, t⟩).mp ht
     exact (naive_software_iff ⟨i, u⟩).mpr ⟨w w₀, d d₀, e e₀, c c₀, r⟩
+  play := by
+    obtain ⟨w, d, e, c, r, -⟩ := still_spec
+    exact still_play ((naive_software_iff ⟨i, still⟩).mpr
+      ⟨⟨w.reviewed.surface, fun _ _ => rfl, w.run⟩, d, e, c, r⟩)
 
 /-- The function part of the latching design at this level, in the game
 form. -/
@@ -445,6 +470,10 @@ theorem latch_consistent (i : Interpretation Sig (Trace Sig)) :
     show Holds ⟨i, u⟩ stmts Naive.function.W
     rw [show Naive.function.W = ∅ by decide]
     exact (holds_empty _ _).mpr trivial
+  play := still_play (by
+    show Holds ⟨i, still⟩ stmts Naive.function.W
+    rw [show Naive.function.W = ∅ by decide]
+    exact (holds_empty _ _).mpr trivial)
 
 /-- The function part of the latching design is not vacuous: `rash` has a
 call of `engine_cutoff` before a read. -/

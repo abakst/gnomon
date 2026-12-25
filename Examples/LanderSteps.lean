@@ -44,7 +44,7 @@ the software problem.
 
 | Rule | Obligation | Who must have a strategy |
 |---|---|---|
-| `refineNarrow` | `knowledge_receptive` | the lander, the legs and the radar: for the domain knowledge of the system level |
+| `refineNarrow` | `knowledge_side` | the lander, the legs and the radar: for the domain knowledge of the system level. Also: some play satisfies it (`knowledge_play`) |
 | `refineNarrow` | `inside_realizable` | the drivers, the clock and the engines: for the statements about them |
 | `join` | `join_consistent` | the software: for the two specifications. Its environment: for the domain knowledge of the software |
 | leaf | `function_part_consistent`, `timing_part_consistent` | the software: for the specification of the part. Its environment: for the domain knowledge of the part |
@@ -211,7 +211,7 @@ def solutions : development.Solutions := fun _ => joined.solutions
 def evidence : development.Evidence J solutions :=
   Development.Evidence.refineNarrow
     (ByProof.ofAdequate design_adequate)
-    ⟨knowledge_receptive⟩
+    ⟨knowledge_side⟩
     ⟨inside_realizable⟩
     (Development.Evidence.join (s := joined.solutions)
       (ByProof.ofAdequate join_adequate)
@@ -711,7 +711,7 @@ def solutions : development.Solutions := fun _ => joined.solutions
 def evidence : development.Evidence J solutions :=
   Development.Evidence.refineNarrow
     (ByProof.ofAdequate design_adequate)
-    ⟨knowledge_receptive⟩
+    ⟨knowledge_side⟩
     ⟨naive_inside_realizable⟩
     (Development.Evidence.join (s := joined.solutions)
       (ByProof.ofAdequate naive_join_adequate)

@@ -39,6 +39,12 @@ this strategy is in the specification.
    Reason: a context diagram says which domain controls each phenomenon.
    A strategy gives a state, and only its values for the controlled
    phenomena are used (`Strategy.Outcome`).
+
+   A consequence: in AL93 each behavior is a play. Here a trace is a play
+   only if each step changes the phenomena of one side. The definitions
+   speak of plays, so they say nothing about a property that no play
+   satisfies. `Player.HasPlay` is the condition that a property has a play.
+   The game form of "consistent" asks for it (`DarkCorners.Trace.GameForm`).
 2. **View.** In AL93 a strategy reads the complete prefix. Here a player has
    a set of phenomena that it sees (`Player.sees`). A strategy has the same
    move for two prefixes that are the same in what the player sees
@@ -192,6 +198,20 @@ def StepOK (a : A) (s s' : State Sig) : Prop :=
 /-- Each step of the play respects control. -/
 def Legal (σ : Play Sig A) : Prop :=
   ∀ m, X.StepOK (σ.agent m) (σ.state m) (σ.state (m + 1))
+
+/-- Some play that respects control is in `P`.
+
+AL93 has no counterpart: there each behavior is a play. Here a step must
+respect control (difference 1), so a property can have traces and no play.
+`Receptive` and `Wins` are about plays only: for a property with no play
+they say nothing. -/
+def HasPlay (P : Set (Trace Sig)) : Prop :=
+  ∃ σ : Play Sig A, X.Legal σ ∧ σ.state ∈ P
+
+/-- A trace in which nothing changes is a play that respects control. -/
+theorem hasPlay_const {P : Set (Trace Sig)} (a : A) (s : State Sig)
+    (h : (fun _ => s : Trace Sig) ∈ P) : X.HasPlay P :=
+  ⟨⟨fun _ => s, fun _ => a⟩, fun _ => ⟨fun _ _ _ => rfl, fun _ _ _ => rfl⟩, h⟩
 
 /-- Two prefixes are the same in what the player sees: they have the same
 number of steps, the same values of the phenomena that the player sees, the
