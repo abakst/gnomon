@@ -69,6 +69,25 @@ the function part: it reads the calls only, and VeriFast proves it. The two
 statements give "when a period ends, the software is in `wait_period`"
 (`timing_design` in `Adequacy.lean`).
 
+**What the model assumes about speed.** In the model, a period does not end
+in a short pass (`Schedule.pass_fits`), and the radar does not sense 40 m
+before the period of the deployment ends (`World.slow_descent`). So in the
+model the clock waits for the pass. The real clock does not wait. The
+meaning is: the claim of this example is for a processor on which one pass
+with at most one call of each driver function is shorter than one period
+(10 ms).
+
+- On a slower processor `pass_fits` is false. Then the claim says nothing
+  about the lander. It is not a wrong claim.
+- No statement here says "the software finishes a pass in time" as a duty of
+  the software. No statement counts steps, and VeriFast proves no bound on
+  time. The evidence for `pass_fits` is a timing analysis of the binary
+  (worst-case execution time), which is not a part of this example.
+- The assumption does not let the software win by doing nothing. The
+  statements about the clock and the drivers say "not for ever"
+  (`Clock.clock_runs`, `Reply.drivers_return`). A software that stops in a
+  pass makes none of them false.
+
 This file has the definitions that a reviewer must read. It has no proofs.
 -/
 
