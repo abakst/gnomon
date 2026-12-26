@@ -8,3 +8,8 @@ instance {B A : Type} [DecidableEq A] [Models B A] : Justifies (B := B) A (ByTex
   sound := by
     intro φ txt b hyp
     exact hyp φ (Finset.mem_singleton_self φ)
+
+instance {B A : Type} [DecidableEq A] [Models B A] :
+    JustifiesListed (B := B) A (ByText (A := A)) where
+  list := fun {φ} _ => [φ]
+  toFinset := fun _ => rfl

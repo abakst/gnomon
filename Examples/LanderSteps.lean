@@ -1082,4 +1082,52 @@ theorem software_does_not_see :
       Architecture.diagram.classOf software.machine Architecture.cutoff = .eh := by
   decide
 
+/-! ## The list of the assumptions
+
+A list of all keys of each type of keys, and from these a list of all keys of
+each context of each completed development. With these lists,
+`CompletedDevelopment.assumptionItems` is the list of the assumptions of the
+end-to-end claim: Lean proves that it has each assumption
+(`CompletedDevelopment.mem_assumptionItems`). The report shows this list. -/
+
+enumerate_keys Landing
+enumerate_keys Mission
+enumerate_keys Design
+enumerate_keys World
+enumerate_keys Observation
+enumerate_keys Informal
+enumerate_keys Drivers
+enumerate_keys Engine
+enumerate_keys Schedule
+enumerate_keys Clock
+enumerate_keys Reply
+enumerate_keys Function
+enumerate_keys Timing
+enumerate_keys Tool
+
+/-- A list of all keys of each context of `completed`. -/
+def completedKeys : completed.KeyLists := by key_lists
+
+/-- A list of all keys of each context of `informalCompleted`. -/
+def informalCompletedKeys : informalCompleted.KeyLists := by key_lists
+
+/-- A list of all keys of each context of `Naive.completed`. -/
+def Naive.completedKeys : Naive.completed.KeyLists := by key_lists
+
+/-- A list of all keys of each context of `Naive.informalCompleted`. -/
+def Naive.informalCompletedKeys : Naive.informalCompleted.KeyLists := by key_lists
+
+/-- **The requirements, from the list of the assumptions.** In models that
+agree, if each item of the list that the report shows is true, the
+requirements are true. -/
+theorem final_of_items (M : ∀ Γ : Context Temporal, Γ.Model Trace)
+    (agree : completed.development.Agrees M)
+    (h : ∀ p ∈ completed.assumptionItems completedKeys, p.2.Holds M) :
+    Holds (M ctx) ctx.stmts endToEnd.R :=
+  completed.sound_of_items completedKeys M agree h
+
+/-- info: 'LanderSteps.final_of_items' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms final_of_items
+
 end LanderSteps

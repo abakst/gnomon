@@ -21,50 +21,32 @@ for `viewer/index.html`), or `.html` (the viewer with the data inside it).
 
 open LanderSteps
 
-/-- The viewer with a report inside it. -/
-def standalone (json : Lean.Json) : IO String := do
-  let template ← IO.FS.readFile "viewer/index.html"
-  let slot := "<script id=\"report-data\" type=\"application/json\">null</script>"
-  unless (template.splitOn slot).length == 2 do
-    throw <| IO.userError "viewer/index.html does not have the place for the report data"
-  let data := json.compress.replace "</" "<\\/"
-  return template.replace slot
-    s!"<script id=\"report-data\" type=\"application/json\">{data}</script>"
-
-def write (title : String) (text : String) (json : Lean.Json) : List String → IO Unit
-  | [] => IO.print text
-  | file :: _ => do
-    let path := System.FilePath.mk file
-    let out ← match path.extension with
-      | some "json" => pure (json.pretty ++ "\n")
-      | some "html" => standalone json
-      | _ => pure text
-    if let some dir := path.parent then
-      IO.FS.createDirAll dir
-    IO.FS.writeFile path out
-    IO.println s!"wrote {file} ({title})"
-
 def main (args : List String) : IO UInt32 := do
   -- Each report must show each assumption of its development.
-  unless completed.reportComplete && informalCompleted.reportComplete &&
-      Naive.completed.reportComplete && Naive.informalCompleted.reportComplete do
+  unless completed.reportComplete (some completedKeys) &&
+      informalCompleted.reportComplete (some informalCompletedKeys) &&
+      Naive.completed.reportComplete (some Naive.completedKeys) &&
+      Naive.informalCompleted.reportComplete (some Naive.informalCompletedKeys) do
     IO.eprintln "a report does not show each assumption of its development"
     return 1
   match args with
   | "informal" :: rest =>
     let title := "lander with steps (from the informal statements)"
-    write title (informalCompleted.report title) (informalCompleted.reportJson title) rest
+    Report.output title (informalCompleted.report title (some informalCompletedKeys))
+      (informalCompleted.reportJson title (some informalCompletedKeys)) rest
     return 0
   | "naive" :: rest =>
     let title := "lander with steps (naive)"
-    write title (Naive.completed.report title) (Naive.completed.reportJson title) rest
+    Report.output title (Naive.completed.report title (some Naive.completedKeys))
+      (Naive.completed.reportJson title (some Naive.completedKeys)) rest
     return 0
   | "naive_informal" :: rest =>
     let title := "lander with steps (naive, from the informal statements)"
-    write title (Naive.informalCompleted.report title)
-      (Naive.informalCompleted.reportJson title) rest
+    Report.output title (Naive.informalCompleted.report title (some Naive.informalCompletedKeys))
+      (Naive.informalCompleted.reportJson title (some Naive.informalCompletedKeys)) rest
     return 0
   | _ =>
     let title := "lander with steps"
-    write title (completed.report title) (completed.reportJson title) args
+    Report.output title (completed.report title (some completedKeys))
+      (completed.reportJson title (some completedKeys)) args
     return 0

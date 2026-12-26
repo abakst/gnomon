@@ -11,6 +11,11 @@ instance {B X T : Type} [DecidableEq T] [Models B X] [Models B T] :
   trusted := fun _ => ∅
   sound := fun j b _ => j.valid b
 
+instance {B X T : Type} [DecidableEq T] [Models B X] [Models B T] :
+    JustifiesListed (B := B) T (ByProof B (X := X)) where
+  list := fun _ => []
+  toFinset := fun _ => rfl
+
 section
 variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)] [Restrict B]
 variable [∀ S, Models (B S) (F S)] [Subst F B] {N : ConsistencyNotion F B} {Γ : Context F}

@@ -73,6 +73,18 @@ theorem Evidence.sound {os : List O} (e : Evidence J os) (m : M)
     · exact Justifies.sound (T := T) j m fun t ht => trust t (Finset.mem_union_left _ ht)
     · exact ih (fun t ht => trust t (Finset.mem_union_right _ ht)) o h
 
+/-- The items that the evidence trusts, as a list. -/
+def Evidence.trustedList [JustifiesListed (B := M) T J] {os : List O} : Evidence J os -> List T
+  | .nil => []
+  | .cons j rest => JustifiesListed.list (B := M) (T := T) j ++ rest.trustedList
+
+theorem Evidence.trustedList_toFinset [JustifiesListed (B := M) T J] {os : List O}
+    (e : Evidence J os) : (e.trustedList (M := M) T).toFinset = e.trusted (M := M) T := by
+  induction e with
+  | nil => rfl
+  | cons j rest ih =>
+    rw [Evidence.trustedList, List.toFinset_append, ih, JustifiesListed.toFinset]; rfl
+
 end
 
 /-- The union of a set for each element of a list. -/
@@ -236,6 +248,103 @@ def Sets.others : {Γ : Context F} → {P : Problem Γ} → (D : Development N P
 def Sets.groups {Γ : Context F} {P : Problem Γ} (D : Development N P) (s : D.Sets Y) :
     Groups (fun Γ => Finset (Y Γ)) D.contexts :=
   .cons (Sets.first D s) (Sets.others D s)
+
+end
+
+/-! ### Lists of the nodes
+
+A set has no order, so a program that Lean verifies cannot list it. `Lists`
+is `Sets` with a list at each node. `Lists.groups` is the list of each group,
+and `Lists.groups_toSets` says that it has the elements of the set of the
+group. -/
+
+/-- A list for each node of a development, in the context of the node: the
+list form of `Sets`. -/
+def Lists (Y : Context F → Type) : {Γ : Context F} → {P : Problem Γ} → Development N P → Type
+  | Γ, _, .leaf _ _ => List (Y Γ)
+  | Γ, _, .apply r subs => List (Y Γ) × ∀ j, List (Y (r.link j).context) × (subs j).Lists Y
+
+/-- The list form of `Link.pull`. -/
+def _root_.Link.pullList {Y : Context F → Type} {Γ : Context F} :
+    (l : Link B Γ) → List (Y l.context) → List (Y Γ)
+  | .same, s => s
+  | .to _ _ _ _ _, _ => []
+
+section
+variable {Y : Context F → Type}
+
+/-- The lists of the nodes in the first group, one after the other. -/
+def Lists.first : {Γ : Context F} → {P : Problem Γ} → (D : Development N P) → D.Lists Y → List (Y Γ)
+  | _, _, .leaf _ _, s => s
+  | _, _, .apply r subs, s => s.1 ++ (List.finRange r.arity).flatMap fun j =>
+      (r.link j).pullList (Y := Y) ((s.2 j).1 ++ Lists.first (subs j) (s.2 j).2)
+
+/-- The lists of the nodes in each other group, one after the other. -/
+def Lists.others : {Γ : Context F} → {P : Problem Γ} → (D : Development N P) → D.Lists Y →
+    Groups (fun Γ => List (Y Γ)) D.otherContexts
+  | _, _, .leaf _ _, _ => .nil
+  | _, _, .apply r subs, s => Groups.flatMap (Z := fun Γ => List (Y Γ))
+      (fun j => (r.link j).groups (Z := fun Γ => List (Y Γ))
+        ((s.2 j).1 ++ Lists.first (subs j) (s.2 j).2) (Lists.others (subs j) (s.2 j).2))
+      (List.finRange r.arity)
+
+/-- The lists of the nodes in each group, one after the other. -/
+def Lists.groups {Γ : Context F} {P : Problem Γ} (D : Development N P) (s : D.Lists Y) :
+    Groups (fun Γ => List (Y Γ)) D.contexts :=
+  .cons (Lists.first D s) (Lists.others D s)
+
+variable [∀ Γ, DecidableEq (Y Γ)]
+
+/-- The set of each node, from its list. -/
+def Lists.toSets : {Γ : Context F} → {P : Problem Γ} → (D : Development N P) → D.Lists Y → D.Sets Y
+  | _, _, .leaf _ _, s => List.toFinset s
+  | _, _, .apply _ subs, s =>
+    (s.1.toFinset, fun j => ((s.2 j).1.toFinset, Lists.toSets (subs j) (s.2 j).2))
+
+omit [Restrict B] [∀ S, Models (B S) (F S)] in
+theorem _root_.Link.pullList_toFinset {Γ : Context F} (l : Link B Γ) (s : List (Y l.context)) :
+    (l.pullList s).toFinset = l.pull (Y := Y) s.toFinset := by
+  cases l <;> rfl
+
+omit [Restrict B] [∀ S, Models (B S) (F S)] in
+theorem _root_.Link.groups_map {Z Z₁ : Context F → Type} {Γ : Context F} {cs : List (Context F)}
+    (f : ∀ Γ, Z Γ → Z₁ Γ) (l : Link B Γ) (z : Z l.context) (g : Groups Z cs) :
+    (l.groups z g).map f = l.groups (f _ z) (g.map f) := by
+  cases l <;> rfl
+
+theorem _root_.toFinset_flatMap {ι T : Type} [DecidableEq T] (l : List ι) (f : ι → List T) :
+    (l.flatMap f).toFinset = unionOver l fun j => (f j).toFinset := by
+  induction l with
+  | nil => rfl
+  | cons a l ih => simp only [List.flatMap_cons, List.toFinset_append, ih, unionOver, List.foldr]
+
+/-- The first list has the elements of the first set. -/
+theorem Lists.first_toSets {Γ : Context F} {P : Problem Γ} (D : Development N P) :
+    ∀ s : D.Lists Y, (Lists.first D s).toFinset = Sets.first D (Lists.toSets D s) := by
+  induction D with
+  | leaf P _ => exact fun _ => rfl
+  | apply r subs ih =>
+    intro s
+    simp only [Lists.first, Sets.first, Lists.toSets, List.toFinset_append, toFinset_flatMap,
+      Link.pullList_toFinset, ih]
+
+/-- The list of each other group has the elements of the set of the group. -/
+theorem Lists.others_toSets {Γ : Context F} {P : Problem Γ} (D : Development N P) :
+    ∀ s : D.Lists Y, (Lists.others D s).map (fun _ => List.toFinset) =
+      Sets.others D (Lists.toSets D s) := by
+  induction D with
+  | leaf P _ => exact fun _ => rfl
+  | apply r subs ih =>
+    intro s
+    refine (Groups.map_flatMap _ _).trans
+      (congrArg (fun g => Groups.flatMap g (List.finRange r.arity)) (funext fun j => ?_))
+    rw [Link.groups_map, List.toFinset_append, Lists.first_toSets, ih]
+    rfl
+
+/-- **The list of each group has the elements of the set of the group.** -/
+theorem Lists.groups_toSets {Γ : Context F} {P : Problem Γ} (D : Development N P) (s : D.Lists Y) :
+    (Lists.groups D s).map (fun _ => List.toFinset) = Sets.groups D (Lists.toSets D s) :=
+  congrArg₂ Groups.cons (Lists.first_toSets D s) (Lists.others_toSets D s)
 
 end
 
@@ -418,6 +527,37 @@ items in the context `Γ`. With proofs in Lean only, each group is empty. -/
 def Development.trusted {Γ : Context F} {P : Problem Γ} (D : Development N P) (s : D.Solutions)
     (e : D.Evidence J s) : Groups (fun Γ => Finset (T Γ)) D.contexts :=
   Sets.groups D (D.trustedSets T s e)
+
+variable [∀ Γ : Context F, JustifiesListed (B := Γ.Interp B) (T Γ) (J Γ)]
+
+/-- The items that the evidence trusts at each node, as a list. -/
+def Development.trustedLists : {Γ : Context F} → {P : Problem Γ} → (D : Development N P) →
+    (s : D.Solutions) → D.Evidence J s → D.Lists T
+  | Γ, _, .leaf _ _, _, e => _root_.Evidence.trustedList (M := Γ.Interp B) (T Γ) e
+  | Γ, _, .apply r subs, s, e => (_root_.Evidence.trustedList (M := Γ.Interp B) (T Γ) e.1, fun j =>
+      (_root_.Evidence.trustedList (M := (r.link j).context.Interp B) (T _) (e.2 j).1,
+        (subs j).trustedLists (s j) (e.2 j).2))
+
+theorem Development.trustedLists_toSets {Γ : Context F} {P : Problem Γ} (D : Development N P) :
+    ∀ (s : D.Solutions) (e : D.Evidence J s),
+      Lists.toSets D (D.trustedLists T s e) = D.trustedSets T s e := by
+  induction D with
+  | leaf P _ => exact fun _ e => _root_.Evidence.trustedList_toFinset _ e
+  | apply r subs ih =>
+    intro s e
+    refine Prod.ext (_root_.Evidence.trustedList_toFinset _ e.1) (funext fun j => ?_)
+    exact Prod.ext (_root_.Evidence.trustedList_toFinset _ (e.2 j).1) (ih j (s j) (e.2 j).2)
+
+/-- The items that the evidence trusts, in groups, as lists. -/
+def Development.trustedList {Γ : Context F} {P : Problem Γ} (D : Development N P) (s : D.Solutions)
+    (e : D.Evidence J s) : Groups (fun Γ => List (T Γ)) D.contexts :=
+  Lists.groups D (D.trustedLists T s e)
+
+/-- The list of each group has the elements of the set of the group. -/
+theorem Development.trustedList_toFinset {Γ : Context F} {P : Problem Γ} (D : Development N P)
+    (s : D.Solutions) (e : D.Evidence J s) :
+    (D.trustedList T s e).map (fun _ => List.toFinset) = D.trusted T s e :=
+  (Lists.groups_toSets D _).trans (congrArg (Sets.groups D) (D.trustedLists_toSets T s e))
 
 end
 

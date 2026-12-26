@@ -99,4 +99,9 @@ instance [DecidableEq (C Γ.K)] : Justifies (B := Interpretation Γ.signature (B
   trusted := ByCertificate.trusted
   sound := Certificate.sound
 
+instance [DecidableEq (C Γ.K)] : JustifiesListed (B := Interpretation Γ.signature (B Γ.signature))
+    (InEachBehavior (ToolResult Γ C)) (ByCertificate (N := N) (Γ := Γ) C) where
+  list := fun j => [⟨⟨j.certificate⟩⟩]
+  toFinset := fun _ => rfl
+
 end

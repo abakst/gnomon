@@ -898,60 +898,103 @@ def claimDoc (X : CompletedDevelopment N T J C P) : Doc :=
     .part "Trusted" "" "trust" (some trusted.length) true
       (if trusted.isEmpty then [.note "(none)"] else trusted.map Doc.note)])
 
-/-- **Each assumption of the end-to-end claim, in full.** The six parts are
-the six groups of `CompletedDevelopment.Assumptions`, and only this function
-selects what the part shows. `CompletedDevelopment.sound_of_assumed` is the
-end-to-end claim from these items. The last line compares the number of the
-items that the part shows with `CompletedDevelopment.assumptionCount`.
+/-- The assumptions from the sets, with no list of all keys. `keys` lists
+each set, and Lean does not verify `keys`: no theorem is about this list. The
+order of the parts is the order of `assumptionItems`. -/
+private def unprovedItems (X : CompletedDevelopment N T J C P) : List (Nat × Assumption Γ T C) :=
+  let flat {Z : Context F → Type} (g : Groups Z X.contexts)
+      (list : ∀ Δ, Z Δ → List (Assumption Γ T C)) : List (Nat × Assumption Γ T C) :=
+    (numbered g).flatMap fun ⟨n, Δ, z⟩ => (list Δ z).map fun a => (n, a)
+  flat X.trusted (fun Δ ts => (keys ts).map (.trusted Δ)) ++
+    flat X.toolResults (fun Δ rs => rs.map (.tool Δ)) ++
+    flat X.platform (fun Δ ks => (keys ks).map (.platform Δ)) ++
+    (keys P.W).map (fun k => (1, .knowledge k)) ++
+    flat X.introduced (fun Δ ks => (keys ks).map (.introduced Δ)) ++
+    flat X.unimplemented (fun Δ ks => (keys ks).map (.unimplemented Δ))
 
-After the six parts: what the claim needs and the development cannot have as
-a value. This list is the same for each development.
+variable [∀ Γ : Context F, JustifiesListed (B := Γ.Interp B) (T Γ) (J Γ)]
 
-The result has the number of the items that the part shows. -/
-def assumptionsShown (X : CompletedDevelopment N T J C P) : Nat × Doc :=
+/-- **Each assumption of the end-to-end claim, in full.** The part shows each
+element of one list, and nothing else selects what it shows.
+
+With a list of all keys of each context (`lists`), the list is
+`CompletedDevelopment.assumptionItems`. Lean proves that it has each
+assumption (`mem_assumptionItems`) and that the requirements follow from its
+items (`sound_of_items`). With no `lists`, the list is from the sets by a
+function that Lean does not verify, and the part says so; it compares the
+length of the list with `assumptionCount`.
+
+After the items: what the claim needs and the development cannot have as a
+value. This list is the same for each development.
+
+The result says if the list is complete: proved, or by the count. -/
+def assumptionsShown (X : CompletedDevelopment N T J C P) (lists : Option X.KeyLists := none) :
+    Bool × Doc :=
+  let items := match lists with
+    | some E => X.assumptionItems E
+    | none => X.unprovedItems
   let none_ (ds : List Doc) := if ds.isEmpty then [Doc.note "(none)"] else ds
-  let stmts (g : Groups (fun Γ => Finset Γ.K) X.contexts) : Nat × List Doc :=
-    let parts := (numbered g).filterMap fun ⟨n, Γ, ks⟩ =>
-      if (keys ks).isEmpty then none
-      else some ((keys ks).length,
-        if X.many then stmtsDoc Γ (contextName n) "" "" true ks
-        else Doc.part "" "" "" none true ((keys ks).map (stmtDoc Γ "")))
-    ((parts.map (·.1)).sum, none_ (parts.map (·.2)))
-  let knowledge := keys P.W
-  let introduced := stmts X.introduced
-  let platform := stmts X.platform
-  let open_ := stmts X.unimplemented
-  let tools : List Doc := (numbered X.toolResults).flatMap fun ⟨n, Γ, rs⟩ => rs.map fun r =>
-    .part (Trusted.name r) (X.place n) "" none true
-      [trustedDoc r,
-       .widget "certificate" (Detailed.lines KeyName.name r.certificate)
-         (Detailed.detail (stmtJson Γ) r.certificate)]
-  let trusted : List Doc := (numbered X.trusted).flatMap fun ⟨n, _, ts⟩ => (keys ts).map fun t =>
-    .part (Trusted.name t) (X.place n) "" none true [trustedDoc t]
-  let shown := knowledge.length + introduced.1 + platform.1 + open_.1 + tools.length +
-    trusted.length
-  (shown, .part "Assumptions" "" "" (some shown) true [
-    .note "The end-to-end claim: if each item of this part is true, the requirements are true (CompletedDevelopment.sound_of_assumed).",
+  -- Statements, under the number of their context if there is more than one.
+  let grouped (ps : List (Nat × Doc)) : List Doc :=
+    if !X.many then ps.map (·.2)
+    else (ps.splitBy (·.1 == ·.1)).filterMap fun g =>
+      match g with
+      | [] => none
+      | (n, _) :: _ => some (.part (contextName n) "" "" (some g.length) true (g.map (·.2)))
+  let part (title tag text : String) (ds : List Doc) (n : Nat) : Doc :=
+    .part title "" tag (some n) true (.note text :: none_ ds)
+  let trusted := items.filterMap fun
+    | (n, .trusted _ t) => some (Doc.part (Trusted.name t) (X.place n) "" none true [trustedDoc t])
+    | _ => none
+  let tools := items.filterMap fun
+    | (n, .tool Δ r) => some (Doc.part (Trusted.name r) (X.place n) "" none true
+        [trustedDoc r,
+         .widget "certificate" (Detailed.lines KeyName.name r.certificate)
+           (Detailed.detail (stmtJson Δ) r.certificate)])
+    | _ => none
+  let platform := items.filterMap fun
+    | (n, .platform Δ k) => some (n, stmtDoc Δ "" k)
+    | _ => none
+  let knowledge := items.filterMap fun
+    | (_, .knowledge k) => some (stmtDoc Γ "" k)
+    | _ => none
+  let introduced := items.filterMap fun
+    | (n, .introduced Δ k) => some (n, stmtDoc Δ "" k)
+    | _ => none
+  let open_ := items.filterMap fun
+    | (n, .unimplemented Δ k) => some (n, stmtDoc Δ "" k)
+    | _ => none
+  let shown := trusted.length + tools.length + platform.length + knowledge.length +
+    introduced.length + open_.length
+  let complete := shown == items.length &&
+    (lists.isSome || items.length == X.assumptionCount)
+  let source : List Doc := match lists with
+    | some _ => [
+      .note s!"This part shows the {items.length} items of the list CompletedDevelopment.assumptionItems.",
+      .note "Lean proves that the list has each assumption of the completed development and no other item (mem_assumptionItems)."]
+    | none => [
+      .note s!"NOT PROVED: the report did not get a list of all keys of each context. The {items.length} items are from the sets, by a function that Lean does not verify.",
+      .note s!"The sizes of the sets give {X.assumptionCount} assumptions."]
+  (complete, .part "Assumptions" "" "" (some shown) true ([
+    .note "The end-to-end claim: if each item of this part is true, the requirements are true (CompletedDevelopment.sound_of_items).",
     .part "Environment" (X.place 1) "W" (some knowledge.length) true
-      (.note "The domain knowledge of the problem." ::
-        none_ (knowledge.map (stmtDoc Γ ""))),
-    .part "Introduced by a rule" "" "" (some introduced.1) true
-      (.note "What a rule says about a part that it moved from the machine to the environment, or about the environment." ::
-        introduced.2),
-    .part "Platform" "" "" (some platform.1) true
-      (.note "What a tool assumed about what a program runs on, and what the platform gives with no tool." ::
-        platform.2),
-    .part "Specification with no program" "" "" (some open_.1) true
-      (.note "Statements of a specification that no program implements." :: open_.2),
-    .part "Results of tools" "" "trust" (some tools.length) true
-      (.note "For each result: if the statements that the tool assumed are true, the statements that it proved are true. A person wrote each reading of a function, or a program made it." ::
-        none_ tools),
-    .part "Evidence that is not a proof in Lean" "" "trust" (some trusted.length) true
-      (.note "Claims of the development that a text or a reading supports." :: none_ trusted),
-    .note (if shown = X.assumptionCount then
-        s!"This part shows {shown} items. The completed development has {X.assumptionCount} assumptions."
-      else
-        s!"ERROR: this part shows {shown} items, and the completed development has {X.assumptionCount} assumptions."),
+      (.note "The domain knowledge of the problem." :: none_ knowledge),
+    part "Introduced by a rule" ""
+      "What a rule says about a part that it moved from the machine to the environment, or about the environment."
+      (grouped introduced) introduced.length,
+    part "Platform" ""
+      "What a tool assumed about what a program runs on, and what the platform gives with no tool."
+      (grouped platform) platform.length,
+    part "Specification with no program" ""
+      "Statements of a specification that no program implements."
+      (grouped open_) open_.length,
+    part "Results of tools" "trust"
+      "For each result: if the statements that the tool assumed are true, the statements that it proved are true. A person wrote each reading of a function, or a program made it."
+      tools tools.length,
+    part "Evidence that is not a proof in Lean" "trust"
+      "Claims of the development that a text or a reading supports."
+      trusted trusted.length] ++ source ++
+    (if complete then [] else [.note "ERROR: this part does not show each item of the list."]) ++ [
     .part "Outside the development" "" "" (some 5) true [
       .note "These are needed for the claim, and they are not values of the development.",
       .note "1. Lean: its kernel checks each proof. The axioms of a theorem are in the Lean file, after the theorem.",
@@ -960,16 +1003,24 @@ def assumptionsShown (X : CompletedDevelopment N T J C P) : Nat × Doc :=
         else "2. The model is a model of the system that the context describes."),
       .note "3. The designation of each phenomenon and the text of each statement say what a person means (Review, Model).",
       .note "4. Each result of a tool is from a run of the tool on the named files, and the program that runs is the program that the tool read.",
-      .note "5. The program that prints this report. Lean does not verify it. It compares the number of the items above with the number that Lean calculates."]])
+      .note "5. The program that prints this report: it must print each element of the list. Lean does not verify it."]]))
 
 /-- Each assumption of the end-to-end claim, in full: see
 `assumptionsShown`. -/
-def assumptionsDoc (X : CompletedDevelopment N T J C P) : Doc := X.assumptionsShown.2
+def assumptionsDoc (X : CompletedDevelopment N T J C P) (lists : Option X.KeyLists := none) : Doc :=
+  (X.assumptionsShown lists).2
 
-/-- The part `Assumptions` shows as many items as the completed development
-has assumptions. A program that writes a report can stop if this is false. -/
-def reportComplete (X : CompletedDevelopment N T J C P) : Bool :=
-  X.assumptionsShown.1 == X.assumptionCount
+/-- The part `Assumptions` shows each assumption of the completed
+development: by a theorem with `lists`, by the count with no `lists`. A
+program that writes a report can stop if this is false. -/
+def reportComplete (X : CompletedDevelopment N T J C P) (lists : Option X.KeyLists := none) :
+    Bool :=
+  (X.assumptionsShown lists).1
+
+/-- Only the part `Assumptions`, as text. -/
+def assumptionsText (X : CompletedDevelopment N T J C P) (lists : Option X.KeyLists := none) :
+    String :=
+  "\n".intercalate ((X.assumptionsDoc lists).lines 0) ++ "\n"
 
 /-- A context: its diagram, its domains and its interfaces. -/
 private def contextDocs (Γ : Context F) : List Doc := [
@@ -1040,9 +1091,9 @@ titles and the order of the parts are here, and only here:
   is outside the development;
 - `Review`: each line of the claim in full;
 - `Development`: the tree of rules. -/
-def doc (X : CompletedDevelopment N T J C P) : List Doc :=
+def doc (X : CompletedDevelopment N T J C P) (lists : Option X.KeyLists := none) : List Doc :=
   [X.claimDoc,
-   X.assumptionsDoc,
+   X.assumptionsDoc lists,
    X.reviewDoc,
    .part "Development" "" "" none true
      [.widget "development" (X.development.tree T X.solutions X.evidence).lines
@@ -1050,16 +1101,48 @@ def doc (X : CompletedDevelopment N T J C P) : List Doc :=
 
 open Lean in
 /-- A completed development as JSON, for `viewer/index.html`. -/
-def reportJson (X : CompletedDevelopment N T J C P) (title : String) : Json :=
+def reportJson (X : CompletedDevelopment N T J C P) (title : String)
+    (lists : Option X.KeyLists := none) : Json :=
   Json.mkObj [
     ("schema", "dark-corners-report/8"),
     ("title", title),
-    ("body", Json.arr (X.doc.map Doc.json).toArray)]
+    ("body", Json.arr ((X.doc lists).map Doc.json).toArray)]
 
 /-- A completed development as text. -/
-def report (X : CompletedDevelopment N T J C P) (title : String) : String :=
-  "\n".intercalate (title :: X.doc.flatMap (Doc.lines 0)) ++ "\n"
+def report (X : CompletedDevelopment N T J C P) (title : String)
+    (lists : Option X.KeyLists := none) : String :=
+  "\n".intercalate (title :: (X.doc lists).flatMap (Doc.lines 0)) ++ "\n"
 
 end CompletedDevelopment
 
 end
+
+namespace Report
+
+/-- The viewer (`viewer/index.html`) with a report inside it. -/
+def viewerPage (json : Lean.Json) : IO String := do
+  let template ← IO.FS.readFile "viewer/index.html"
+  let slot := "<script id=\"report-data\" type=\"application/json\">null</script>"
+  unless (template.splitOn slot).length == 2 do
+    throw <| IO.userError "viewer/index.html does not have the place for the report data"
+  let data := json.compress.replace "</" "<\\/"
+  return template.replace slot
+    s!"<script id=\"report-data\" type=\"application/json\">{data}</script>"
+
+/-- Print a report, or write it to the file of the first argument. The
+extension of the file name selects the form: `.json` (the data for the
+viewer), `.html` (the viewer with the data inside it), or text. -/
+def output (title text : String) (json : Lean.Json) : List String → IO Unit
+  | [] => IO.print text
+  | file :: _ => do
+    let path := System.FilePath.mk file
+    let out ← match path.extension with
+      | some "json" => pure (json.pretty ++ "\n")
+      | some "html" => viewerPage json
+      | _ => pure text
+    if let some dir := path.parent then
+      IO.FS.createDirAll dir
+    IO.FS.writeFile path out
+    IO.println s!"wrote {file} ({title})"
+
+end Report
