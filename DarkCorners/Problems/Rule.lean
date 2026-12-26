@@ -180,9 +180,9 @@ structure Rule where
   obligations : (∀ j, Solution (link j).context.K) → List (Claim N Γ)
   below : (∀ j, Solution (link j).context.K) → ∀ j, List (Claim N (link j).context) :=
     fun _ _ => []
-  introduced : Finset Γ.K
-  introducedBelow : ∀ j, Finset (link j).context.K := fun _ => ∅
-  assumedBelow : ∀ j, Finset (link j).context.K := fun _ => ∅
+  introduced : List Γ.K
+  introducedBelow : ∀ j, List (link j).context.K := fun _ => ∅
+  assumedBelow : ∀ j, List (link j).context.K := fun _ => ∅
   solvesAt :
     ∀ (i : Γ.Interp B) (i' : ∀ j, (link j).context.Interp B)
       (S : ∀ j, Solution (link j).context.K),
@@ -232,7 +232,7 @@ structure LocalRule where
       (∀ o ∈ obligations S, Models.satisfies i o) ->
       (∀ j, Solution.SolvesAt N (S j) (subproblem j) i) ->
       Solution.SolvesAt N (combine S) goal i
-  introduced : Finset Γ.K
+  introduced : List Γ.K
   knows :
     ∀ (i : Interpretation Γ.signature (B Γ.signature)) (S : Fin arity -> Solution Γ.K),
       (∀ o ∈ obligations S, Models.satisfies i o) ->
@@ -282,7 +282,7 @@ specification `D` of `G`.
 requirements of the smaller problem: what the environment of `G` reads, the
 environment of a smaller machine reads. -/
 def Problem.narrow (G : Problem Γ) (D : Solution Γ.K) (removed : Finset Γ.diagram.Dom)
-    (name : String) (W : Finset Γ.K)
+    (name : String) (W : List Γ.K)
     (scope : D.ScopeOK G := by decide)
     (W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ.stmts k) : PhenSet Γ.signature),
       Γ.diagram.classOf (G.machine \ removed) p ∈ envReads := by decide) : Problem Γ where
@@ -323,7 +323,7 @@ The statements of `W` that are not domain knowledge of `G` are `introduced`.
 With them, the specification of the subproblem gives `D` (`refines`). -/
 def Rule.narrow [DependsOnScope Γ.signature (B Γ.signature) (F Γ.signature)]
     (G : Problem Γ) (D : Solution Γ.K) (removed : Finset Γ.diagram.Dom)
-    (name : String) (W : Finset Γ.K)
+    (name : String) (W : List Γ.K)
     (scope : D.ScopeOK G := by decide)
     (W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ.stmts k) : PhenSet Γ.signature),
       Γ.diagram.classOf (G.machine \ removed) p ∈ envReads := by decide)
@@ -343,25 +343,25 @@ def Rule.narrow [DependsOnScope Γ.signature (B Γ.signature) (F Γ.signature)]
         (hsub 0).1 (hsub 0).2.1 (hsub 0).2.2
         (side (.side (N.partSide G (G.narrow D removed name W scope W_scope))) (by simp))
         (side (.side (N.goalSide G D)) (by simp))⟩
-  introduced := W \ G.W
+  introduced := Keys.sdiff W G.W
   knows := fun _ _ _ _ h _ => h.mono fun k hk => by
     by_cases hG : k ∈ G.W
-    · exact Finset.mem_union_left _ hG
-    · exact Finset.mem_union_right _ (Finset.mem_sdiff.mpr ⟨hk, hG⟩)
+    · exact Keys.mem_union_left _ hG
+    · exact Keys.mem_union_right _ (Keys.mem_sdiff.mpr ⟨hk, hG⟩)
   refines := fun i S _ hsub b h hS k hk =>
     (hsub 0).2.1 k hk b ((holds_union _ _ _ _).mpr
       ⟨h.mono fun k hk => by
         by_cases hG : k ∈ G.W
-        · exact Finset.mem_union_left _ hG
-        · exact Finset.mem_union_right _ (Finset.mem_sdiff.mpr ⟨hk, hG⟩), hS 0⟩) }
+        · exact Keys.mem_union_left _ hG
+        · exact Keys.mem_union_right _ (Keys.mem_sdiff.mpr ⟨hk, hG⟩), hS 0⟩) }
 
 /-! ## Formalize -/
 
 /-- The statements of the first parts of a list of pairs hold if each one
 holds. -/
-theorem holds_map_toFinset {M K X ι : Type} [DecidableEq K] [Models M X] (m : M) (t : Table K X)
+theorem holds_map {M K X ι : Type} [Models M X] (m : M) (t : Table K X)
     (l : List ι) (f : ι → K) :
-    Holds m t (l.map f).toFinset ↔ ∀ p ∈ l, Models.satisfies m (t (f p)) := by
+    Holds m t (l.map f) ↔ ∀ p ∈ l, Models.satisfies m (t (f p)) := by
   simp [Holds]
 
 /-- A pair of two different statements can be a reading: the first is an
@@ -416,10 +416,10 @@ behaviors.
  -/
 def Rule.formalize (H L : Problem Γ) (W R : List (Γ.K × Γ.K))
     (machine : H.machine = L.machine := by decide)
-    (toldW : H.W = (W.map Prod.fst).toFinset := by decide)
-    (readW : L.W = (W.map Prod.snd).toFinset := by decide)
-    (toldR : H.R = (R.map Prod.fst).toFinset := by decide)
-    (readR : L.R = (R.map Prod.snd).toFinset := by decide)
+    (toldW : Keys.Same H.W (W.map Prod.fst) := by decide)
+    (readW : Keys.Same L.W (W.map Prod.snd) := by decide)
+    (toldR : Keys.Same H.R (R.map Prod.fst) := by decide)
+    (readR : Keys.Same L.R (R.map Prod.snd) := by decide)
     (can : ∀ p ∈ W ++ R, Rule.CanRead Γ p := by decide) :
     Rule N Γ := .within {
   name := "formalize"
@@ -436,12 +436,12 @@ def Rule.formalize (H L : Problem Γ) (W R : List (Γ.K × Γ.K))
     have hW : ∀ b : B Γ.signature, Holds (⟨i, b⟩ : Structure Γ.signature (B Γ.signature)) Γ.stmts H.W ↔
         Holds (⟨i, b⟩ : Structure Γ.signature (B Γ.signature)) Γ.stmts L.W := by
       intro b
-      rw [toldW, readW, holds_map_toFinset, holds_map_toFinset]
+      rw [holds_same _ _ toldW, holds_same _ _ readW, holds_map, holds_map]
       exact forall₂_congr fun p hp => same p (List.mem_append_left _ hp) b
     have hR : ∀ b : B Γ.signature, Holds (⟨i, b⟩ : Structure Γ.signature (B Γ.signature)) Γ.stmts H.R ↔
         Holds (⟨i, b⟩ : Structure Γ.signature (B Γ.signature)) Γ.stmts L.R := by
       intro b
-      rw [toldR, readR, holds_map_toFinset, holds_map_toFinset]
+      rw [holds_same _ _ toldR, holds_same _ _ readR, holds_map, holds_map]
       exact forall₂_congr fun p hp => same p (List.mem_append_right _ hp) b
     -- The same machine gives the same class to each phenomenon.
     have hc : H.phenomenonClass = L.phenomenonClass := by
@@ -460,10 +460,10 @@ def Rule.formalize (H L : Problem Γ) (W R : List (Γ.K × Γ.K))
   knows := by
     intro i S side b h j
     have hH : Holds (⟨i, b⟩ : Structure Γ.signature (B Γ.signature)) Γ.stmts H.W :=
-      h.mono Finset.subset_union_left
-    rw [toldW, holds_map_toFinset] at hH
+      h.mono Keys.subset_union_left
+    rw [holds_same _ _ toldW, holds_map] at hH
     show Holds (⟨i, b⟩ : Structure Γ.signature (B Γ.signature)) Γ.stmts L.W
-    rw [readW, holds_map_toFinset]
+    rw [holds_same _ _ readW, holds_map]
     exact fun p hp =>
       (Rule.readings_same (N := N) H (W ++ R) can i side p (List.mem_append_left _ hp) b).mp (hH p hp)
   refines := fun _ _ _ _ _ _ h => h 0 }

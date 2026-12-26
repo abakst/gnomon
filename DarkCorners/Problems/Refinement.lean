@@ -42,12 +42,12 @@ phenomenon of each upper statement has a class in `cls` for the machine `M`,
 then each phenomenon of each lifted statement has a class in `cls` for the
 fibre of `M`. -/
 theorem Context.Refinement.scope_lift (ρ : Context.Refinement Γ₀ Γ₁)
-    {ks : Finset Γ₀.K} {M : Finset Γ₀.diagram.Dom} {cls : Finset Class}
+    {ks : List Γ₀.K} {M : Finset Γ₀.diagram.Dom} {cls : Finset Class}
     (h : ∀ k ∈ ks, ∀ p ∈ (Scope.scope (Γ₀.stmts k) : PhenSet Γ₀.signature), Γ₀.diagram.classOf M p ∈ cls) :
     ∀ k ∈ ks.map ρ.key, ∀ p ∈ (Scope.scope (Γ₁.stmts k) : PhenSet Γ₁.signature),
       Γ₁.diagram.classOf (ρ.diagram.fiber M) p ∈ cls := by
   intro k hk p hp
-  obtain ⟨k₀, hk₀, rfl⟩ := Finset.mem_map.mp hk
+  obtain ⟨k₀, hk₀, rfl⟩ := Keys.mem_map.mp hk
   change p ∈ (Scope.scope (Γ₁.stmts (ρ.key k₀)) : PhenSet Γ₁.signature) at hp
   rw [ρ.stmts k₀, Stmt.subst_scope] at hp
   obtain ⟨p₀, hp₀, rfl⟩ := Finset.mem_image.mp hp
@@ -101,16 +101,16 @@ theorem Context.Refinement.satisfies_lift (along : Interpretation.Along ρ.hom i
 
 /-- The lifted statements are true of `b` exactly when the upper statements
 are true of the restriction of `b`. -/
-theorem Context.Refinement.holds_lift (along : Interpretation.Along ρ.hom i₀ i₁) (ks : Finset Γ₀.K)
+theorem Context.Refinement.holds_lift (along : Interpretation.Along ρ.hom i₀ i₁) (ks : List Γ₀.K)
     (b : B Γ₁.signature) :
     Holds (⟨i₁, b⟩ : Structure Γ₁.signature (B Γ₁.signature)) Γ₁.stmts (ks.map ρ.key) ↔
       Holds (⟨i₀, Restrict.restrict ρ.hom b⟩ : Structure Γ₀.signature (B Γ₀.signature))
         Γ₀.stmts ks := by
   constructor
   · intro h k hk
-    exact (ρ.satisfies_lift along k b).mp (h _ (Finset.mem_map_of_mem _ hk))
+    exact (ρ.satisfies_lift along k b).mp (h _ (Keys.mem_map_of_mem _ hk))
   · intro h k hk
-    obtain ⟨k₀, hk₀, rfl⟩ := Finset.mem_map.mp hk
+    obtain ⟨k₀, hk₀, rfl⟩ := Keys.mem_map.mp hk
     exact (ρ.satisfies_lift along k₀ b).mpr (h k₀ hk₀)
 
 /-- Adequate at the upper level gives adequate at the lower level. -/
@@ -118,9 +118,9 @@ theorem Solution.AdequateAt.lift
     (along : Interpretation.Along ρ.hom i₀ i₁)
     (h : Sol.AdequateAt P i₀) : (Sol.lift ρ).AdequateAt (P.lift ρ) i₁ := by
   intro r hr b hb
-  obtain ⟨r₀, hr₀, rfl⟩ := Finset.mem_map.mp hr
+  obtain ⟨r₀, hr₀, rfl⟩ := Keys.mem_map.mp hr
   refine (ρ.satisfies_lift along r₀ b).mpr (h r₀ hr₀ _ ((ρ.holds_lift along _ b).mp ?_))
-  rw [Finset.map_union]
+  rw [Keys.map_union]
   exact hb
 
 /-- The image of a visible phenomenon of the environment is visible. -/
@@ -242,7 +242,7 @@ theorem Problem.phenomenonClass_lift (p : Γ₀.signature.Phenomenon) :
 
 theorem Solution.ScopeOK.of_lift (h : (Sol.lift ρ).ScopeOK (P.lift ρ)) : Sol.ScopeOK P := by
   intro k hk p hp
-  have := h (ρ.key k) (Finset.mem_map_of_mem _ hk) (ρ.hom.map p) (by
+  have := h (ρ.key k) (Keys.mem_map_of_mem _ hk) (ρ.hom.map p) (by
     rw [ρ.stmts, Stmt.subst_scope]; exact Finset.mem_image_of_mem _ hp)
   rwa [Problem.phenomenonClass_lift] at this
 
@@ -251,7 +251,7 @@ variable [Extend B]
 /-- The lifted statements are true of an extension of `b` exactly when the
 upper statements are true of `b`. -/
 theorem Context.Refinement.holds_extend (along : Interpretation.Along ρ.hom i₀ i₁)
-    (ks : Finset Γ₀.K) (b : B Γ₀.signature) (base : B Γ₁.signature) :
+    (ks : List Γ₀.K) (b : B Γ₀.signature) (base : B Γ₁.signature) :
     Holds (⟨i₁, Extend.extend ρ.hom ρ.diagram.phenomenon_inj b base⟩ :
         Structure Γ₁.signature (B Γ₁.signature)) Γ₁.stmts (ks.map ρ.key) ↔
       Holds (⟨i₀, b⟩ : Structure Γ₀.signature (B Γ₀.signature)) Γ₀.stmts ks := by
@@ -261,10 +261,10 @@ theorem Solution.AdequateAt.of_lift (along : Interpretation.Along ρ.hom i₀ i�
     (h : (Sol.lift ρ).AdequateAt (P.lift ρ) i₁) : Sol.AdequateAt P i₀ := by
   intro r hr b hb
   obtain ⟨base⟩ := Behavior.nonempty (Sig := Γ₁.signature) (Bx := B Γ₁.signature)
-  have := h (ρ.key r) (Finset.mem_map_of_mem _ hr)
+  have := h (ρ.key r) (Keys.mem_map_of_mem _ hr)
     (Extend.extend ρ.hom ρ.diagram.phenomenon_inj b base) (by
       have := (ρ.holds_extend along (P.W ∪ Sol.S) b base).mpr hb
-      rwa [Finset.map_union] at this)
+      rwa [Keys.map_union] at this)
   rwa [ρ.satisfies_lift along, Extend.restrict_extend] at this
 
 theorem Solution.RelativelyConsistentAt.of_lift (along : Interpretation.Along ρ.hom i₀ i₁)

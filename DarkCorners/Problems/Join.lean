@@ -37,22 +37,22 @@ variable [∀ S, Models (B S) (F S)] [Subst F B] {N : ConsistencyNotion F B} {Γ
 
 /-- The requirements of all parts, as one set with a name. -/
 def Problem.designed {n : Nat} (name : String) (parts : Fin n → Problem Γ) : Solution Γ.K :=
-  ⟨name, Finset.univ.biUnion fun j => (parts j).R⟩
+  ⟨name, Keys.unionFin fun j => (parts j).R⟩
 
 /-- The union of the specifications of the parts. -/
 def Solution.union {K : Type} [DecidableEq K] {n : Nat} (name : String)
     (S : Fin n → Solution K) : Solution K :=
-  ⟨name, Finset.univ.biUnion fun j => (S j).S⟩
+  ⟨name, Keys.unionFin fun j => (S j).S⟩
 
 section
 variable {M K X : Type} [Models M X] [DecidableEq K] (m : M) (t : Table K X)
 
 /-- A union of sets holds exactly when each set holds. -/
-theorem holds_biUnion {n : Nat} (f : Fin n → Finset K) :
-    Holds m t (Finset.univ.biUnion f) ↔ ∀ j, Holds m t (f j) :=
-  ⟨fun h j k hk => h k (Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ _, hk⟩),
+theorem holds_biUnion {n : Nat} (f : Fin n → List K) :
+    Holds m t (Keys.unionFin f) ↔ ∀ j, Holds m t (f j) :=
+  ⟨fun h j k hk => h k (Keys.mem_unionFin.mpr ⟨j, hk⟩),
     fun h k hk => by
-      obtain ⟨j, _, hj⟩ := Finset.mem_biUnion.mp hk
+      obtain ⟨j, hj⟩ := Keys.mem_unionFin.mp hk
       exact h j k hj⟩
 
 end
@@ -73,7 +73,7 @@ def Rule.join (G : Problem Γ) {n : Nat} (parts : Fin n → Problem Γ) (name : 
     refine ⟨?_, ?_, side (.consistent G (Solution.union name S)) (by simp)⟩
     -- Each specification is in scope: the machine is the same.
     · intro k hk p hp
-      obtain ⟨j, _, hj⟩ := Finset.mem_biUnion.mp hk
+      obtain ⟨j, hj⟩ := Keys.mem_unionFin.mp hk
       have h := (hsub j).1 k hj p hp
       unfold Problem.phenomenonClass at h ⊢
       rw [machine j] at h
@@ -84,14 +84,14 @@ def Rule.join (G : Problem Γ) {n : Nat} (parts : Fin n → Problem Γ) (name : 
       refine side (.adequate G (Problem.designed name parts)) (by simp) r hr b
         ((holds_union _ _ _ _).mpr ⟨hWS.1, ?_⟩)
       intro k hk
-      obtain ⟨j, _, hj⟩ := Finset.mem_biUnion.mp hk
+      obtain ⟨j, hj⟩ := Keys.mem_unionFin.mp hk
       exact (hsub j).2.1 k hj b ((holds_union _ _ _ _).mpr
         ⟨hWS.1.mono (knowledge j), fun k' hk' =>
-          hWS.2 k' (Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ _, hk'⟩)⟩)
+          hWS.2 k' (Keys.mem_unionFin.mpr ⟨j, hk'⟩)⟩)
   introduced := ∅
-  knows := fun _ _ _ _ h j => h.mono ((knowledge j).trans Finset.subset_union_left)
+  knows := fun _ _ _ _ h j => h.mono (List.Subset.trans (knowledge j) Keys.subset_union_left)
   refines := fun _ _ _ _ _ _ hS k hk => by
-    obtain ⟨j, _, hj⟩ := Finset.mem_biUnion.mp hk
+    obtain ⟨j, hj⟩ := Keys.mem_unionFin.mp hk
     exact hS j k hj }
 
 /-- A value for each of two positions. -/

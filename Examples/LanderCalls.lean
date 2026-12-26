@@ -125,7 +125,7 @@ theorem models_agree (b : Trace Sig) : Agree (models b) where
 
 /-- The platform `M`: what VeriFast assumed about what the program runs on.
 It is in the context of the function part. -/
-abbrev platform : Finset FunctionPart.K :=
+abbrev platform : List FunctionPart.K :=
   {↑Tool.harness, ↑Tool.drivers, ↑Tool.c_semantics}
 
 /-- The platform statements are informal. In `models` each one is true. -/
@@ -133,7 +133,7 @@ theorem platform_models (b : Trace Sig) :
     Holds (models b FunctionPart.ctx) FunctionPart.stmts platform := by
   rw [models_function]
   intro k hk
-  simp only [Finset.mem_insert, Finset.mem_singleton] at hk
+  simp only [Keys.mem_insert, Keys.mem_singleton] at hk
   rcases hk with rfl | rfl | rfl <;> exact ⟨b, (Behavior.equiv _).refl _, trivial⟩
 
 /-- The result of a tool about the program of the function part. -/

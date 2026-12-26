@@ -52,15 +52,15 @@ variable {Y : Context F → Type}
 /-- `q` is true for each element of the set of each node. -/
 def Sets.All (q : ∀ Γ, Y Γ → Prop) :
     {Γ : Context F} → {P : Problem Γ} → (D : Development N P) → D.Sets Y → Prop
-  | Γ, _, .leaf _ _, s => ∀ y ∈ (show Finset (Y Γ) from s), q Γ y
+  | Γ, _, .leaf _ _, s => ∀ y ∈ (show List (Y Γ) from s), q Γ y
   | Γ, _, .apply r subs, s => (∀ y ∈ s.1, q Γ y) ∧
       ∀ j, (∀ y ∈ (s.2 j).1, q (r.link j).context y) ∧ Sets.All q (subs j) (s.2 j).2
 
 omit [Restrict B] [∀ S, Models (B S) (F S)] in
 theorem _root_.Link.all_of_groups {Γ : Context F} {cs : List (Context F)} (q : ∀ Γ, Y Γ → Prop)
-    (l : Link B Γ) (s : Finset (Y l.context)) (g : Groups (fun Γ => Finset (Y Γ)) cs)
+    (l : Link B Γ) (s : List (Y l.context)) (g : Groups (fun Γ => List (Y Γ)) cs)
     (first : ∀ y ∈ l.pull s, q Γ y)
-    (others : (l.groups (Z := fun Γ => Finset (Y Γ)) s g).All fun Γ s => ∀ y ∈ s, q Γ y) :
+    (others : (l.groups (Z := fun Γ => List (Y Γ)) s g).All fun Γ s => ∀ y ∈ s, q Γ y) :
     (∀ y ∈ s, q l.context y) ∧ g.All fun Γ s => ∀ y ∈ s, q Γ y := by
   cases l with
   | same => exact ⟨first, others⟩
@@ -76,12 +76,12 @@ theorem Sets.all_of_groups (q : ∀ Γ, Y Γ → Prop) {Γ : Context F} {P : Pro
   | leaf P _ => exact fun _ h => h.1
   | apply r subs ih =>
     intro s h
-    refine ⟨fun y hy => h.1 y (Finset.mem_union_left _ hy), fun j => ?_⟩
+    refine ⟨fun y hy => h.1 y (Keys.mem_union_left _ hy), fun j => ?_⟩
     have := (r.link j).all_of_groups q _ _
-      (fun y hy => h.1 y (Finset.mem_union_right _ (mem_unionOver (List.mem_finRange j) hy)))
+      (fun y hy => h.1 y (Keys.mem_union_right _ (mem_unionOver (List.mem_finRange j) hy)))
       (Groups.all_flatMap h.2 j (List.mem_finRange j))
-    exact ⟨fun y hy => this.1 y (Finset.mem_union_left _ hy),
-      ih j _ ⟨fun y hy => this.1 y (Finset.mem_union_right _ hy), this.2⟩⟩
+    exact ⟨fun y hy => this.1 y (Keys.mem_union_left _ hy),
+      ih j _ ⟨fun y hy => this.1 y (Keys.mem_union_right _ hy), this.2⟩⟩
 
 end
 

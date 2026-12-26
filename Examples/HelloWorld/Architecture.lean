@@ -339,11 +339,11 @@ def vfHello : Cert Architecture.K where
 
 /-- The platform `M`: what the verifier assumed about what the program runs
 on. Two statements are also in `W` of `program`. -/
-abbrev platformStatements : Finset Architecture.K :=
+abbrev platformStatements : List Architecture.K :=
   {↑Platform.starts_at_zero, ↑Platform.advances, ↑Tool.harness, ↑Tool.c_semantics}
 
 /-- What the tool assumed: the platform. -/
-theorem vfHello_assumed : Certificate.assumed vfHello = platformStatements := by
+theorem vfHello_assumed : Keys.Same (Certificate.assumed vfHello) platformStatements := by
   decide
 
 /-- What the tool proved: the specification of `program`. -/

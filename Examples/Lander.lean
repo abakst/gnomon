@@ -146,7 +146,7 @@ def evidence : development.Evidence J solutions :=
 
 /-- The platform `M`: what VeriFast assumed about what the program runs
 on. -/
-abbrev platform : Finset Architecture.K :=
+abbrev platform : List Architecture.K :=
   {↑Tool.harness, ↑Tool.drivers, ↑Tool.latch_init, ↑Tool.c_semantics}
 
 /-- `M, P ⊢ S`: `latch.c` on the platform implements the contract. Lean
@@ -296,7 +296,7 @@ def evidence : development.Evidence J solutions :=
 /-- The platform `M`: what VeriFast assumed about what the program runs
 on. `filter.c` has no latch, so the
 platform has no statement about its initial value. -/
-abbrev platform : Finset Architecture.K :=
+abbrev platform : List Architecture.K :=
   {↑Tool.harness, ↑Tool.drivers, ↑Tool.c_semantics}
 
 /-- `M, P ⊢ S`: `filter.c` on the platform implements the contract. Lean
@@ -516,12 +516,12 @@ def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions 
 /-- The calm, with each sentence as its formula, satisfies the sentences of
 `W`: each sentence is true, because its formula is true. -/
 theorem told_calm : Holds (models ⟨asRead, calm⟩ ctx) stmts informal.W := by
-  have informalW : informal.W = (readings.map Prod.fst).toFinset := by decide
-  have read : endToEnd.W = (readings.map Prod.snd).toFinset := by decide
+  have informalW : Keys.Same informal.W (readings.map Prod.fst) := by decide
+  have read : Keys.Same endToEnd.W (readings.map Prod.snd) := by decide
   have known : ∀ p ∈ readings, p ∈ allReadings := by decide
   have formal := known_calm asRead
-  rw [models_system, read, holds_map_toFinset] at formal
-  rw [models_system, informalW, holds_map_toFinset]
+  rw [models_system, holds_same _ _ read, holds_map] at formal
+  rw [models_system, holds_same _ _ informalW, holds_map]
   exact fun p hp => (asRead_reads p (known p hp) calm).mpr (formal p hp)
 
 /-- **The naive development from the informal statements, with its implementation.** -/
@@ -543,20 +543,20 @@ def informalCompleted : CompletedDevelopment (.relative Trace) (Claim (.relative
 /-- The evidence trusts the readings, and no other claim: one reading for
 each sentence of `W` and of `R`. They are all at the system level. -/
 theorem informal_trusted : informalCompleted.trusted =
-    .cons (Rule.readings informal (readings ++ missionReadings) (by decide)).toFinset (.one ∅) :=
+    .cons (Rule.readings informal (readings ++ missionReadings) (by decide)) (.one ∅) :=
   rfl
 
 /-- A person must accept seven readings. -/
-theorem informal_trusted_card : informalCompleted.trusted.head.card = 7 := by
+theorem informal_trusted_card : informalCompleted.trusted.head.length = 7 := by
   decide
 
 /-- The readings can be true together. -/
 theorem informal_readings_hold : ∀ t ∈ informalCompleted.trusted.head, Models.satisfies asRead t := by
   rw [show informalCompleted.trusted.head =
-      (Rule.readings informal (readings ++ missionReadings) (by decide)).toFinset from
+      (Rule.readings informal (readings ++ missionReadings) (by decide)) from
     congrArg Groups.head informal_trusted]
   intro t ht
-  simp only [List.mem_toFinset, Rule.readings, List.mem_pmap, List.mem_filter] at ht
+  simp only [Rule.readings, List.mem_pmap, List.mem_filter] at ht
   obtain ⟨p, ⟨hp, _⟩, rfl⟩ := ht
   have known : ∀ p ∈ readings ++ missionReadings, p ∈ allReadings := by decide
   exact asRead_reads p (known p hp)
@@ -623,12 +623,12 @@ def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions 
 /-- The descent, with each sentence as its formula, satisfies the sentences of
 `W`: each sentence is true, because its formula is true. -/
 theorem told_descent : Holds (models ⟨asRead, descent⟩ ctx) stmts informal.W := by
-  have informalW : informal.W = (readings.map Prod.fst).toFinset := by decide
-  have read : endToEnd.W = (readings.map Prod.snd).toFinset := by decide
+  have informalW : Keys.Same informal.W (readings.map Prod.fst) := by decide
+  have read : Keys.Same endToEnd.W (readings.map Prod.snd) := by decide
   have known : ∀ p ∈ readings, p ∈ allReadings := by decide
   have formal := known_descent asRead
-  rw [models_system, read, holds_map_toFinset] at formal
-  rw [models_system, informalW, holds_map_toFinset]
+  rw [models_system, holds_same _ _ read, holds_map] at formal
+  rw [models_system, holds_same _ _ informalW, holds_map]
   exact fun p hp => (asRead_reads p (known p hp) descent).mpr (formal p hp)
 
 /-- **The reviewed development from the informal statements, with its implementation.** -/
@@ -650,20 +650,20 @@ def informalCompleted : CompletedDevelopment (.relative Trace) (Claim (.relative
 /-- The evidence trusts the readings, and no other claim: one reading for
 each sentence of `W` and of `R`. They are all at the system level. -/
 theorem informal_trusted : informalCompleted.trusted =
-    .cons (Rule.readings informal (readings ++ missionReadings) (by decide)).toFinset (.one ∅) :=
+    .cons (Rule.readings informal (readings ++ missionReadings) (by decide)) (.one ∅) :=
   rfl
 
 /-- A person must accept eight readings. -/
-theorem informal_trusted_card : informalCompleted.trusted.head.card = 8 := by
+theorem informal_trusted_card : informalCompleted.trusted.head.length = 8 := by
   decide
 
 /-- The readings can be true together. -/
 theorem informal_readings_hold : ∀ t ∈ informalCompleted.trusted.head, Models.satisfies asRead t := by
   rw [show informalCompleted.trusted.head =
-      (Rule.readings informal (readings ++ missionReadings) (by decide)).toFinset from
+      (Rule.readings informal (readings ++ missionReadings) (by decide)) from
     congrArg Groups.head informal_trusted]
   intro t ht
-  simp only [List.mem_toFinset, Rule.readings, List.mem_pmap, List.mem_filter] at ht
+  simp only [Rule.readings, List.mem_pmap, List.mem_filter] at ht
   obtain ⟨p, ⟨hp, _⟩, rfl⟩ := ht
   have known : ∀ p ∈ readings ++ missionReadings, p ∈ allReadings := by decide
   exact asRead_reads p (known p hp)

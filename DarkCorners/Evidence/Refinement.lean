@@ -75,9 +75,9 @@ def ByCertificate.lift {c : Claim N Γ₀} (j : ByCertificate C c) :
   adequacy := by rw [j.adequacy]; rfl
   assumed := by
     rw [Claim.lift_problem, Certificate.assumed_map]
-    exact Finset.map_subset_map.mpr j.assumed
+    exact List.map_subset _ j.assumed
   proved := by
     rw [Claim.lift_problem, Certificate.proved_map]
-    exact Finset.map_subset_map.mpr j.proved
+    exact List.map_subset _ j.proved
 
 end

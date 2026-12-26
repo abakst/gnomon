@@ -23,30 +23,30 @@ open LanderSteps
 
 def main (args : List String) : IO UInt32 := do
   -- Each report must show each assumption of its development.
-  unless completed.reportComplete completedKeys &&
-      informalCompleted.reportComplete informalCompletedKeys &&
-      Naive.completed.reportComplete Naive.completedKeys &&
-      Naive.informalCompleted.reportComplete Naive.informalCompletedKeys do
+  unless completed.reportComplete &&
+      informalCompleted.reportComplete &&
+      Naive.completed.reportComplete &&
+      Naive.informalCompleted.reportComplete do
     IO.eprintln "a report does not show each assumption of its development"
     return 1
   match args with
   | "informal" :: rest =>
     let title := "lander with steps (from the informal statements)"
-    Report.output title (informalCompleted.report title informalCompletedKeys)
-      (informalCompleted.reportJson title informalCompletedKeys) rest
+    Report.output title (informalCompleted.report title)
+      (informalCompleted.reportJson title) rest
     return 0
   | "naive" :: rest =>
     let title := "lander with steps (naive)"
-    Report.output title (Naive.completed.report title Naive.completedKeys)
-      (Naive.completed.reportJson title Naive.completedKeys) rest
+    Report.output title (Naive.completed.report title)
+      (Naive.completed.reportJson title) rest
     return 0
   | "naive_informal" :: rest =>
     let title := "lander with steps (naive, from the informal statements)"
-    Report.output title (Naive.informalCompleted.report title Naive.informalCompletedKeys)
-      (Naive.informalCompleted.reportJson title Naive.informalCompletedKeys) rest
+    Report.output title (Naive.informalCompleted.report title)
+      (Naive.informalCompleted.reportJson title) rest
     return 0
   | _ =>
     let title := "lander with steps"
-    Report.output title (completed.report title completedKeys)
-      (completed.reportJson title completedKeys) args
+    Report.output title (completed.report title)
+      (completed.reportJson title) args
     return 0

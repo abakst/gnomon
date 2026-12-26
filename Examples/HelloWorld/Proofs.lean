@@ -161,7 +161,7 @@ theorem endToEnd_nonVacuous : endToEnd.NonVacuous (B := Trace Sig) := by
 theorem calls_adequate : calls.Adequate (B := Trace Sig) endToEnd := by
   intro i q hq b hm
   have r := (run_iff ⟨i, b⟩).mp hm
-  simp only [endToEnd, Finset.mem_insert, Finset.mem_singleton] at hq
+  simp only [endToEnd, Keys.mem_insert, Keys.mem_singleton] at hq
   rcases hq with rfl | rfl
   · unfold_hello
     exact r.subseq

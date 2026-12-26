@@ -1690,7 +1690,7 @@ abbrev timing.solution : Solution Architecture.K :=
 
 /-- What the software knows about the drivers, the engines and the clock.
 The rule `refineNarrow` introduces these statements. -/
-abbrev insideControl : Finset Architecture.K :=
+abbrev insideControl : List Architecture.K :=
   {↑Drivers.legal_returner, ↑Drivers.returns_sensor, ↑Drivers.returns_low,
     ↑Drivers.returns_after_cutoff, ↑Engine.cutoff_only_on_call, ↑Schedule.pass_fits,
     ↑Clock.clock_runs, ↑Reply.drivers_return}

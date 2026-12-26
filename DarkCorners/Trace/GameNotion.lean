@@ -169,7 +169,7 @@ variable (ρ : Context.Refinement Γ₀ Γ₁) {i₀ : Γ₀.Interp Trace} {i₁
 /-- The traces of lifted statements: the traces that give a trace of the
 statements in the first context. -/
 theorem Context.Refinement.traces_lift (along : Interpretation.Along ρ.hom i₀ i₁)
-    (ks : Finset Γ₀.K) :
+    (ks : List Γ₀.K) :
     {t : Trace Γ₁.signature | Holds (⟨i₁, t⟩ : Γ₁.Model Trace) Γ₁.stmts (ks.map ρ.key)} =
       {t | t.restrict ρ.hom ∈
         {t₀ : Trace Γ₀.signature | Holds (⟨i₀, t₀⟩ : Γ₀.Model Trace) Γ₀.stmts ks}} :=
@@ -177,7 +177,7 @@ theorem Context.Refinement.traces_lift (along : Interpretation.Along ρ.hom i₀
 
 /-- "`W` gives `S`" for lifted statements. -/
 theorem Context.Refinement.implies_lift (along : Interpretation.Along ρ.hom i₀ i₁)
-    (W S : Finset Γ₀.K) :
+    (W S : List Γ₀.K) :
     {t : Trace Γ₁.signature | Holds (⟨i₁, t⟩ : Γ₁.Model Trace) Γ₁.stmts (W.map ρ.key) →
         Holds (⟨i₁, t⟩ : Γ₁.Model Trace) Γ₁.stmts (S.map ρ.key)} =
       {t | t.restrict ρ.hom ∈ {t₀ : Trace Γ₀.signature |
@@ -188,7 +188,7 @@ theorem Context.Refinement.implies_lift (along : Interpretation.Along ρ.hom i�
 /-- "`W ⇒ S` is realizable for the domains `M`", from a context to a finer
 context. -/
 theorem Context.Refinement.realizable_lift (along : Interpretation.Along ρ.hom i₀ i₁)
-    (M : Finset Γ₀.diagram.Dom) (W S : Finset Γ₀.K)
+    (M : Finset Γ₀.diagram.Dom) (W S : List Γ₀.K)
     (h : (Γ₀.machinePlayer M).Realizable {t₀ : Trace Γ₀.signature |
       Holds (⟨i₀, t₀⟩ : Γ₀.Model Trace) Γ₀.stmts W →
       Holds (⟨i₀, t₀⟩ : Γ₀.Model Trace) Γ₀.stmts S}) :
@@ -201,7 +201,7 @@ theorem Context.Refinement.realizable_lift (along : Interpretation.Along ρ.hom 
 
 /-- The same, from the finer context. -/
 theorem Context.Refinement.realizable_lower (along : Interpretation.Along ρ.hom i₀ i₁)
-    (M : Finset Γ₀.diagram.Dom) (W S : Finset Γ₀.K)
+    (M : Finset Γ₀.diagram.Dom) (W S : List Γ₀.K)
     (h : (Γ₁.machinePlayer (ρ.diagram.fiber M)).Realizable {t : Trace Γ₁.signature |
       Holds (⟨i₁, t⟩ : Γ₁.Model Trace) Γ₁.stmts (W.map ρ.key) →
       Holds (⟨i₁, t⟩ : Γ₁.Model Trace) Γ₁.stmts (S.map ρ.key)}) :
@@ -215,7 +215,7 @@ theorem Context.Refinement.realizable_lower (along : Interpretation.Along ρ.hom
 /-- "`W` is receptive for the other side, apart from the first state", from a
 context to a finer context. -/
 theorem Context.Refinement.receptive_lift (along : Interpretation.Along ρ.hom i₀ i₁)
-    (M : Finset Γ₀.diagram.Dom) (W : Finset Γ₀.K)
+    (M : Finset Γ₀.diagram.Dom) (W : List Γ₀.K)
     (h : (Γ₀.envPlayer M).Receptive (Game.fromInit {t₀ : Trace Γ₀.signature |
       Holds (⟨i₀, t₀⟩ : Γ₀.Model Trace) Γ₀.stmts W})) :
     (Γ₁.envPlayer (ρ.diagram.fiber M)).Receptive (Game.fromInit {t : Trace Γ₁.signature |
@@ -225,7 +225,7 @@ theorem Context.Refinement.receptive_lift (along : Interpretation.Along ρ.hom i
 
 /-- The same, from the finer context. -/
 theorem Context.Refinement.receptive_lower (along : Interpretation.Along ρ.hom i₀ i₁)
-    (M : Finset Γ₀.diagram.Dom) (W : Finset Γ₀.K)
+    (M : Finset Γ₀.diagram.Dom) (W : List Γ₀.K)
     (h : (Γ₁.envPlayer (ρ.diagram.fiber M)).Receptive (Game.fromInit {t : Trace Γ₁.signature |
       Holds (⟨i₁, t⟩ : Γ₁.Model Trace) Γ₁.stmts (W.map ρ.key)})) :
     (Γ₀.envPlayer M).Receptive (Game.fromInit {t₀ : Trace Γ₀.signature |
@@ -235,7 +235,7 @@ theorem Context.Refinement.receptive_lower (along : Interpretation.Along ρ.hom 
 
 /-- "Some play satisfies `W`", from a context to a finer context. -/
 theorem Context.Refinement.hasPlay_lift (along : Interpretation.Along ρ.hom i₀ i₁)
-    (M : Finset Γ₀.diagram.Dom) (W : Finset Γ₀.K)
+    (M : Finset Γ₀.diagram.Dom) (W : List Γ₀.K)
     (h : (Γ₀.envPlayer M).HasPlay {t₀ : Trace Γ₀.signature |
       Holds (⟨i₀, t₀⟩ : Γ₀.Model Trace) Γ₀.stmts W}) :
     (Γ₁.envPlayer (ρ.diagram.fiber M)).HasPlay {t : Trace Γ₁.signature |
@@ -245,7 +245,7 @@ theorem Context.Refinement.hasPlay_lift (along : Interpretation.Along ρ.hom i�
 
 /-- The same, from the finer context. -/
 theorem Context.Refinement.hasPlay_lower (along : Interpretation.Along ρ.hom i₀ i₁)
-    (M : Finset Γ₀.diagram.Dom) (W : Finset Γ₀.K)
+    (M : Finset Γ₀.diagram.Dom) (W : List Γ₀.K)
     (h : (Γ₁.envPlayer (ρ.diagram.fiber M)).HasPlay {t : Trace Γ₁.signature |
       Holds (⟨i₁, t⟩ : Γ₁.Model Trace) Γ₁.stmts (W.map ρ.key)}) :
     (Γ₀.envPlayer M).HasPlay {t₀ : Trace Γ₀.signature |

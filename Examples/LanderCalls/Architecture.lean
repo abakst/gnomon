@@ -1007,7 +1007,7 @@ abbrev timing.solution : Solution Architecture.K :=
 
 /-- What the software knows about the engines and the clock. The rule
 `refineNarrow` introduces these statements. -/
-abbrev insideControl : Finset Architecture.K :=
+abbrev insideControl : List Architecture.K :=
   {↑Engine.cutoff_on_call, ↑Engine.cutoff_only_on_call, ↑Clock.ticks_recur, ↑Clock.room}
 
 namespace Naive

@@ -29,7 +29,7 @@ local macro "unfold_program" : tactic => `(tactic|
 
 /-- Statements of the system level are true in a behavior of this level
 exactly when they are true in its restriction. -/
-theorem lifted_iff (m : M) (ks : Finset HelloWorld.K) :
+theorem lifted_iff (m : M) (ks : List HelloWorld.K) :
     Holds m stmts (ks.map refinement.key) ↔
       Holds (⟨m.interpretation.restrict diagramRefinement.hom,
           Restrict.restrict diagramRefinement.hom m.behavior⟩ :

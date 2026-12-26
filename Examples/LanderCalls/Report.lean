@@ -1,6 +1,5 @@
 import DarkCorners.Report
 import Examples.LanderCalls
-import Examples.LanderCalls.Keys
 
 /-!
 # lander with calls: the reports
@@ -44,11 +43,11 @@ def main (args : List String) : IO UInt32 := do
   match args with
   | "naive" :: rest =>
     let title := "lander with calls (naive)"
-    write title (Naive.completed.report title LanderCalls_Naive_completed_keys) (Naive.completed.reportJson title LanderCalls_Naive_completed_keys) rest
+    write title (Naive.completed.report title) (Naive.completed.reportJson title) rest
     return 0
   | "reviewed" :: rest =>
     let title := "lander with calls (reviewed)"
-    write title (Reviewed.completed.report title LanderCalls_Reviewed_completed_keys) (Reviewed.completed.reportJson title LanderCalls_Reviewed_completed_keys) rest
+    write title (Reviewed.completed.report title) (Reviewed.completed.reportJson title) rest
     return 0
   | _ =>
     IO.eprintln "usage: Report.lean (naive | reviewed) [file]"

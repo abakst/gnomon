@@ -1,3 +1,4 @@
+import DarkCorners.Core.Keys
 import Mathlib.Logic.Embedding.Basic
 import Mathlib.Data.Finset.Image
 import Mathlib.Data.Finset.Card
@@ -44,7 +45,7 @@ Mathlib has the pieces, and no bundled table of this kind:
 
 - `Sum.elim` is the join, and `Function.Embedding` (`K₁ ↪ K₂`, with `inl`,
   `inr`, `trans`) is the inclusion of keys. This module uses the two.
-- `Finset.map` moves a set of keys along an embedding (`Finset.lift` here).
+- `List.map` moves a list of keys along an embedding (`List.lift` here).
 - `AList` and `Finmap` are maps with keys in one type, with a proof that no
   key is there two times. They fit tables that are joined with a check
   (`Nodup` of the keys), not tables that are joined with a sum.
@@ -113,13 +114,13 @@ instance {K₁ K₂ : Type} [KeyIn K₁ K₂] : CoeHTCT K₁ K₂ where
 
 end KeyIn
 
-/-- A set of keys of a part, as a set of keys of the whole. -/
-def _root_.Finset.lift {K₁ : Type} (K₂ : Type) [KeyIn K₁ K₂] (s : Finset K₁) : Finset K₂ :=
+/-- A list of keys of a part, as a list of keys of the whole. -/
+def _root_.List.lift {K₁ : Type} (K₂ : Type) [KeyIn K₁ K₂] (s : List K₁) : List K₂ :=
   s.map KeyIn.emb
 
-@[simp] theorem _root_.Finset.mem_lift {K₁ K₂ : Type} [KeyIn K₁ K₂] (s : Finset K₁) (k : K₁) :
+@[simp] theorem _root_.List.mem_lift {K₁ K₂ : Type} [KeyIn K₁ K₂] (s : List K₁) (k : K₁) :
     (KeyIn.lift k : K₂) ∈ s.lift K₂ ↔ k ∈ s := by
-  simp [Finset.lift, KeyIn.lift]
+  simp [List.lift, KeyIn.lift]
 
 /-! ## Equality of keys -/
 
@@ -225,8 +226,8 @@ example : Table.Sub (fruits ⊕ₜ tools) all := inferInstance
 -- Lean decides if two keys are equal, also keys of two parts.
 example : ((Fruit.pear : (Fruit ⊕ Tool) ⊕ Metal) ≠ Tool.saw) := by decide
 
--- A set of keys has no duplicates.
-example : ({↑Fruit.pear, ↑Metal.iron} ∪ {↑Metal.iron} : Finset ((Fruit ⊕ Tool) ⊕ Metal)).card = 2 := by
+-- The union of two lists of keys has a key one time.
+example : ({↑Fruit.pear, ↑Metal.iron} ∪ {↑Metal.iron} : List ((Fruit ⊕ Tool) ⊕ Metal)).length = 2 := by
   decide
 
 end Example

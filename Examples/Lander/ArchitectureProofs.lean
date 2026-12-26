@@ -47,7 +47,7 @@ variable (m : M)
 
 /-- Statements of the system level are true in a behavior of this level
 exactly when they are true in its restriction. -/
-theorem lifted_iff (ks : Finset Lander.K) :
+theorem lifted_iff (ks : List Lander.K) :
     Holds m stmts (ks.map refinement.key) ↔
       Holds (⟨m.interpretation.restrict diagramRefinement.hom, system m.behavior⟩ : Lander.M)
         Lander.stmts ks :=
@@ -354,7 +354,7 @@ theorem platform_models (m : Lander.M)
     · trivial
   rw [models_architecture]
   intro k hk
-  simp only [Finset.mem_insert, Finset.mem_singleton] at hk
+  simp only [Keys.mem_insert, Keys.mem_singleton] at hk
   rcases hk with rfl | rfl | rfl | rfl <;> exact below _ (by simp) _
 
 end Lander.Architecture

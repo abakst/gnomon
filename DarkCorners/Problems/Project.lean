@@ -99,7 +99,7 @@ def Rule.project [Extend B] (ρ : Context.Refinement Γ₀ Γ₁) (P : Problem �
   introduced := ∅
   solvesAt := fun _ _ _ hi _ _ _ h => (h 0).lift ρ (hi 0)
   knows := fun _ _ _ hi hb _ _ hW _ j =>
-    (ρ.holds_of_agree (hi j) (hb j) P.W).mp (hW.mono Finset.subset_union_left)
+    (ρ.holds_of_agree (hi j) (hb j) P.W).mp (hW.mono Keys.subset_union_left)
   refines := fun _ _ S hi hb _ _ _ _ _ _ hS =>
     (ρ.holds_of_agree (hi 0) (hb 0) (S 0).S).mpr (hS 0)
 

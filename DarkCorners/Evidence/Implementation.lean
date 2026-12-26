@@ -39,9 +39,9 @@ structure Implementation (Γ : Context F) (C : Type → Type) [Certificate C] wh
   /-- The program `P`: where a person finds it. -/
   program : String
   /-- The statements of a specification that the program implements. -/
-  specification : Finset Γ.K
+  specification : List Γ.K
   /-- The platform `M`: what the program runs on, as the tool assumed it. -/
-  platform : Finset Γ.K
+  platform : List Γ.K
   certificate : C Γ.K
   complete : Certificate.complete certificate = true
   assumed : Certificate.assumed certificate ⊆ platform
@@ -79,11 +79,11 @@ A specification can have more than one program: each implementation is for a
 part of it. -/
 
 /-- The statements that the implementations of a list implement. -/
-def Implementation.specifications (Is : List (Implementation Γ C)) : Finset Γ.K :=
+def Implementation.specifications (Is : List (Implementation Γ C)) : List Γ.K :=
   Is.foldr (fun I s => I.specification ∪ s) ∅
 
 /-- The platform statements of the implementations of a list. -/
-def Implementation.platforms (Is : List (Implementation Γ C)) : Finset Γ.K :=
+def Implementation.platforms (Is : List (Implementation Γ C)) : List Γ.K :=
   Is.foldr (fun I s => I.platform ∪ s) ∅
 
 /-- In each behavior in which the result of each tool and the platform

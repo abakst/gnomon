@@ -1,4 +1,3 @@
-import Mathlib.Data.FinEnum
 import DarkCorners.Evidence.Implementation
 
 /-!
@@ -49,14 +48,14 @@ variable {F : Signature → Type} [∀ S, Scope S (F S)] {Γ : Context F}
 phenomenon that the environment controls and hides. It can read a phenomenon
 that the machine hides. `machines` has the machine in each context. -/
 def OnMachineSide {cs : List (Context F)} (machines : Groups (fun Γ => Finset Γ.diagram.Dom) cs)
-    (statements : Groups (fun Γ => Finset Γ.K) cs) : Prop :=
-  (Groups.map₂ (Z := fun Γ : Context F => Finset Γ.diagram.Dom × Finset Γ.K)
+    (statements : Groups (fun Γ => List Γ.K) cs) : Prop :=
+  (Groups.map₂ (Z := fun Γ : Context F => Finset Γ.diagram.Dom × List Γ.K)
       (fun _ m ks => (m, ks)) machines statements).All fun Γ g =>
     ∀ k ∈ g.2, ∀ p ∈ (Scope.scope (Γ.stmts k) : PhenSet Γ.signature),
       Γ.diagram.classOf g.1 p ∈ machineReads
 
 instance {cs : List (Context F)} (machines : Groups (fun Γ => Finset Γ.diagram.Dom) cs)
-    (statements : Groups (fun Γ => Finset Γ.K) cs) :
+    (statements : Groups (fun Γ => List Γ.K) cs) :
     Decidable (OnMachineSide machines statements) := by
   unfold OnMachineSide; infer_instance
 
@@ -98,8 +97,8 @@ structure CompletedDevelopment {B : Signature → Type} [∀ S, Behavior S (B S)
       Holds (M Γ) Γ.stmts result.W ∧
         development.introduced.Holds M ∧
           (implementations.map fun _ => Implementation.platforms).Holds M ∧
-            (Groups.map₂ (Z := fun Γ : Context F => Finset Γ.K)
-              (fun _ all given => all \ given) (development.specification solutions)
+            (Groups.map₂ (Z := fun Γ : Context F => List Γ.K)
+              (fun _ all given => Keys.sdiff all given) (development.specification solutions)
               (implementations.map fun _ => Implementation.specifications)).Holds M
 
 namespace CompletedDevelopment
@@ -122,48 +121,48 @@ abbrev contexts (X : CompletedDevelopment N T J C result) : List (Context F) :=
 
 /-- The items that the evidence trusts. -/
 def trusted (X : CompletedDevelopment N T J C result) :
-    Groups (fun Γ => Finset (T Γ)) X.contexts :=
+    Groups (fun Γ => List (T Γ)) X.contexts :=
   X.development.trusted T X.solutions X.evidence
 
 /-- The platform statements: what the tools assumed about what the programs
 run on. -/
 def platform (X : CompletedDevelopment N T J C result) :
-    Groups (fun Γ => Finset Γ.K) X.contexts :=
+    Groups (fun Γ => List Γ.K) X.contexts :=
   X.implementations.map fun _ => Implementation.platforms
 
 /-- The statements of the specification that an implementation gives. -/
 def implemented (X : CompletedDevelopment N T J C result) :
-    Groups (fun Γ => Finset Γ.K) X.contexts :=
+    Groups (fun Γ => List Γ.K) X.contexts :=
   X.implementations.map fun _ => Implementation.specifications
 
 /-- The specifications of the open problems. The programs implement these.
 With no rule that changes the machine, they are the solution of `result`. -/
 def specification (X : CompletedDevelopment N T J C result) :
-    Groups (fun Γ => Finset Γ.K) X.contexts :=
+    Groups (fun Γ => List Γ.K) X.contexts :=
   X.development.specification X.solutions
 
 /-- The introduced statements that are about the environment. -/
 def assumed (X : CompletedDevelopment N T J C result) :
-    Groups (fun Γ => Finset Γ.K) X.contexts :=
+    Groups (fun Γ => List Γ.K) X.contexts :=
   X.development.assumed
 
 /-- The introduced statements that are about the machine side. -/
 def inside (X : CompletedDevelopment N T J C result) :
-    Groups (fun Γ => Finset Γ.K) X.contexts :=
+    Groups (fun Γ => List Γ.K) X.contexts :=
   X.development.inside
 
 /-- The statements that the rules introduce: what is known about the parts of
 the machine that a rule moved to the environment, and what a rule assumes
 about the environment (`assumed`). -/
 def introduced (X : CompletedDevelopment N T J C result) :
-    Groups (fun Γ => Finset Γ.K) X.contexts :=
+    Groups (fun Γ => List Γ.K) X.contexts :=
   X.development.introduced
 
 /-- The statements of the specifications that no implementation gives. They
 stay a hypothesis of the end-to-end claim. -/
 def unimplemented (X : CompletedDevelopment N T J C result) :
-    Groups (fun Γ => Finset Γ.K) X.contexts :=
-  .map₂ (fun _ all given => all \ given) X.specification X.implemented
+    Groups (fun Γ => List Γ.K) X.contexts :=
+  .map₂ (fun _ all given => Keys.sdiff all given) X.specification X.implemented
 
 /-- The results of the tools that the implementations trust. An
 implementation with no tool (`Implementation.NoTool`) has no result here: its
@@ -212,7 +211,7 @@ theorem specification_holds (X : CompletedDevelopment N T J C result)
   Groups.All.of_map₂ (fun Γ all given h h' k hk => by
     by_cases hg : k ∈ given
     · exact h k hg
-    · exact h' k (Finset.mem_sdiff.mpr ⟨hk, hg⟩)) given rest
+    · exact h' k (Keys.mem_sdiff.mpr ⟨hk, hg⟩)) given rest
 
 /-- **The end-to-end claim.** `M` has a model for each context, and they agree
 where the development goes from one context to another. If each model
@@ -299,14 +298,14 @@ def Assumption.Holds (M : ∀ Γ : Context F, Γ.Model B) : Assumption Γ T C �
 
 /-- The completed development has this assumption. -/
 def Assumes (X : CompletedDevelopment N T J C result) : Assumption Γ T C → Prop
-  | .trusted Δ t => ∃ ts, (⟨Δ, ts⟩ : Σ Δ, Finset (T Δ)) ∈ X.trusted.toList ∧ t ∈ ts
+  | .trusted Δ t => ∃ ts, (⟨Δ, ts⟩ : Σ Δ, List (T Δ)) ∈ X.trusted.toList ∧ t ∈ ts
   | .tool Δ r => ∃ rs, (⟨Δ, rs⟩ : Σ Δ, List (ToolResult Δ C)) ∈ X.toolResults.toList ∧ r ∈ rs
-  | .platform Δ k => ∃ ks, (⟨Δ, ks⟩ : Σ Δ : Context F, Finset Δ.K) ∈ X.platform.toList ∧ k ∈ ks
+  | .platform Δ k => ∃ ks, (⟨Δ, ks⟩ : Σ Δ : Context F, List Δ.K) ∈ X.platform.toList ∧ k ∈ ks
   | .knowledge k => k ∈ result.W
   | .introduced Δ k =>
-    ∃ ks, (⟨Δ, ks⟩ : Σ Δ : Context F, Finset Δ.K) ∈ X.introduced.toList ∧ k ∈ ks
+    ∃ ks, (⟨Δ, ks⟩ : Σ Δ : Context F, List Δ.K) ∈ X.introduced.toList ∧ k ∈ ks
   | .unimplemented Δ k =>
-    ∃ ks, (⟨Δ, ks⟩ : Σ Δ : Context F, Finset Δ.K) ∈ X.unimplemented.toList ∧ k ∈ ks
+    ∃ ks, (⟨Δ, ks⟩ : Σ Δ : Context F, List Δ.K) ∈ X.unimplemented.toList ∧ k ∈ ks
 
 /-- **The end-to-end claim, from the assumptions one by one.** In models that
 agree, if each assumption of the completed development is true, the
@@ -314,9 +313,9 @@ requirements are true. The theorem has no other hypothesis. -/
 theorem sound_of_assumed (X : CompletedDevelopment N T J C result)
     (M : ∀ Γ : Context F, Γ.Model B) (agree : X.development.Agrees M)
     (h : ∀ a, X.Assumes a → a.Holds M) : Holds (M Γ) Γ.stmts result.R := by
-  have one : ∀ {Δ : Context F} {ks : Finset Δ.K},
+  have one : ∀ {Δ : Context F} {ks : List Δ.K},
       (∀ k ∈ ks, _root_.Holds (M Δ) Δ.stmts {k}) → _root_.Holds (M Δ) Δ.stmts ks :=
-    fun hk k hmem => hk k hmem k (Finset.mem_singleton_self k)
+    fun hk k hmem => hk k hmem k (Keys.mem_singleton_self k)
   refine X.sound_of_assumptions M agree ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact Groups.all_iff_toList.mpr fun z hz t ht => h (.trusted z.1 t) ⟨z.2, hz, ht⟩
   · exact Groups.all_iff_toList.mpr fun z hz r hr => h (.tool z.1 r) ⟨z.2, hz, hr⟩
@@ -329,116 +328,35 @@ theorem sound_of_assumed (X : CompletedDevelopment N T J C result)
 
 /-! ## The assumptions as a list
 
-A set has no order, so a program that Lean verifies cannot list it. With a
-list of all keys of each context (`KeyLists`, from `FinEnum` of Mathlib), the
-assumptions are a list: `assumptionItems`. `mem_assumptionItems` says that
-the list has each assumption of the completed development and no other item.
-`sound_of_items` is the end-to-end claim from the list. A report that shows
-each element of the list shows each assumption. -/
-
-/-- The elements of a set of keys, in the order of the list of all keys. -/
-def listOf {K : Type} [DecidableEq K] (E : FinEnum K) (ks : Finset K) : List K :=
-  (@FinEnum.toList K E).filter (· ∈ ks)
-
-theorem toFinset_listOf {K : Type} [DecidableEq K] (E : FinEnum K) (ks : Finset K) :
-    (listOf E ks).toFinset = ks := by
-  ext k
-  simp only [listOf, List.mem_toFinset, List.mem_filter, @FinEnum.mem_toList K E k, true_and,
-    decide_eq_true_eq]
-
-open Lean Elab Command in
-/-- `enumerate_keys K` makes the instance `FinEnum K` for an enumeration `K`:
-the list of its constructors, in their order. -/
-elab "enumerate_keys " id:ident : command => do
-  let n ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-  let some (.inductInfo iv) := (← getEnv).find? n
-    | throwError "{n} is not an inductive type"
-  let ctors := (iv.ctors.map fun c => mkIdent c).toArray
-  elabCommand (← `(instance : FinEnum $id :=
-    FinEnum.ofList [$[$ctors],*] (by intro x; cases x <;> simp)))
-
-/-- A list of all keys of each context of a list of contexts. -/
-abbrev _root_.Groups.KeyLists (cs : List (Context F)) : Type :=
-  Groups (fun Γ : Context F => FinEnum Γ.K) cs
-
-/-- The list of each set of keys of each group. -/
-def _root_.Groups.listed {cs : List (Context F)}
-    (g : Groups (fun Γ : Context F => Finset Γ.K) cs) (E : Groups.KeyLists cs) : Groups (fun Γ : Context F => List Γ.K) cs :=
-  .map₂ (fun _ E ks => listOf E ks) E g
-
-theorem _root_.Groups.listed_toFinset : {cs : List (Context F)} →
-    (g : Groups (fun Γ : Context F => Finset Γ.K) cs) → (E : Groups.KeyLists cs) →
-    (Groups.listed g E).map (fun _ => List.toFinset) = g
-  | [], _, _ => rfl
-  | _ :: _, g, E => Prod.ext (toFinset_listOf E.1 g.1) (Groups.listed_toFinset g.2 E.2)
-
-open Lean Elab Tactic Meta in
-/-- `key_lists` makes a value of `Groups.KeyLists cs` for a list of contexts
-that Lean can calculate: it finds the instance `FinEnum` for the keys of each
-context. -/
-elab "key_lists" : tactic => do
-  let rec go (fuel : Nat) (g : MVarId) : TacticM Unit := g.withContext do
-    let fuel + 1 := fuel | throwError "key_lists: too many contexts"
-    let t ← whnf (← g.getType)
-    match_expr t with
-    | PUnit => g.assign (mkConst ``PUnit.unit [Level.one])
-    | Prod a b =>
-      let ga ← mkFreshExprMVar a
-      let gb ← mkFreshExprMVar b
-      g.assign (← mkAppM ``Prod.mk #[ga, gb])
-      go fuel ga.mvarId!
-      go fuel gb.mvarId!
-    | FinEnum k =>
-      let k ← reduce k (skipTypes := false)
-      g.assign (← synthInstance (← mkAppM ``FinEnum #[k]))
-    | _ => throwError "key_lists: the goal is not a list of the keys of each context: {t}"
-  go 1000 (← getMainGoal)
-  replaceMainGoal []
-
-section
-variable [∀ Γ : Context F, JustifiesListed (B := Γ.Interp B) (T Γ) (J Γ)]
-
-/-- A list of all keys of each context of the development. -/
-abbrev KeyLists (X : CompletedDevelopment N T J C result) : Type := Groups.KeyLists X.contexts
-
-/-- The items that the evidence trusts, as a list for each context. -/
-def trustedList (X : CompletedDevelopment N T J C result) :
-    Groups (fun Γ => List (T Γ)) X.contexts :=
-  X.development.trustedList T X.solutions X.evidence
-
-theorem trustedList_toFinset (X : CompletedDevelopment N T J C result) :
-    X.trustedList.map (fun _ => List.toFinset) = X.trusted :=
-  X.development.trustedList_toFinset T X.solutions X.evidence
+The six groups are lists, in the order in which a person wrote their
+statements. `assumptionItems` is the six groups as one list.
+`mem_assumptionItems` says that the list has each assumption of the completed
+development and no other item. `sound_of_items` is the end-to-end claim from
+the list. A report that shows each element of the list shows each
+assumption. -/
 
 /-- **Each assumption of the end-to-end claim, as one list.** Each item has
 the number of its context. The order: the trusted items, the results of the
 tools, the platform, the domain knowledge of the first problem, the
 introduced statements, the statements with no program. -/
-def assumptionItems (X : CompletedDevelopment N T J C result) (E : X.KeyLists) :
-    List (Nat × Assumption Γ T C) :=
-  X.trustedList.flat Assumption.trusted ++
+def assumptionItems (X : CompletedDevelopment N T J C result) : List (Nat × Assumption Γ T C) :=
+  X.trusted.flat Assumption.trusted ++
     X.toolResults.flat Assumption.tool ++
-    (Groups.listed X.platform E).flat Assumption.platform ++
-    (listOf E.head result.W).map (fun k => (1, Assumption.knowledge k)) ++
-    (Groups.listed X.introduced E).flat Assumption.introduced ++
-    (Groups.listed X.unimplemented E).flat Assumption.unimplemented
+    X.platform.flat Assumption.platform ++
+    result.W.map (fun k => (1, Assumption.knowledge k)) ++
+    X.introduced.flat Assumption.introduced ++
+    X.unimplemented.flat Assumption.unimplemented
 
 /-- **The list has each assumption of the completed development, and no other
 item.** -/
-theorem mem_assumptionItems (X : CompletedDevelopment N T J C result) (E : X.KeyLists)
-    (a : Assumption Γ T C) : (∃ n, (n, a) ∈ X.assumptionItems E) ↔ X.Assumes a := by
-  have keys := fun (g : Groups (fun Γ : Context F => Finset Γ.K) X.contexts)
-      (mk : ∀ Δ : Context F, Δ.K → Assumption Γ T C) =>
-    Groups.mem_flat_sets mk (Groups.listed_toFinset g E) a
-  have know : (∃ n, (n, a) ∈ (listOf E.head result.W).map
+theorem mem_assumptionItems (X : CompletedDevelopment N T J C result)
+    (a : Assumption Γ T C) : (∃ n, (n, a) ∈ X.assumptionItems) ↔ X.Assumes a := by
+  have know : (∃ n, (n, a) ∈ result.W.map
       (fun k => ((1 : Nat), Assumption.knowledge (T := T) (C := C) k))) ↔
       ∃ k, Assumption.knowledge k = a ∧ k ∈ result.W := by
-    simp only [List.mem_map, Prod.mk.injEq, ← List.mem_toFinset (l := listOf _ _),
-      toFinset_listOf]
+    simp only [List.mem_map, Prod.mk.injEq]
     exact ⟨fun ⟨_, k, hk, _, h⟩ => ⟨k, h, hk⟩, fun ⟨k, h, hk⟩ => ⟨1, k, hk, rfl, h⟩⟩
-  simp only [assumptionItems, List.mem_append, exists_or,
-    Groups.mem_flat_sets Assumption.trusted X.trustedList_toFinset a,
-    Groups.mem_flat Assumption.tool X.toolResults a, keys, know]
+  simp only [assumptionItems, List.mem_append, exists_or, Groups.mem_flat, know]
   cases a with
   | trusted Δ t =>
     exact ⟨by rintro (((((⟨_, _, h, r⟩ | ⟨_, _, h, _⟩) | ⟨_, _, h, _⟩) | ⟨_, h, _⟩) |
@@ -468,14 +386,12 @@ theorem mem_assumptionItems (X : CompletedDevelopment N T J C result) (E : X.Key
 /-- **The end-to-end claim, from the list of the assumptions.** In models
 that agree, if each item of the list is true, the requirements are true. The
 theorem has no other hypothesis. -/
-theorem sound_of_items (X : CompletedDevelopment N T J C result) (E : X.KeyLists)
+theorem sound_of_items (X : CompletedDevelopment N T J C result)
     (M : ∀ Γ : Context F, Γ.Model B) (agree : X.development.Agrees M)
-    (h : ∀ p ∈ X.assumptionItems E, p.2.Holds M) : Holds (M Γ) Γ.stmts result.R :=
+    (h : ∀ p ∈ X.assumptionItems, p.2.Holds M) : Holds (M Γ) Γ.stmts result.R :=
   X.sound_of_assumed M agree fun a ha =>
-    let ⟨_, hn⟩ := (X.mem_assumptionItems E a).mpr ha
+    let ⟨_, hn⟩ := (X.mem_assumptionItems a).mpr ha
     h _ hn
-
-end
 
 /-! ## Developments in one context -/
 
@@ -486,14 +402,14 @@ theorem consistent_one {D : Development N result} {s : D.Solutions}
     (h : ∃ m : Γ.Model B, (∀ I ∈ Is.head, Models.satisfies m I.result) ∧
       Holds m Γ.stmts ((result.W ∪ D.introduced.head) ∪
         (Implementation.platforms Is.head ∪
-          ((D.specification s).head \ Implementation.specifications Is.head)))) :
+          (Keys.sdiff (D.specification s).head (Implementation.specifications Is.head))))) :
     ∃ M : ∀ Γ : Context F, Γ.Model B, D.Agrees M ∧
       (Is.All fun Γ Is => ∀ I ∈ Is, Models.satisfies (M Γ) I.result) ∧
         Holds (M Γ) Γ.stmts result.W ∧
           D.introduced.Holds M ∧
             (Is.map fun _ => Implementation.platforms).Holds M ∧
-              (Groups.map₂ (Z := fun Γ : Context F => Finset Γ.K)
-                (fun _ all given => all \ given) (D.specification s)
+              (Groups.map₂ (Z := fun Γ : Context F => List Γ.K)
+                (fun _ all given => Keys.sdiff all given) (D.specification s)
                 (Is.map fun _ => Implementation.specifications)).Holds M := by
   obtain ⟨m, tools, holds⟩ := h
   have one := (List.cons.inj one).2

@@ -168,22 +168,6 @@ theorem mem_flat {A : Type*} (mk : ∀ Γ, Z Γ → A) (L : Groups (fun Γ => Li
     obtain ⟨⟨n, _⟩, hp, rfl⟩ := List.mem_map.mp hl
     exact ⟨n, List.mem_flatMap.mpr ⟨_, hp, List.mem_map.mpr ⟨z, hz, rfl⟩⟩⟩
 
-/-- `mem_flat` for lists that have the elements of sets. -/
-theorem mem_flat_sets {A : Type*} [∀ Γ, DecidableEq (Z Γ)] (mk : ∀ Γ, Z Γ → A)
-    {L : Groups (fun Γ => List (Z Γ)) cs} {S : Groups (fun Γ => Finset (Z Γ)) cs}
-    (h : L.map (fun _ => List.toFinset) = S) (a : A) :
-    (∃ n, (n, a) ∈ L.flat mk) ↔
-      ∃ Γ z, mk Γ z = a ∧ ∃ ks, (⟨Γ, ks⟩ : Σ Γ, Finset (Z Γ)) ∈ S.toList ∧ z ∈ ks := by
-  subst h
-  rw [mem_flat, toList_map]
-  refine exists_congr fun Γ => exists_congr fun z => and_congr Iff.rfl ⟨?_, ?_⟩
-  · rintro ⟨l, hl, hz⟩
-    exact ⟨l.toFinset, List.mem_map.mpr ⟨⟨Γ, l⟩, hl, rfl⟩, List.mem_toFinset.mpr hz⟩
-  · rintro ⟨ks, hks, hz⟩
-    obtain ⟨⟨Γ', l⟩, hl, heq⟩ := List.mem_map.mp hks
-    cases heq
-    exact ⟨l, hl, List.mem_toFinset.mp hz⟩
-
 /-- `All` is about each group of the list of the groups. -/
 theorem all_iff_toList {q : ∀ Γ, Z Γ → Prop} : {cs : List (Context F)} → {g : Groups Z cs} →
     g.All q ↔ ∀ z ∈ g.toList, q z.1 z.2
@@ -195,14 +179,14 @@ theorem all_iff_toList {q : ∀ Γ, Z Γ → Prop} : {cs : List (Context F)} →
 variable {B : Signature → Type} [∀ S, Behavior S (B S)] [∀ S, Models (B S) (F S)]
 
 /-- Each statement of each group is true in the model of its context. -/
-def Holds (M : ∀ Γ : Context F, Γ.Model B) (g : Groups (fun Γ => Finset Γ.K) cs) : Prop :=
+def Holds (M : ∀ Γ : Context F, Γ.Model B) (g : Groups (fun Γ => List Γ.K) cs) : Prop :=
   g.All fun Γ ks => _root_.Holds (M Γ) Γ.stmts ks
 
 /-- Two groups, and the first one is empty: the statements of the second one
 are true in the model of its context. -/
-theorem Holds.second {Γ Γ' : Context F} {M : ∀ Γ : Context F, Γ.Model B} {ks : Finset Γ'.K}
+theorem Holds.second {Γ Γ' : Context F} {M : ∀ Γ : Context F, Γ.Model B} {ks : List Γ'.K}
     (h : _root_.Holds (M Γ') Γ'.stmts ks) :
-    (Groups.cons (Γ := Γ) (∅ : Finset Γ.K) (.one ks)).Holds M :=
+    (Groups.cons (Γ := Γ) (∅ : List Γ.K) (.one ks)).Holds M :=
   ⟨(holds_empty _ _).mpr trivial, h, trivial⟩
 
 end Groups

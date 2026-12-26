@@ -12,8 +12,8 @@ declare.
 certificate can be replaced along an embedding (`map`). It is then about the
 statements at the new keys. -/
 class Certificate (C : Type → Type) where
-  assumed : {K : Type} → [DecidableEq K] → C K → Finset K
-  proved : {K : Type} → [DecidableEq K] → C K → Finset K
+  assumed : {K : Type} → [DecidableEq K] → C K → List K
+  proved : {K : Type} → [DecidableEq K] → C K → List K
   complete : {K : Type} → C K → Bool
   describe : {K : Type} → C K → String
   map : {K K' : Type} → (K ↪ K') → C K → C K'
@@ -76,7 +76,7 @@ structure ByCertificate (C : Type → Type) [Certificate C] (c : Claim N Γ) whe
 
 /-- The evidence trusts only the result of the tool. -/
 def ByCertificate.trusted {c : Claim N Γ} (j : ByCertificate C c) :
-    Finset (InEachBehavior (ToolResult Γ C)) :=
+    List (InEachBehavior (ToolResult Γ C)) :=
   {⟨⟨j.certificate⟩⟩}
 
 theorem Certificate.sound
@@ -89,19 +89,14 @@ theorem Certificate.sound
   rw [j.adequacy]
   intro r hr b hWS
   have result : (⟨j.certificate⟩ : ToolResult Γ C).holdsIn ⟨i, b⟩ :=
-    hyp ⟨⟨j.certificate⟩⟩ (Finset.mem_singleton_self _) b
+    hyp ⟨⟨j.certificate⟩⟩ (Keys.mem_singleton_self _) b
   have proved := result j.complete
-    (hWS.mono (j.assumed.trans Finset.subset_union_left))
+    (hWS.mono (List.Subset.trans j.assumed Keys.subset_union_left))
   exact proved r (j.proved hr)
 
 instance [DecidableEq (C Γ.K)] : Justifies (B := Interpretation Γ.signature (B Γ.signature))
     (InEachBehavior (ToolResult Γ C)) (ByCertificate (N := N) (Γ := Γ) C) where
   trusted := ByCertificate.trusted
   sound := Certificate.sound
-
-instance [DecidableEq (C Γ.K)] : JustifiesListed (B := Interpretation Γ.signature (B Γ.signature))
-    (InEachBehavior (ToolResult Γ C)) (ByCertificate (N := N) (Γ := Γ) C) where
-  list := fun j => [⟨⟨j.certificate⟩⟩]
-  toFinset := fun _ => rfl
 
 end

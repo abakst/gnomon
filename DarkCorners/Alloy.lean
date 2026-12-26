@@ -455,9 +455,9 @@ def conj (ks : List K) : String :=
 
 /-- A set of statements as an Alloy module. The command looks for a behavior
 that satisfies all of them. -/
-def statements (stmts : Table K (Stmt Sig A)) (title : String) (ks : Finset K)
+def statements (stmts : Table K (Stmt Sig A)) (title : String) (ks : List K)
     (bounds : Bounds := {}) : Except String String :=
-  let ks := Report.keys ks
+  let ks := ks
   moduleText stmts title ks [] [⟨"run", "all_true", conj ks⟩] bounds
 
 /-- The difference of two sets of statements as an Alloy module, with two
@@ -465,10 +465,10 @@ commands. `only_first` looks for a behavior that the first set permits and
 the second set does not. `only_second` is the reverse. `first` and `second`
 are the names of the two predicates. -/
 def difference (stmts : Table K (Stmt Sig A)) (title : String)
-    (first second : String) (ks₁ ks₂ : Finset K) (bounds : Bounds := {}) :
+    (first second : String) (ks₁ ks₂ : List K) (bounds : Bounds := {}) :
     Except String String :=
-  let l₁ := Report.keys ks₁
-  let l₂ := Report.keys ks₂
+  let l₁ := ks₁
+  let l₂ := ks₂
   let p₁ := sanitize first
   let p₂ := sanitize second
   moduleText stmts title (l₁ ++ l₂).eraseDups
@@ -481,9 +481,9 @@ def difference (stmts : Table K (Stmt Sig A)) (title : String)
 def problem {F : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Report.Render (F S)]
     {Γ : Context F} [Typed Γ.signature] (P : Problem Γ) (Sol : Solution Γ.K)
     (bounds : Bounds := {}) : Except String String :=
-  let W := Report.keys P.W
-  let S := Report.keys Sol.S
-  let R := Report.keys P.R
+  let W := P.W
+  let S := Sol.S
+  let R := P.R
   moduleText Γ.stmts s!"The problem {P.name}" (W ++ S ++ R).eraseDups
     [s!"pred W \{ {conj W} }", s!"pred S \{ {conj S} }", s!"pred R \{ {conj R} }"]
     [⟨"run", "consistent", "W and S"⟩,
@@ -498,9 +498,9 @@ bounds. -/
 def dependence {F : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Report.Render (F S)]
     {Γ : Context F} [Typed Γ.signature] (P : Problem Γ) (Sol : Solution Γ.K)
     (bounds : Bounds := {}) : Except String String :=
-  let W := Report.keys P.W
-  let S := Report.keys Sol.S
-  let R := Report.keys P.R
+  let W := P.W
+  let S := Sol.S
+  let R := P.R
   moduleText Γ.stmts s!"What the solution of {P.name} needs of W" (W ++ S ++ R).eraseDups
     [s!"pred S \{ {conj S} }", s!"pred R \{ {conj R} }"]
     (⟨"check", "adequate", s!"({conj W} and S) implies R"⟩ ::

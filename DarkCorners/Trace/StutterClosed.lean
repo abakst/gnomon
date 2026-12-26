@@ -510,7 +510,7 @@ theorem Stmt.StutterClosed.satisfies {s : Stmt Sig (Temporal Sig)} (hs : s.Stutt
 /-- The traces that satisfy each statement of a set are closed under
 stuttering. -/
 theorem holds_stutterClosed {K : Type} (stmts : Table K (Stmt Sig (Temporal Sig)))
-    (ks : Finset K) (h : ∀ k ∈ ks, (stmts k).StutterClosed)
+    (ks : List K) (h : ∀ k ∈ ks, (stmts k).StutterClosed)
     {i : Interpretation Sig (Trace Sig)} (hi : i.StutterClosed) :
     _root_.StutterClosed {t | Holds (⟨i, t⟩ : Structure Sig (Trace Sig)) stmts ks} :=
   fun t f hf => forall_congr' fun k => forall_congr' fun hk => (h k hk).satisfies hi t f hf

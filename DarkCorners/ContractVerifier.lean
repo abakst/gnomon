@@ -64,16 +64,18 @@ theorem VerifierCertificate.proved_map {K K' : Type} (f : K → K') (c : Verifie
     (c.map f).proved = c.proved.map f := by
   simp [proved, map, FunctionReading.map, List.flatMap_map, List.map_flatMap]
 
+/-- A statement is in the lists of the certificate one time: more than one
+function can have the same statement in its reading. -/
 instance : Certificate VerifierCertificate where
-  assumed := fun c => c.assumed.toFinset
-  proved := fun c => c.proved.toFinset
+  assumed := fun c => c.assumed.dedup
+  proved := fun c => c.proved.dedup
   complete := fun _ => true
   describe := fun c => c.description
   map := fun e c => c.map e
   assumed_map := fun e c => by
-    ext k
-    simp [VerifierCertificate.assumed_map]
+    rw [VerifierCertificate.assumed_map]
+    exact List.dedup_map_of_injective e.injective _
   proved_map := fun e c => by
-    ext k
-    simp [VerifierCertificate.proved_map]
+    rw [VerifierCertificate.proved_map]
+    exact List.dedup_map_of_injective e.injective _
   complete_map := fun _ _ => rfl

@@ -228,7 +228,7 @@ variable (m : M)
 
 /-- Statements of the system level are true in a behavior of this level
 exactly when they are true in its restriction. -/
-theorem lifted_iff (ks : Finset LanderSteps.K) :
+theorem lifted_iff (ks : List LanderSteps.K) :
     Holds m stmts (ks.map refinement.key) ↔
       Holds (⟨m.interpretation.restrict diagramRefinement.hom, system m.behavior⟩ : LanderSteps.M)
         LanderSteps.stmts ks :=
@@ -236,7 +236,7 @@ theorem lifted_iff (ks : Finset LanderSteps.K) :
 
 /-- Statements of the function part are true in a behavior of this level
 exactly when they are true in what the part sees of it. -/
-theorem function_lifted (ks : Finset FunctionPart.K) :
+theorem function_lifted (ks : List FunctionPart.K) :
     Holds m stmts (ks.map FunctionPart.refinement.key) ↔
       Holds (⟨m.interpretation.restrict FunctionPart.diagramRefinement.hom,
           functionView m.behavior⟩ : Structure FunctionPart.Sig (Trace FunctionPart.Sig))
@@ -244,7 +244,7 @@ theorem function_lifted (ks : Finset FunctionPart.K) :
   FunctionPart.refinement.holds_lift (m.interpretation.restrict_along _) ks m.behavior
 
 /-- The same for the timing part. -/
-theorem timing_lifted (ks : Finset TimingPart.K) :
+theorem timing_lifted (ks : List TimingPart.K) :
     Holds m stmts (ks.map TimingPart.refinement.key) ↔
       Holds (⟨m.interpretation.restrict TimingPart.diagramRefinement.hom,
           timingView m.behavior⟩ : Structure TimingPart.Sig (Trace TimingPart.Sig))
@@ -281,8 +281,8 @@ theorem engine_iff : Holds m stmts {↑Engine.cutoff_only_on_call} ↔ EngineW m
 
 theorem clock_iff :
     Holds m stmts {↑Schedule.pass_fits, ↑Clock.clock_runs} ↔ ClockW m.behavior := by
-  have e : ({↑Schedule.pass_fits, ↑Clock.clock_runs} : Finset K) =
-      ({↑Schedule.pass_fits, ↑Clock.clock_runs} : Finset TimingPart.K).map
+  have e : ({↑Schedule.pass_fits, ↑Clock.clock_runs} : List K) =
+      ({↑Schedule.pass_fits, ↑Clock.clock_runs} : List TimingPart.K).map
         TimingPart.refinement.key := by
     decide
   rw [e, timing_lifted]
@@ -291,8 +291,8 @@ theorem clock_iff :
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
 theorem reply_iff : Holds m stmts {↑Reply.drivers_return} ↔ ReplyW m.behavior := by
-  have e : ({↑Reply.drivers_return} : Finset K) =
-      ({↑Reply.drivers_return} : Finset TimingPart.K).map TimingPart.refinement.key := by
+  have e : ({↑Reply.drivers_return} : List K) =
+      ({↑Reply.drivers_return} : List TimingPart.K).map TimingPart.refinement.key := by
     decide
   rw [e, timing_lifted]
   unfold_timing
@@ -302,14 +302,14 @@ theorem reply_iff : Holds m stmts {↑Reply.drivers_return} ↔ ReplyW m.behavio
 theorem inside_iff : Holds m stmts insideControl ↔
     DriversW m.behavior ∧ EngineW m.behavior ∧ ClockW m.behavior ∧ ReplyW m.behavior := by
   have e : insideControl = ({↑Drivers.legal_returner, ↑Drivers.returns_sensor,
-      ↑Drivers.returns_low, ↑Drivers.returns_after_cutoff} : Finset K) ∪
+      ↑Drivers.returns_low, ↑Drivers.returns_after_cutoff} : List K) ∪
       ({↑Engine.cutoff_only_on_call} ∪ ({↑Schedule.pass_fits, ↑Clock.clock_runs} ∪
         {↑Reply.drivers_return})) := by
     decide
   rw [e, holds_union, holds_union, holds_union, drivers_iff, engine_iff, clock_iff, reply_iff]
 
 theorem timingW_iff : Holds m stmts timing.W ↔ ClockW m.behavior ∧ ReplyW m.behavior := by
-  have e : timing.W = ({↑Schedule.pass_fits, ↑Clock.clock_runs} : Finset K) ∪
+  have e : timing.W = ({↑Schedule.pass_fits, ↑Clock.clock_runs} : List K) ∪
       {↑Reply.drivers_return} := by
     decide
   rw [e, holds_union, clock_iff, reply_iff]
@@ -355,13 +355,13 @@ theorem filter_iff : Holds m stmts function.R ↔
 
 /-- The two statements of the filtering design, without
 `Function.pass_short`. -/
-abbrev filterOnly : Finset K :=
+abbrev filterOnly : List K :=
   ({↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete} :
-    Finset FunctionPart.K).map FunctionPart.refinement.key
+    List FunctionPart.K).map FunctionPart.refinement.key
 
 /-- `Function.pass_short` at this level. -/
-abbrev passOnly : Finset K :=
-  ({↑Function.pass_short} : Finset FunctionPart.K).map FunctionPart.refinement.key
+abbrev passOnly : List K :=
+  ({↑Function.pass_short} : List FunctionPart.K).map FunctionPart.refinement.key
 
 theorem filterOnly_iff : Holds m stmts filterOnly ↔ FunctionB false m.behavior := by
   refine (function_lifted m _).trans ?_
@@ -493,12 +493,12 @@ theorem machineB_iff (keep : Bool) (t : Trace Sig) :
   rw [this]
 
 /-- The machine statement of the filtering design at this level. -/
-abbrev filterMachineOnly : Finset K :=
-  ({↑Function.filter_machine} : Finset FunctionPart.K).map FunctionPart.refinement.key
+abbrev filterMachineOnly : List K :=
+  ({↑Function.filter_machine} : List FunctionPart.K).map FunctionPart.refinement.key
 
 /-- The machine statement of the latching design at this level. -/
-abbrev latchMachineOnly : Finset K :=
-  ({↑Function.latch_machine} : Finset FunctionPart.K).map FunctionPart.refinement.key
+abbrev latchMachineOnly : List K :=
+  ({↑Function.latch_machine} : List FunctionPart.K).map FunctionPart.refinement.key
 
 theorem filterMachine_iff : Holds m stmts filterMachineOnly ↔ MachineB false m.behavior := by
   refine (function_lifted m _).trans ?_

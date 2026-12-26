@@ -131,8 +131,7 @@ abbrev M := Structure Sig (Trace Sig)
 local macro "unfold_join" : tactic => `(tactic|
   unfold_ltl [goal, partA, partB, Problem.designed, Solution.union,
     Fin.both, Matrix.cons_val_zero, Matrix.cons_val_one,
-    Finset.univ_fin2, Finset.biUnion_insert, Finset.singleton_biUnion,
-    Finset.empty_union, Finset.union_empty, Finset.insert_eq_of_mem,
+    holds_biUnion, Fin.forall_fin_two,
     holds_union, holds_insert, holds_singleton, holds_empty, true_and, and_true,
     stmts, aOn, bOn, aOff, bothOn] at *)
 
@@ -216,7 +215,7 @@ requirement. -/
 theorem designed_adequate :
     (Problem.designed "panel" parts).Adequate (B := Trace Sig) goal := by
   intro i r hr t h
-  have hr' : r = K.both_on := by simpa [goal] using hr
+  have hr' : r = K.both_on := by simpa [goal, Keys.mem_singleton] using hr
   subst hr'
   unfold_join
   exact fun n => ⟨h.1 n, h.2 n⟩

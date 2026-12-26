@@ -287,7 +287,7 @@ variable (m : M)
 
 /-- Statements of the system level are true in a behavior of this level
 exactly when they are true in its restriction. -/
-theorem lifted_iff (ks : Finset LanderCalls.K) :
+theorem lifted_iff (ks : List LanderCalls.K) :
     Holds m stmts (ks.map refinement.key) ↔
       Holds (⟨m.interpretation.restrict diagramRefinement.hom, system m.behavior⟩ : LanderCalls.M)
         LanderCalls.stmts ks :=
@@ -300,7 +300,7 @@ theorem engine_iff :
 
 /-- Statements of the function part are true in a behavior of this level
 exactly when they are true in what the part sees of it. -/
-theorem function_lifted (ks : Finset FunctionPart.K) :
+theorem function_lifted (ks : List FunctionPart.K) :
     Holds m stmts (ks.map FunctionPart.refinement.key) ↔
       Holds (⟨m.interpretation.restrict FunctionPart.diagramRefinement.hom,
           functionView m.behavior⟩ : Structure FunctionPart.Sig (Trace FunctionPart.Sig))
@@ -308,7 +308,7 @@ theorem function_lifted (ks : Finset FunctionPart.K) :
   FunctionPart.refinement.holds_lift (m.interpretation.restrict_along _) ks m.behavior
 
 /-- The same for the timing part. -/
-theorem timing_lifted (ks : Finset TimingPart.K) :
+theorem timing_lifted (ks : List TimingPart.K) :
     Holds m stmts (ks.map TimingPart.refinement.key) ↔
       Holds (⟨m.interpretation.restrict TimingPart.diagramRefinement.hom,
           timingView m.behavior⟩ : Structure TimingPart.Sig (Trace TimingPart.Sig))
@@ -316,15 +316,15 @@ theorem timing_lifted (ks : Finset TimingPart.K) :
   TimingPart.refinement.holds_lift (m.interpretation.restrict_along _) ks m.behavior
 
 theorem clock_iff : Holds m stmts {↑Clock.ticks_recur, ↑Clock.room} ↔ ClockW m.behavior := by
-  have e : ({↑Clock.ticks_recur, ↑Clock.room} : Finset K) =
-      ({↑Clock.ticks_recur, ↑Clock.room} : Finset TimingPart.K).map TimingPart.refinement.key := by
+  have e : ({↑Clock.ticks_recur, ↑Clock.room} : List K) =
+      ({↑Clock.ticks_recur, ↑Clock.room} : List TimingPart.K).map TimingPart.refinement.key := by
     decide
   rw [e, timing_lifted]
   unfold_timing
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
 theorem inside_iff : Holds m stmts insideControl ↔ EngineW m.behavior ∧ ClockW m.behavior := by
-  have e : insideControl = ({↑Engine.cutoff_on_call, ↑Engine.cutoff_only_on_call} : Finset K) ∪
+  have e : insideControl = ({↑Engine.cutoff_on_call, ↑Engine.cutoff_only_on_call} : List K) ∪
       {↑Clock.ticks_recur, ↑Clock.room} := by
     decide
   rw [e, holds_union, engine_iff, clock_iff]
@@ -658,7 +658,7 @@ theorem compose_engine (w : Trace Sig) (c : Nat → Call) : EngineW (compose w c
 
 /-- Statements that read only the world are true of `b'` if they are true of
 `b`, and the two have the same world. -/
-theorem holds_of_agree {X : PhenSet Sig} {ks : Finset K}
+theorem holds_of_agree {X : PhenSet Sig} {ks : List K}
     (hscope : ∀ k ∈ ks, (Scope.scope (stmts k) : PhenSet Sig) ⊆ X)
     {i : Interpretation Sig (Trace Sig)} {b b' : Trace Sig} (ag : Trace.agree X b b')
     (h : Holds (⟨i, b⟩ : M) stmts ks) : Holds (⟨i, b'⟩ : M) stmts ks :=
@@ -766,15 +766,15 @@ proof uses `Clock.room`. With the two parts, the software cannot make the
 domain knowledge false: the world does not read the calls, and the engines
 follow them. -/
 theorem software_relativelyConsistent {P : Problem ctx} (hm : P.machine = softwareMachine)
-    {world : Finset K}
-    (hW : P.W = world ∪ {↑Engine.cutoff_on_call, ↑Engine.cutoff_only_on_call})
+    {world : List K}
+    (hW : Keys.Same P.W (world ∪ {↑Engine.cutoff_on_call, ↑Engine.cutoff_only_on_call}))
     (hscope : ∀ k ∈ world, (Scope.scope (stmts k) : PhenSet Sig) ⊆ worldPhen)
-    (hclock : ({↑Clock.ticks_recur, ↑Clock.room} : Finset K) ⊆ world)
+    (hclock : ({↑Clock.ticks_recur, ↑Clock.room} : List K) ⊆ world)
     (keep : Bool) {Sol : Solution K}
     (hS : ∀ m : M, FunctionB keep m.behavior → WaitsAtTick m.behavior → Holds m stmts Sol.S)
     (i : Interpretation Sig (Trace Sig)) : Sol.RelativelyConsistentAt P i := by
   intro b hb
-  rw [hW, holds_union] at hb
+  rw [holds_same _ _ hW, holds_union] at hb
   have c : ClockW b := (clock_iff ⟨i, b⟩).mp (hb.1.mono hclock)
   obtain ⟨hf, hw⟩ := machine_spec keep b c
   refine ⟨⟨compose b (machine keep (b · tick) (b · sensor) (b · low)),
@@ -787,7 +787,7 @@ theorem software_relativelyConsistent {P : Problem ctx} (hm : P.machine = softwa
     obtain ⟨d, q⟩ := p
     cases d <;> cases q <;>
       first | exact e.1.symm | exact e.2.1.symm | exact e.2.2.symm | rfl | exact absurd rfl hc
-  · rw [hW, holds_union]
+  · rw [holds_same _ _ hW, holds_union]
     exact ⟨holds_of_agree hscope (compose_agree b _) hb.1,
       (engine_iff ⟨i, _⟩).mpr (compose_engine b _)⟩
 
@@ -1064,11 +1064,11 @@ theorem slow_lossWorld : SlowDescent lossWorld := by
 
 /-- The domain knowledge of the software in the naive development, without
 the statements about the engines. -/
-abbrev naiveWorld : Finset K :=
+abbrev naiveWorld : List K :=
   Naive.endToEnd.W.map refinement.key ∪ {↑Clock.ticks_recur, ↑Clock.room}
 
 /-- The same for the reviewed development. -/
-abbrev reviewedWorld : Finset K :=
+abbrev reviewedWorld : List K :=
   Reviewed.endToEnd.W.map refinement.key ∪ {↑Clock.ticks_recur, ↑Clock.room, ↑World.slow_descent}
 
 theorem calmWorld_holds (i : Interpretation Sig (Trace Sig)) :
@@ -1088,7 +1088,7 @@ theorem lossWorld_holds (i : Interpretation Sig (Trace Sig)) :
 
 /-- A world with the calls `c` satisfies the statements about the world, and
 the statements about the engines. -/
-theorem compose_holds {world : Finset K}
+theorem compose_holds {world : List K}
     (hscope : ∀ k ∈ world, (Scope.scope (stmts k) : PhenSet Sig) ⊆ worldPhen)
     {i : Interpretation Sig (Trace Sig)} {w : Trace Sig} (hw : Holds (⟨i, w⟩ : M) stmts world)
     (c : Nat → Call) :

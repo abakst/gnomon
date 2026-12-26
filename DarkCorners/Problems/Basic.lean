@@ -8,7 +8,7 @@ import DarkCorners.Problems.Justification
 open DarkCorners
 
 /-- `m` satisfies the value of each key of `ks`. -/
-def Holds {M K X : Type} [Models M X] (m : M) (t : Table K X) (ks : Finset K) : Prop :=
+def Holds {M K X : Type} [Models M X] (m : M) (t : Table K X) (ks : List K) : Prop :=
   ∀ k ∈ ks, Models.satisfies m (t k)
 
 section
@@ -20,19 +20,24 @@ theorem holds_empty : Holds m t ∅ ↔ True := by
 
 omit [DecidableEq K] in
 theorem holds_singleton (k : K) : Holds m t {k} ↔ Models.satisfies m (t k) := by
-  simp [Holds]
+  simp [Holds, Keys.mem_singleton]
 
-theorem holds_insert (k : K) (ks : Finset K) :
+theorem holds_insert (k : K) (ks : List K) :
     Holds m t (insert k ks) ↔ Models.satisfies m (t k) ∧ Holds m t ks := by
-  simp [Holds]
+  simp [Holds, Keys.mem_insert]
 
-theorem holds_union (ks₁ ks₂ : Finset K) :
+theorem holds_union (ks₁ ks₂ : List K) :
     Holds m t (ks₁ ∪ ks₂) ↔ Holds m t ks₁ ∧ Holds m t ks₂ := by
   simp [Holds, or_imp, forall_and]
 
 omit [DecidableEq K] in
+/-- Lists with the same elements hold together. -/
+theorem holds_same {ks₁ ks₂ : List K} (h : Keys.Same ks₁ ks₂) : Holds m t ks₁ ↔ Holds m t ks₂ :=
+  ⟨fun a k hk => a k (h.2 hk), fun a k hk => a k (h.1 hk)⟩
+
+omit [DecidableEq K] in
 variable {m t} in
-theorem Holds.mono {ks₁ ks₂ : Finset K} (h : ks₁ ⊆ ks₂) (holds : Holds m t ks₂) :
+theorem Holds.mono {ks₁ ks₂ : List K} (h : ks₁ ⊆ ks₂) (holds : Holds m t ks₂) :
     Holds m t ks₁ :=
   fun k hk => holds k (h hk)
 
@@ -41,14 +46,16 @@ end
 section
 variable {F : Signature → Type} [∀ S, Scope S (F S)] (Γ : Context F) {K : Type} [DecidableEq K]
 
-/-- A problem in a context. `W`, `S` and `R` are sets of keys of the table of
-the context, so a statement is in a set one time. -/
+/-- A problem in a context. `W`, `S` and `R` are lists of keys of the table
+of the context, in the order in which a person wrote them. A list is used as
+a set: only the elements count. The notation `{a, b}` and the union `∪` give
+a list with each key one time. -/
 structure Problem where
   /-- The name of the problem, for reports. -/
   name : String
   machine : Finset Γ.diagram.Dom
-  W : Finset Γ.K
-  R : Finset Γ.K
+  W : List Γ.K
+  R : List Γ.K
   W_scope :
     ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ.stmts k) : PhenSet Γ.signature), Γ.diagram.classOf machine p ∈ envReads
     := by decide
@@ -64,7 +71,7 @@ def Problem.phenomenonClass (P : Problem Γ) : Γ.signature.Phenomenon -> Class 
 
 structure Solution (K : Type) where
   name : String
-  S : Finset K
+  S : List K
 
 /-- Two problems are the same if their names, their machines and their sets
 of keys are the same. -/
@@ -159,7 +166,7 @@ theorem Solution.ConservativeAt.specFeasible {P : Problem Γ} {Sol : Solution Γ
     {i : Interpretation Γ.signature B} {b : B} (h : Sol.ConservativeAt P i b) :
     Sol.SpecFeasibleAt P i b := by
   obtain ⟨b', hb', hS⟩ := h
-  refine ⟨b', Behavior.agree_mono (fun p hp => ?_) hb', hS.mono Finset.subset_union_right⟩
+  refine ⟨b', Behavior.agree_mono (fun p hp => ?_) hb', hS.mono Keys.subset_union_right⟩
   have hv : P.phenomenonClass p = .ev := (Finset.mem_filter.mp hp).2
   exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, by rw [hv]; decide⟩
 

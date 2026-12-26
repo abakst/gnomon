@@ -279,7 +279,7 @@ theorem agrees {M : ∀ Γ : Context Temporal, Γ.Model Trace} (a : Agree M) :
 
 /-- The platform `M`: what VeriFast assumed about what the program runs on.
 It is in the context of the function part. -/
-abbrev platform : Finset FunctionPart.K :=
+abbrev platform : List FunctionPart.K :=
   {↑Tool.harness, ↑Tool.c_semantics, ↑Tool.contracts}
 
 /-- The interpretation `i` says nothing about the platform statements: each
@@ -297,7 +297,7 @@ theorem platform_models {i : Interpretation Architecture.Sig (Trace Architecture
     Holds (models i b FunctionPart.ctx) FunctionPart.stmts platform := by
   rw [models_function]
   intro k hk
-  simp only [Finset.mem_insert, Finset.mem_singleton] at hk
+  simp only [Keys.mem_insert, Keys.mem_singleton] at hk
   rcases hk with rfl | rfl | rfl <;> exact ⟨_, (Behavior.equiv _).refl _, silent _ (by decide) _⟩
 
 /-- The result of a tool about the program of the function part. -/
@@ -307,11 +307,11 @@ abbrev FunctionTrust : Type := ToolResult FunctionPart.ctx Cert
 program, so it issues no call while a call is pending. No tool proves this.
 It is a fact about how the platform runs the program, and a hypothesis of
 the end-to-end claim. -/
-abbrev timingPlatform : Finset TimingPart.K := {↑Timing.legal_caller}
+abbrev timingPlatform : List TimingPart.K := {↑Timing.legal_caller}
 
 /-- The part of the timing specification that no program implements: each
 pass ends. VeriFast proves no termination. -/
-abbrev timingOpen : Finset TimingPart.K := {↑Timing.passes_recur}
+abbrev timingOpen : List TimingPart.K := {↑Timing.passes_recur}
 
 /-- The certificate for `Timing.legal_caller`: no tool. The platform gives
 the statement. -/
@@ -604,12 +604,12 @@ def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions 
 /-- The descent, with each sentence as its formula, satisfies the sentences
 of `W`: each sentence is true, because its formula is true. -/
 theorem told_descent : Holds (models asReadBelow descent.trace ctx) stmts informal.W := by
-  have informalW : informal.W = (readings.map Prod.fst).toFinset := by decide
-  have read : endToEnd.W = (readings.map Prod.snd).toFinset := by decide
+  have informalW : Keys.Same informal.W (readings.map Prod.fst) := by decide
+  have read : Keys.Same endToEnd.W (readings.map Prod.snd) := by decide
   have known : ∀ p ∈ readings, p ∈ allReadings := by decide
   have formal := good_known asReadBelow
-  rw [asReadBelow_system, read, holds_map_toFinset] at formal
-  rw [asReadBelow_system, informalW, holds_map_toFinset]
+  rw [asReadBelow_system, holds_same _ _ read, holds_map] at formal
+  rw [asReadBelow_system, holds_same _ _ informalW, holds_map]
   exact fun p hp => (asRead_reads p (known p hp) _).mpr (formal p hp)
 
 /-- **The development from the informal statements, with its
@@ -642,22 +642,22 @@ def informalCompleted : CompletedDevelopment (.game) (Claim (.game)) JInformal C
 /-- The evidence trusts the readings, and no other claim: one reading for
 each sentence of `W` and of `R`. They are all at the system level. -/
 theorem informal_trusted : informalCompleted.trusted =
-    .cons (Rule.readings informal (readings ++ missionReadings) (by decide)).toFinset
+    .cons (Rule.readings informal (readings ++ missionReadings) (by decide))
       (.cons ∅ (.cons ∅ (.one ∅))) :=
   rfl
 
 /-- A person must accept ten readings. -/
-theorem informal_trusted_card : informalCompleted.trusted.head.card = 10 := by
+theorem informal_trusted_card : informalCompleted.trusted.head.length = 10 := by
   decide
 
 /-- The readings can be true together. -/
 theorem informal_readings_hold :
     ∀ t ∈ informalCompleted.trusted.head, Models.satisfies asRead t := by
   rw [show informalCompleted.trusted.head =
-      (Rule.readings informal (readings ++ missionReadings) (by decide)).toFinset from
+      (Rule.readings informal (readings ++ missionReadings) (by decide)) from
     congrArg Groups.head informal_trusted]
   intro t ht
-  simp only [List.mem_toFinset, Rule.readings, List.mem_pmap, List.mem_filter] at ht
+  simp only [Rule.readings, List.mem_pmap, List.mem_filter] at ht
   obtain ⟨p, ⟨hp, _⟩, rfl⟩ := ht
   have known : ∀ p ∈ readings ++ missionReadings, p ∈ allReadings := by decide
   exact asRead_reads p (known p hp)
@@ -942,12 +942,12 @@ def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions 
 /-- The descent with no false report, with each sentence as its formula,
 satisfies the sentences of the naive `W`. -/
 theorem told_calm : Holds (models asReadBelow calm.trace ctx) stmts informal.W := by
-  have informalW : informal.W = (readings.map Prod.fst).toFinset := by decide
-  have read : endToEnd.W = (readings.map Prod.snd).toFinset := by decide
+  have informalW : Keys.Same informal.W (readings.map Prod.fst) := by decide
+  have read : Keys.Same endToEnd.W (readings.map Prod.snd) := by decide
   have known : ∀ p ∈ readings, p ∈ allReadings := by decide
   have formal := good_known asReadBelow
-  rw [asReadBelow_system, read, holds_map_toFinset] at formal
-  rw [asReadBelow_system, informalW, holds_map_toFinset]
+  rw [asReadBelow_system, holds_same _ _ read, holds_map] at formal
+  rw [asReadBelow_system, holds_same _ _ informalW, holds_map]
   exact fun p hp => (asRead_reads p (known p hp) _).mpr (formal p hp)
 
 /-- **The naive development from the informal statements, with its
@@ -977,14 +977,14 @@ def informalCompleted : CompletedDevelopment (.game) (Claim (.game)) JInformal C
 
 /-- The evidence trusts the readings, and no other claim. -/
 theorem informal_trusted : informalCompleted.trusted =
-    .cons (Rule.readings informal (readings ++ missionReadings) (by decide)).toFinset
+    .cons (Rule.readings informal (readings ++ missionReadings) (by decide))
       (.cons ∅ (.cons ∅ (.one ∅))) :=
   rfl
 
 /-- A person must accept eight readings. One of them is the reading of "the
 touchdown sensor reports contact only when the lander is on the surface".
 The formula says what the sentence says; the sentence is false. -/
-theorem informal_trusted_card : informalCompleted.trusted.head.card = 8 := by
+theorem informal_trusted_card : informalCompleted.trusted.head.length = 8 := by
   decide
 
 /-- **The end-to-end claim of the naive development, from the informal
@@ -1084,47 +1084,18 @@ theorem software_does_not_see :
 
 /-! ## The list of the assumptions
 
-A list of all keys of each type of keys, and from these a list of all keys of
-each context of each completed development. With these lists,
 `CompletedDevelopment.assumptionItems` is the list of the assumptions of the
-end-to-end claim: Lean proves that it has each assumption
+end-to-end claim. Lean proves that it has each assumption
 (`CompletedDevelopment.mem_assumptionItems`). The report shows this list. -/
-
-enumerate_keys Landing
-enumerate_keys Mission
-enumerate_keys Design
-enumerate_keys World
-enumerate_keys Observation
-enumerate_keys Informal
-enumerate_keys Drivers
-enumerate_keys Engine
-enumerate_keys Schedule
-enumerate_keys Clock
-enumerate_keys Reply
-enumerate_keys Function
-enumerate_keys Timing
-enumerate_keys Tool
-
-/-- A list of all keys of each context of `completed`. -/
-def completedKeys : completed.KeyLists := by key_lists
-
-/-- A list of all keys of each context of `informalCompleted`. -/
-def informalCompletedKeys : informalCompleted.KeyLists := by key_lists
-
-/-- A list of all keys of each context of `Naive.completed`. -/
-def Naive.completedKeys : Naive.completed.KeyLists := by key_lists
-
-/-- A list of all keys of each context of `Naive.informalCompleted`. -/
-def Naive.informalCompletedKeys : Naive.informalCompleted.KeyLists := by key_lists
 
 /-- **The requirements, from the list of the assumptions.** In models that
 agree, if each item of the list that the report shows is true, the
 requirements are true. -/
 theorem final_of_items (M : ∀ Γ : Context Temporal, Γ.Model Trace)
     (agree : completed.development.Agrees M)
-    (h : ∀ p ∈ completed.assumptionItems completedKeys, p.2.Holds M) :
+    (h : ∀ p ∈ completed.assumptionItems, p.2.Holds M) :
     Holds (M ctx) ctx.stmts endToEnd.R :=
-  completed.sound_of_items completedKeys M agree h
+  completed.sound_of_items M agree h
 
 /-- info: 'LanderSteps.final_of_items' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

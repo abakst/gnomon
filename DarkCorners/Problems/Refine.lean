@@ -35,7 +35,7 @@ abbrev link : Link B Γ₀ :=
 together. -/
 theorem holds_of_agree {m : Γ₀.Model B} {m' : Γ₁.Model B}
     (interp : Interpretation.Along ρ.hom m.interpretation m'.interpretation)
-    (behavior : Restrict.restrict ρ.hom m'.behavior = m.behavior) (ks : Finset Γ₀.K) :
+    (behavior : Restrict.restrict ρ.hom m'.behavior = m.behavior) (ks : List Γ₀.K) :
     Holds m' Γ₁.stmts (ks.map ρ.key) ↔ Holds m Γ₀.stmts ks := by
   obtain ⟨i, b⟩ := m
   obtain rfl := behavior
@@ -93,7 +93,7 @@ def Rule.refine [Extend B] (ρ : Context.Refinement Γ₀ Γ₁) (P : Problem Γ
   introduced := ∅
   solvesAt := fun _ _ _ hi accepted _ _ h => .of_lift ρ (hi 0) (accepted ▸ h 0)
   knows := fun _ _ _ hi hb _ _ hW _ j =>
-    (ρ.holds_of_agree (hi j) (hb j) P.W).mpr (hW.mono Finset.subset_union_left)
+    (ρ.holds_of_agree (hi j) (hb j) P.W).mpr (hW.mono Keys.subset_union_left)
   refines := fun _ _ _ hi hb accepted _ _ _ _ _ hS =>
     (ρ.holds_of_agree (hi 0) (hb 0) S.S).mp (by
       have h := hS 0
@@ -103,7 +103,7 @@ def Rule.refine [Extend B] (ρ : Context.Refinement Γ₀ Γ₁) (P : Problem Γ
 now in the environment. `W` is what is known about them. The requirements are
 the specification `S` of `P`. -/
 def Problem.refineNarrow (ρ : Context.Refinement Γ₀ Γ₁) (P : Problem Γ₀) (S : Solution Γ₀.K)
-    (removed : Finset Γ₁.diagram.Dom) (name : String) (W : Finset Γ₁.K)
+    (removed : Finset Γ₁.diagram.Dom) (name : String) (W : List Γ₁.K)
     (scope : S.ScopeOK P := by decide)
     (W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ₁.stmts k) : PhenSet Γ₁.signature),
       Γ₁.diagram.classOf ((P.lift ρ).machine \ removed) p ∈ envReads := by decide) : Problem Γ₁ :=
@@ -141,7 +141,7 @@ about the goal goes to the finer context by law 2 of the notion.
 def Rule.refineNarrowWith [Extend B]
     [DependsOnScope Γ₁.signature (B Γ₁.signature) (F Γ₁.signature)]
     (ρ : Context.Refinement Γ₀ Γ₁) (P : Problem Γ₀) (S : Solution Γ₀.K)
-    (removed : Finset Γ₁.diagram.Dom) (name : String) (W assumed : Finset Γ₁.K)
+    (removed : Finset Γ₁.diagram.Dom) (name : String) (W assumed : List Γ₁.K)
     (assume : Bool) (ruleName : String)
     (scope : S.ScopeOK P := by decide)
     (W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ₁.stmts k) : PhenSet Γ₁.signature),
@@ -181,7 +181,7 @@ def Rule.refineNarrowWith [Extend B]
     obligations := fun _ => [.adequate P S, .side (N.goalSide P S)]
     below := fun _ _ => [.side part]
     introduced := ∅
-    introducedBelow := fun _ => W \ (P.lift ρ).W
+    introducedBelow := fun _ => Keys.sdiff W (P.lift ρ).W
     assumedBelow := fun _ => assumed
     solvesAt := fun _ i' S' hi _ upper lower h =>
       .of_lift ρ (hi 0) (below.solvesAt (i' 0) (fun _ => i' 0) S' (fun _ => rfl) trivial
@@ -190,14 +190,14 @@ def Rule.refineNarrowWith [Extend B]
       (below.knows (m' 0) (fun _ => m' 0) S' (fun _ => rfl) (fun _ => rfl)
         (side (hi 0) upper (lower 0) S') (fun _ => nofun)
         ((holds_union _ _ _ _).mpr
-          ⟨(ρ.holds_of_agree (hi 0) (hb 0) P.W).mpr (hW.mono Finset.subset_union_left), hI 0⟩)
+          ⟨(ρ.holds_of_agree (hi 0) (hb 0) P.W).mpr (hW.mono Keys.subset_union_left), hI 0⟩)
         (fun _ => (holds_empty _ _).mpr trivial) (0 : Fin 1))
     refines := fun _ m' S' hi hb _ upper lower h hW hI hS =>
       (ρ.holds_of_agree (hi 0) (hb 0) S.S).mp
         (below.refines (m' 0) (fun _ => m' 0) S' (fun _ => rfl) (fun _ => rfl) trivial
           (side (hi 0) upper (lower 0) S') (fun _ => nofun) (Fin.forall_fin_one.mpr (h 0))
           ((holds_union _ _ _ _).mpr
-            ⟨(ρ.holds_of_agree (hi 0) (hb 0) P.W).mpr (hW.mono Finset.subset_union_left), hI 0⟩)
+            ⟨(ρ.holds_of_agree (hi 0) (hb 0) P.W).mpr (hW.mono Keys.subset_union_left), hI 0⟩)
           (fun _ => (holds_empty _ _).mpr trivial) (Fin.forall_fin_one.mpr (hS 0))) }
 
 /-- Refine the context, and move a part of the machine to the environment.
@@ -206,7 +206,7 @@ claim about the part that moved, and with no statement about the
 environment. -/
 def Rule.refineNarrow [Extend B] [DependsOnScope Γ₁.signature (B Γ₁.signature) (F Γ₁.signature)]
     (ρ : Context.Refinement Γ₀ Γ₁) (P : Problem Γ₀) (S : Solution Γ₀.K)
-    (removed : Finset Γ₁.diagram.Dom) (name : String) (W : Finset Γ₁.K)
+    (removed : Finset Γ₁.diagram.Dom) (name : String) (W : List Γ₁.K)
     (scope : S.ScopeOK P := by decide)
     (W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ₁.stmts k) : PhenSet Γ₁.signature),
       Γ₁.diagram.classOf ((P.lift ρ).machine \ removed) p ∈ envReads := by decide)
@@ -236,7 +236,7 @@ statements about the inside of the machine. A person must still review them:
 they are a hypothesis of the end-to-end claim. -/
 def Rule.refineAssume [Extend B] [DependsOnScope Γ₁.signature (B Γ₁.signature) (F Γ₁.signature)]
     (ρ : Context.Refinement Γ₀ Γ₁) (P : Problem Γ₀) (S : Solution Γ₀.K)
-    (removed : Finset Γ₁.diagram.Dom) (name : String) (W assumed : Finset Γ₁.K)
+    (removed : Finset Γ₁.diagram.Dom) (name : String) (W assumed : List Γ₁.K)
     (scope : S.ScopeOK P := by decide)
     (W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ₁.stmts k) : PhenSet Γ₁.signature),
       Γ₁.diagram.classOf ((P.lift ρ).machine \ removed) p ∈ envReads := by decide)
@@ -259,7 +259,7 @@ the domain knowledge of the smaller problem from the problem of `sub`. -/
 def Development.refineNarrow [Extend B]
     [DependsOnScope Γ₁.signature (B Γ₁.signature) (F Γ₁.signature)]
     (ρ : Context.Refinement Γ₀ Γ₁) (P : Problem Γ₀) (S : Solution Γ₀.K)
-    {removed : Finset Γ₁.diagram.Dom} {name : String} {W : Finset Γ₁.K}
+    {removed : Finset Γ₁.diagram.Dom} {name : String} {W : List Γ₁.K}
     {scope : S.ScopeOK P}
     {W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ₁.stmts k) : PhenSet Γ₁.signature),
       Γ₁.diagram.classOf ((P.lift ρ).machine \ removed) p ∈ envReads}
@@ -275,8 +275,8 @@ the environment. -/
 def Development.refineAssume [Extend B]
     [DependsOnScope Γ₁.signature (B Γ₁.signature) (F Γ₁.signature)]
     (ρ : Context.Refinement Γ₀ Γ₁) (P : Problem Γ₀) (S : Solution Γ₀.K)
-    (assumed : Finset Γ₁.K)
-    {removed : Finset Γ₁.diagram.Dom} {name : String} {W : Finset Γ₁.K}
+    (assumed : List Γ₁.K)
+    {removed : Finset Γ₁.diagram.Dom} {name : String} {W : List Γ₁.K}
     {scope : S.ScopeOK P}
     {W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ₁.stmts k) : PhenSet Γ₁.signature),
       Γ₁.diagram.classOf ((P.lift ρ).machine \ removed) p ∈ envReads}
@@ -302,7 +302,7 @@ development of the smaller problem. -/
 def Development.Evidence.refineNarrow [Extend B]
     [DependsOnScope Γ₁.signature (B Γ₁.signature) (F Γ₁.signature)]
     {ρ : Context.Refinement Γ₀ Γ₁} {P : Problem Γ₀} {S : Solution Γ₀.K}
-    {removed : Finset Γ₁.diagram.Dom} {name : String} {W : Finset Γ₁.K}
+    {removed : Finset Γ₁.diagram.Dom} {name : String} {W : List Γ₁.K}
     {scope : S.ScopeOK P}
     {W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ₁.stmts k) : PhenSet Γ₁.signature),
       Γ₁.diagram.classOf ((P.lift ρ).machine \ removed) p ∈ envReads}
@@ -320,8 +320,8 @@ obligation in the finer context is the second form of the side claim. -/
 def Development.Evidence.refineAssume [Extend B]
     [DependsOnScope Γ₁.signature (B Γ₁.signature) (F Γ₁.signature)]
     {ρ : Context.Refinement Γ₀ Γ₁} {P : Problem Γ₀} {S : Solution Γ₀.K}
-    {assumed : Finset Γ₁.K}
-    {removed : Finset Γ₁.diagram.Dom} {name : String} {W : Finset Γ₁.K}
+    {assumed : List Γ₁.K}
+    {removed : Finset Γ₁.diagram.Dom} {name : String} {W : List Γ₁.K}
     {scope : S.ScopeOK P}
     {W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ₁.stmts k) : PhenSet Γ₁.signature),
       Γ₁.diagram.classOf ((P.lift ρ).machine \ removed) p ∈ envReads}
