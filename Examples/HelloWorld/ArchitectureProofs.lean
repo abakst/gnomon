@@ -100,10 +100,6 @@ theorem exec_happy : Exec (inside happy) where
 
 /-! ## The program: the claim -/
 
-theorem program_consistent (i : Interpretation Sig (Trace Sig)) :
-    program.solution.ConsistentAt program i :=
-  ⟨inside happy, (exec_iff _).mpr exec_happy⟩
-
 /-- `W` alone does not give `R`: in `silent` the platform runs, but the
 program makes no call. -/
 theorem program_nonVacuous : program.NonVacuous (B := Trace Sig) := by

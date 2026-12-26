@@ -144,10 +144,6 @@ def silent : Trace Sig := fun _ p =>
 
 /-! ## The computer: the claim -/
 
-theorem calls_consistent (i : Interpretation Sig (Trace Sig)) :
-    calls.ConsistentAt endToEnd i :=
-  ⟨happy, (run_iff _).mpr happy_run⟩
-
 /-- `W` alone does not give `R`: in `silent` the output works, but the
 terminal does not show "hi". -/
 theorem endToEnd_nonVacuous : endToEnd.NonVacuous (B := Trace Sig) := by

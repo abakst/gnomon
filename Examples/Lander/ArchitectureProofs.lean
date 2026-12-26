@@ -273,18 +273,6 @@ theorem reviewed_software_adequate :
     exact (lifted_iff m _).mpr ((filter_iff _).mpr
       (((filterContract_iff m).mp h.2).design ((valve_iff m).mp h.1)))
 
-/-- The calm satisfies the valve and the contract. -/
-theorem naive_software_consistent (i : Interpretation Sig (Trace Sig)) :
-    Naive.software.solution.ConsistentAt Naive.software i :=
-  ⟨inside calm, (holds_union _ _ _ _).mpr
-    ⟨(valve_iff _).mpr (valve_inside _), (latchContract_iff _).mpr latchContract_calm⟩⟩
-
-/-- The descent satisfies the valve and the contract. -/
-theorem reviewed_software_consistent (i : Interpretation Sig (Trace Sig)) :
-    Reviewed.software.solution.ConsistentAt Reviewed.software i :=
-  ⟨inside descent, (holds_union _ _ _ _).mpr
-    ⟨(valve_iff _).mpr (valve_inside _), (filterContract_iff _).mpr filterContract_descent⟩⟩
-
 theorem naive_software_nonVacuous : Naive.software.NonVacuous (B := Trace Sig) :=
   ⟨⟨noInformal, inside hover⟩, (valve_iff _).mpr (valve_inside _), fun h =>
     hover_not_latching (system_inside hover ▸ (latch_iff _).mp ((lifted_iff _ _).mp h))⟩

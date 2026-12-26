@@ -49,23 +49,22 @@ that give it.
      (`Ltl.GhostOnly`). Example: `□◇ (g.waiting = false)`.
      (`Temporal.ghosted_ghostOnly_stutterClosed`.)
 
-3. The condition goes through `∧`, `¬`, `→`, substitution of phenomena, and
-   lists of statements (`holds_stutterClosed`). So a list of statements is
-   closed, if each formal statement is closed and the reading of each
-   informal statement is closed. For a list with no informal statement, no
-   condition on the reading is necessary (`holds_stutterClosed_formal`).
+3. The condition goes through `∧`, `¬`, `→` and substitution of phenomena.
+   A list of statements with no informal statement is closed, for each
+   reading, if each of its statements is closed
+   (`holds_stutterClosed_formal`).
 
 ## Limits
 
 - The check `Stmt.stutterFree` is syntactic, and no theorem connects it to
   this file. A statement with a ghost can pass that check and not be closed:
   a ghost that counts instants is an example.
-- For an informal statement, the condition is about its reading
-  (`Interpretation.StutterClosed`). A person must agree that the text does
-  not count steps.
 - The game form asks for the condition (`Solution.GameConsistentAt`). The
-  theorems of this file give it. For a list with no informal statement, the
-  condition has no hypothesis about the reading (`holds_stutterClosed_formal`).
+  theorems of this file give it for a list with no informal statement
+  (`holds_stutterClosed_formal`).
+- For an informal statement, the condition is about its reading: a person
+  must agree that the text does not count steps. This file has no theorem
+  for a list with an informal statement.
 -/
 
 open DarkCorners
@@ -332,42 +331,6 @@ def Formula.FormalAll {A : Type} (P : A → Prop) : Formula (Statement Sig A) �
 /-- Each formal part of the statement is closed under stuttering. -/
 def Stmt.StutterClosed (s : Stmt Sig (Temporal Sig)) : Prop :=
   s.statement.FormalAll Temporal.StutterClosed
-
-/-- The reading of each informal statement is closed under stuttering. -/
-def Interpretation.StutterClosed (i : Interpretation Sig (Trace Sig)) : Prop :=
-  ∀ x, _root_.StutterClosed {t | (i x).val t}
-
-theorem Formula.FormalAll.satisfies {i : Interpretation Sig (Trace Sig)}
-    (hi : i.StutterClosed) (t : Trace Sig) {f : Nat → Nat} (hf : Stretch f) :
-    ∀ φ : Formula (Statement Sig (Temporal Sig)), φ.FormalAll Temporal.StutterClosed →
-      (satisfies_formula (⟨i, t.stretch f⟩ : Structure Sig (Trace Sig)) φ ↔
-        satisfies_formula (⟨i, t⟩ : Structure Sig (Trace Sig)) φ) := by
-  intro φ
-  induction φ with
-  | atom a =>
-    intro hs
-    cases a with
-    | informal x => exact hi x t f hf
-    | formal φ => exact hs t f hf
-  | tt => exact fun _ => Iff.rfl
-  | not p ih => exact fun hs => not_congr (ih hs)
-  | implies p q ihp ihq => exact fun hs => imp_congr (ihp hs.1) (ihq hs.2)
-  | and p q ihp ihq => exact fun hs => and_congr (ihp hs.1) (ihq hs.2)
-  | or p q ihp ihq => exact fun hs => or_congr (ihp hs.1) (ihq hs.2)
-
-/-- The traces that satisfy the statement are closed under stuttering. -/
-theorem Stmt.StutterClosed.satisfies {s : Stmt Sig (Temporal Sig)} (hs : s.StutterClosed)
-    {i : Interpretation Sig (Trace Sig)} (hi : i.StutterClosed) :
-    _root_.StutterClosed {t | Models.satisfies (⟨i, t⟩ : Structure Sig (Trace Sig)) s} :=
-  fun t _ hf => Formula.FormalAll.satisfies hi t hf s.statement hs
-
-/-- The traces that satisfy each statement of a set are closed under
-stuttering. -/
-theorem holds_stutterClosed {K : Type} (stmts : Table K (Stmt Sig (Temporal Sig)))
-    (ks : List K) (h : ∀ k ∈ ks, (stmts k).StutterClosed)
-    {i : Interpretation Sig (Trace Sig)} (hi : i.StutterClosed) :
-    _root_.StutterClosed {t | Holds (⟨i, t⟩ : Structure Sig (Trace Sig)) stmts ks} :=
-  fun t f hf => forall_congr' fun k => forall_congr' fun hk => (h k hk).satisfies hi t f hf
 
 /-- The statement has no informal part. Lean calculates this. -/
 def Formula.formalOnly {A : Type} : Formula (Statement Sig A) → Bool
