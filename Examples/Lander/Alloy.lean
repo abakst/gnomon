@@ -56,11 +56,11 @@ def main (args : List String) : IO UInt32 := do
   let modules : List (String × Except String String) :=
     problems.map (fun (name, P) => (name, Alloy.problem P.problem P.solution)) ++
     softwareProblems.map (fun (name, P) => (name, Alloy.problem P.problem P.solution)) ++
-    [("test_naive", Alloy.statements stmts "The naive W and the test of the legs"
+    [("test_naive", Alloy.statements ctx.stmts "The naive W and the test of the legs"
         (Naive.endToEnd.W ∪ {↑Observation.deploy_test})),
-     ("test_reviewed", Alloy.statements stmts "The reviewed W and the test of the legs"
+     ("test_reviewed", Alloy.statements ctx.stmts "The reviewed W and the test of the legs"
         (Reviewed.endToEnd.W ∪ {↑Observation.deploy_test})),
-     ("naive_vs_reviewed", Alloy.difference stmts "The naive W and the reviewed W"
+     ("naive_vs_reviewed", Alloy.difference ctx.stmts "The naive W and the reviewed W"
         "naive" "reviewed" Naive.endToEnd.W Reviewed.endToEnd.W)] ++
     [("naive", Naive.endToEnd, Naive.design),
      ("filter_naive", Candidate.filterNaive, Candidate.filterNaive.solution),

@@ -22,7 +22,7 @@ local macro "unfold_lander" : tactic => `(tactic|
   unfold_ltl [Naive.endToEnd, Reviewed.endToEnd,
     holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
-    stmts, Table.sum, Landing.stmt, Mission.stmt, Latch.stmt, Filter.stmt, Observation.stmt, stmt,
+    Table.sum, Landing.stmt, Mission.stmt, Latch.stmt, Filter.stmt, Observation.stmt,
     contactReads, landedIsLow, staysLanded, lowStays, readsOnlyOnContact, spuriousAtDeploy, deploysHigh,
     noEarlyCutoff, cutoffAfterLanding, cutsAfterReading, cutsOnlyLow, waitsForReading,
     cutsOnReading, cutsOnlyOnReading, deployTest] at *)
@@ -73,28 +73,28 @@ structure Requirements (t : Trace Sig) : Prop where
 section
 variable (m : M)
 
-theorem naiveW_iff : Holds m stmts Naive.endToEnd.W ↔ NaiveWorld m.behavior := by
+theorem naiveW_iff : Holds m ctx.stmts Naive.endToEnd.W ↔ NaiveWorld m.behavior := by
   unfold_lander
   exact ⟨fun ⟨c, l, s, ls, o⟩ => ⟨⟨c, l, s, ls⟩, o⟩, fun ⟨⟨c, l, s, ls⟩, o⟩ => ⟨c, l, s, ls, o⟩⟩
 
-theorem reviewedW_iff : Holds m stmts Reviewed.endToEnd.W ↔ ReviewedWorld m.behavior := by
+theorem reviewedW_iff : Holds m ctx.stmts Reviewed.endToEnd.W ↔ ReviewedWorld m.behavior := by
   unfold_lander
   exact ⟨fun ⟨c, l, s, ls, sp, h⟩ => ⟨⟨c, l, s, ls⟩, sp, h⟩, fun ⟨⟨c, l, s, ls⟩, sp, h⟩ => ⟨c, l, s, ls, sp, h⟩⟩
 
 theorem latch_iff :
-    Holds m stmts {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading} ↔
+    Holds m ctx.stmts {↑Latch.cuts_after_reading, ↑Latch.cuts_only_low, ↑Latch.waits_for_reading} ↔
       LatchingIn m.behavior := by
   unfold_lander
   exact ⟨fun ⟨a, o, w⟩ => ⟨a, o, w⟩, fun ⟨a, o, w⟩ => ⟨a, o, w⟩⟩
 
 theorem filter_iff :
-    Holds m stmts {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading} ↔
+    Holds m ctx.stmts {↑Filter.cuts_on_reading, ↑Filter.cuts_only_on_reading} ↔
       FilteringIn m.behavior := by
   unfold_lander
   exact ⟨fun ⟨a, o⟩ => ⟨a, o⟩, fun ⟨a, o⟩ => ⟨a, o⟩⟩
 
 theorem mission_iff :
-    Holds m stmts {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing} ↔
+    Holds m ctx.stmts {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing} ↔
       Requirements m.behavior := by
   unfold_lander
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
@@ -102,8 +102,8 @@ theorem mission_iff :
 end
 
 /-- A problem is adequate if, in each behavior, `W` and `S` give all of `R`. -/
-theorem adequate_of_holds {P : Problem ctx} {S : Solution K}
-    (h : ∀ m : M, Holds m stmts (P.W ∪ S.S) → Holds m stmts P.R) :
+theorem adequate_of_holds {P : Problem ctx} {S : Solution ctx.K}
+    (h : ∀ m : M, Holds m ctx.stmts (P.W ∪ S.S) → Holds m ctx.stmts P.R) :
     S.Adequate (B := Trace Sig) P :=
   fun i r hr b hm => h ⟨i, b⟩ hm r hr
 
@@ -279,7 +279,7 @@ theorem filter_naive_adequate : Candidate.filterNaive.solution.Adequate (B := Tr
 satisfies `W` and `S`, and the engines stop above the surface. -/
 theorem latch_reviewed_not_adequate : ¬ Candidate.latchReviewed.solution.Adequate (B := Trace Sig) Candidate.latchReviewed := by
   intro h
-  have hR : Holds (⟨noInformal, loss⟩ : M) stmts Candidate.latchReviewed.R := fun r hr =>
+  have hR : Holds (⟨noInformal, loss⟩ : M) ctx.stmts Candidate.latchReviewed.R := fun r hr =>
     h noInformal r hr loss ((holds_union _ _ _ _).mpr
       ⟨(reviewedW_iff _).mpr reviewed_loss, (latch_iff _).mpr latching_loss⟩)
   exact loss_early ((mission_iff _).mp hR)
@@ -297,12 +297,12 @@ theorem formula_agree (i : Interpretation Sig (Trace Sig))
 /-- If `W` reads only phenomena that the environment controls, the machine
 cannot make `W` false. The hidden phenomena are those of `b`, and the
 others are those of the machine's behavior. -/
-theorem envFeasible_of_scope (P : Problem ctx) {S : Solution K}
+theorem envFeasible_of_scope (P : Problem ctx) {S : Solution ctx.K}
     (i : Interpretation Sig (Trace Sig))
     (b : Trace Sig)
-    (hscope : ∀ k ∈ P.W, ∀ p ∈ (Scope.scope (stmts k) : PhenSet Sig),
+    (hscope : ∀ k ∈ P.W, ∀ p ∈ (Scope.scope (ctx.stmts k) : PhenSet Sig),
       P.phenomenonClass p ∈ envControls)
-    (hW : Holds (⟨i, b⟩ : M) stmts P.W) : S.EnvFeasibleAt P i b := by
+    (hW : Holds (⟨i, b⟩ : M) ctx.stmts P.W) : S.EnvFeasibleAt P i b := by
   intro b' hag _
   let b'' : Trace Sig := fun n p => if P.phenomenonClass p = .eh then b n p else b' n p
   refine ⟨b'', ?_, ?_⟩
@@ -310,7 +310,7 @@ theorem envFeasible_of_scope (P : Problem ctx) {S : Solution K}
     have : P.phenomenonClass p ≠ .eh := (Finset.mem_filter.mp hp).2
     simp [b'', this]
   · intro k hk
-    refine (formula_agree i (stmts k).statement b b'' ?_).mp (hW k hk)
+    refine (formula_agree i (ctx.stmts k).statement b b'' ?_).mp (hW k hk)
     intro n p hp
     have hc := hscope k hk p hp
     by_cases he : P.phenomenonClass p = .eh
@@ -325,20 +325,20 @@ theorem envFeasible_of_scope (P : Problem ctx) {S : Solution K}
 does not read the engines. That the descent control can satisfy the design
 has no proof here: the development gets it from the level below. -/
 theorem naive_design_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
-    (hW : Holds (⟨i, b⟩ : M) stmts Naive.endToEnd.W) :
+    (hW : Holds (⟨i, b⟩ : M) ctx.stmts Naive.endToEnd.W) :
     Naive.design.EnvFeasibleAt Naive.endToEnd i b :=
   envFeasible_of_scope _ i b (by decide) hW
 
 theorem reviewed_design_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
-    (hW : Holds (⟨i, b⟩ : M) stmts Reviewed.endToEnd.W) :
+    (hW : Holds (⟨i, b⟩ : M) ctx.stmts Reviewed.endToEnd.W) :
     Reviewed.design.EnvFeasibleAt Reviewed.endToEnd i b :=
   envFeasible_of_scope _ i b (by decide) hW
 
 /-! ## The test of the legs -/
 
 /-- The test of the legs falsifies the naive `W`. -/
-theorem deploy_test_refutes_naive (m : M) (obs : Holds m stmts {↑Observation.deploy_test}) :
-    ¬ Holds m stmts Naive.endToEnd.W := by
+theorem deploy_test_refutes_naive (m : M) (obs : Holds m ctx.stmts {↑Observation.deploy_test}) :
+    ¬ Holds m ctx.stmts Naive.endToEnd.W := by
   intro h
   have w := (naiveW_iff m).mp h
   unfold_lander
@@ -348,7 +348,7 @@ theorem deploy_test_refutes_naive (m : M) (obs : Holds m stmts {↑Observation.d
 
 /-- The reviewed `W` permits the test of the legs. -/
 theorem deploy_test_fits_reviewed :
-    Holds (⟨noInformal, descent⟩ : M) stmts (Reviewed.endToEnd.W ∪ {↑Observation.deploy_test}) := by
+    Holds (⟨noInformal, descent⟩ : M) ctx.stmts (Reviewed.endToEnd.W ∪ {↑Observation.deploy_test}) := by
   rw [holds_union]
   refine ⟨(reviewedW_iff _).mpr reviewed_descent, ?_⟩
   unfold_lander

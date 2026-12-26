@@ -205,21 +205,21 @@ theorem timingS_iff_parts (t : Trace Sig) : TimingS t ↔ TimingP t ∧ PassShor
 local macro "unfold_architecture" : tactic => `(tactic|
   unfold_ltl [holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
-    Architecture.stmts, newStmts, Table.sum, Drivers.stmt, Engine.stmt,
+    newStmts, Table.sum, Drivers.stmt, Engine.stmt,
     legalReturner, returnsSensor, returnsLow, returnsAfterCutoff, cutoffOnlyOnCall] at *)
 
 /-- Unfold the statements of the function part, in its context. -/
 local macro "unfold_function" : tactic => `(tactic|
   unfold_ltl [holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
-    FunctionPart.stmts, Table.sum, FunctionPart.functionStmt, prohibition, passComplete,
+    Table.sum, FunctionPart.functionStmt, prohibition, passComplete,
     passShort, latchFollows, filterFollows] at *)
 
 /-- Unfold the statements of the timing part, in its context. -/
 local macro "unfold_timing" : tactic => `(tactic|
   unfold_ltl [holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
-    TimingPart.stmts, Table.sum, TimingPart.scheduleStmt, TimingPart.clockStmt,
+    Table.sum, TimingPart.scheduleStmt, TimingPart.clockStmt,
     TimingPart.replyStmt, TimingPart.timingStmt, passFits, clockRuns, driversReturn,
     legalCaller, passesRecur] at *)
 
@@ -228,61 +228,61 @@ variable (m : M)
 
 /-- Statements of the system level are true in a behavior of this level
 exactly when they are true in its restriction. -/
-theorem lifted_iff (ks : List LanderSteps.K) :
-    Holds m stmts (ks.map refinement.key) ↔
+theorem lifted_iff (ks : List LanderSteps.ctx.K) :
+    Holds m ctx.stmts (ks.map refinement.key) ↔
       Holds (⟨m.interpretation.restrict diagramRefinement.hom, system m.behavior⟩ : LanderSteps.M)
-        LanderSteps.stmts ks :=
+        LanderSteps.ctx.stmts ks :=
   refinement.holds_lift (m.interpretation.restrict_along _) ks m.behavior
 
 /-- Statements of the function part are true in a behavior of this level
 exactly when they are true in what the part sees of it. -/
-theorem function_lifted (ks : List FunctionPart.K) :
-    Holds m stmts (ks.map FunctionPart.refinement.key) ↔
+theorem function_lifted (ks : List FunctionPart.ctx.K) :
+    Holds m ctx.stmts (ks.map FunctionPart.refinement.key) ↔
       Holds (⟨m.interpretation.restrict FunctionPart.diagramRefinement.hom,
           functionView m.behavior⟩ : Structure FunctionPart.Sig (Trace FunctionPart.Sig))
-        FunctionPart.stmts ks :=
+        FunctionPart.ctx.stmts ks :=
   FunctionPart.refinement.holds_lift (m.interpretation.restrict_along _) ks m.behavior
 
 /-- The same for the timing part. -/
-theorem timing_lifted (ks : List TimingPart.K) :
-    Holds m stmts (ks.map TimingPart.refinement.key) ↔
+theorem timing_lifted (ks : List TimingPart.ctx.K) :
+    Holds m ctx.stmts (ks.map TimingPart.refinement.key) ↔
       Holds (⟨m.interpretation.restrict TimingPart.diagramRefinement.hom,
           timingView m.behavior⟩ : Structure TimingPart.Sig (Trace TimingPart.Sig))
-        TimingPart.stmts ks :=
+        TimingPart.ctx.stmts ks :=
   TimingPart.refinement.holds_lift (m.interpretation.restrict_along _) ks m.behavior
 
-theorem world_iff : Holds m stmts (endToEnd.W.map refinement.key) ↔ WorldW (system m.behavior) :=
+theorem world_iff : Holds m ctx.stmts (endToEnd.W.map refinement.key) ↔ WorldW (system m.behavior) :=
   (lifted_iff m _).trans (LanderSteps.world_iff _)
 
 theorem design_iff :
-    Holds m stmts (design.S.map refinement.key) ↔
+    Holds m ctx.stmts (design.S.map refinement.key) ↔
       FilterDesign (system m.behavior) :=
   (lifted_iff m _).trans (LanderSteps.design_iff _)
 
 theorem naive_iff :
-    Holds m stmts (Naive.endToEnd.W.map refinement.key) ↔ NaiveW (system m.behavior) :=
+    Holds m ctx.stmts (Naive.endToEnd.W.map refinement.key) ↔ NaiveW (system m.behavior) :=
   (lifted_iff m _).trans (LanderSteps.naive_iff _)
 
 theorem latchDesign_iff :
-    Holds m stmts (Naive.design.S.map refinement.key) ↔ LatchDesign (system m.behavior) :=
+    Holds m ctx.stmts (Naive.design.S.map refinement.key) ↔ LatchDesign (system m.behavior) :=
   (lifted_iff m _).trans (LanderSteps.latchDesign_iff _)
 
 theorem drivers_iff :
-    Holds m stmts {↑Drivers.legal_returner, ↑Drivers.returns_sensor, ↑Drivers.returns_low,
+    Holds m ctx.stmts {↑Drivers.legal_returner, ↑Drivers.returns_sensor, ↑Drivers.returns_low,
       ↑Drivers.returns_after_cutoff} ↔ DriversW m.behavior := by
   unfold_architecture
   simp only [ghist_hist]
   exact ⟨fun ⟨a, b, c, d⟩ => ⟨a, b, c, d⟩, fun ⟨a, b, c, d⟩ => ⟨a, b, c, d⟩⟩
 
-theorem engine_iff : Holds m stmts {↑Engine.cutoff_only_on_call} ↔ EngineW m.behavior := by
+theorem engine_iff : Holds m ctx.stmts {↑Engine.cutoff_only_on_call} ↔ EngineW m.behavior := by
   unfold_architecture
   simp only [ghist_engineHist]
   exact Iff.rfl
 
 theorem clock_iff :
-    Holds m stmts {↑Schedule.pass_fits, ↑Clock.clock_runs} ↔ ClockW m.behavior := by
-  have e : ({↑Schedule.pass_fits, ↑Clock.clock_runs} : List K) =
-      ({↑Schedule.pass_fits, ↑Clock.clock_runs} : List TimingPart.K).map
+    Holds m ctx.stmts {↑Schedule.pass_fits, ↑Clock.clock_runs} ↔ ClockW m.behavior := by
+  have e : ({↑Schedule.pass_fits, ↑Clock.clock_runs} : List ctx.K) =
+      ({↑Schedule.pass_fits, ↑Clock.clock_runs} : List TimingPart.ctx.K).map
         TimingPart.refinement.key := by
     decide
   rw [e, timing_lifted]
@@ -290,31 +290,31 @@ theorem clock_iff :
   simp only [ghist_timing]
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
-theorem reply_iff : Holds m stmts {↑Reply.drivers_return} ↔ ReplyW m.behavior := by
-  have e : ({↑Reply.drivers_return} : List K) =
-      ({↑Reply.drivers_return} : List TimingPart.K).map TimingPart.refinement.key := by
+theorem reply_iff : Holds m ctx.stmts {↑Reply.drivers_return} ↔ ReplyW m.behavior := by
+  have e : ({↑Reply.drivers_return} : List ctx.K) =
+      ({↑Reply.drivers_return} : List TimingPart.ctx.K).map TimingPart.refinement.key := by
     decide
   rw [e, timing_lifted]
   unfold_timing
   simp only [ghist_timing]
   exact Iff.rfl
 
-theorem inside_iff : Holds m stmts insideControl ↔
+theorem inside_iff : Holds m ctx.stmts insideControl ↔
     DriversW m.behavior ∧ EngineW m.behavior ∧ ClockW m.behavior ∧ ReplyW m.behavior := by
   have e : insideControl = ({↑Drivers.legal_returner, ↑Drivers.returns_sensor,
-      ↑Drivers.returns_low, ↑Drivers.returns_after_cutoff} : List K) ∪
+      ↑Drivers.returns_low, ↑Drivers.returns_after_cutoff} : List ctx.K) ∪
       ({↑Engine.cutoff_only_on_call} ∪ ({↑Schedule.pass_fits, ↑Clock.clock_runs} ∪
         {↑Reply.drivers_return})) := by
     decide
   rw [e, holds_union, holds_union, holds_union, drivers_iff, engine_iff, clock_iff, reply_iff]
 
-theorem timingW_iff : Holds m stmts timing.W ↔ ClockW m.behavior ∧ ReplyW m.behavior := by
-  have e : timing.W = ({↑Schedule.pass_fits, ↑Clock.clock_runs} : List K) ∪
+theorem timingW_iff : Holds m ctx.stmts timing.W ↔ ClockW m.behavior ∧ ReplyW m.behavior := by
+  have e : timing.W = ({↑Schedule.pass_fits, ↑Clock.clock_runs} : List ctx.K) ∪
       {↑Reply.drivers_return} := by
     decide
   rw [e, holds_union, clock_iff, reply_iff]
 
-theorem timingP_iff : Holds m stmts timing.solution.S ↔ TimingP m.behavior := by
+theorem timingP_iff : Holds m ctx.stmts timing.solution.S ↔ TimingP m.behavior := by
   refine (timing_lifted m TimingPart.timing.solution.S).trans ?_
   unfold TimingPart.timing.solution
   unfold_timing
@@ -344,7 +344,7 @@ theorem passShort_parts (t : Trace Sig) :
         rw [hf] at this
         exact this
 
-theorem filter_iff : Holds m stmts function.R ↔
+theorem filter_iff : Holds m ctx.stmts function.R ↔
     FunctionB false m.behavior ∧ PassShort m.behavior := by
   refine (function_lifted m FunctionPart.reviewed.R).trans ?_
   unfold FunctionPart.reviewed
@@ -355,21 +355,21 @@ theorem filter_iff : Holds m stmts function.R ↔
 
 /-- The two statements of the filtering design, without
 `Function.pass_short`. -/
-abbrev filterOnly : List K :=
+abbrev filterOnly : List ctx.K :=
   ({↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete} :
-    List FunctionPart.K).map FunctionPart.refinement.key
+    List FunctionPart.ctx.K).map FunctionPart.refinement.key
 
 /-- `Function.pass_short` at this level. -/
-abbrev passOnly : List K :=
-  ({↑Function.pass_short} : List FunctionPart.K).map FunctionPart.refinement.key
+abbrev passOnly : List ctx.K :=
+  ({↑Function.pass_short} : List FunctionPart.ctx.K).map FunctionPart.refinement.key
 
-theorem filterOnly_iff : Holds m stmts filterOnly ↔ FunctionB false m.behavior := by
+theorem filterOnly_iff : Holds m ctx.stmts filterOnly ↔ FunctionB false m.behavior := by
   refine (function_lifted m _).trans ?_
   unfold_function
   simp only [ghist_filter]
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
-theorem passOnly_iff : Holds m stmts passOnly ↔ PassShort m.behavior := by
+theorem passOnly_iff : Holds m ctx.stmts passOnly ↔ PassShort m.behavior := by
   refine (function_lifted m _).trans ?_
   unfold_function
   simp only [ghist_pass]
@@ -493,27 +493,27 @@ theorem machineB_iff (keep : Bool) (t : Trace Sig) :
   rw [this]
 
 /-- The machine statement of the filtering design at this level. -/
-abbrev filterMachineOnly : List K :=
-  ({↑Function.filter_machine} : List FunctionPart.K).map FunctionPart.refinement.key
+abbrev filterMachineOnly : List ctx.K :=
+  ({↑Function.filter_machine} : List FunctionPart.ctx.K).map FunctionPart.refinement.key
 
 /-- The machine statement of the latching design at this level. -/
-abbrev latchMachineOnly : List K :=
-  ({↑Function.latch_machine} : List FunctionPart.K).map FunctionPart.refinement.key
+abbrev latchMachineOnly : List ctx.K :=
+  ({↑Function.latch_machine} : List FunctionPart.ctx.K).map FunctionPart.refinement.key
 
-theorem filterMachine_iff : Holds m stmts filterMachineOnly ↔ MachineB false m.behavior := by
+theorem filterMachine_iff : Holds m ctx.stmts filterMachineOnly ↔ MachineB false m.behavior := by
   refine (function_lifted m _).trans ?_
   unfold_function
   simp only [ghist_filterMachine]
   exact Iff.rfl
 
-theorem latchMachine_iff : Holds m stmts latchMachineOnly ↔ MachineB true m.behavior := by
+theorem latchMachine_iff : Holds m ctx.stmts latchMachineOnly ↔ MachineB true m.behavior := by
   refine (function_lifted m _).trans ?_
   unfold_function
   simp only [ghist_latchMachine]
   exact Iff.rfl
 
 theorem latch_iff :
-    Holds m stmts (FunctionPart.latch.lift FunctionPart.refinement).R ↔
+    Holds m ctx.stmts (FunctionPart.latch.lift FunctionPart.refinement).R ↔
       FunctionB true m.behavior ∧ PassShort m.behavior := by
   refine (function_lifted m FunctionPart.latch.R).trans ?_
   unfold FunctionPart.latch
@@ -525,8 +525,8 @@ theorem latch_iff :
 end
 
 /-- A problem is adequate if, in each behavior, `W` and `S` give all of `R`. -/
-theorem adequate_of_holds {P : Problem ctx} {S : Solution K}
-    (h : ∀ m : M, Holds m stmts (P.W ∪ S.S) → Holds m stmts P.R) :
+theorem adequate_of_holds {P : Problem ctx} {S : Solution ctx.K}
+    (h : ∀ m : M, Holds m ctx.stmts (P.W ∪ S.S) → Holds m ctx.stmts P.R) :
     S.Adequate (B := Trace Sig) P :=
   fun i r hr b hm => h ⟨i, b⟩ hm r hr
 

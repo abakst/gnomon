@@ -29,8 +29,8 @@ local macro "unfold_system" : tactic => `(tactic|
   unfold_ltl [endToEnd, design, Naive.endToEnd, Naive.design,
     holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
-    stmts, Table.sum, Landing.stmt, Mission.stmt, Design.stmt, World.stmt, Observation.stmt,
-    LanderSteps.stmt, deployTest,
+    Table.sum, Landing.stmt, Mission.stmt, Design.stmt, World.stmt, Observation.stmt,
+    deployTest,
     contactReads, landedIsLow, staysLanded, lowStays, readsOnlyOnContact, spuriousAtDeploy,
     deploysHigh, slowDescent, enginesRun, noEarlyCutoff, cutoffAfterLanding, cutsOnlyLow,
     waitsForReading, cutsOnlyOnReading, cutsLater] at *)
@@ -111,7 +111,7 @@ theorem stays_iff (f : Nat → Bool) :
 section
 variable (m : M)
 
-theorem slow_iff : Holds m stmts {↑World.slow_descent} ↔ SlowDescent m.behavior := by
+theorem slow_iff : Holds m ctx.stmts {↑World.slow_descent} ↔ SlowDescent m.behavior := by
   unfold_system
   constructor
   · rintro ⟨h₁, h₂⟩ n hd k hk
@@ -126,7 +126,7 @@ theorem slow_iff : Holds m stmts {↑World.slow_descent} ↔ SlowDescent m.behav
       exact Bool.not_eq_true _ ▸ (hk j hj)
 
 theorem reviewed_iff :
-    Holds m stmts {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
+    Holds m ctx.stmts {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
       ↑Landing.low_stays, ↑Landing.spurious_at_deploy, ↑Landing.deploys_high} ↔
       ReviewedWorld m.behavior := by
   unfold_system
@@ -136,25 +136,25 @@ theorem reviewed_iff :
     fun ⟨⟨c, l, s, ls⟩, sp, h⟩ =>
       ⟨c, l, (stays_iff (m.behavior · landed)).mp s, (stays_iff (m.behavior · low)).mp ls, sp, h⟩⟩
 
-theorem run_iff : Holds m stmts {↑World.engines_run} ↔ m.behavior 0 cutoff = false := by
+theorem run_iff : Holds m ctx.stmts {↑World.engines_run} ↔ m.behavior 0 cutoff = false := by
   unfold_system
 
-theorem world_iff : Holds m stmts endToEnd.W ↔ WorldW m.behavior := by
+theorem world_iff : Holds m ctx.stmts endToEnd.W ↔ WorldW m.behavior := by
   have e : endToEnd.W = {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
       ↑Landing.low_stays, ↑Landing.spurious_at_deploy, ↑Landing.deploys_high} ∪
       ({↑World.slow_descent} ∪ {↑World.engines_run}) := by decide
   rw [e, holds_union, holds_union, reviewed_iff, slow_iff, run_iff]
   exact ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
 
-theorem design_iff : Holds m stmts design.S ↔ FilterDesign m.behavior := by
+theorem design_iff : Holds m ctx.stmts design.S ↔ FilterDesign m.behavior := by
   unfold_system
   exact ⟨fun ⟨a, o⟩ => ⟨a, o⟩, fun ⟨a, o⟩ => ⟨a, o⟩⟩
 
-theorem mission_iff : Holds m stmts endToEnd.R ↔ Requirements m.behavior := by
+theorem mission_iff : Holds m ctx.stmts endToEnd.R ↔ Requirements m.behavior := by
   unfold_system
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
-theorem naive_iff : Holds m stmts Naive.endToEnd.W ↔ NaiveW m.behavior := by
+theorem naive_iff : Holds m ctx.stmts Naive.endToEnd.W ↔ NaiveW m.behavior := by
   unfold_system
   exact ⟨fun ⟨c, l, s, ls, o, r⟩ =>
       ⟨⟨c, l, (stays_iff (m.behavior · landed)).mpr s, (stays_iff (m.behavior · low)).mpr ls⟩,
@@ -162,23 +162,23 @@ theorem naive_iff : Holds m stmts Naive.endToEnd.W ↔ NaiveW m.behavior := by
     fun ⟨⟨c, l, s, ls⟩, o, r⟩ =>
       ⟨c, l, (stays_iff (m.behavior · landed)).mp s, (stays_iff (m.behavior · low)).mp ls, o, r⟩⟩
 
-theorem latchDesign_iff : Holds m stmts Naive.design.S ↔ LatchDesign m.behavior := by
+theorem latchDesign_iff : Holds m ctx.stmts Naive.design.S ↔ LatchDesign m.behavior := by
   unfold_system
   exact ⟨fun ⟨a, o, w⟩ => ⟨a, o, w⟩, fun ⟨a, o, w⟩ => ⟨a, o, w⟩⟩
 
-theorem naive_mission_iff : Holds m stmts Naive.endToEnd.R ↔ Requirements m.behavior := by
+theorem naive_mission_iff : Holds m ctx.stmts Naive.endToEnd.R ↔ Requirements m.behavior := by
   unfold_system
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
-theorem test_iff : Holds m stmts {↑Observation.deploy_test} ↔
+theorem test_iff : Holds m ctx.stmts {↑Observation.deploy_test} ↔
     ∃ n, m.behavior n deploying = true ∧ m.behavior n sensor = true ∧
       m.behavior n landed = false := by
   unfold_system
 
 /-- **The test of the legs falsifies the naive domain knowledge.** No
 behavior satisfies the two. -/
-theorem deploy_test_refutes_naive (obs : Holds m stmts {↑Observation.deploy_test}) :
-    ¬Holds m stmts Naive.endToEnd.W := by
+theorem deploy_test_refutes_naive (obs : Holds m ctx.stmts {↑Observation.deploy_test}) :
+    ¬Holds m ctx.stmts Naive.endToEnd.W := by
   intro h
   obtain ⟨n, -, hs, hl⟩ := (test_iff m).mp obs
   have := ((naive_iff m).mp h).onlyContact n hs
@@ -219,8 +219,8 @@ theorem filterDesign_reviewed {t : Trace Sig} (w : ReviewedWorld t) (d : FilterD
   after n hl := d.later n ⟨w.surface.contact n hl, w.surface.low n hl⟩
 
 /-- A problem is adequate if, in each behavior, `W` and `S` give all of `R`. -/
-theorem adequate_of_holds {P : Problem ctx} {S : Solution K}
-    (h : ∀ m : M, Holds m stmts (P.W ∪ S.S) → Holds m stmts P.R) :
+theorem adequate_of_holds {P : Problem ctx} {S : Solution ctx.K}
+    (h : ∀ m : M, Holds m ctx.stmts (P.W ∪ S.S) → Holds m ctx.stmts P.R) :
     S.Adequate (B := Trace Sig) P :=
   fun i r hr b hm => h ⟨i, b⟩ hm r hr
 

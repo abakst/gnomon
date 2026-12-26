@@ -162,7 +162,6 @@ inductive Dom where
   | software
   deriving DecidableEq, Repr, Fintype
 
-
 /-- An action of the software on the channel: the return of the open entry
 function (`finish`), or a call of a driver function. -/
 inductive Fn where
@@ -195,84 +194,45 @@ inductive SoftwarePhen where
   | cbit
   deriving DecidableEq, Repr, Fintype
 
-/-- The phenomena that a domain controls. -/
-abbrev PhenOf : Dom → Type
-  | .body => BodyPhen
-  | .legs => LegsPhen
-  | .radar => RadarPhen
-  | .engine => EnginePhen
-  | .drivers => DriversPhen
-  | .clock => ClockPhen
-  | .software => SoftwarePhen
+/-- The phenomena that the engines control. -/
+abbrev engineSig : Signature where
+  Phenomenon := EnginePhen
+  phenomenonName := KeyName.name
+  denotation := fun _ => Bool
+  designation
+    | .cutoff => ⟨"the descent engines are shut down"⟩
 
-instance : (d : Dom) → Fintype (PhenOf d)
-  | .body => inferInstanceAs (Fintype BodyPhen)
-  | .legs => inferInstanceAs (Fintype LegsPhen)
-  | .radar => inferInstanceAs (Fintype RadarPhen)
-  | .engine => inferInstanceAs (Fintype EnginePhen)
-  | .drivers => inferInstanceAs (Fintype DriversPhen)
-  | .clock => inferInstanceAs (Fintype ClockPhen)
-  | .software => inferInstanceAs (Fintype SoftwarePhen)
+/-- The phenomena that the drivers control. -/
+abbrev driversSig : Signature where
+  Phenomenon := DriversPhen
+  phenomenonName := KeyName.name
+  denotation := fun _ => Bool
+  designation
+    | .result => ⟨"the value that the last call of a driver function returned"⟩
+    | .rbit => ⟨"the return wire: the drivers change the value to return from a call"⟩
 
-instance : (d : Dom) → DecidableEq (PhenOf d)
-  | .body => inferInstanceAs (DecidableEq BodyPhen)
-  | .legs => inferInstanceAs (DecidableEq LegsPhen)
-  | .radar => inferInstanceAs (DecidableEq RadarPhen)
-  | .engine => inferInstanceAs (DecidableEq EnginePhen)
-  | .drivers => inferInstanceAs (DecidableEq DriversPhen)
-  | .clock => inferInstanceAs (DecidableEq ClockPhen)
-  | .software => inferInstanceAs (DecidableEq SoftwarePhen)
+/-- The phenomena that the clock controls. -/
+abbrev clockSig : Signature where
+  Phenomenon := ClockPhen
+  phenomenonName := KeyName.name
+  denotation := fun _ => Bool
+  designation
+    | .period => ⟨"the period of the control cycle: the value changes when a period ends (a tick). At a tick the platform calls the entry function step"⟩
 
-/-- The type of the values of each phenomenon: `call` is a driver function,
-and each other phenomenon is a Boolean. -/
-abbrev Val : (d : Dom) → PhenOf d → Type
-  | .software, .call => Fn
-  | .software, .cbit => Bool
-  | .body, _ => Bool
-  | .legs, _ => Bool
-  | .radar, _ => Bool
-  | .engine, _ => Bool
-  | .drivers, _ => Bool
-  | .clock, _ => Bool
-
-instance : (d : Dom) → (p : PhenOf d) → Nonempty (Val d p)
-  | .software, .call => ⟨.finish⟩
-  | .software, .cbit => ⟨false⟩
-  | .body, _ => ⟨false⟩
-  | .legs, _ => ⟨false⟩
-  | .radar, _ => ⟨false⟩
-  | .engine, _ => ⟨false⟩
-  | .drivers, _ => ⟨false⟩
-  | .clock, _ => ⟨false⟩
-
-def phenName : (d : Dom) → PhenOf d → String
-  | .body, p => LanderSteps.phenName .body p
-  | .legs, p => LanderSteps.phenName .legs p
-  | .radar, p => LanderSteps.phenName .radar p
-  | .engine, .cutoff => "cutoff"
-  | .drivers, .result => "result"
-  | .drivers, .rbit => "rbit"
-  | .clock, .period => "period"
-  | .software, .call => "call"
-  | .software, .cbit => "cbit"
-
-def phenDesignation : (d : Dom) → PhenOf d → Designation
-  | .body, p => LanderSteps.phenDesignation .body p
-  | .legs, p => LanderSteps.phenDesignation .legs p
-  | .radar, p => LanderSteps.phenDesignation .radar p
-  | .engine, .cutoff => ⟨"the descent engines are shut down"⟩
-  | .drivers, .result => ⟨"the value that the last call of a driver function returned"⟩
-  | .drivers, .rbit => ⟨"the return wire: the drivers change the value to return from a call"⟩
-  | .clock, .period => ⟨"the period of the control cycle: the value changes when a period ends (a tick). At a tick the platform calls the entry function step"⟩
-  | .software, .call => ⟨"the last action of the flight software on the channel: the driver function that it called, or finish for the return of the entry function"⟩
-  | .software, .cbit => ⟨"the call wire: the flight software changes the value to call a driver function or to return from the entry function"⟩
-
-/-- The signature of each domain. -/
-abbrev domain : Table Dom Signature := fun d =>
-  { Phenomenon := PhenOf d
-    phenomenonName := phenName d
-    denotation := Val d
-    designation := phenDesignation d }
+/-- The phenomena that the flight software controls. `call` is a driver
+function; each other phenomenon of this level is a Boolean. -/
+abbrev softwareSig : Signature where
+  Phenomenon := SoftwarePhen
+  phenomenonName := KeyName.name
+  denotation
+    | .call => Fn
+    | .cbit => Bool
+  designation
+    | .call => ⟨"the last action of the flight software on the channel: the driver function that it called, or finish for the return of the entry function"⟩
+    | .cbit => ⟨"the call wire: the flight software changes the value to call a driver function or to return from the entry function"⟩
+  denotation_nonempty
+    | .call => ⟨.finish⟩
+    | .cbit => ⟨false⟩
 
 /-- The context diagram.
 
@@ -285,7 +245,15 @@ The software sees `result`, `rbit` and `period`. It does not see `sensor`,
 `low` and `cutoff`. The drivers, the clock and the engines see the calls. -/
 abbrev diagram : ContextDiagram where
   Dom := Dom
-  domain := domain
+  -- The lander, the legs and the radar are those of the system level.
+  domain
+    | .body => LanderSteps.bodySig
+    | .legs => LanderSteps.legsSig
+    | .radar => LanderSteps.radarSig
+    | .engine => engineSig
+    | .drivers => driversSig
+    | .clock => clockSig
+    | .software => softwareSig
   interfaces := [
     { domains := {.legs, .drivers}, phenomena := {⟨.legs, .sensor⟩} },
     { domains := {.radar, .drivers}, phenomena := {⟨.radar, .low⟩} },
@@ -696,10 +664,6 @@ def presentation (keep : Bool) : Presentation (machine keep) where
   enter_agrees := by
     cases keep <;> rintro _ ⟨⟨_ | _, _ | _, _ | _, _ | _, _ | _⟩, _ | _, _ | _, _ | _⟩ <;> rfl
 
-/-- A statement that is a formula with no ghost. -/
-def stmt (φ : Ltl Sig) (text : String) : Stmt Sig (Temporal Sig) :=
-  ⟨text, .atom (.formal (.ofLtl φ))⟩
-
 /-! # A context for each part of the software problem
 
 The software problem has two parts (rule `join`). Each part has its own
@@ -716,61 +680,14 @@ name for it. -/
 
 namespace FunctionPart
 
-/-- The phenomena of each domain in the context of the function part. -/
-abbrev PhenOf : Dom → Type
-  | .body => Empty
-  | .legs => Empty
-  | .radar => Empty
-  | .engine => Empty
-  | .drivers => DriversPhen
-  | .clock => Empty
-  | .software => SoftwarePhen
-
-instance : (d : Dom) → Fintype (PhenOf d)
-  | .body => inferInstanceAs (Fintype Empty)
-  | .legs => inferInstanceAs (Fintype Empty)
-  | .radar => inferInstanceAs (Fintype Empty)
-  | .engine => inferInstanceAs (Fintype Empty)
-  | .drivers => inferInstanceAs (Fintype DriversPhen)
-  | .clock => inferInstanceAs (Fintype Empty)
-  | .software => inferInstanceAs (Fintype SoftwarePhen)
-
-instance : (d : Dom) → DecidableEq (PhenOf d)
-  | .body => inferInstanceAs (DecidableEq Empty)
-  | .legs => inferInstanceAs (DecidableEq Empty)
-  | .radar => inferInstanceAs (DecidableEq Empty)
-  | .engine => inferInstanceAs (DecidableEq Empty)
-  | .drivers => inferInstanceAs (DecidableEq DriversPhen)
-  | .clock => inferInstanceAs (DecidableEq Empty)
-  | .software => inferInstanceAs (DecidableEq SoftwarePhen)
-
-abbrev Val : (d : Dom) → PhenOf d → Type
-  | .software, .call => Fn
-  | .software, .cbit => Bool
-  | .drivers, _ => Bool
-
-instance : (d : Dom) → (p : PhenOf d) → Nonempty (Val d p)
-  | .software, .call => ⟨.finish⟩
-  | .software, .cbit => ⟨false⟩
-  | .drivers, _ => ⟨false⟩
-
-def phenName : (d : Dom) → PhenOf d → String
-  | .drivers, p => Architecture.phenName .drivers p
-  | .software, p => Architecture.phenName .software p
-
-def phenDesignation : (d : Dom) → PhenOf d → Designation
-  | .drivers, p => Architecture.phenDesignation .drivers p
-  | .software, p => Architecture.phenDesignation .software p
-
 /-- The context diagram of the function part: the diagram of this level
 without the phenomena that the part forgets. -/
 abbrev diagram : ContextDiagram where
   Dom := Dom
-  domain := fun d =>
-    { Phenomenon := PhenOf d
-      phenomenonName := phenName d
-      denotation := Val d
-      designation := phenDesignation d }
+  domain
+    | .drivers => driversSig
+    | .software => softwareSig
+    | .body | .legs | .radar | .engine | .clock => .empty
   interfaces := [
     { domains := {.software, .drivers, .clock, .engine},
       phenomena := {⟨.software, .call⟩, ⟨.software, .cbit⟩} },
@@ -807,65 +724,23 @@ inductive DriversPhen where
   | rbit
   deriving DecidableEq, Repr, Fintype
 
-/-- The phenomena of each domain in the context of the timing part. -/
-abbrev PhenOf : Dom → Type
-  | .body => Empty
-  | .legs => Empty
-  | .radar => Empty
-  | .engine => Empty
-  | .drivers => DriversPhen
-  | .clock => ClockPhen
-  | .software => SoftwarePhen
-
-instance : (d : Dom) → Fintype (PhenOf d)
-  | .body => inferInstanceAs (Fintype Empty)
-  | .legs => inferInstanceAs (Fintype Empty)
-  | .radar => inferInstanceAs (Fintype Empty)
-  | .engine => inferInstanceAs (Fintype Empty)
-  | .drivers => inferInstanceAs (Fintype DriversPhen)
-  | .clock => inferInstanceAs (Fintype ClockPhen)
-  | .software => inferInstanceAs (Fintype SoftwarePhen)
-
-instance : (d : Dom) → DecidableEq (PhenOf d)
-  | .body => inferInstanceAs (DecidableEq Empty)
-  | .legs => inferInstanceAs (DecidableEq Empty)
-  | .radar => inferInstanceAs (DecidableEq Empty)
-  | .engine => inferInstanceAs (DecidableEq Empty)
-  | .drivers => inferInstanceAs (DecidableEq DriversPhen)
-  | .clock => inferInstanceAs (DecidableEq ClockPhen)
-  | .software => inferInstanceAs (DecidableEq SoftwarePhen)
-
-abbrev Val : (d : Dom) → PhenOf d → Type
-  | .software, .call => Fn
-  | .software, .cbit => Bool
-  | .drivers, _ => Bool
-  | .clock, _ => Bool
-
-instance : (d : Dom) → (p : PhenOf d) → Nonempty (Val d p)
-  | .software, .call => ⟨.finish⟩
-  | .software, .cbit => ⟨false⟩
-  | .drivers, _ => ⟨false⟩
-  | .clock, _ => ⟨false⟩
-
-def phenName : (d : Dom) → PhenOf d → String
-  | .drivers, .rbit => Architecture.phenName .drivers .rbit
-  | .clock, p => Architecture.phenName .clock p
-  | .software, p => Architecture.phenName .software p
-
-def phenDesignation : (d : Dom) → PhenOf d → Designation
-  | .drivers, .rbit => Architecture.phenDesignation .drivers .rbit
-  | .clock, p => Architecture.phenDesignation .clock p
-  | .software, p => Architecture.phenDesignation .software p
+/-- The drivers in the context of the timing part: the return wire only. -/
+abbrev driversSig : Signature where
+  Phenomenon := DriversPhen
+  phenomenonName := KeyName.name
+  denotation := fun _ => Bool
+  designation
+    | .rbit => Architecture.driversSig.designation .rbit
 
 /-- The context diagram of the timing part: the diagram of this level
 without the phenomena that the part forgets. -/
 abbrev diagram : ContextDiagram where
   Dom := Dom
-  domain := fun d =>
-    { Phenomenon := PhenOf d
-      phenomenonName := phenName d
-      denotation := Val d
-      designation := phenDesignation d }
+  domain
+    | .drivers => driversSig
+    | .clock => clockSig
+    | .software => softwareSig
+    | .body | .legs | .radar | .engine => .empty
   interfaces := [
     { domains := {.software, .drivers, .clock, .engine},
       phenomena := {⟨.software, .call⟩, ⟨.software, .cbit⟩} },
@@ -908,22 +783,22 @@ def hist : GStep Sig Hist :=
 Abadi, Lamport and Merz (1996), section 1, with "pending" from the
 history. -/
 def legalReturner : Ltl Sig Hist :=
-  .always (.action (atom% fun g s => g.returned (s rbit) = true → g.busy = true))
+  □ atom% fun g s => g.returned (s rbit) = true → g.busy = true
 
 /-- A return of `read_sensor` has the value of `sensor`. -/
 def returnsSensor : Ltl Sig Hist :=
-  .always (.action (atom% fun g s =>
-    g.returned (s rbit) = true ∧ g.fn = Fn.read_sensor → s result = s sensor))
+  □ atom% fun g s =>
+    g.returned (s rbit) = true ∧ g.fn = Fn.read_sensor → s result = s sensor
 
 /-- A return of `below_40m` has the value of `low`. -/
 def returnsLow : Ltl Sig Hist :=
-  .always (.action (atom% fun g s =>
-    g.returned (s rbit) = true ∧ g.fn = Fn.below_40m → s result = s low))
+  □ atom% fun g s =>
+    g.returned (s rbit) = true ∧ g.fn = Fn.below_40m → s result = s low
 
 /-- At a return of `engine_cutoff`, the engines are shut down. -/
 def returnsAfterCutoff : Ltl Sig Hist :=
-  .always (.action (atom% fun g s =>
-    g.returned (s rbit) = true ∧ g.fn = Fn.engine_cutoff → s cutoff = true))
+  □ atom% fun g s =>
+    g.returned (s rbit) = true ∧ g.fn = Fn.engine_cutoff → s cutoff = true
 
 /-- The driver functions. A person who knows the drivers reviews these
 statements. -/
@@ -934,24 +809,23 @@ inductive Drivers where
   | returns_after_cutoff
   deriving DecidableEq, Repr, Fintype
 
-
 def Drivers.stmt : Table Drivers (Stmt Sig (Temporal Sig))
-  | .legal_returner =>
-      ⟨cited "The drivers return only when a call of read_sensor, below_40m or engine_cutoff is pending."
-        "Not from the report: it describes the driver functions. It is LegalReturner of Abadi, Lamport and Merz (1996).",
-       .atom (.formal (.ghosted hist legalReturner))⟩
-  | .returns_sensor =>
-      ⟨cited "A return of read_sensor has the value of sensor in the moment of the return."
-        "Not from the report: it describes the driver function. The report says that the software reads the sensors from the input/output card (p. 116).",
-       .atom (.formal (.ghosted hist returnsSensor))⟩
-  | .returns_low =>
-      ⟨cited "A return of below_40m has the value of low in the moment of the return."
-        "Not from the report: it describes the driver function.",
-       .atom (.formal (.ghosted hist returnsLow))⟩
-  | .returns_after_cutoff =>
-      ⟨cited "At a return of engine_cutoff, the engines are shut down."
-        "JPL D-18709, p. 114: 'The descent engines are shut down by a command initiated by the flight software'. That the function returns after the shutdown is an assumption of the example.",
-       .atom (.formal (.ghosted hist returnsAfterCutoff))⟩
+  | .legal_returner => .formal
+      (cited "The drivers return only when a call of read_sensor, below_40m or engine_cutoff is pending."
+        "Not from the report: it describes the driver functions. It is LegalReturner of Abadi, Lamport and Merz (1996).")
+      (.ghosted hist legalReturner)
+  | .returns_sensor => .formal
+      (cited "A return of read_sensor has the value of sensor in the moment of the return."
+        "Not from the report: it describes the driver function. The report says that the software reads the sensors from the input/output card (p. 116).")
+      (.ghosted hist returnsSensor)
+  | .returns_low => .formal
+      (cited "A return of below_40m has the value of low in the moment of the return."
+        "Not from the report: it describes the driver function.")
+      (.ghosted hist returnsLow)
+  | .returns_after_cutoff => .formal
+      (cited "At a return of engine_cutoff, the engines are shut down."
+        "JPL D-18709, p. 114: 'The descent engines are shut down by a command initiated by the flight software'. That the function returns after the shutdown is an assumption of the example.")
+      (.ghosted hist returnsAfterCutoff)
 
 /-- The history of the calls, and `cutoff` in the state before. -/
 def engineHist : GStep Sig (Hist × Bool) :=
@@ -961,9 +835,9 @@ def engineHist : GStep Sig (Hist × Bool) :=
 /-- The engines shut down only while a call of `engine_cutoff` is
 pending. -/
 def cutoffOnlyOnCall : Ltl Sig (Hist × Bool) :=
-  .always (.action (atom% fun g s =>
+  □ atom% fun g s =>
     g.1.started = true ∧ g.2 = false ∧ s cutoff = true →
-      g.1.pending = true ∧ g.1.fn = Fn.engine_cutoff))
+      g.1.pending = true ∧ g.1.fn = Fn.engine_cutoff
 
 /-- The engines. A person who knows the propulsion system reviews this
 statement. -/
@@ -971,12 +845,11 @@ inductive Engine where
   | cutoff_only_on_call
   deriving DecidableEq, Repr, Fintype
 
-
 def Engine.stmt : Table Engine (Stmt Sig (Temporal Sig))
-  | .cutoff_only_on_call =>
-      ⟨cited "The engines shut down only while a call of engine_cutoff is pending."
-        "Not from the report: an assumption of the example. The report names other ways to lose thrust; this statement excludes them.",
-       .atom (.formal (.ghosted engineHist cutoffOnlyOnCall))⟩
+  | .cutoff_only_on_call => .formal
+      (cited "The engines shut down only while a call of engine_cutoff is pending."
+        "Not from the report: an assumption of the example. The report names other ways to lose thrust; this statement excludes them.")
+      (.ghosted engineHist cutoffOnlyOnCall)
 
 /-! # The clock, and the returns, against the calls
 
@@ -1010,12 +883,12 @@ the clock cycle is the period.
    "Conjoining Specifications" (1995). Here it is an ordinary statement of
    `W`, not the operator of that paper. -/
 def passFits : Ltl TimingPart.Sig Hist :=
-  .always (.action (atom% fun g s =>
-    g.ticked (s TimingPart.period) = true → g.waiting = true ∨ g.long = true))
+  □ atom% fun g s =>
+    g.ticked (s TimingPart.period) = true → g.waiting = true ∨ g.long = true
 
 /-- The clock does not stop: the time with no open entry function has an end. -/
 def clockRuns : Ltl TimingPart.Sig Hist :=
-  .always (.eventually (.action (atom% fun g _ => g.waiting = false)))
+  □ ◇ atom% fun g _ => g.waiting = false
 
 /-- The processor against the clock: the speed of the software and the
 length of the period together. It is not a statement about the clock alone.
@@ -1025,12 +898,11 @@ inductive Schedule where
   | pass_fits
   deriving DecidableEq, Repr, Fintype
 
-
 def TimingPart.scheduleStmt : Table Schedule (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
-  | .pass_fits =>
-      ⟨cited "A period ends only while no entry function is open, or in a pass that has two calls of one driver function: a pass with at most one call of each driver function is inside one period."
-        "Not from the report: an assumption of the example. It is the synchrony hypothesis of Benveniste and Berry (1991), for a pass with at most one call of each driver function: the pass is inside one cycle of the clock. The period is 10 ms (JPL D-18709, p. 118: 'sampled at 100-Hz rate'). A timing analysis of the binary supports it.",
-       .atom (.formal (.ghosted TimingPart.hist passFits))⟩
+  | .pass_fits => .formal
+      (cited "A period ends only while no entry function is open, or in a pass that has two calls of one driver function: a pass with at most one call of each driver function is inside one period."
+        "Not from the report: an assumption of the example. It is the synchrony hypothesis of Benveniste and Berry (1991), for a pass with at most one call of each driver function: the pass is inside one cycle of the clock. The period is 10 ms (JPL D-18709, p. 118: 'sampled at 100-Hz rate'). A timing analysis of the binary supports it.")
+      (.ghosted TimingPart.hist passFits)
 
 /-- The clock of the control cycle. A person who knows the flight computer
 reviews this statement. -/
@@ -1038,16 +910,15 @@ inductive Clock where
   | clock_runs
   deriving DecidableEq, Repr, Fintype
 
-
 def TimingPart.clockStmt : Table Clock (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
-  | .clock_runs =>
-      ⟨cited "The time with no open entry function has an end: the period ends, and the platform calls step."
-        "JPL D-18709, p. 118: 'The touchdown sensors shall be sampled at 100-Hz rate.' The statement says only that the cycle does not stop.",
-       .atom (.formal (.ghosted TimingPart.hist clockRuns))⟩
+  | .clock_runs => .formal
+      (cited "The time with no open entry function has an end: the period ends, and the platform calls step."
+        "JPL D-18709, p. 118: 'The touchdown sensors shall be sampled at 100-Hz rate.' The statement says only that the cycle does not stop.")
+      (.ghosted TimingPart.hist clockRuns)
 
 /-- A call that the drivers answer does not stay pending. -/
 def driversReturn : Ltl TimingPart.Sig Hist :=
-  .always (.eventually (.action (atom% fun g _ => g.busy = false)))
+  □ ◇ atom% fun g _ => g.busy = false
 
 /-- Each call returns. A person who knows the drivers reviews this
 statement. -/
@@ -1055,12 +926,11 @@ inductive Reply where
   | drivers_return
   deriving DecidableEq, Repr, Fintype
 
-
 def TimingPart.replyStmt : Table Reply (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
-  | .drivers_return =>
-      ⟨cited "A call of read_sensor, below_40m or engine_cutoff does not stay pending: the drivers return."
-        "Not from the report: it describes the driver functions.",
-       .atom (.formal (.ghosted TimingPart.hist driversReturn))⟩
+  | .drivers_return => .formal
+      (cited "A call of read_sensor, below_40m or engine_cutoff does not stay pending: the drivers return."
+        "Not from the report: it describes the driver functions.")
+      (.ghosted TimingPart.hist driversReturn)
 
 /-! # The function part
 
@@ -1085,18 +955,18 @@ def filterStep : GStep FunctionPart.Sig Calls :=
 
 /-- A call of `engine_cutoff` needs `seen` and `low`. -/
 def prohibition : Ltl FunctionPart.Sig Calls :=
-  .always (.action (atom% fun g s =>
+  □ atom% fun g s =>
     g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.engine_cutoff →
-      g.st.seen = true ∧ g.st.low = true))
+      g.st.seen = true ∧ g.st.low = true
 
 /-- The return of an entry function needs a complete pass: the two reads,
 and the command if `seen` and `low` are true. The first ghost has the two
 reads, so `init` needs no call. -/
 def passComplete : Ltl FunctionPart.Sig Calls :=
-  .always (.action (atom% fun g s =>
+  □ atom% fun g s =>
     g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.finish →
       g.st.readSensor = true ∧ g.st.readRadar = true ∧
-        (g.st.seen = true ∧ g.st.low = true → g.st.cut = true)))
+        (g.st.seen = true ∧ g.st.low = true → g.st.cut = true)
 
 /-- The calls of the present pass, in the context of the function part. -/
 def passStep : GStep FunctionPart.Sig Pass :=
@@ -1105,13 +975,13 @@ def passStep : GStep FunctionPart.Sig Pass :=
 /-- A pass has at most one call of each driver function: a call of a driver
 function needs that this pass has no call of it before. -/
 def passShort : Ltl FunctionPart.Sig Pass :=
-  .always (.action (atom% fun g s =>
+  □ atom% fun g s =>
     (g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.read_sensor →
       g.sensor = false) ∧
     (g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.below_40m →
       g.radar = false) ∧
     (g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.engine_cutoff →
-      g.cut = false)))
+      g.cut = false)
 
 /-- The history of the machine statement, for the latching design. -/
 def latchMachineStep : GStep FunctionPart.Sig MHist :=
@@ -1128,15 +998,15 @@ def filterMachineStep : GStep FunctionPart.Sig MHist :=
 /-- The program follows the machine of the latching design: each action of
 the software has the guard of the machine. -/
 def latchFollows : Ltl FunctionPart.Sig MHist :=
-  .always (.action (atom% fun g s =>
+  □ atom% fun g s =>
     g.called (s FunctionPart.cbit) = true →
-      (machine true).allows g.run (g.act (s FunctionPart.call)) = true))
+      (machine true).allows g.run (g.act (s FunctionPart.call)) = true
 
 /-- The program follows the machine of the filtering design. -/
 def filterFollows : Ltl FunctionPart.Sig MHist :=
-  .always (.action (atom% fun g s =>
+  □ atom% fun g s =>
     g.called (s FunctionPart.cbit) = true →
-      (machine false).allows g.run (g.act (s FunctionPart.call)) = true))
+      (machine false).allows g.run (g.act (s FunctionPart.call)) = true
 
 /-- The statements of the function part. `pass_short` is for the two
 designs. The others are for one design each. `latch_machine` and
@@ -1153,38 +1023,37 @@ inductive Function where
   | filter_machine
   deriving DecidableEq, Repr, Fintype
 
-
 /-- The statements of the function part, in its context. -/
 def FunctionPart.functionStmt :
     Table Function (Stmt FunctionPart.Sig (Temporal FunctionPart.Sig))
-  | .latch_cut_needs_reading =>
-      ⟨cited "The software calls engine_cutoff only if a call of read_sensor returned true before, in this pass or in an earlier one, and the last call of below_40m returned true."
-        "JPL D-18709, p. 117: 'the flight software does not reset the Indicator State to False: instead, the indicator remains as True', and the command needs 'Event Enabled'.",
-       .atom (.formal (.ghosted latchStep prohibition))⟩
-  | .latch_pass_complete =>
-      ⟨cited "At the return of step, this pass has a return of read_sensor and a return of below_40m. At the return of init or of step: if a call of read_sensor returned true before and the last call of below_40m returned true, this pass has a call of engine_cutoff. The function init needs no call of read_sensor or below_40m."
-        "JPL D-18709, p. 116: 'If the Indicator State is True, the Indicator Health is Good, and the Touchdown Event is Enabled, the command to terminate thrust of the descent engines will be issued.' This statement does not have the health test.",
-       .atom (.formal (.ghosted latchStep passComplete))⟩
-  | .filter_cut_needs_reading =>
-      ⟨cited "The software calls engine_cutoff only if a call of read_sensor returned true in this pass, and the last call of below_40m in this pass returned true."
-        "JPL D-18709, p. 116: 'a line of code (Indicator State = False) that the Mars 2001 program added to correct the logic'. With that line, the Indicator State is from the samples of the current cycle.",
-       .atom (.formal (.ghosted filterStep prohibition))⟩
-  | .filter_pass_complete =>
-      ⟨cited "At the return of step, this pass has a return of read_sensor and a return of below_40m. At the return of init or of step: if a call of read_sensor returned true in this pass and the last call of below_40m in this pass returned true, this pass has a call of engine_cutoff. The function init needs no call of read_sensor or below_40m."
-        "JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.'",
-       .atom (.formal (.ghosted filterStep passComplete))⟩
-  | .pass_short =>
-      ⟨cited "In one pass, the software calls each of read_sensor, below_40m and engine_cutoff at most one time."
-        "Not from the report: an assumption of the example about the form of an entry function. Schedule.pass_fits is about a pass of this form.",
-       .atom (.formal (.ghosted passStep passShort))⟩
-  | .latch_machine =>
-      ⟨cited "The program follows the machine of the latching design (machine true): each call of a driver function and each return of an entry function has the guard of the machine, for the ghost of the machine after the events before."
-        "Not from the report: it is the specification of the C program latch.c. The header gen_latch.h has it as contracts.",
-       .atom (.formal (.ghosted latchMachineStep latchFollows))⟩
-  | .filter_machine =>
-      ⟨cited "The program follows the machine of the filtering design (machine false): each call of a driver function and each return of an entry function has the guard of the machine, for the ghost of the machine after the events before."
-        "Not from the report: it is the specification of the C program filter.c. The header gen_filter.h has it as contracts.",
-       .atom (.formal (.ghosted filterMachineStep filterFollows))⟩
+  | .latch_cut_needs_reading => .formal
+      (cited "The software calls engine_cutoff only if a call of read_sensor returned true before, in this pass or in an earlier one, and the last call of below_40m returned true."
+        "JPL D-18709, p. 117: 'the flight software does not reset the Indicator State to False: instead, the indicator remains as True', and the command needs 'Event Enabled'.")
+      (.ghosted latchStep prohibition)
+  | .latch_pass_complete => .formal
+      (cited "At the return of step, this pass has a return of read_sensor and a return of below_40m. At the return of init or of step: if a call of read_sensor returned true before and the last call of below_40m returned true, this pass has a call of engine_cutoff. The function init needs no call of read_sensor or below_40m."
+        "JPL D-18709, p. 116: 'If the Indicator State is True, the Indicator Health is Good, and the Touchdown Event is Enabled, the command to terminate thrust of the descent engines will be issued.' This statement does not have the health test.")
+      (.ghosted latchStep passComplete)
+  | .filter_cut_needs_reading => .formal
+      (cited "The software calls engine_cutoff only if a call of read_sensor returned true in this pass, and the last call of below_40m in this pass returned true."
+        "JPL D-18709, p. 116: 'a line of code (Indicator State = False) that the Mars 2001 program added to correct the logic'. With that line, the Indicator State is from the samples of the current cycle.")
+      (.ghosted filterStep prohibition)
+  | .filter_pass_complete => .formal
+      (cited "At the return of step, this pass has a return of read_sensor and a return of below_40m. At the return of init or of step: if a call of read_sensor returned true in this pass and the last call of below_40m in this pass returned true, this pass has a call of engine_cutoff. The function init needs no call of read_sensor or below_40m."
+        "JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.'")
+      (.ghosted filterStep passComplete)
+  | .pass_short => .formal
+      (cited "In one pass, the software calls each of read_sensor, below_40m and engine_cutoff at most one time."
+        "Not from the report: an assumption of the example about the form of an entry function. Schedule.pass_fits is about a pass of this form.")
+      (.ghosted passStep passShort)
+  | .latch_machine => .formal
+      (cited "The program follows the machine of the latching design (machine true): each call of a driver function and each return of an entry function has the guard of the machine, for the ghost of the machine after the events before."
+        "Not from the report: it is the specification of the C program latch.c. The header gen_latch.h has it as contracts.")
+      (.ghosted latchMachineStep latchFollows)
+  | .filter_machine => .formal
+      (cited "The program follows the machine of the filtering design (machine false): each call of a driver function and each return of an entry function has the guard of the machine, for the ghost of the machine after the events before."
+        "Not from the report: it is the specification of the C program filter.c. The header gen_filter.h has it as contracts.")
+      (.ghosted filterMachineStep filterFollows)
 
 /-! # The timing part -/
 
@@ -1194,12 +1063,12 @@ Abadi, Lamport and Merz (1996), section 1, and a well-formed history of
 Herlihy and Wing (1990), section 2.1. **Difference:** "pending" is from the
 history, not from the two wires (see the header). -/
 def legalCaller : Ltl TimingPart.Sig Hist :=
-  .always (.action (atom% fun g s => g.called (s TimingPart.cbit) = true → g.pending = false))
+  □ atom% fun g s => g.called (s TimingPart.cbit) = true → g.pending = false
 
 /-- No entry function is open, again and again: each call of an entry
 function returns. -/
 def passesRecur : Ltl TimingPart.Sig Hist :=
-  .always (.eventually (.action (atom% fun g _ => g.waiting = true)))
+  □ ◇ atom% fun g _ => g.waiting = true
 
 /-- The statements of the timing part: its specification, which is also its
 designed behavior. Their ghost reads `period`: no entry function is open
@@ -1209,16 +1078,15 @@ inductive Timing where
   | passes_recur
   deriving DecidableEq, Repr, Fintype
 
-
 /-- The statements of the timing part, in its context. -/
 def TimingPart.timingStmt : Table Timing (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
-  | .legal_caller =>
-      ⟨cited "The software issues no call of a driver function and no return of an entry function while a call of a driver function is pending or no entry function is open: the history of the calls is well-formed."
-        "Not from the report. It is LegalCaller of Abadi, Lamport and Merz (1996), and a well-formed history of Herlihy and Wing (1990). A sequential C program satisfies it, on a platform that runs one call at a time: a call does not return before the step of its return. So it is a platform statement of the implementation (timingImplementation), and no tool proves it.",
-       .atom (.formal (.ghosted TimingPart.hist legalCaller))⟩
-  | .passes_recur =>
-      ⟨"After each moment, no entry function is open again: each call of an entry function returns.",
-       .atom (.formal (.ghosted TimingPart.hist passesRecur))⟩
+  | .legal_caller => .formal
+      (cited "The software issues no call of a driver function and no return of an entry function while a call of a driver function is pending or no entry function is open: the history of the calls is well-formed."
+        "Not from the report. It is LegalCaller of Abadi, Lamport and Merz (1996), and a well-formed history of Herlihy and Wing (1990). A sequential C program satisfies it, on a platform that runs one call at a time: a call does not return before the step of its return. So it is a platform statement of the implementation (timingImplementation), and no tool proves it.")
+      (.ghosted TimingPart.hist legalCaller)
+  | .passes_recur => .formal
+      "After each moment, no entry function is open again: each call of an entry function returns."
+      (.ghosted TimingPart.hist passesRecur)
 
 /-! ## The platform -/
 
@@ -1234,61 +1102,47 @@ inductive Tool where
   | contracts
   deriving DecidableEq, Repr, Fintype
 
-
 /-- The platform statements, in the context of the function part. -/
 def FunctionPart.toolStmt : Table Tool (Stmt FunctionPart.Sig (Temporal FunctionPart.Sig))
-  | .harness =>
-    ⟨(cited "The platform calls the function init of the generated header one time, with the global variables of the program at their first values. This call is the first state. After the return of init, the platform calls the function step again and again, each call after the return of the call before. Nothing changes the variables of the program from a return of an entry function to the next call. The return of an entry function by the program is one step that changes cbit, with finish as call. Each call of a driver function by the program is one step that changes cbit, with that function as call, in the order of the program. The value that the call returns in the program is result at the step that changes rbit. The software changes cbit in no other step. At each call of an entry function, at each call of a driver function and after each return, the ghost predicate st of the generated header has the values of the ghost of the machine."
-      "Not from the report: it describes the generated header of this example. The form init, then step again and again, is that of Erbsen and others (PLDI 2021), section 5.2."),
-     .atom (.informal ⟨"harness", ⟨"the generated header gen_latch.h or gen_filter.h"⟩,
-       {FunctionPart.call, FunctionPart.cbit, FunctionPart.result, FunctionPart.rbit}⟩)⟩
-  | .c_semantics =>
-    ⟨(cited "The platform runs C as VeriFast models it."
-      "Not from the report: it is the trust in VeriFast."),
-     .atom (.informal ⟨"c_semantics", ⟨"VeriFast 26.10, symbolic execution of C"⟩,
-       {FunctionPart.call, FunctionPart.cbit}⟩)⟩
-  | .contracts =>
-    ⟨(cited "The contracts of the generated header say the machine statement: if a program has these contracts and the platform calls its entry functions as the harness statement says, then at each call of a driver function and at each return of an entry function the guard of the machine is true, for the ghost of the machine after the events before."
-      "Not from the report: it is the trust in the printer of the header (DarkCorners.ContractVerifier.Presentation.header) and in the form of the contracts. Lean proves that each printed expression has the value of the function of the machine (Architecture.presentation). No proof connects the text of the header and the machine."),
-     .atom (.informal ⟨"contracts", ⟨"the generated header gen_latch.h or gen_filter.h, and Architecture.presentation"⟩,
-       {FunctionPart.call, FunctionPart.cbit, FunctionPart.result, FunctionPart.rbit}⟩)⟩
+  | .harness => .informal
+      (cited "The platform calls the function init of the generated header one time, with the global variables of the program at their first values. This call is the first state. After the return of init, the platform calls the function step again and again, each call after the return of the call before. Nothing changes the variables of the program from a return of an entry function to the next call. The return of an entry function by the program is one step that changes cbit, with finish as call. Each call of a driver function by the program is one step that changes cbit, with that function as call, in the order of the program. The value that the call returns in the program is result at the step that changes rbit. The software changes cbit in no other step. At each call of an entry function, at each call of a driver function and after each return, the ghost predicate st of the generated header has the values of the ghost of the machine."
+      "Not from the report: it describes the generated header of this example. The form init, then step again and again, is that of Erbsen and others (PLDI 2021), section 5.2.")
+      "harness" "the generated header gen_latch.h or gen_filter.h"
+      {FunctionPart.call, FunctionPart.cbit, FunctionPart.result, FunctionPart.rbit}
+  | .c_semantics => .informal
+      (cited "The platform runs C as VeriFast models it."
+      "Not from the report: it is the trust in VeriFast.")
+      "c_semantics" "VeriFast 26.10, symbolic execution of C"
+      {FunctionPart.call, FunctionPart.cbit}
+  | .contracts => .informal
+      (cited "The contracts of the generated header say the machine statement: if a program has these contracts and the platform calls its entry functions as the harness statement says, then at each call of a driver function and at each return of an entry function the guard of the machine is true, for the ghost of the machine after the events before."
+      "Not from the report: it is the trust in the printer of the header (DarkCorners.ContractVerifier.Presentation.header) and in the form of the contracts. Lean proves that each printed expression has the value of the function of the machine (Architecture.presentation). No proof connects the text of the header and the machine.")
+      "contracts" "the generated header gen_latch.h or gen_filter.h, and Architecture.presentation"
+      {FunctionPart.call, FunctionPart.cbit, FunctionPart.result, FunctionPart.rbit}
 
 /-! # The contexts of the parts -/
 
 namespace FunctionPart
 
-/-- The keys of the function part: its statements, and the platform of its
-program. -/
-abbrev K : Type := Function ⊕ Tool
-
-instance : DecidableEq K := KeyEq.dec
-
-abbrev stmts : Table K (Stmt Sig (Temporal Sig)) := functionStmt ⊕ₜ toolStmt
-
-/-- The context of the function part. -/
+/-- The context of the function part. The keys are its statements, and the
+platform of its program. -/
 abbrev ctx : Context Temporal where
   diagram := diagram
-  K := K
-  stmts := stmts
+  K := Function ⊕ Tool
+  stmts := functionStmt ⊕ₜ toolStmt
+  deceq := KeyEq.dec
 
 end FunctionPart
 
 namespace TimingPart
 
-/-- The keys of the timing part: the schedule, the clock, the returns, and
-its statements. -/
-abbrev K : Type := Schedule ⊕ Clock ⊕ Reply ⊕ Timing
-
-instance : DecidableEq K := KeyEq.dec
-
-abbrev stmts : Table K (Stmt Sig (Temporal Sig)) :=
-  scheduleStmt ⊕ₜ clockStmt ⊕ₜ replyStmt ⊕ₜ timingStmt
-
-/-- The context of the timing part. -/
+/-- The context of the timing part. The keys are the schedule, the clock,
+the returns, and its statements. -/
 abbrev ctx : Context Temporal where
   diagram := diagram
-  K := K
-  stmts := stmts
+  K := Schedule ⊕ Clock ⊕ Reply ⊕ Timing
+  stmts := scheduleStmt ⊕ₜ clockStmt ⊕ₜ replyStmt ⊕ₜ timingStmt
+  deceq := KeyEq.dec
 
 end TimingPart
 
@@ -1317,31 +1171,21 @@ def Timing.stmt : Table Timing (Stmt Sig (Temporal Sig)) :=
 abbrev New : Type :=
   Drivers ⊕ Engine ⊕ Schedule ⊕ Clock ⊕ Reply ⊕ Function ⊕ Timing ⊕ Tool
 
-/-- Lean can decide if two keys are the same. -/
-instance : DecidableEq New := KeyEq.dec
-
-/-- The keys: those of the system level, and those of the new statements. -/
-abbrev K : Type := LanderSteps.K ⊕ New
-
-/-- Lean can decide if two keys are the same. -/
-instance : DecidableEq K := KeyEq.dec
-
 /-- The new statements. -/
 abbrev newStmts : Table New (Stmt Sig (Temporal Sig)) :=
   Drivers.stmt ⊕ₜ Engine.stmt ⊕ₜ Schedule.stmt ⊕ₜ Clock.stmt ⊕ₜ Reply.stmt ⊕ₜ Function.stmt ⊕ₜ
     Timing.stmt ⊕ₜ Tool.stmt
 
-/-- The statements of the system level after substitution, and the new
-statements. -/
-abbrev stmts : Table K (Stmt Sig (Temporal Sig)) :=
-  (Stmt.subst (F := Temporal) diagramRefinement.hom ∘ LanderSteps.stmts) ⊕ₜ newStmts
+/-- The context of the architecture level: the finer diagram, the statements
+of the system level after substitution, and the new statements. The keys are
+those of the system level and those of the new statements. -/
+abbrev ctx : Context Temporal :=
+  LanderSteps.ctx.extend diagramRefinement newStmts
 
-/-- The context of the architecture level: the context diagram and the
-table. -/
-abbrev ctx : Context Temporal where
-  diagram := diagram
-  K := K
-  stmts := stmts
+/-- The equality of the keys of this level, in one step. Without this
+instance, the search goes through each of the fourteen tables, and a larger
+search that needs it becomes too large for Lean. -/
+instance : DecidableEq ctx.K := ctx.deceq
 
 /-- This level refines the system level. Each statement of the system level
 is in the table, after substitution. -/
@@ -1352,18 +1196,18 @@ abbrev refinement : Context.Refinement LanderSteps.ctx ctx where
 part. -/
 abbrev FunctionPart.refinement : Context.Refinement FunctionPart.ctx Architecture.ctx where
   diagram := FunctionPart.diagramRefinement
-  key := ⟨Sum.elim (fun k => (KeyIn.lift k : Architecture.K))
-    (fun k => (KeyIn.lift k : Architecture.K)), by decide⟩
+  key := ⟨Sum.elim (fun k => (KeyIn.lift k : Architecture.ctx.K))
+    (fun k => (KeyIn.lift k : Architecture.ctx.K)), by decide⟩
   stmts := fun k => by rcases k with k | k <;> rfl
 
 /-- This level has each phenomenon and each statement of the timing
 part. -/
 abbrev TimingPart.refinement : Context.Refinement TimingPart.ctx Architecture.ctx where
   diagram := TimingPart.diagramRefinement
-  key := ⟨Sum.elim (fun k => (KeyIn.lift k : Architecture.K))
-    (Sum.elim (fun k => (KeyIn.lift k : Architecture.K))
-      (Sum.elim (fun k => (KeyIn.lift k : Architecture.K))
-        (fun k => (KeyIn.lift k : Architecture.K)))), by decide⟩
+  key := ⟨Sum.elim (fun k => (KeyIn.lift k : Architecture.ctx.K))
+    (Sum.elim (fun k => (KeyIn.lift k : Architecture.ctx.K))
+      (Sum.elim (fun k => (KeyIn.lift k : Architecture.ctx.K))
+        (fun k => (KeyIn.lift k : Architecture.ctx.K)))), by decide⟩
   stmts := fun k => by rcases k with k | k | k | k <;> rfl
 
 /-! # The check for steps -/
@@ -1447,7 +1291,7 @@ macro "stutter_closed" h:term : tactic =>
 
 /-- **Each formal statement of the function part is closed under
 stuttering.** The two platform statements are informal. -/
-theorem FunctionPart.stutterClosed : ∀ k : FunctionPart.K, (FunctionPart.stmts k).StutterClosed := by
+theorem FunctionPart.stutterClosed : ∀ k : FunctionPart.ctx.K, (FunctionPart.ctx.stmts k).StutterClosed := by
   intro k
   rcases k with k | k <;> cases k
   · stutter_closed latchStep_settles
@@ -1460,14 +1304,14 @@ theorem FunctionPart.stutterClosed : ∀ k : FunctionPart.K, (FunctionPart.stmts
   all_goals exact trivial
 
 /-- **Each statement of the timing part is closed under stuttering.** -/
-theorem TimingPart.stutterClosed : ∀ k : TimingPart.K, (TimingPart.stmts k).StutterClosed := by
+theorem TimingPart.stutterClosed : ∀ k : TimingPart.ctx.K, (TimingPart.ctx.stmts k).StutterClosed := by
   intro k
   rcases k with k | k | k | k <;> cases k <;> stutter_closed TimingPart.hist_settles
 
 /-- **Each formal statement of the architecture level is closed under
 stuttering.** The statements of the system level and of the two parts are
 here after substitution, which keeps the condition. -/
-theorem stutterClosed : ∀ k : K, (stmts k).StutterClosed := by
+theorem stutterClosed : ∀ k : ctx.K, (ctx.stmts k).StutterClosed := by
   intro k
   rcases k with k | k | k | k | k | k | k | k | k
   · exact (LanderSteps.stutterClosed k).subst _
@@ -1484,7 +1328,7 @@ theorem stutterClosed : ∀ k : K, (stmts k).StutterClosed := by
 each problem and each specification of this level: `W ⇒ S`, and `W` apart
 from its condition on the first state. The condition on `i` is about the
 informal statements: the reading of each one does not count steps. -/
-theorem game_stutterClosed (P : Problem ctx) (Sol : Solution K)
+theorem game_stutterClosed (P : Problem ctx) (Sol : Solution ctx.K)
     {i : Interpretation Sig (Trace Sig)} (hi : i.StutterClosed) :
     StutterClosed {t | t ∈ P.knowledge i → t ∈ Sol.traces (Γ := ctx) i} ∧
       StutterClosed (Game.fromInit (P.knowledge i)) :=
@@ -1501,21 +1345,17 @@ theorem controlMachine_eq :
   decide
 
 /-- The classes that the context gives for the descent control. -/
-def controlClass : Phen → Class
-  | landed => .eh
-  | deploying => .eh
-  | low => .ev
-  | sensor => .ev
-  | cutoff => .sv
-  | period => .sv
-  | result => .sh
-  | rbit => .sh
-  | call => .sh
-  | cbit => .sh
-
-/-- Lean calculates the classes from the context. They are those of the
-table. -/
-theorem controlClass_eq : diagram.classOf controlMachine = controlClass := by
+example : diagram.classOf controlMachine = fun
+    | landed => .eh
+    | deploying => .eh
+    | low => .ev
+    | sensor => .ev
+    | cutoff => .sv
+    | period => .sv
+    | result => .sh
+    | rbit => .sh
+    | call => .sh
+    | cbit => .sh := by
   decide
 
 /-- The smaller machine: the flight software. The drivers, the clock and the
@@ -1525,21 +1365,17 @@ abbrev softwareMachine : Finset Dom := controlMachine \ {.engine, .drivers, .clo
 /-- The classes that the context gives for the flight software. It sees
 `result`, `rbit` and `period`. It does not see `sensor`, `low` and
 `cutoff`. -/
-def softwareClass : Phen → Class
-  | landed => .eh
-  | deploying => .eh
-  | low => .eh
-  | sensor => .eh
-  | cutoff => .eh
-  | period => .ev
-  | result => .ev
-  | rbit => .ev
-  | call => .sv
-  | cbit => .sv
-
-/-- Lean calculates the classes from the context. They are those of the
-table. -/
-theorem softwareClass_eq : diagram.classOf softwareMachine = softwareClass := by
+example : diagram.classOf softwareMachine = fun
+    | landed => .eh
+    | deploying => .eh
+    | low => .eh
+    | sensor => .eh
+    | cutoff => .eh
+    | period => .ev
+    | result => .ev
+    | rbit => .ev
+    | call => .sv
+    | cbit => .sv := by
   decide
 
 /-! # Evidence -/
@@ -1588,7 +1424,7 @@ def Architecture.TimingPart.timing : Problem TimingPart.ctx where
 /-- The specification of the timing part. `legal_caller` is a platform
 statement of the implementation. No program implements `passes_recur` in
 this example. -/
-def Architecture.TimingPart.timing.solution : Solution TimingPart.K where
+def Architecture.TimingPart.timing.solution : Solution TimingPart.ctx.K where
   name := "timing"
   S := {↑Timing.legal_caller, ↑Timing.passes_recur}
 
@@ -1602,7 +1438,7 @@ def Architecture.FunctionPart.reviewed : Problem FunctionPart.ctx where
 
 /-- Its specification: the three statements. The machine problem has them
 as its requirements. -/
-def Architecture.FunctionPart.reviewed.solution : Solution FunctionPart.K where
+def Architecture.FunctionPart.reviewed.solution : Solution FunctionPart.ctx.K where
   name := "reviewed_function"
   S := {↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete,
     ↑Function.pass_short}
@@ -1619,7 +1455,7 @@ def Architecture.FunctionPart.latch : Problem FunctionPart.ctx where
 
 /-- Its specification: the three statements. The machine problem has them
 as its requirements. -/
-def Architecture.FunctionPart.latch.solution : Solution FunctionPart.K where
+def Architecture.FunctionPart.latch.solution : Solution FunctionPart.ctx.K where
   name := "latch_function"
   S := {↑Function.latch_cut_needs_reading, ↑Function.latch_pass_complete,
     ↑Function.pass_short}
@@ -1632,7 +1468,7 @@ abbrev Architecture.FunctionPart.reviewedMachine : Problem FunctionPart.ctx :=
   FunctionPart.reviewed.narrow FunctionPart.reviewed.solution ∅ "reviewed_machine" ∅
 
 /-- Its specification: the program follows the machine. -/
-def Architecture.FunctionPart.reviewedMachine.solution : Solution FunctionPart.K where
+def Architecture.FunctionPart.reviewedMachine.solution : Solution FunctionPart.ctx.K where
   name := "reviewed_machine"
   S := {↑Function.filter_machine}
 
@@ -1641,7 +1477,7 @@ abbrev Architecture.FunctionPart.latchMachine : Problem FunctionPart.ctx :=
   FunctionPart.latch.narrow FunctionPart.latch.solution ∅ "latch_machine" ∅
 
 /-- Its specification: the program follows the machine. -/
-def Architecture.FunctionPart.latchMachine.solution : Solution FunctionPart.K where
+def Architecture.FunctionPart.latchMachine.solution : Solution FunctionPart.ctx.K where
   name := "latch_machine"
   S := {↑Function.latch_machine}
 
@@ -1650,12 +1486,12 @@ goes from it to `TimingPart.timing`. -/
 abbrev timing : Problem Architecture.ctx := TimingPart.timing.lift TimingPart.refinement
 
 /-- The specification of the timing part at this level. -/
-abbrev timing.solution : Solution Architecture.K :=
+abbrev timing.solution : Solution Architecture.ctx.K :=
   TimingPart.timing.solution.lift TimingPart.refinement
 
 /-- What the software knows about the drivers, the engines and the clock.
 The rule `refineNarrow` introduces these statements. -/
-abbrev insideControl : List Architecture.K :=
+abbrev insideControl : List Architecture.ctx.K :=
   {↑Drivers.legal_returner, ↑Drivers.returns_sensor, ↑Drivers.returns_low,
     ↑Drivers.returns_after_cutoff, ↑Engine.cutoff_only_on_call, ↑Schedule.pass_fits,
     ↑Clock.clock_runs, ↑Reply.drivers_return}
@@ -1673,7 +1509,7 @@ goes from it to `FunctionPart.reviewed`. -/
 abbrev function : Problem Architecture.ctx := FunctionPart.reviewed.lift FunctionPart.refinement
 
 /-- The specification of the function part at this level. -/
-abbrev function.solution : Solution Architecture.K :=
+abbrev function.solution : Solution Architecture.ctx.K :=
   FunctionPart.reviewed.solution.lift FunctionPart.refinement
 
 /-- The machine problem at this level. -/
@@ -1681,7 +1517,7 @@ abbrev functionMachine : Problem Architecture.ctx :=
   FunctionPart.reviewedMachine.lift FunctionPart.refinement
 
 /-- Its specification at this level. -/
-abbrev functionMachine.solution : Solution Architecture.K :=
+abbrev functionMachine.solution : Solution Architecture.ctx.K :=
   FunctionPart.reviewedMachine.solution.lift FunctionPart.refinement
 
 /-- The two parts of `software`. -/
@@ -1700,7 +1536,7 @@ abbrev software : Problem Architecture.ctx :=
 abbrev function : Problem Architecture.ctx := FunctionPart.latch.lift FunctionPart.refinement
 
 /-- Its specification at this level. -/
-abbrev function.solution : Solution Architecture.K :=
+abbrev function.solution : Solution Architecture.ctx.K :=
   FunctionPart.latch.solution.lift FunctionPart.refinement
 
 /-- The machine problem of the latching design at this level. -/
@@ -1708,7 +1544,7 @@ abbrev functionMachine : Problem Architecture.ctx :=
   FunctionPart.latchMachine.lift FunctionPart.refinement
 
 /-- Its specification at this level. -/
-abbrev functionMachine.solution : Solution Architecture.K :=
+abbrev functionMachine.solution : Solution Architecture.ctx.K :=
   FunctionPart.latchMachine.solution.lift FunctionPart.refinement
 
 /-- The two parts of `Naive.software`. The timing part is that of the

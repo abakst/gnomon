@@ -12,7 +12,7 @@ namespace LanderCalls.Generated
 open Architecture
 
 /-- From the manifest and the result of VeriFast for `latch.c`. -/
-def latch : Cert FunctionPart.K where
+def latch : Cert FunctionPart.ctx.K where
   entry_proved := [⟨"flight_software", [], []⟩]
   extern_assumed := [
     ⟨"below_40m", [], [Tool.drivers]⟩,
@@ -24,7 +24,7 @@ def latch : Cert FunctionPart.K where
   description := "VeriFast 26.10 on latch.c with gen_latch.h: 0 errors found (8 statements verified)"
 
 /-- From the manifest and the result of VeriFast for `filter.c`. -/
-def filter : Cert FunctionPart.K where
+def filter : Cert FunctionPart.ctx.K where
   entry_proved := [⟨"flight_software", [], []⟩]
   extern_assumed := [
     ⟨"below_40m", [], [Tool.drivers]⟩,

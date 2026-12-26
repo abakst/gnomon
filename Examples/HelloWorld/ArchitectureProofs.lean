@@ -24,7 +24,7 @@ local macro "unfold_program" : tactic => `(tactic|
   unfold_ltl [program, Problem.refineNarrow, Problem.narrow, program.solution,
     holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
-    Table.sum, Platform.stmt, Steps.stmt, Tool.stmt, Stmt.formal, Stmt.informal] at *)
+    Table.sum, Platform.stmt, Steps.stmt, Tool.stmt] at *)
 
 /-- Statements of the system level are true in a behavior of this level
 exactly when they are true in its restriction. -/

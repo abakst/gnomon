@@ -28,20 +28,20 @@ abbrev M := Structure Sig (Trace Sig)
 local macro "unfold_architecture" : tactic => `(tactic|
   unfold_ltl [holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
-    Architecture.stmts, newStmts, Table.sum, Engine.stmt, World.stmt, Wrong.stmt,
-    Architecture.stmt, cutoffOnCall, cutoffOnlyOnCall, slowDescent, worldWaits] at *)
+    newStmts, Table.sum, Engine.stmt, World.stmt, Wrong.stmt,
+      cutoffOnCall, cutoffOnlyOnCall, slowDescent, worldWaits] at *)
 
 /-- Unfold the statements of the function part, in its context. -/
 local macro "unfold_function" : tactic => `(tactic|
   unfold_ltl [holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
-    FunctionPart.stmts, Table.sum, FunctionPart.functionStmt, prohibition, passComplete] at *)
+    Table.sum, FunctionPart.functionStmt, prohibition, passComplete] at *)
 
 /-- Unfold the statements of the timing part, in its context. -/
 local macro "unfold_timing" : tactic => `(tactic|
   unfold_ltl [holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
-    TimingPart.stmts, Table.sum, TimingPart.clockStmt, TimingPart.timingStmt, TimingPart.stmt,
+    Table.sum, TimingPart.clockStmt, TimingPart.timingStmt,
     Architecture.ticksRecur, Architecture.room, waitsAtTick, inPeriod, passesRecur] at *)
 
 /-- The behavior of the system level that a behavior of this level gives. -/
@@ -287,72 +287,72 @@ variable (m : M)
 
 /-- Statements of the system level are true in a behavior of this level
 exactly when they are true in its restriction. -/
-theorem lifted_iff (ks : List LanderCalls.K) :
-    Holds m stmts (ks.map refinement.key) ↔
+theorem lifted_iff (ks : List LanderCalls.ctx.K) :
+    Holds m ctx.stmts (ks.map refinement.key) ↔
       Holds (⟨m.interpretation.restrict diagramRefinement.hom, system m.behavior⟩ : LanderCalls.M)
-        LanderCalls.stmts ks :=
+        LanderCalls.ctx.stmts ks :=
   refinement.holds_lift (m.interpretation.restrict_along _) ks m.behavior
 
 theorem engine_iff :
-    Holds m stmts {↑Engine.cutoff_on_call, ↑Engine.cutoff_only_on_call} ↔ EngineW m.behavior := by
+    Holds m ctx.stmts {↑Engine.cutoff_on_call, ↑Engine.cutoff_only_on_call} ↔ EngineW m.behavior := by
   unfold_architecture
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
 /-- Statements of the function part are true in a behavior of this level
 exactly when they are true in what the part sees of it. -/
-theorem function_lifted (ks : List FunctionPart.K) :
-    Holds m stmts (ks.map FunctionPart.refinement.key) ↔
+theorem function_lifted (ks : List FunctionPart.ctx.K) :
+    Holds m ctx.stmts (ks.map FunctionPart.refinement.key) ↔
       Holds (⟨m.interpretation.restrict FunctionPart.diagramRefinement.hom,
           functionView m.behavior⟩ : Structure FunctionPart.Sig (Trace FunctionPart.Sig))
-        FunctionPart.stmts ks :=
+        FunctionPart.ctx.stmts ks :=
   FunctionPart.refinement.holds_lift (m.interpretation.restrict_along _) ks m.behavior
 
 /-- The same for the timing part. -/
-theorem timing_lifted (ks : List TimingPart.K) :
-    Holds m stmts (ks.map TimingPart.refinement.key) ↔
+theorem timing_lifted (ks : List TimingPart.ctx.K) :
+    Holds m ctx.stmts (ks.map TimingPart.refinement.key) ↔
       Holds (⟨m.interpretation.restrict TimingPart.diagramRefinement.hom,
           timingView m.behavior⟩ : Structure TimingPart.Sig (Trace TimingPart.Sig))
-        TimingPart.stmts ks :=
+        TimingPart.ctx.stmts ks :=
   TimingPart.refinement.holds_lift (m.interpretation.restrict_along _) ks m.behavior
 
-theorem clock_iff : Holds m stmts {↑Clock.ticks_recur, ↑Clock.room} ↔ ClockW m.behavior := by
-  have e : ({↑Clock.ticks_recur, ↑Clock.room} : List K) =
-      ({↑Clock.ticks_recur, ↑Clock.room} : List TimingPart.K).map TimingPart.refinement.key := by
+theorem clock_iff : Holds m ctx.stmts {↑Clock.ticks_recur, ↑Clock.room} ↔ ClockW m.behavior := by
+  have e : ({↑Clock.ticks_recur, ↑Clock.room} : List ctx.K) =
+      ({↑Clock.ticks_recur, ↑Clock.room} : List TimingPart.ctx.K).map TimingPart.refinement.key := by
     decide
   rw [e, timing_lifted]
   unfold_timing
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
-theorem inside_iff : Holds m stmts insideControl ↔ EngineW m.behavior ∧ ClockW m.behavior := by
-  have e : insideControl = ({↑Engine.cutoff_on_call, ↑Engine.cutoff_only_on_call} : List K) ∪
+theorem inside_iff : Holds m ctx.stmts insideControl ↔ EngineW m.behavior ∧ ClockW m.behavior := by
+  have e : insideControl = ({↑Engine.cutoff_on_call, ↑Engine.cutoff_only_on_call} : List ctx.K) ∪
       {↑Clock.ticks_recur, ↑Clock.room} := by
     decide
   rw [e, holds_union, engine_iff, clock_iff]
 
-theorem slow_iff : Holds m stmts {↑World.slow_descent} ↔ SlowDescent m.behavior := by
+theorem slow_iff : Holds m ctx.stmts {↑World.slow_descent} ↔ SlowDescent m.behavior := by
   unfold_architecture
   exact Iff.rfl
 
-theorem timingB_iff : Holds m stmts timing.R ↔ TimingB m.behavior := by
+theorem timingB_iff : Holds m ctx.stmts timing.R ↔ TimingB m.behavior := by
   refine (timing_lifted m TimingPart.timing.R).trans ?_
   unfold TimingPart.timing
   unfold_timing
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
-theorem waits_iff : Holds m stmts timing.solution.S ↔ WaitsAtTick m.behavior := by
+theorem waits_iff : Holds m ctx.stmts timing.solution.S ↔ WaitsAtTick m.behavior := by
   refine (timing_lifted m TimingPart.timing.solution.S).trans ?_
   unfold TimingPart.timing.solution
   unfold_timing
   exact Iff.rfl
 
-theorem latch_iff : Holds m stmts Naive.function.R ↔ FunctionB true m.behavior := by
+theorem latch_iff : Holds m ctx.stmts Naive.function.R ↔ FunctionB true m.behavior := by
   refine (function_lifted m FunctionPart.naive.R).trans ?_
   unfold FunctionPart.naive
   unfold_function
   simp only [ghist_latch]
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
-theorem filter_iff : Holds m stmts Reviewed.function.R ↔ FunctionB false m.behavior := by
+theorem filter_iff : Holds m ctx.stmts Reviewed.function.R ↔ FunctionB false m.behavior := by
   refine (function_lifted m FunctionPart.reviewed.R).trans ?_
   unfold FunctionPart.reviewed
   unfold_function
@@ -362,8 +362,8 @@ theorem filter_iff : Holds m stmts Reviewed.function.R ↔ FunctionB false m.beh
 end
 
 /-- A problem is adequate if, in each behavior, `W` and `S` give all of `R`. -/
-theorem adequate_of_holds {P : Problem ctx} {S : Solution K}
-    (h : ∀ m : M, Holds m stmts (P.W ∪ S.S) → Holds m stmts P.R) :
+theorem adequate_of_holds {P : Problem ctx} {S : Solution ctx.K}
+    (h : ∀ m : M, Holds m ctx.stmts (P.W ∪ S.S) → Holds m ctx.stmts P.R) :
     S.Adequate (B := Trace Sig) P :=
   fun i r hr b hm => h ⟨i, b⟩ hm r hr
 
@@ -658,11 +658,11 @@ theorem compose_engine (w : Trace Sig) (c : Nat → Call) : EngineW (compose w c
 
 /-- Statements that read only the world are true of `b'` if they are true of
 `b`, and the two have the same world. -/
-theorem holds_of_agree {X : PhenSet Sig} {ks : List K}
-    (hscope : ∀ k ∈ ks, (Scope.scope (stmts k) : PhenSet Sig) ⊆ X)
+theorem holds_of_agree {X : PhenSet Sig} {ks : List ctx.K}
+    (hscope : ∀ k ∈ ks, (Scope.scope (ctx.stmts k) : PhenSet Sig) ⊆ X)
     {i : Interpretation Sig (Trace Sig)} {b b' : Trace Sig} (ag : Trace.agree X b b')
-    (h : Holds (⟨i, b⟩ : M) stmts ks) : Holds (⟨i, b'⟩ : M) stmts ks :=
-  fun k hk => (Formula.depends i (stmts k).statement b b'
+    (h : Holds (⟨i, b⟩ : M) ctx.stmts ks) : Holds (⟨i, b'⟩ : M) ctx.stmts ks :=
+  fun k hk => (Formula.depends i (ctx.stmts k).statement b b'
     (Trace.agree_mono (hscope k hk) ag)).mp (h k hk)
 
 /-- The machine, in a world with room after each tick, satisfies the
@@ -731,8 +731,8 @@ theorem visible_eq {P : Problem ctx} (hm : P.machine = softwareMachine) {b b' : 
 /-- A function part alone is relatively consistent: a software that makes no
 call satisfies it, and the part has no domain knowledge. -/
 theorem function_relativelyConsistent {P : Problem ctx} (hW : P.W = ∅)
-    (hm : P.machine = softwareMachine) (keep : Bool) {Sol : Solution K}
-    (hS : ∀ m : M, FunctionB keep m.behavior → Holds m stmts Sol.S)
+    (hm : P.machine = softwareMachine) (keep : Bool) {Sol : Solution ctx.K}
+    (hS : ∀ m : M, FunctionB keep m.behavior → Holds m ctx.stmts Sol.S)
     (i : Interpretation Sig (Trace Sig)) : Sol.RelativelyConsistentAt P i := by
   intro b _
   refine ⟨⟨compose b (fun _ => .none), agree_visible hm (fun n => ⟨rfl, rfl, rfl⟩),
@@ -766,12 +766,12 @@ proof uses `Clock.room`. With the two parts, the software cannot make the
 domain knowledge false: the world does not read the calls, and the engines
 follow them. -/
 theorem software_relativelyConsistent {P : Problem ctx} (hm : P.machine = softwareMachine)
-    {world : List K}
+    {world : List ctx.K}
     (hW : Keys.Same P.W (world ∪ {↑Engine.cutoff_on_call, ↑Engine.cutoff_only_on_call}))
-    (hscope : ∀ k ∈ world, (Scope.scope (stmts k) : PhenSet Sig) ⊆ worldPhen)
-    (hclock : ({↑Clock.ticks_recur, ↑Clock.room} : List K) ⊆ world)
-    (keep : Bool) {Sol : Solution K}
-    (hS : ∀ m : M, FunctionB keep m.behavior → WaitsAtTick m.behavior → Holds m stmts Sol.S)
+    (hscope : ∀ k ∈ world, (Scope.scope (ctx.stmts k) : PhenSet Sig) ⊆ worldPhen)
+    (hclock : ({↑Clock.ticks_recur, ↑Clock.room} : List ctx.K) ⊆ world)
+    (keep : Bool) {Sol : Solution ctx.K}
+    (hS : ∀ m : M, FunctionB keep m.behavior → WaitsAtTick m.behavior → Holds m ctx.stmts Sol.S)
     (i : Interpretation Sig (Trace Sig)) : Sol.RelativelyConsistentAt P i := by
   intro b hb
   rw [holds_same _ _ hW, holds_union] at hb
@@ -870,8 +870,8 @@ theorem quiet_visible (P : Problem LanderCalls.ctx) (hm : P.machine = Lander.con
 environment, for the naive development: the descent control can make the
 statements about the engines and the clock true. -/
 theorem naive_canSatisfy (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
-    (hW : Holds (⟨i, b⟩ : M) stmts (Naive.endToEnd.lift refinement).W) :
-    (⟨"naive_software", Naive.software.W⟩ : Solution K).SpecFeasibleAt
+    (hW : Holds (⟨i, b⟩ : M) ctx.stmts (Naive.endToEnd.lift refinement).W) :
+    (⟨"naive_software", Naive.software.W⟩ : Solution ctx.K).SpecFeasibleAt
       (Naive.endToEnd.lift refinement) i b := by
   refine ⟨compose (setTick b (period 0)) (fun _ => .none), quiet_visible _ rfl b _, ?_⟩
   refine (holds_union _ _ _ _).mpr ⟨?_, ?_⟩
@@ -896,8 +896,8 @@ statements about the engines and the clock, and `World.slow_descent`, exclude
 no behavior of the lander, the legs and the radar. The witness keeps these,
 and it has a tick at the moment at which the radar senses 40 m. -/
 theorem reviewed_conservative (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
-    (hW : Holds (⟨i, b⟩ : M) stmts (Reviewed.endToEnd.lift refinement).W) :
-    (⟨"reviewed_software", Reviewed.software.W⟩ : Solution K).ConservativeAt
+    (hW : Holds (⟨i, b⟩ : M) ctx.stmts (Reviewed.endToEnd.lift refinement).W) :
+    (⟨"reviewed_software", Reviewed.software.W⟩ : Solution ctx.K).ConservativeAt
       (Reviewed.endToEnd.lift refinement) i b := by
   have w := (reviewedW_iff _).mp ((lifted_iff ⟨i, b⟩ _).mp hW)
   have hW' := holds_of_agree (X := landerPhen) (by decide)
@@ -913,7 +913,7 @@ theorem reviewed_conservative (i : Interpretation Sig (Trace Sig)) (b : Trace Si
 /-! ## The claims of the two developments -/
 
 /-- A part whose specification has its designed behavior is adequate. -/
-theorem self_adequate {P : Problem ctx} {S : Solution K} (h : P.R ⊆ S.S) :
+theorem self_adequate {P : Problem ctx} {S : Solution ctx.K} (h : P.R ⊆ S.S) :
     S.Adequate (B := Trace Sig) P :=
   fun _ r hr _ hm => ((holds_union _ _ _ _).mp hm).2 r (h hr)
 
@@ -931,7 +931,7 @@ theorem naive_join_adequate :
     (Problem.designed "naive_software" Naive.parts).Adequate (B := Trace Sig) Naive.software :=
   adequate_of_holds fun m h => by
     obtain ⟨hW, hB⟩ := (holds_union _ _ _ _).mp h
-    have hB' := (holds_biUnion m stmts fun j => (Naive.parts j).R).mp hB
+    have hB' := (holds_biUnion m ctx.stmts fun j => (Naive.parts j).R).mp hB
     obtain ⟨hworld, hin⟩ := (holds_union _ _ _ _).mp hW
     obtain ⟨e, _⟩ := (inside_iff m).mp hin
     have w := (naiveW_iff _).mp ((lifted_iff m _).mp hworld)
@@ -945,7 +945,7 @@ theorem reviewed_join_adequate :
       Reviewed.software :=
   adequate_of_holds fun m h => by
     obtain ⟨hW, hB⟩ := (holds_union _ _ _ _).mp h
-    have hB' := (holds_biUnion m stmts fun j => (Reviewed.parts j).R).mp hB
+    have hB' := (holds_biUnion m ctx.stmts fun j => (Reviewed.parts j).R).mp hB
     obtain ⟨hW', hslow⟩ := (holds_union _ _ _ _).mp hW
     obtain ⟨hworld, hin⟩ := (holds_union _ _ _ _).mp hW'
     obtain ⟨e, _⟩ := (inside_iff m).mp hin
@@ -955,12 +955,12 @@ theorem reviewed_join_adequate :
         ((timingB_iff m).mp (hB' 1))))
 
 /-- The specifications of the two parts, as one list. -/
-abbrev joined (name : String) (function : Solution K) : Solution K :=
+abbrev joined (name : String) (function : Solution ctx.K) : Solution ctx.K :=
   Solution.union name ![function, timing.solution]
 
-theorem joined_holds (name : String) (function : Solution K) (m : M) :
-    Holds m stmts (joined name function).S ↔
-      Holds m stmts function.S ∧ Holds m stmts timing.solution.S := by
+theorem joined_holds (name : String) (function : Solution ctx.K) (m : M) :
+    Holds m ctx.stmts (joined name function).S ↔
+      Holds m ctx.stmts function.S ∧ Holds m ctx.stmts timing.solution.S := by
   unfold joined Solution.union
   rw [holds_biUnion]
   exact ⟨fun h => ⟨h 0, h 1⟩, fun h => Fin.both h.1 h.2⟩
@@ -1064,23 +1064,23 @@ theorem slow_lossWorld : SlowDescent lossWorld := by
 
 /-- The domain knowledge of the software in the naive development, without
 the statements about the engines. -/
-abbrev naiveWorld : List K :=
+abbrev naiveWorld : List ctx.K :=
   Naive.endToEnd.W.map refinement.key ∪ {↑Clock.ticks_recur, ↑Clock.room}
 
 /-- The same for the reviewed development. -/
-abbrev reviewedWorld : List K :=
+abbrev reviewedWorld : List ctx.K :=
   Reviewed.endToEnd.W.map refinement.key ∪ {↑Clock.ticks_recur, ↑Clock.room, ↑World.slow_descent}
 
 theorem calmWorld_holds (i : Interpretation Sig (Trace Sig)) :
-    Holds (⟨i, calmWorld⟩ : M) stmts naiveWorld :=
+    Holds (⟨i, calmWorld⟩ : M) ctx.stmts naiveWorld :=
   (holds_union _ _ _ _).mpr ⟨(lifted_iff _ _).mpr ((naiveW_iff _).mpr naive_calmWorld),
     (clock_iff _).mpr (clock_world _ _ _ _ _)⟩
 
 theorem lossWorld_holds (i : Interpretation Sig (Trace Sig)) :
-    Holds (⟨i, lossWorld⟩ : M) stmts reviewedWorld := by
+    Holds (⟨i, lossWorld⟩ : M) ctx.stmts reviewedWorld := by
   refine (holds_union _ _ _ _).mpr
     ⟨(lifted_iff _ _).mpr ((reviewedW_iff _).mpr reviewed_lossWorld), ?_⟩
-  have h : Holds (⟨i, lossWorld⟩ : M) stmts
+  have h : Holds (⟨i, lossWorld⟩ : M) ctx.stmts
       ({↑Clock.ticks_recur, ↑Clock.room} ∪ {↑World.slow_descent}) :=
     (holds_union _ _ _ _).mpr ⟨(clock_iff _).mpr (clock_world _ _ _ _ _),
       (slow_iff _).mpr slow_lossWorld⟩
@@ -1088,11 +1088,11 @@ theorem lossWorld_holds (i : Interpretation Sig (Trace Sig)) :
 
 /-- A world with the calls `c` satisfies the statements about the world, and
 the statements about the engines. -/
-theorem compose_holds {world : List K}
-    (hscope : ∀ k ∈ world, (Scope.scope (stmts k) : PhenSet Sig) ⊆ worldPhen)
-    {i : Interpretation Sig (Trace Sig)} {w : Trace Sig} (hw : Holds (⟨i, w⟩ : M) stmts world)
+theorem compose_holds {world : List ctx.K}
+    (hscope : ∀ k ∈ world, (Scope.scope (ctx.stmts k) : PhenSet Sig) ⊆ worldPhen)
+    {i : Interpretation Sig (Trace Sig)} {w : Trace Sig} (hw : Holds (⟨i, w⟩ : M) ctx.stmts world)
     (c : Nat → Call) :
-    Holds (⟨i, compose w c⟩ : M) stmts
+    Holds (⟨i, compose w c⟩ : M) ctx.stmts
       (world ∪ {↑Engine.cutoff_on_call, ↑Engine.cutoff_only_on_call}) :=
   (holds_union _ _ _ _).mpr ⟨holds_of_agree hscope (compose_agree w c) hw,
     (engine_iff _).mpr (compose_engine w c)⟩
@@ -1118,10 +1118,10 @@ false report at moment 1 and keeps it. In the next period the radar has
 sensed 40 m, and the software calls `engine_cutoff` at moment 7. The lander
 is not on the surface. The timing part does not help. -/
 theorem latch_reviewed_not_adequate (i : Interpretation Sig (Trace Sig)) :
-    Holds (⟨i, loss⟩ : M) stmts
+    Holds (⟨i, loss⟩ : M) ctx.stmts
         (Reviewed.software.W ∪ Naive.function.solution.S ∪ timing.solution.S) ∧
-      ¬ Holds (⟨i, loss⟩ : M) stmts Reviewed.software.R ∧
-      ¬ Holds (⟨i, loss⟩ : M) stmts (Reviewed.endToEnd.R.map refinement.key) := by
+      ¬ Holds (⟨i, loss⟩ : M) ctx.stmts Reviewed.software.R ∧
+      ¬ Holds (⟨i, loss⟩ : M) ctx.stmts (Reviewed.endToEnd.R.map refinement.key) := by
   obtain ⟨hf, hw⟩ := machine_spec true lossWorld (clock_world _ _ _ _ _)
   have cut : loss 7 cutoff = true := by decide
   refine ⟨(holds_union _ _ _ _).mpr ⟨(holds_union _ _ _ _).mpr ⟨?_, (latch_iff _).mpr hf⟩,
@@ -1167,9 +1167,9 @@ the filtering design. Its pass is not inside one period: a tick is between
 the two reads. The software calls `engine_cutoff` at moment 6, and the lander
 is not on the surface. -/
 theorem filter_needs_timing (i : Interpretation Sig (Trace Sig)) :
-    Holds (⟨i, late⟩ : M) stmts (Reviewed.software.W ∪ Reviewed.function.solution.S) ∧
+    Holds (⟨i, late⟩ : M) ctx.stmts (Reviewed.software.W ∪ Reviewed.function.solution.S) ∧
       ¬ TimingB late ∧
-      ¬ Holds (⟨i, late⟩ : M) stmts Reviewed.software.R := by
+      ¬ Holds (⟨i, late⟩ : M) ctx.stmts Reviewed.software.R := by
   have cut : late 6 cutoff = true := by decide
   refine ⟨(holds_union _ _ _ _).mpr ⟨?_, (filter_iff _).mpr late_function⟩, fun b => ?_, fun h => ?_⟩
   · exact (compose_holds (world := reviewedWorld) (by decide) (lossWorld_holds i) _).mono
@@ -1185,7 +1185,7 @@ theorem filter_needs_timing (i : Interpretation Sig (Trace Sig)) :
 /-! ## A statement about the world is not a specification -/
 
 /-- The wrong timing part: "the world waits for the software". -/
-abbrev worldWaitsSolution : Solution K := ⟨"world_waits", {↑Wrong.world_waits}⟩
+abbrev worldWaitsSolution : Solution ctx.K := ⟨"world_waits", {↑Wrong.world_waits}⟩
 
 /-- It reads only what the software sees, so the scope check accepts it. -/
 theorem world_waits_in_scope : worldWaitsSolution.ScopeOK timing := by
@@ -1212,7 +1212,7 @@ theorem world_waits_not_consistent (i : Interpretation Sig (Trace Sig)) :
 /-- A function part is not vacuous: a software that calls `engine_cutoff` at
 the first moment does not satisfy it. -/
 theorem function_nonVacuous {P : Problem ctx} (hW : P.W = ∅) (keep : Bool)
-    (hR : ∀ m : M, Holds m stmts P.R → FunctionB keep m.behavior) :
+    (hR : ∀ m : M, Holds m ctx.stmts P.R → FunctionB keep m.behavior) :
     P.NonVacuous (B := Trace Sig) :=
   ⟨⟨noInformal, compose calmWorld (fun _ => .engine_cutoff)⟩,
     by rw [hW]; exact (holds_empty _ _).mpr trivial,
@@ -1293,8 +1293,8 @@ phenomenon that is `tick` at this level. So no statement of the function
 part, and no platform statement of its program, reads `tick`. -/
 theorem function_has_no_tick :
     (∀ p : FunctionPart.Phen, FunctionPart.diagramRefinement.hom.map p ≠ tick) ∧
-      ∀ k : FunctionPart.K,
-        tick ∉ (Scope.scope (stmts (FunctionPart.refinement.key k)) : PhenSet Sig) := by
+      ∀ k : FunctionPart.ctx.K,
+        tick ∉ (Scope.scope (ctx.stmts (FunctionPart.refinement.key k)) : PhenSet Sig) := by
   decide
 
 /-- **The timing part cannot read a sensor value.** Its context has no
@@ -1303,15 +1303,15 @@ timing part reads them. -/
 theorem timing_reads_no_sensor :
     (∀ p : TimingPart.Phen, TimingPart.diagramRefinement.hom.map p ≠ sensor ∧
         TimingPart.diagramRefinement.hom.map p ≠ low) ∧
-      ∀ k : TimingPart.K,
-        sensor ∉ (Scope.scope (stmts (TimingPart.refinement.key k)) : PhenSet Sig) ∧
-          low ∉ (Scope.scope (stmts (TimingPart.refinement.key k)) : PhenSet Sig) := by
+      ∀ k : TimingPart.ctx.K,
+        sensor ∉ (Scope.scope (ctx.stmts (TimingPart.refinement.key k)) : PhenSet Sig) ∧
+          low ∉ (Scope.scope (ctx.stmts (TimingPart.refinement.key k)) : PhenSet Sig) := by
   decide
 
 /-- The wrong timing statement reads `sensor`. So it has no form in the
 context of the timing part. -/
 theorem world_waits_reads_sensor :
-    sensor ∈ (Scope.scope (stmts ↑Wrong.world_waits) : PhenSet Sig) := by
+    sensor ∈ (Scope.scope (ctx.stmts ↑Wrong.world_waits) : PhenSet Sig) := by
   decide
 
 /-- A phenomenon that a part keeps has the same class in the part as at this

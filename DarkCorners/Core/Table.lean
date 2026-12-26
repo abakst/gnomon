@@ -139,6 +139,15 @@ same there. -/
 instance KeyEq.sum {K₁ K₂ : Type} [KeyEq K₁] [KeyEq K₂] : KeyEq (K₁ ⊕ K₂) :=
   ⟨@instDecidableEqSum _ _ KeyEq.dec KeyEq.dec⟩
 
+/-- Lean decides the equality of the keys of a sum through `KeyEq`. Lean
+tries this instance before the standard instance of a sum, because it is
+later: the search through the standard instance does not end for a sum of
+many types. An instance for one type of keys is later again, and comes
+first. -/
+instance KeyEq.decSum {K₁ K₂ : Type} [KeyEq K₁] [KeyEq K₂] :
+    DecidableEq (K₁ ⊕ K₂) :=
+  (KeyEq.sum (K₁ := K₁) (K₂ := K₂)).dec
+
 /-- The instance for a sum is the standard one. -/
 example {K₁ K₂ : Type} [DecidableEq K₁] [DecidableEq K₂] :
     (KeyEq.dec : DecidableEq (K₁ ⊕ K₂)) = instDecidableEqSum := rfl

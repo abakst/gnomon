@@ -1,4 +1,5 @@
 import DarkCorners.Trace.Basic
+import DarkCorners.Problems.Context
 
 /-!
 # Statements with a ghost
@@ -162,6 +163,10 @@ def Temporal.ofLtl (φ : Ltl Sig) : Temporal Sig where
   scope := φ.scope
   depends := φ.depends
   term := fun name => φ.term name
+
+/-- A statement that is a formula with no ghost: its text, then the formula. -/
+def Stmt.ofLtl (text : String) (φ : Ltl Sig) : Stmt Sig (Temporal Sig) :=
+  .formal text (.ofLtl φ)
 
 theorem Temporal.ghosted_holds (st : GStep Sig G) (body : Ltl Sig G) (t : Trace Sig) :
     (Temporal.ghosted st body).holds t ↔ body.sat (ghist st t) t :=

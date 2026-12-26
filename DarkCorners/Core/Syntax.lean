@@ -20,6 +20,14 @@ structure Signature where
 
 attribute [instance] Signature.phen_fin Signature.phen_deceq Signature.denotation_nonempty
 
+/-- The signature of a domain that controls no phenomenon. -/
+abbrev Signature.empty : Signature where
+  Phenomenon := Empty
+  phenomenonName := nofun
+  denotation := Empty.elim
+  designation := nofun
+  denotation_nonempty := nofun
+
 abbrev PhenSet (Sig : Signature) := Finset Sig.Phenomenon
 
 /-- A map from the phenomena of `S` to the phenomena of `S'`. A phenomenon and

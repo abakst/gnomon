@@ -22,8 +22,7 @@ abbrev M := Structure Sig (Trace Sig)
 local macro "unfold_architecture" : tactic => `(tactic|
   unfold_ltl [holds_insert, holds_singleton,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
-    stmts, Table.sum, Engine.stmt, Contract.stmt, Architecture.stmt,
-    latchAfterReading, latchOnlyLow, latchWaitsForReading, filterCommand, Architecture.valve])
+    Table.sum, Engine.stmt, Contract.stmt])
 
 /-- The behavior of the system level that a behavior of this level gives. -/
 abbrev system (t : Trace Sig) : Trace Lander.Sig :=
@@ -47,25 +46,25 @@ variable (m : M)
 
 /-- Statements of the system level are true in a behavior of this level
 exactly when they are true in its restriction. -/
-theorem lifted_iff (ks : List Lander.K) :
-    Holds m stmts (ks.map refinement.key) ↔
+theorem lifted_iff (ks : List Lander.ctx.K) :
+    Holds m ctx.stmts (ks.map refinement.key) ↔
       Holds (⟨m.interpretation.restrict diagramRefinement.hom, system m.behavior⟩ : Lander.M)
-        Lander.stmts ks :=
+        Lander.ctx.stmts ks :=
   refinement.holds_lift (m.interpretation.restrict_along _) ks m.behavior
 
-theorem valve_iff : Holds m stmts {↑Engine.valve} ↔ Valve m.behavior := by
+theorem valve_iff : Holds m ctx.stmts {↑Engine.valve} ↔ Valve m.behavior := by
   unfold_architecture
   exact Iff.rfl
 
 theorem latchContract_iff :
-    Holds m stmts {↑Contract.latch_after_reading, ↑Contract.latch_only_low,
+    Holds m ctx.stmts {↑Contract.latch_after_reading, ↑Contract.latch_only_low,
         ↑Contract.latch_waits_for_reading} ↔
       LatchContract m.behavior := by
   unfold_architecture
   exact ⟨fun ⟨a, o, w⟩ => ⟨a, o, w⟩, fun ⟨a, o, w⟩ => ⟨a, o, w⟩⟩
 
 theorem filterContract_iff :
-    Holds m stmts {↑Contract.filter_cmd} ↔ FilterContract m.behavior := by
+    Holds m ctx.stmts {↑Contract.filter_cmd} ↔ FilterContract m.behavior := by
   unfold_architecture
   exact Iff.rfl
 
@@ -192,20 +191,20 @@ theorem _root_.Lander.Latching.eq {sensor low out : Nat → Bool} (c : Latching 
 /-! ## Relative consistency -/
 
 /-- `t` with the values of the phenomenon `p` replaced by `f`. -/
-def setPhen (t : Trace Sig) (p : Phen) (f : Nat → Bool) : Trace Sig :=
-  fun n q => if q = p then f n else t n q
+def setPhen (t : Trace Sig) (p : Phen) (f : Nat → Sig.denotation p) : Trace Sig :=
+  fun n => Function.update (t n) p (f n)
 
-@[simp] theorem setPhen_same (t : Trace Sig) (p : Phen) (f : Nat → Bool) (n : Nat) :
+@[simp] theorem setPhen_same (t : Trace Sig) (p : Phen) (f : Nat → Sig.denotation p) (n : Nat) :
     setPhen t p f n p = f n := by
   simp [setPhen]
 
-@[simp] theorem setPhen_other (t : Trace Sig) (p q : Phen) (f : Nat → Bool) (n : Nat)
+@[simp] theorem setPhen_other (t : Trace Sig) (p q : Phen) (f : Nat → Sig.denotation p) (n : Nat)
     (h : q ≠ p) : setPhen t p f n q = t n q := by
   simp [setPhen, h]
 
 /-- A new value for a phenomenon that the environment does not control keeps
 what the machine sees of the environment. -/
-theorem agree_setPhen (P : Problem ctx) (t : Trace Sig) (o : Phen) (f : Nat → Bool)
+theorem agree_setPhen (P : Problem ctx) (t : Trace Sig) (o : Phen) (f : Nat → Sig.denotation o)
     (ho : P.phenomenonClass o ≠ .ev) :
     Behavior.agree P.envVisible t (setPhen t o f) := by
   intro n p hp
@@ -217,7 +216,7 @@ theorem valve_setPhen (t : Trace Sig) : Valve (setPhen t cutoff fun n => t n cmd
   simp [setPhen_other _ _ _ _ _ (show cmd ≠ cutoff by decide)]
 
 /-- The valve can follow each command of the software. -/
-theorem software_envFeasible (P : Problem ctx) {S : Solution K} (hW : P.W = {↑Engine.valve})
+theorem software_envFeasible (P : Problem ctx) {S : Solution ctx.K} (hW : P.W = {↑Engine.valve})
     (hc : P.phenomenonClass cutoff = .eh) (i : Interpretation Sig (Trace Sig))
     (b : Trace Sig) : S.EnvFeasibleAt P i b := by
   intro b' _ _
@@ -233,7 +232,7 @@ the engines follow each command. This is the obligation of `refineNarrow`
 about the part of the machine that moves to the environment. -/
 theorem valve_specFeasible (P : Problem ctx) (name : String)
     (hc : P.phenomenonClass cutoff ≠ .ev) (i : Interpretation Sig (Trace Sig)) (b : Trace Sig) :
-    (⟨name, {↑Engine.valve}⟩ : Solution K).SpecFeasibleAt P i b :=
+    (⟨name, {↑Engine.valve}⟩ : Solution ctx.K).SpecFeasibleAt P i b :=
   ⟨setPhen b cutoff (fun n => b n cmd), agree_setPhen P b cutoff _ hc,
     (valve_iff _).mpr (valve_setPhen b)⟩
 
@@ -255,8 +254,8 @@ theorem filterContract_setPhen (t : Trace Sig) :
 /-! ## The software in the two developments -/
 
 /-- A problem is adequate if, in each behavior, `W` and `S` give all of `R`. -/
-theorem adequate_of_holds {P : Problem ctx} {S : Solution K}
-    (h : ∀ m : M, Holds m stmts (P.W ∪ S.S) → Holds m stmts P.R) :
+theorem adequate_of_holds {P : Problem ctx} {S : Solution ctx.K}
+    (h : ∀ m : M, Holds m ctx.stmts (P.W ∪ S.S) → Holds m ctx.stmts P.R) :
     S.Adequate (B := Trace Sig) P :=
   fun i r hr b hm => h ⟨i, b⟩ hm r hr
 
@@ -341,7 +340,7 @@ theorem platform_models (m : Lander.M)
     (silent : ∀ inf : _root_.Informal Lander.Sig,
       inf.name ∈ ["harness", "drivers", "latch_init", "c_semantics"] →
         ∀ b, (m.interpretation inf).val b) :
-    Holds (models m ctx) stmts
+    Holds (models m ctx) ctx.stmts
       {↑Tool.harness, ↑Tool.drivers, ↑Tool.latch_init, ↑Tool.c_semantics} := by
   have below : ∀ inf : _root_.Informal Sig,
       inf.name ∈ ["harness", "drivers", "latch_init", "c_semantics"] →

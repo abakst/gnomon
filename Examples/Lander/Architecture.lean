@@ -12,9 +12,10 @@ descent engines.
 - `refinement`: which domain and which phenomenon of the system level became
   which. `control` became `software` and `engine`, and `cutoff` is now a
   phenomenon of the engine.
-- `stmts`: the statements of the system level, about the phenomena of the
-  finer diagram, and the new statements: the valve of the engines, the
-  platform of the program, and the contracts of the function `step`.
+- `ctx`: the finer diagram with its table: the statements of the system
+  level, about the phenomena of the finer diagram, and the new statements: the
+  valve of the engines, the platform of the program, and the contracts of the
+  function `step`.
 - `Naive.software` and `Reviewed.software`: the problem of the flight
   software in each development.
 
@@ -57,7 +58,6 @@ inductive Dom where
   | software
   deriving DecidableEq, Repr, Fintype
 
-
 inductive EnginePhen where
   | cutoff
   deriving DecidableEq, Repr, Fintype
@@ -67,50 +67,22 @@ inductive SoftwarePhen where
   | indicated
   deriving DecidableEq, Repr, Fintype
 
-/-- The phenomena that a domain controls. -/
-abbrev PhenOf : Dom → Type
-  | .body => BodyPhen
-  | .legs => LegsPhen
-  | .radar => RadarPhen
-  | .engine => EnginePhen
-  | .software => SoftwarePhen
+/-- The phenomena that the engines control. -/
+abbrev engineSig : Signature where
+  Phenomenon := EnginePhen
+  phenomenonName := KeyName.name
+  denotation := fun _ => Bool
+  designation
+    | .cutoff => ⟨"the descent engines are shut down"⟩
 
-instance : (d : Dom) → Fintype (PhenOf d)
-  | .body => inferInstanceAs (Fintype BodyPhen)
-  | .legs => inferInstanceAs (Fintype LegsPhen)
-  | .radar => inferInstanceAs (Fintype RadarPhen)
-  | .engine => inferInstanceAs (Fintype EnginePhen)
-  | .software => inferInstanceAs (Fintype SoftwarePhen)
-
-instance : (d : Dom) → DecidableEq (PhenOf d)
-  | .body => inferInstanceAs (DecidableEq BodyPhen)
-  | .legs => inferInstanceAs (DecidableEq LegsPhen)
-  | .radar => inferInstanceAs (DecidableEq RadarPhen)
-  | .engine => inferInstanceAs (DecidableEq EnginePhen)
-  | .software => inferInstanceAs (DecidableEq SoftwarePhen)
-
-def phenName : (d : Dom) → PhenOf d → String
-  | .body, p => Lander.phenName .body p
-  | .legs, p => Lander.phenName .legs p
-  | .radar, p => Lander.phenName .radar p
-  | .engine, .cutoff => "cutoff"
-  | .software, .cmd => "cmd"
-  | .software, .indicated => "indicated"
-
-def phenDesignation : (d : Dom) → PhenOf d → Designation
-  | .body, p => Lander.phenDesignation .body p
-  | .legs, p => Lander.phenDesignation .legs p
-  | .radar, p => Lander.phenDesignation .radar p
-  | .engine, .cutoff => ⟨"the descent engines are shut down"⟩
-  | .software, .cmd => ⟨"the flight software commands the shutdown of the descent engines in this cycle"⟩
-  | .software, .indicated => ⟨"the global variable indicated of latch.c is true at the end of this cycle"⟩
-
-/-- The signature of each domain. Each phenomenon is a Boolean. -/
-abbrev domain : Table Dom Signature := fun d =>
-  { Phenomenon := PhenOf d
-    phenomenonName := phenName d
-    denotation := fun _ => Bool
-    designation := phenDesignation d }
+/-- The phenomena that the flight software controls. -/
+abbrev softwareSig : Signature where
+  Phenomenon := SoftwarePhen
+  phenomenonName := KeyName.name
+  denotation := fun _ => Bool
+  designation
+    | .cmd => ⟨"the flight software commands the shutdown of the descent engines in this cycle"⟩
+    | .indicated => ⟨"the global variable indicated of latch.c is true at the end of this cycle"⟩
 
 /-- The context diagram. Each interface gives the domains that it connects
 and the phenomena that they share.
@@ -120,7 +92,12 @@ and the phenomena that they share.
 -/
 abbrev diagram : ContextDiagram where
   Dom := Dom
-  domain := domain
+  domain
+    | .body => bodySig
+    | .legs => legsSig
+    | .radar => radarSig
+    | .engine => engineSig
+    | .software => softwareSig
   interfaces := [
     { domains := {.legs, .software}, phenomena := {⟨.legs, .sensor⟩} },
     { domains := {.radar, .software}, phenomena := {⟨.radar, .low⟩} },
@@ -159,32 +136,23 @@ abbrev diagramRefinement : ContextDiagram.Refinement Lander.diagram diagram wher
         | ⟨.legs, p⟩ => ⟨.legs, p⟩
         | ⟨.radar, p⟩ => ⟨.radar, p⟩
         | ⟨.control, .cutoff⟩ => cutoff
-      denotation := fun _ => rfl }
+      denotation := by rintro ⟨_ | _, _ | _⟩ <;> rfl }
   phenomenon_inj := by decide
   owner := by decide
   shared := by decide
 
-/-- A statement that is a formula. -/
-def stmt (φ : Ltl Sig) (text : String) : Stmt Sig (Ltl Sig) :=
-  ⟨text, .atom (.formal φ)⟩
-
 /-! ## The engine valve -/
-
-/-- The engines are shut down in the cycle in which the software commands it,
-and only then. -/
-def valve : Ltl Sig :=
-  .always (.action (atom% fun s => s cutoff = true ↔ s cmd = true))
 
 /-- The engine valve. A person who knows the propulsion system reviews it. -/
 inductive Engine where
   | valve
   deriving DecidableEq, Repr
 
-
 def Engine.stmt : Table Engine (Stmt Sig (Ltl Sig))
-  | .valve => Architecture.stmt Architecture.valve
+  | .valve => .formal
       (cited "The engines are shut down in a cycle exactly when the software commands the shutdown in that cycle."
         "JPL D-18709, p. 114: 'The descent engines are shut down by a command initiated by the flight software'. The report does not give the delay of the valves: 'in that cycle' is an assumption of the example.")
+      (□ atom% fun s => s cutoff = true ↔ s cmd = true)
 
 /-! ## The platform -/
 
@@ -202,24 +170,23 @@ inductive Tool where
   | c_semantics
   deriving DecidableEq, Repr
 
-
 def Tool.stmt : Table Tool (Stmt Sig (Ltl Sig))
-  | .harness =>
-    ⟨(cited "The platform calls step one time in each control cycle, and nothing else. In the call for instant n, the ghost predicate cycle(n, c) holds the value c of cmd at instant n, and sensor_at(n) and low_at(n) are the values of sensor and low at instant n."
-      "Not from the report: it describes harness.h of this example. The report gives the rate: p. 118, 'The touchdown sensors shall be sampled at 100-Hz rate.'"),
-     .atom (.informal ⟨"harness", ⟨"harness.h"⟩, {cmd, sensor, low}⟩)⟩
-  | .drivers =>
-    ⟨(cited "In a control cycle, read_sensor() returns the value of sensor, and below_40m() returns the value of low."
-      "Not from the report: it describes the two driver functions of harness.h. The report says that the software reads the sensors from the input/output card (p. 116)."),
-     .atom (.informal ⟨"drivers", ⟨"read_sensor and below_40m in harness.h"⟩, {sensor, low}⟩)⟩
-  | .latch_init =>
-    ⟨(cited "At the first call of step, the global variable indicated of latch.c is false, and only step writes it."
-      "Not from the report: it describes latch.c of this example. It agrees with the report, p. 116: at the start of the sequence 'Indicator State is set to False'."),
-     .atom (.informal ⟨"latch_init", ⟨"the global indicated in latch.c"⟩, {indicated}⟩)⟩
-  | .c_semantics =>
-    ⟨(cited "The platform runs C as VeriFast models it."
-      "Not from the report: it is the trust in VeriFast."),
-     .atom (.informal ⟨"c_semantics", ⟨"VeriFast 26.10, symbolic execution of C"⟩, {cmd}⟩)⟩
+  | .harness => .informal
+      (cited "The platform calls step one time in each control cycle, and nothing else. In the call for instant n, the ghost predicate cycle(n, c) holds the value c of cmd at instant n, and sensor_at(n) and low_at(n) are the values of sensor and low at instant n."
+        "Not from the report: it describes harness.h of this example. The report gives the rate: p. 118, 'The touchdown sensors shall be sampled at 100-Hz rate.'")
+      "harness" "harness.h" {cmd, sensor, low}
+  | .drivers => .informal
+      (cited "In a control cycle, read_sensor() returns the value of sensor, and below_40m() returns the value of low."
+        "Not from the report: it describes the two driver functions of harness.h. The report says that the software reads the sensors from the input/output card (p. 116).")
+      "drivers" "read_sensor and below_40m in harness.h" {sensor, low}
+  | .latch_init => .informal
+      (cited "At the first call of step, the global variable indicated of latch.c is false, and only step writes it."
+        "Not from the report: it describes latch.c of this example. It agrees with the report, p. 116: at the start of the sequence 'Indicator State is set to False'.")
+      "latch_init" "the global indicated in latch.c" {indicated}
+  | .c_semantics => .informal
+      (cited "The platform runs C as VeriFast models it."
+        "Not from the report: it is the trust in VeriFast.")
+      "c_semantics" "VeriFast 26.10, symbolic execution of C" {cmd}
 
 /-! # The software, its specification
 
@@ -238,29 +205,12 @@ and the line of `spec.gh` say the same.
 The statements have the form of the latching design, with the command in the
 place of the shutdown of the engines. -/
 
-/-- `latch_cmd(n)` if `low_at(n)` and `sensor_at(k)` for some `k ≤ n`. -/
-def latchAfterReading : Ltl Sig :=
-  .always (.implies (.action (atom% fun s => s sensor = true))
-    (.always (.action (atom% fun s => s low = true → s cmd = true))))
-
-/-- `latch_cmd(n)` only if `low_at(n)`. -/
-def latchOnlyLow : Ltl Sig :=
-  .always (.action (atom% fun s => s cmd = true → s low = true))
-
-/-- `latch_cmd(n)` only if `seen_upto(n)`. -/
-def latchWaitsForReading : Ltl Sig :=
-  .weakUntil (.action (atom% fun s => s cmd = false)) (.action (atom% fun s => s sensor = true))
-
 /-- What `latch.c` does with its latch: `seen_upto(succ(m)) =
 sensor_at(succ(m)) || seen_upto(m)`. It is not a statement of the contract:
 it reads `indicated`, and `indicated` is inside the machine. -/
 def latchState : Ltl Sig :=
-  .always (.action (action% fun s s' =>
-    s' indicated = true ↔ (s' sensor = true ∨ s indicated = true)))
-
-/-- `filter_cmd(n) = low_at(n) && sensor_at(n)`. -/
-def filterCommand : Ltl Sig :=
-  .always (.action (atom% fun s => s cmd = true ↔ (s low = true ∧ s sensor = true)))
+  □ action% fun s s' =>
+    s' indicated = true ↔ (s' sensor = true ∨ s indicated = true)
 
 /-- The contracts of `step`. A person compares each one with `spec.gh` and
 with the annotation of `step` in the C file. -/
@@ -271,36 +221,32 @@ inductive Contract where
   | filter_cmd
   deriving DecidableEq, Repr
 
-
 def Contract.stmt : Table Contract (Stmt Sig (Ltl Sig))
-  | .latch_after_reading => Architecture.stmt latchAfterReading
+  -- `latch_cmd(n)` if `low_at(n)` and `sensor_at(k)` for some `k ≤ n`.
+  | .latch_after_reading => .formal
       "After the touchdown sensor has reported contact, the software commands the shutdown in each cycle in which the radar has sensed 40 m. (latch.c: cycle(n, latch_cmd(n)), with seen_upto(n))"
-  | .latch_only_low => Architecture.stmt latchOnlyLow
+      (□ (.implies (atom% fun s => s sensor = true)
+         (□ atom% fun s => s low = true → s cmd = true)))
+  -- `latch_cmd(n)` only if `low_at(n)`.
+  | .latch_only_low => .formal
       "The software commands the shutdown only in a cycle in which the radar has sensed 40 m. (latch.c: cycle(n, latch_cmd(n)), with low_at(n))"
-  | .latch_waits_for_reading => Architecture.stmt latchWaitsForReading
+      (□ atom% fun s => s cmd = true → s low = true)
+  -- `latch_cmd(n)` only if `seen_upto(n)`.
+  | .latch_waits_for_reading => .formal
       "The software does not command the shutdown before the touchdown sensor has reported contact. (latch.c: cycle(n, latch_cmd(n)), with seen_upto(n))"
-  | .filter_cmd => Architecture.stmt filterCommand
+      (.weakUntil (atom% fun s => s cmd = false) (atom% fun s => s sensor = true))
+  -- `filter_cmd(n) = low_at(n) && sensor_at(n)`.
+  | .filter_cmd => .formal
       "In each cycle, the software commands the shutdown exactly when the radar has sensed 40 m and the touchdown sensor reports contact. (filter.c: cycle(n, filter_cmd(n)))"
+      (□ atom% fun s => s cmd = true ↔ (s low = true ∧ s sensor = true))
 
 /-! # The table of the architecture level -/
 
-/-- The keys: those of the system level, and those of the new statements. -/
-abbrev K : Type := Lander.K ⊕ Engine ⊕ Tool ⊕ Contract
-
-/-- Lean can decide if two keys are the same. -/
-instance : DecidableEq K := KeyEq.dec
-
-/-- The statements of the system level after substitution, and the new
-statements. -/
-abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=
-  (Stmt.subst (F := Ltl) diagramRefinement.hom ∘ Lander.stmts) ⊕ₜ Engine.stmt ⊕ₜ Tool.stmt ⊕ₜ Contract.stmt
-
-/-- The context of the architecture level: the context diagram and the
-table. -/
-abbrev ctx : Context Ltl where
-  diagram := diagram
-  K := K
-  stmts := stmts
+/-- The context of the architecture level: the finer diagram, the statements
+of the system level after substitution, and the new statements. The keys are
+those of the system level and those of the new statements. -/
+abbrev ctx : Context Ltl :=
+  Lander.ctx.extend diagramRefinement (Engine.stmt ⊕ₜ Tool.stmt ⊕ₜ Contract.stmt)
 
 /-- This level refines the system level. Each statement of the system level
 is in the table, after substitution. -/
@@ -387,7 +333,7 @@ abbrev software : Problem Architecture.ctx :=
   endToEnd.refineNarrow refinement design {.engine} "naive_software" {↑Engine.valve}
 
 /-- The specification of `software`: the contract of `step`. -/
-def software.solution : Solution Architecture.K where
+def software.solution : Solution Architecture.ctx.K where
   name := "naive_software"
   S := {↑Contract.latch_after_reading, ↑Contract.latch_only_low,
     ↑Contract.latch_waits_for_reading}
@@ -395,7 +341,7 @@ def software.solution : Solution Architecture.K where
 /-- The certificate of VeriFast for `latch.c`, with the contract as the
 reading of `step`. What the tool proved is the postcondition, not a
 consequence of it. -/
-def vf : Cert Architecture.K where
+def vf : Cert Architecture.ctx.K where
   entry_proved := [
     ⟨"step", [Tool.latch_init],
       [Contract.latch_after_reading, Contract.latch_only_low,
@@ -422,13 +368,13 @@ abbrev software : Problem Architecture.ctx :=
   endToEnd.refineNarrow refinement design {.engine} "reviewed_software" {↑Engine.valve}
 
 /-- The specification of `software`: the contract of `step`. -/
-def software.solution : Solution Architecture.K where
+def software.solution : Solution Architecture.ctx.K where
   name := "reviewed_software"
   S := {↑Contract.filter_cmd}
 
 /-- The certificate of VeriFast for `filter.c`, with the contract as the
 reading of `step`. -/
-def vf : Cert Architecture.K where
+def vf : Cert Architecture.ctx.K where
   entry_proved := [
     ⟨"step", [], [Contract.filter_cmd]⟩]
   extern_assumed := [

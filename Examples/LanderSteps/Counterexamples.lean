@@ -132,11 +132,11 @@ specification of the timing part. The software keeps the report of instant 4. In
 radar senses 40 m, and the engines shut down at instant 14. The lander is not
 on the surface. The timing part does not help. -/
 theorem latch_not_adequate (i : Interpretation Sig (Trace Sig)) :
-    Holds (⟨i, loss.trace⟩ : M) stmts
+    Holds (⟨i, loss.trace⟩ : M) ctx.stmts
         (software.W ∪ (FunctionPart.latch.lift FunctionPart.refinement).R ∪
           timing.solution.S) ∧
-      ¬Holds (⟨i, loss.trace⟩ : M) stmts software.R ∧
-      ¬Holds (⟨i, loss.trace⟩ : M) stmts (endToEnd.R.map refinement.key) := by
+      ¬Holds (⟨i, loss.trace⟩ : M) ctx.stmts software.R ∧
+      ¬Holds (⟨i, loss.trace⟩ : M) ctx.stmts (endToEnd.R.map refinement.key) := by
   have g := loss_good
   obtain ⟨tp, ps⟩ := (timingS_iff_parts _).mp loss_timing
   refine ⟨(holds_union _ _ _ _).mpr ⟨(holds_union _ _ _ _).mpr
@@ -247,10 +247,10 @@ two calls of `read_sensor`, so the schedule permits a tick in it: the period
 ends at instant 7, between the reads. The engines shut down at instant 11,
 and the lander is not on the surface. -/
 theorem filter_needs_pass_short (i : Interpretation Sig (Trace Sig)) :
-    Holds (⟨i, late.trace⟩ : M) stmts (software.W ∪ filterOnly ∪ timing.solution.S) ∧
-      ¬Holds (⟨i, late.trace⟩ : M) stmts passOnly ∧
+    Holds (⟨i, late.trace⟩ : M) ctx.stmts (software.W ∪ filterOnly ∪ timing.solution.S) ∧
+      ¬Holds (⟨i, late.trace⟩ : M) ctx.stmts passOnly ∧
       ¬TimingB late.trace ∧
-      ¬Holds (⟨i, late.trace⟩ : M) stmts software.R := by
+      ¬Holds (⟨i, late.trace⟩ : M) ctx.stmts software.R := by
   have g := late_good
   refine ⟨(holds_union _ _ _ _).mpr ⟨(holds_union _ _ _ _).mpr
       ⟨(software_iff _).mpr ⟨g.world, g.drivers, g.engine, g.clock, g.reply⟩,
@@ -272,9 +272,9 @@ software and the function part: no statement of the function part says that
 the software issues a call. It does not satisfy the specification of the
 timing part (`passes_recur`). The engines are never shut down. -/
 theorem filter_needs_timing (i : Interpretation Sig (Trace Sig)) :
-    Holds (⟨i, still⟩ : M) stmts (software.W ∪ function.solution.S) ∧
-      ¬Holds (⟨i, still⟩ : M) stmts timing.solution.S ∧
-      ¬Holds (⟨i, still⟩ : M) stmts software.R := by
+    Holds (⟨i, still⟩ : M) ctx.stmts (software.W ∪ function.solution.S) ∧
+      ¬Holds (⟨i, still⟩ : M) ctx.stmts timing.solution.S ∧
+      ¬Holds (⟨i, still⟩ : M) ctx.stmts software.R := by
   obtain ⟨w, d, e, c, r, f, ps⟩ := still_spec
   refine ⟨(holds_union _ _ _ _).mpr
       ⟨(software_iff _).mpr ⟨w, d, e, c, r⟩, (filter_iff _).mpr ⟨f, ps⟩⟩, fun h => ?_, fun h => ?_⟩

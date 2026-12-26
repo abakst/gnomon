@@ -22,7 +22,7 @@ local macro "unfold_hello" : tactic => `(tactic|
   unfold_ltl [endToEnd, calls,
     holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
-    Table.sum, Terminal.stmt, Calls.stmt, Shown.stmt, Stmt.formal,
+    Table.sum, Terminal.stmt, Calls.stmt, Shown.stmt,
     startsEmpty, idleKeeps, putchar,
     Nat.add_comm 2] at *)
 

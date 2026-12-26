@@ -71,7 +71,7 @@ that the lander is on the surface. That is domain knowledge, and it goes into
 `W`, where a reviewer reads it. -/
 
 theorem requirement_is_not_a_spec :
-    ¬ ∀ p ∈ (Scope.scope (stmts ↑Mission.no_early_cutoff) : PhenSet Sig),
+    ¬ ∀ p ∈ (Scope.scope (ctx.stmts ↑Mission.no_early_cutoff) : PhenSet Sig),
       controlClass p ∈ envReads ∩ machineReads := by
   decide
 
@@ -109,9 +109,9 @@ cannot read what the environment hides: a statement about the surface is
 domain knowledge, not a platform statement. `CompletedDevelopment` has this
 check (`platformScope`). -/
 theorem platform_reads_the_machine_side :
-    (∀ p ∈ (Scope.scope (Architecture.stmts ↑Tool.latch_init) : PhenSet Architecture.Sig),
+    (∀ p ∈ (Scope.scope (Architecture.ctx.stmts ↑Tool.latch_init) : PhenSet Architecture.Sig),
         softwareClass p ∈ machineReads) ∧
-      ¬ ∀ p ∈ (Scope.scope (Architecture.stmts ↑Landing.contact_reads) : PhenSet Architecture.Sig),
+      ¬ ∀ p ∈ (Scope.scope (Architecture.ctx.stmts ↑Landing.contact_reads) : PhenSet Architecture.Sig),
         softwareClass p ∈ machineReads := by
   decide
 
@@ -146,7 +146,7 @@ def evidence : development.Evidence J solutions :=
 
 /-- The platform `M`: what VeriFast assumed about what the program runs
 on. -/
-abbrev platform : List Architecture.K :=
+abbrev platform : List Architecture.ctx.K :=
   {↑Tool.harness, ↑Tool.drivers, ↑Tool.latch_init, ↑Tool.c_semantics}
 
 /-- `M, P ⊢ S`: `latch.c` on the platform implements the contract. Lean
@@ -165,12 +165,12 @@ def implementation : Implementation Architecture.ctx Cert where
 result of VeriFast, the valve, and the platform. -/
 theorem below_calm (i : Interpretation Sig (Trace Sig)) (silent : SilentAboutPlatform i) :
     Models.satisfies (models ⟨i, calm⟩ Architecture.ctx) implementation.result ∧
-      Holds (models ⟨i, calm⟩ Architecture.ctx) Architecture.stmts {↑Engine.valve} ∧
-        Holds (models ⟨i, calm⟩ Architecture.ctx) Architecture.stmts platform := by
+      Holds (models ⟨i, calm⟩ Architecture.ctx) Architecture.ctx.stmts {↑Engine.valve} ∧
+        Holds (models ⟨i, calm⟩ Architecture.ctx) Architecture.ctx.stmts platform := by
   refine ⟨?_, ?_, (platform_models ⟨i, calm⟩ silent).mono (by decide)⟩
   · intro _ _
     have proved : Certificate.proved vf = software.solution.S := by decide
-    change Holds _ Architecture.stmts (Certificate.proved vf)
+    change Holds _ Architecture.ctx.stmts (Certificate.proved vf)
     rw [proved, models_architecture]
     exact (latchContract_iff _).mpr latchContract_calm
   · rw [models_architecture]
@@ -178,7 +178,7 @@ theorem below_calm (i : Interpretation Sig (Trace Sig)) (silent : SilentAboutPla
 
 /-- The calm satisfies the domain knowledge. -/
 theorem known_calm (i : Interpretation Sig (Trace Sig)) :
-    Holds (models ⟨i, calm⟩ ctx) stmts endToEnd.W := by
+    Holds (models ⟨i, calm⟩ ctx) ctx.stmts endToEnd.W := by
   rw [models_system]
   exact (naiveW_iff _).mpr naive_calm
 
@@ -240,10 +240,10 @@ theorem final (M : ∀ Γ : Context Ltl, Γ.Model Trace)
       (M Architecture.ctx).interpretation)
     (finer : Restrict.restrict refinement.hom (M Architecture.ctx).behavior = (M ctx).behavior)
     (tool : Models.satisfies (M Architecture.ctx) (⟨vf⟩ : Trust))
-    (hM : Holds (M Architecture.ctx) Architecture.stmts platform)
-    (valve : Holds (M Architecture.ctx) Architecture.stmts {↑Engine.valve})
-    (hW : Holds (M ctx) stmts endToEnd.W) :
-    Holds (M ctx) stmts endToEnd.R :=
+    (hM : Holds (M Architecture.ctx) Architecture.ctx.stmts platform)
+    (valve : Holds (M Architecture.ctx) Architecture.ctx.stmts {↑Engine.valve})
+    (hW : Holds (M ctx) ctx.stmts endToEnd.W) :
+    Holds (M ctx) ctx.stmts endToEnd.R :=
   completed.sound M (fun _ => ⟨⟨words, finer⟩, trivial⟩)
     (by rw [trusted]; exact ⟨nofun, nofun, trivial⟩)
     ⟨nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, trivial⟩
@@ -296,7 +296,7 @@ def evidence : development.Evidence J solutions :=
 /-- The platform `M`: what VeriFast assumed about what the program runs
 on. `filter.c` has no latch, so the
 platform has no statement about its initial value. -/
-abbrev platform : List Architecture.K :=
+abbrev platform : List Architecture.ctx.K :=
   {↑Tool.harness, ↑Tool.drivers, ↑Tool.c_semantics}
 
 /-- `M, P ⊢ S`: `filter.c` on the platform implements the contract. Lean
@@ -315,12 +315,12 @@ def implementation : Implementation Architecture.ctx Cert where
 result of VeriFast, the valve, and the platform. -/
 theorem below_descent (i : Interpretation Sig (Trace Sig)) (silent : SilentAboutPlatform i) :
     Models.satisfies (models ⟨i, descent⟩ Architecture.ctx) implementation.result ∧
-      Holds (models ⟨i, descent⟩ Architecture.ctx) Architecture.stmts {↑Engine.valve} ∧
-        Holds (models ⟨i, descent⟩ Architecture.ctx) Architecture.stmts platform := by
+      Holds (models ⟨i, descent⟩ Architecture.ctx) Architecture.ctx.stmts {↑Engine.valve} ∧
+        Holds (models ⟨i, descent⟩ Architecture.ctx) Architecture.ctx.stmts platform := by
   refine ⟨?_, ?_, (platform_models ⟨i, descent⟩ silent).mono (by decide)⟩
   · intro _ _
     have proved : Certificate.proved vf = software.solution.S := by decide
-    change Holds _ Architecture.stmts (Certificate.proved vf)
+    change Holds _ Architecture.ctx.stmts (Certificate.proved vf)
     rw [proved, models_architecture]
     exact (filterContract_iff _).mpr filterContract_descent
   · rw [models_architecture]
@@ -328,7 +328,7 @@ theorem below_descent (i : Interpretation Sig (Trace Sig)) (silent : SilentAbout
 
 /-- The descent satisfies the domain knowledge. -/
 theorem known_descent (i : Interpretation Sig (Trace Sig)) :
-    Holds (models ⟨i, descent⟩ ctx) stmts endToEnd.W := by
+    Holds (models ⟨i, descent⟩ ctx) ctx.stmts endToEnd.W := by
   rw [models_system]
   exact (reviewedW_iff _).mpr reviewed_descent
 
@@ -390,10 +390,10 @@ theorem final (M : ∀ Γ : Context Ltl, Γ.Model Trace)
       (M Architecture.ctx).interpretation)
     (finer : Restrict.restrict refinement.hom (M Architecture.ctx).behavior = (M ctx).behavior)
     (tool : Models.satisfies (M Architecture.ctx) (⟨vf⟩ : Trust))
-    (hM : Holds (M Architecture.ctx) Architecture.stmts platform)
-    (valve : Holds (M Architecture.ctx) Architecture.stmts {↑Engine.valve})
-    (hW : Holds (M ctx) stmts endToEnd.W) :
-    Holds (M ctx) stmts endToEnd.R :=
+    (hM : Holds (M Architecture.ctx) Architecture.ctx.stmts platform)
+    (valve : Holds (M Architecture.ctx) Architecture.ctx.stmts {↑Engine.valve})
+    (hW : Holds (M ctx) ctx.stmts endToEnd.W) :
+    Holds (M ctx) ctx.stmts endToEnd.R :=
   completed.sound M (fun _ => ⟨⟨words, finer⟩, trivial⟩)
     (by rw [trusted]; exact ⟨nofun, nofun, trivial⟩)
     ⟨nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, trivial⟩
@@ -451,7 +451,7 @@ and it is a trusted item. The development above is the part below the rule,
 with no change. The sentences and their readings are at the system level. -/
 
 /-- Each sentence with its reading. -/
-abbrev allReadings : List (K × K) :=
+abbrev allReadings : List (ctx.K × ctx.K) :=
   [(↑Informal.contact_reads, ↑Landing.contact_reads),
    (↑Informal.landed_is_low, ↑Landing.landed_is_low),
    (↑Informal.stays_landed, ↑Landing.stays_landed),
@@ -479,8 +479,8 @@ def asRead : Interpretation Sig (Trace Sig) :=
 calculates the meaning of each sentence in `asRead`: it is the meaning of the
 formula. -/
 theorem asRead_reads : ∀ p ∈ allReadings, ∀ b : Trace Sig,
-    Models.satisfies (⟨asRead, b⟩ : M) (stmts p.1) ↔
-      Models.satisfies (⟨asRead, b⟩ : M) (stmts p.2) := by
+    Models.satisfies (⟨asRead, b⟩ : M) (ctx.stmts p.1) ↔
+      Models.satisfies (⟨asRead, b⟩ : M) (ctx.stmts p.2) := by
   intro p hp
   simp only [allReadings, List.mem_cons, List.not_mem_nil, or_false] at hp
   rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
@@ -515,7 +515,7 @@ def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions 
 
 /-- The calm, with each sentence as its formula, satisfies the sentences of
 `W`: each sentence is true, because its formula is true. -/
-theorem told_calm : Holds (models ⟨asRead, calm⟩ ctx) stmts informal.W := by
+theorem told_calm : Holds (models ⟨asRead, calm⟩ ctx) ctx.stmts informal.W := by
   have informalW : Keys.Same informal.W (readings.map Prod.fst) := by decide
   have read : Keys.Same endToEnd.W (readings.map Prod.snd) := by decide
   have known : ∀ p ∈ readings, p ∈ allReadings := by decide
@@ -571,10 +571,10 @@ theorem informal_final (M : ∀ Γ : Context Ltl, Γ.Model Trace)
     (finer : Restrict.restrict refinement.hom (M Architecture.ctx).behavior = (M ctx).behavior)
     (reads : ∀ t ∈ informalCompleted.trusted.head, Models.satisfies (M ctx).interpretation t)
     (tool : Models.satisfies (M Architecture.ctx) (⟨vf⟩ : Trust))
-    (hM : Holds (M Architecture.ctx) Architecture.stmts platform)
-    (valve : Holds (M Architecture.ctx) Architecture.stmts {↑Engine.valve})
-    (hW : Holds (M ctx) stmts informal.W) :
-    Holds (M ctx) stmts informal.R :=
+    (hM : Holds (M Architecture.ctx) Architecture.ctx.stmts platform)
+    (valve : Holds (M Architecture.ctx) Architecture.ctx.stmts {↑Engine.valve})
+    (hW : Holds (M ctx) ctx.stmts informal.W) :
+    Holds (M ctx) ctx.stmts informal.R :=
   have introduced : informalCompleted.introduced = .cons ∅ (.one {↑Engine.valve}) := rfl
   have platforms : informalCompleted.platform = .cons ∅ (.one platform) := rfl
   have unimplemented : informalCompleted.unimplemented = .cons ∅ (.one ∅) := rfl
@@ -593,9 +593,9 @@ theorem informal_final_not_empty : ∃ M : ∀ Γ : Context Ltl, Γ.Model Trace,
       Restrict.restrict refinement.hom (M Architecture.ctx).behavior = (M ctx).behavior ∧
         (∀ t ∈ informalCompleted.trusted.head, Models.satisfies (M ctx).interpretation t) ∧
           Models.satisfies (M Architecture.ctx) (⟨vf⟩ : Trust) ∧
-            Holds (M Architecture.ctx) Architecture.stmts platform ∧
-              Holds (M Architecture.ctx) Architecture.stmts {↑Engine.valve} ∧
-                Holds (M ctx) stmts informal.W :=
+            Holds (M Architecture.ctx) Architecture.ctx.stmts platform ∧
+              Holds (M Architecture.ctx) Architecture.ctx.stmts {↑Engine.valve} ∧
+                Holds (M ctx) ctx.stmts informal.W :=
   have ⟨tool, valve, platform⟩ := below_calm asRead asRead_silent
   ⟨models ⟨asRead, calm⟩, (models_agree _).1, (models_agree _).2,
     by rw [models_system]; exact informal_readings_hold, tool, platform, valve, told_calm⟩
@@ -622,7 +622,7 @@ def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions 
 
 /-- The descent, with each sentence as its formula, satisfies the sentences of
 `W`: each sentence is true, because its formula is true. -/
-theorem told_descent : Holds (models ⟨asRead, descent⟩ ctx) stmts informal.W := by
+theorem told_descent : Holds (models ⟨asRead, descent⟩ ctx) ctx.stmts informal.W := by
   have informalW : Keys.Same informal.W (readings.map Prod.fst) := by decide
   have read : Keys.Same endToEnd.W (readings.map Prod.snd) := by decide
   have known : ∀ p ∈ readings, p ∈ allReadings := by decide
@@ -678,10 +678,10 @@ theorem informal_final (M : ∀ Γ : Context Ltl, Γ.Model Trace)
     (finer : Restrict.restrict refinement.hom (M Architecture.ctx).behavior = (M ctx).behavior)
     (reads : ∀ t ∈ informalCompleted.trusted.head, Models.satisfies (M ctx).interpretation t)
     (tool : Models.satisfies (M Architecture.ctx) (⟨vf⟩ : Trust))
-    (hM : Holds (M Architecture.ctx) Architecture.stmts platform)
-    (valve : Holds (M Architecture.ctx) Architecture.stmts {↑Engine.valve})
-    (hW : Holds (M ctx) stmts informal.W) :
-    Holds (M ctx) stmts informal.R :=
+    (hM : Holds (M Architecture.ctx) Architecture.ctx.stmts platform)
+    (valve : Holds (M Architecture.ctx) Architecture.ctx.stmts {↑Engine.valve})
+    (hW : Holds (M ctx) ctx.stmts informal.W) :
+    Holds (M ctx) ctx.stmts informal.R :=
   have introduced : informalCompleted.introduced = .cons ∅ (.one {↑Engine.valve}) := rfl
   have platforms : informalCompleted.platform = .cons ∅ (.one platform) := rfl
   have unimplemented : informalCompleted.unimplemented = .cons ∅ (.one ∅) := rfl
@@ -700,9 +700,9 @@ theorem informal_final_not_empty : ∃ M : ∀ Γ : Context Ltl, Γ.Model Trace,
       Restrict.restrict refinement.hom (M Architecture.ctx).behavior = (M ctx).behavior ∧
         (∀ t ∈ informalCompleted.trusted.head, Models.satisfies (M ctx).interpretation t) ∧
           Models.satisfies (M Architecture.ctx) (⟨vf⟩ : Trust) ∧
-            Holds (M Architecture.ctx) Architecture.stmts platform ∧
-              Holds (M Architecture.ctx) Architecture.stmts {↑Engine.valve} ∧
-                Holds (M ctx) stmts informal.W :=
+            Holds (M Architecture.ctx) Architecture.ctx.stmts platform ∧
+              Holds (M Architecture.ctx) Architecture.ctx.stmts {↑Engine.valve} ∧
+                Holds (M ctx) ctx.stmts informal.W :=
   have ⟨tool, valve, platform⟩ := below_descent asRead asRead_silent
   ⟨models ⟨asRead, descent⟩, (models_agree _).1, (models_agree _).2,
     by rw [models_system]; exact informal_readings_hold, tool, platform, valve, told_descent⟩

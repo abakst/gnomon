@@ -109,7 +109,7 @@ def certificate (d : Design) (manifest result : String) : Except String String :
   for f in assumed do
     unless p.driverNames.contains f do throw s!"{f} is not a driver function of the header"
   return s!"/-- From the presentation and the result of VeriFast for `{d.name}.c`. -/
-def {d.name} : Cert FunctionPart.K :=
+def {d.name} : Cert FunctionPart.ctx.K :=
   (presentation {d.keep}).certificate (↑Function.{d.name}_machine)
     [↑Tool.harness, ↑Tool.c_semantics, ↑Tool.contracts]
     \"VeriFast 26.10 on {d.name}.c with gen_{d.name}.h: {msg}\"

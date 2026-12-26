@@ -7,6 +7,8 @@ import DarkCorners.Trace.Temporal
 statements about the states of a trace. It unfolds:
 
 - a list of formulas that a structure satisfies, to a conjunction;
+- the constructors of a statement (`Stmt.formal`, `Stmt.informal`,
+  `Stmt.ofLtl`);
 - `Models.satisfies` for the wrappers of a formula (a statement, a
   description, a `Formula`);
 - the operators of `Ltl`;
@@ -31,6 +33,7 @@ macro_rules
   | `(tactic| unfold_ltl [$ds,*] $[$loc]?) =>
     `(tactic| simp only [
         List.Forall, List.cons_append, List.nil_append,
+        Stmt.formal, Stmt.informal, Stmt.ofLtl,
         Ltl.formalism_satisfies, Models.satisfies, satisfies_formula,
         Trace.satisfies_or, Trace.satisfies_implies,
         Trace.satisfies_action, Trace.satisfies_not, Trace.satisfies_and,

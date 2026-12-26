@@ -181,7 +181,7 @@ theorem descent_story :
 descent satisfies the two: at instant 9 the legs deploy, the sensor reports
 contact, and the lander is not on the surface. -/
 theorem deploy_test_fits_reviewed (i : Interpretation LanderSteps.Sig (Trace LanderSteps.Sig)) :
-    Holds (⟨i, system descent.trace⟩ : LanderSteps.M) LanderSteps.stmts
+    Holds (⟨i, system descent.trace⟩ : LanderSteps.M) LanderSteps.ctx.stmts
       (endToEnd.W ∪ {↑Observation.deploy_test}) :=
   (holds_union _ _ _ _).mpr ⟨(LanderSteps.world_iff _).mpr descent_spec.1,
     (LanderSteps.test_iff _).mpr ⟨9,

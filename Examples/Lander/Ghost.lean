@@ -27,7 +27,7 @@ def sinceContact : GStep Sig Nat :=
 /-- Below 40 m, the sensor reads contact now, or it did in the last 3
 instants. -/
 def recentBody : Ltl Sig Nat :=
-  .always (.action (atom% fun n s => s low = true → s sensor = true ∨ n ≤ 3))
+  □ atom% fun n s => s low = true → s sensor = true ∨ n ≤ 3
 
 def recentContact : Temporal Sig :=
   .ghosted sinceContact recentBody
@@ -53,7 +53,7 @@ def blink (k : Nat) : Trace Sig := fun n p =>
   match p with
   | low => true
   | sensor => n % k == 0
-  | _ => false
+  | landed | deploying | cutoff => false
 
 /-- What the ghost is on `blink 3` after the first instant. -/
 theorem blink_ghost (n : Nat) : ghist sinceContact (blink 3) (n + 1) = n % 3 + 1 := by
@@ -87,19 +87,19 @@ read the ghost. -/
 /-- After the first instant, the ghost is at least 1: `unfold_ltl` unfolds
 the history at `n + 1`. -/
 example (t : Trace Sig) : (Temporal.ghosted sinceContact
-    (.next (.action (atom% fun n _ => 1 ≤ n)))).holds t := by
+    (○ atom% fun n _ => 1 ≤ n)).holds t := by
   unfold_ltl [sinceContact]
   split <;> omega
 
 example : Ltl Sig Nat :=
-  .weakUntil (.action (action% fun n s s' => s sensor = true → s' sensor = true ∨ n = 0))
-    (.action (atom% fun s => s landed = true))
+  .weakUntil (action% fun n s s' => s sensor = true → s' sensor = true ∨ n = 0)
+    (atom% fun s => s landed = true)
 
 /-- A body reads the *next* ghost with `○`: the ghost moves with the trace. The
 update gives this statement: after an instant with contact, the ghost is 1. -/
 theorem next_ghost (t : Trace Sig) : (Temporal.ghosted sinceContact
-    (.always (.implies (.action (atom% fun s => s sensor = true))
-      (.next (.action (atom% fun n _ => n = 1)))))).holds t := by
+    (□ (.implies (atom% fun s => s sensor = true)
+      (○ atom% fun n _ => n = 1)))).holds t := by
   unfold_ltl [sinceContact]
   intro n h
   simp [h]
@@ -108,8 +108,8 @@ theorem next_ghost (t : Trace Sig) : (Temporal.ghosted sinceContact
 the next ghost in one action, calculate the next one with the update: with no
 contact now, the ghost does not become smaller. -/
 theorem next_ghost_compare (t : Trace Sig) : (Temporal.ghosted sinceContact
-    (.always (.action (action% fun n s s' =>
-      n ≤ 4 ∧ (s sensor = false → n ≤ sinceContact.next n s s'))))).holds t := by
+    (□ action% fun n s s' =>
+      n ≤ 4 ∧ (s sensor = false → n ≤ sinceContact.next n s s'))).holds t := by
   have le : ∀ n, ghist sinceContact t n ≤ 4 := by
     rintro (_ | n)
     · exact Nat.le_refl 4
@@ -144,7 +144,7 @@ def watch (limit : Nat) : GStep Sig Watch :=
 
 def seenBeforeCutoff (limit : Nat) : Temporal Sig :=
   .ghosted (watch limit)
-    (.always (.action (atom% fun w s => s cutoff = true → w.seen = true ∧ w.idle ≤ limit)))
+    (□ atom% fun w s => s cutoff = true → w.seen = true ∧ w.idle ≤ limit)
 
 example : (seenBeforeCutoff 3).scope = {sensor, cutoff} := by decide
 
@@ -168,11 +168,11 @@ def cutoffSeen : GStep Sig Bool :=
 
 def contactsTold : Temporal Sig :=
   .ghosted (contacts.prod (cutoffSeen.prod seenContact))
-    (.always (.action (atom% fun ⟨n, c, b⟩ _ => c = true → b = true ∧ 1 ≤ n)))
+    (□ atom% fun ⟨n, c, b⟩ _ => c = true → b = true ∧ 1 ≤ n)
 
 def contactsSeen : Temporal Sig :=
   .ghosted (contacts.prod seenContact)
-    (.always (.action (atom% fun g _ => g.2 = true ↔ 1 ≤ g.1)))
+    (□ atom% fun g _ => g.2 = true ↔ 1 ≤ g.1)
 
 example : contactsTold.scope = {sensor, cutoff} := by decide
 example : contactsSeen.scope = {sensor} := by decide

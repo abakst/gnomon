@@ -251,10 +251,10 @@ theorem still_play {P : Problem ctx} {i : Interpretation Sig (Trace Sig)}
 
 
 /-- The domain knowledge of the software, in ordinary Lean. -/
-theorem software_iff (m : M) : Holds m stmts software.W ↔
+theorem software_iff (m : M) : Holds m ctx.stmts software.W ↔
     WorldW (system m.behavior) ∧ DriversW m.behavior ∧ EngineW m.behavior ∧
       ClockW m.behavior ∧ ReplyW m.behavior := by
-  show Holds m stmts (endToEnd.W.map refinement.key ∪ insideControl) ↔ _
+  show Holds m ctx.stmts (endToEnd.W.map refinement.key ∪ insideControl) ↔ _
   rw [holds_union, world_iff, inside_iff]
 
 /-- **The obligation of `refineNarrow` about the parts that left the
@@ -263,13 +263,13 @@ the statements about them true. -/
 theorem inside_realizable (i : Interpretation Sig (Trace Sig)) :
     (ctx.machinePlayer ((endToEnd.lift refinement).machine \ software.machine)).Realizable
       {t | t ∈ (endToEnd.lift refinement).knowledge i →
-        t ∈ (⟨software.name, software.W⟩ : Solution K).traces i} := by
+        t ∈ (⟨software.name, software.W⟩ : Solution ctx.K).traces i} := by
   have e : (endToEnd.lift refinement).machine \ software.machine =
       ({.engine, .drivers, .clock} : Finset Dom) := by
     decide
   rw [e]
   refine serve_wins.mono fun t ⟨d, en, c, r⟩ hW => ?_
-  show Holds ⟨i, t⟩ stmts (endToEnd.W.map refinement.key ∪ insideControl)
+  show Holds ⟨i, t⟩ ctx.stmts (endToEnd.W.map refinement.key ∪ insideControl)
   exact (holds_union _ _ _ _).mpr ⟨hW, (inside_iff ⟨i, t⟩).mpr ⟨d, en, c, r⟩⟩
 
 /-- **Obligation 1 of the join.** The proof uses `World.slow_descent`, the
@@ -280,18 +280,18 @@ theorem join_adequate :
     (Problem.designed "software" parts).Adequate (B := Trace Sig) software :=
   adequate_of_holds fun m h => by
     obtain ⟨hW, hB⟩ := (holds_union _ _ _ _).mp h
-    have hB' := (holds_biUnion m stmts fun j => (parts j).R).mp hB
+    have hB' := (holds_biUnion m ctx.stmts fun j => (parts j).R).mp hB
     obtain ⟨w, d, e, c, r⟩ := (software_iff m).mp hW
     obtain ⟨f, ps⟩ := (filter_iff m).mp (hB' 0)
     have tm : TimingS m.behavior := (timingS_iff_parts _).mpr ⟨(timingP_iff m).mp (hB' 1), ps⟩
     exact (design_iff m).mpr (filter_design w d e c r f (timing_design c tm))
 
 /-- The specifications of the two parts, as one list. -/
-abbrev joined : Solution K := Solution.union "software" ![function.solution, timing.solution]
+abbrev joined : Solution ctx.K := Solution.union "software" ![function.solution, timing.solution]
 
 theorem joined_holds (m : M) :
-    Holds m stmts joined.S ↔
-      Holds m stmts function.solution.S ∧ Holds m stmts timing.solution.S := by
+    Holds m ctx.stmts joined.S ↔
+      Holds m ctx.stmts function.solution.S ∧ Holds m ctx.stmts timing.solution.S := by
   unfold joined Solution.union
   rw [holds_biUnion]
   exact ⟨fun h => ⟨h 0, h 1⟩, fun h => Fin.both h.1 h.2⟩
@@ -324,11 +324,11 @@ theorem function_consistent (i : Interpretation Sig (Trace Sig)) :
     rw [show function.machine = ({.software} : Finset Dom) by decide]
     exact (soft_wins false).mono fun t ⟨f, ps, _⟩ _ => (filter_iff ⟨i, t⟩).mpr ⟨f, ps⟩
   environment := env_receptive (by decide) i fun t u _ _ => by
-    show Holds ⟨i, u⟩ stmts function.W
+    show Holds ⟨i, u⟩ ctx.stmts function.W
     rw [show function.W = ∅ by decide]
     exact (holds_empty _ _).mpr trivial
   play := still_play (by
-    show Holds ⟨i, still⟩ stmts function.W
+    show Holds ⟨i, still⟩ ctx.stmts function.W
     rw [show function.W = ∅ by decide]
     exact (holds_empty _ _).mpr trivial)
 
@@ -381,7 +381,7 @@ def rash : Trace Sig := fun n p =>
 before a read. -/
 theorem function_nonVacuous : function.NonVacuous (B := Trace Sig) := by
   refine ⟨⟨noInformal, rash⟩, ?_, fun h => ?_⟩
-  · show Holds _ stmts function.W
+  · show Holds _ ctx.stmts function.W
     rw [show function.W = ∅ by decide]
     exact (holds_empty _ _).mpr trivial
   · have := (((filter_iff ⟨noInformal, rash⟩).mp h).1.cutNeeds 1 ⟨by decide, rfl⟩).1
@@ -413,11 +413,11 @@ theorem functionMachine_consistent (i : Interpretation Sig (Trace Sig)) :
     exact (soft_wins false).mono fun t ⟨f, ps, _⟩ _ =>
       (filterMachine_iff ⟨i, t⟩).mpr ((machineB_iff false t).mpr ⟨f, ps⟩)
   environment := env_receptive (by decide) i fun t u _ _ => by
-    show Holds ⟨i, u⟩ stmts functionMachine.W
+    show Holds ⟨i, u⟩ ctx.stmts functionMachine.W
     rw [show functionMachine.W = ∅ by decide]
     exact (holds_empty _ _).mpr trivial
   play := still_play (by
-    show Holds ⟨i, still⟩ stmts functionMachine.W
+    show Holds ⟨i, still⟩ ctx.stmts functionMachine.W
     rw [show functionMachine.W = ∅ by decide]
     exact (holds_empty _ _).mpr trivial)
 
@@ -432,10 +432,10 @@ software program is the same, with the ghost of the latching design. The
 timing part is that of the reviewed development. -/
 
 /-- The domain knowledge of the software in the naive development. -/
-theorem naive_software_iff (m : M) : Holds m stmts Naive.software.W ↔
+theorem naive_software_iff (m : M) : Holds m ctx.stmts Naive.software.W ↔
     NaiveW (system m.behavior) ∧ DriversW m.behavior ∧ EngineW m.behavior ∧
       ClockW m.behavior ∧ ReplyW m.behavior := by
-  show Holds m stmts (Naive.endToEnd.W.map refinement.key ∪ insideControl) ↔ _
+  show Holds m ctx.stmts (Naive.endToEnd.W.map refinement.key ∪ insideControl) ↔ _
   rw [holds_union, naive_iff, inside_iff]
 
 /-- The obligation of `refineNarrow` about the parts that left the machine,
@@ -444,13 +444,13 @@ theorem naive_inside_realizable (i : Interpretation Sig (Trace Sig)) :
     (ctx.machinePlayer
         ((Naive.endToEnd.lift refinement).machine \ Naive.software.machine)).Realizable
       {t | t ∈ (Naive.endToEnd.lift refinement).knowledge i →
-        t ∈ (⟨Naive.software.name, Naive.software.W⟩ : Solution K).traces i} := by
+        t ∈ (⟨Naive.software.name, Naive.software.W⟩ : Solution ctx.K).traces i} := by
   have e : (Naive.endToEnd.lift refinement).machine \ Naive.software.machine =
       ({.engine, .drivers, .clock} : Finset Dom) := by
     decide
   rw [e]
   refine serve_wins.mono fun t ⟨d, en, c, r⟩ hW => ?_
-  show Holds ⟨i, t⟩ stmts (Naive.endToEnd.W.map refinement.key ∪ insideControl)
+  show Holds ⟨i, t⟩ ctx.stmts (Naive.endToEnd.W.map refinement.key ∪ insideControl)
   exact (holds_union _ _ _ _).mpr ⟨hW, (inside_iff ⟨i, t⟩).mpr ⟨d, en, c, r⟩⟩
 
 /-- **Obligation 1 of the join, for the latching design.** With the naive
@@ -459,7 +459,7 @@ theorem naive_join_adequate :
     (Problem.designed "software" Naive.parts).Adequate (B := Trace Sig) Naive.software :=
   adequate_of_holds fun m h => by
     obtain ⟨hW, hB⟩ := (holds_union _ _ _ _).mp h
-    have hB' := (holds_biUnion m stmts fun j => (Naive.parts j).R).mp hB
+    have hB' := (holds_biUnion m ctx.stmts fun j => (Naive.parts j).R).mp hB
     obtain ⟨w, d, e, c, r⟩ := (naive_software_iff m).mp hW
     obtain ⟨f, ps⟩ := (latch_iff m).mp (hB' 0)
     have tm : TimingS m.behavior := (timingS_iff_parts _).mpr ⟨(timingP_iff m).mp (hB' 1), ps⟩
@@ -467,12 +467,12 @@ theorem naive_join_adequate :
 
 /-- The specifications of the two parts of the naive development, as one
 list. -/
-abbrev naiveJoined : Solution K :=
+abbrev naiveJoined : Solution ctx.K :=
   Solution.union "software" ![Naive.function.solution, timing.solution]
 
 theorem naiveJoined_holds (m : M) :
-    Holds m stmts naiveJoined.S ↔
-      Holds m stmts Naive.function.solution.S ∧ Holds m stmts timing.solution.S := by
+    Holds m ctx.stmts naiveJoined.S ↔
+      Holds m ctx.stmts Naive.function.solution.S ∧ Holds m ctx.stmts timing.solution.S := by
   unfold naiveJoined Solution.union
   rw [holds_biUnion]
   exact ⟨fun h => ⟨h 0, h 1⟩, fun h => Fin.both h.1 h.2⟩
@@ -504,11 +504,11 @@ theorem latch_consistent (i : Interpretation Sig (Trace Sig)) :
     rw [show Naive.function.machine = ({.software} : Finset Dom) by decide]
     exact (soft_wins true).mono fun t ⟨f, ps, _⟩ _ => (latch_iff ⟨i, t⟩).mpr ⟨f, ps⟩
   environment := env_receptive (by decide) i fun t u _ _ => by
-    show Holds ⟨i, u⟩ stmts Naive.function.W
+    show Holds ⟨i, u⟩ ctx.stmts Naive.function.W
     rw [show Naive.function.W = ∅ by decide]
     exact (holds_empty _ _).mpr trivial
   play := still_play (by
-    show Holds ⟨i, still⟩ stmts Naive.function.W
+    show Holds ⟨i, still⟩ ctx.stmts Naive.function.W
     rw [show Naive.function.W = ∅ by decide]
     exact (holds_empty _ _).mpr trivial)
 
@@ -516,7 +516,7 @@ theorem latch_consistent (i : Interpretation Sig (Trace Sig)) :
 call of `engine_cutoff` before a read. -/
 theorem latch_nonVacuous : Naive.function.NonVacuous (B := Trace Sig) := by
   refine ⟨⟨noInformal, rash⟩, ?_, fun h => ?_⟩
-  · show Holds _ stmts Naive.function.W
+  · show Holds _ ctx.stmts Naive.function.W
     rw [show Naive.function.W = ∅ by decide]
     exact (holds_empty _ _).mpr trivial
   · have := (((latch_iff ⟨noInformal, rash⟩).mp h).1.cutNeeds 1 ⟨by decide, rfl⟩).1
@@ -548,11 +548,11 @@ theorem latchMachine_consistent (i : Interpretation Sig (Trace Sig)) :
     exact (soft_wins true).mono fun t ⟨f, ps, _⟩ _ =>
       (latchMachine_iff ⟨i, t⟩).mpr ((machineB_iff true t).mpr ⟨f, ps⟩)
   environment := env_receptive (by decide) i fun t u _ _ => by
-    show Holds ⟨i, u⟩ stmts Naive.functionMachine.W
+    show Holds ⟨i, u⟩ ctx.stmts Naive.functionMachine.W
     rw [show Naive.functionMachine.W = ∅ by decide]
     exact (holds_empty _ _).mpr trivial
   play := still_play (by
-    show Holds ⟨i, still⟩ stmts Naive.functionMachine.W
+    show Holds ⟨i, still⟩ ctx.stmts Naive.functionMachine.W
     rw [show Naive.functionMachine.W = ∅ by decide]
     exact (holds_empty _ _).mpr trivial)
 
@@ -603,10 +603,10 @@ theorem latchMachine_part_side (i : Interpretation FunctionPart.Sig (Trace Funct
         (FunctionPart.latch.machine \ FunctionPart.latchMachine.machine)).Realizable
       {t | t ∈ FunctionPart.latch.knowledge i →
         t ∈ (⟨FunctionPart.latchMachine.name, FunctionPart.latchMachine.W⟩ :
-          Solution FunctionPart.K).traces i} :=
+          Solution FunctionPart.ctx.K).traces i} :=
   (Game.Program.idle _ true (Set.mem_singleton _)).realizable (e := false)
     (by simp [Context.machinePlayer]) fun t _ _ _ => by
-      show Holds ⟨i, t⟩ FunctionPart.stmts ∅
+      show Holds ⟨i, t⟩ FunctionPart.ctx.stmts ∅
       exact (holds_empty _ _).mpr trivial
 
 /-- The side claim of `narrow` about the goal: the domain knowledge of the
@@ -657,10 +657,10 @@ theorem functionMachine_part_side (i : Interpretation FunctionPart.Sig (Trace Fu
         (FunctionPart.reviewed.machine \ FunctionPart.reviewedMachine.machine)).Realizable
       {t | t ∈ FunctionPart.reviewed.knowledge i →
         t ∈ (⟨FunctionPart.reviewedMachine.name, FunctionPart.reviewedMachine.W⟩ :
-          Solution FunctionPart.K).traces i} :=
+          Solution FunctionPart.ctx.K).traces i} :=
   (Game.Program.idle _ true (Set.mem_singleton _)).realizable (e := false)
     (by simp [Context.machinePlayer]) fun t _ _ _ => by
-      show Holds ⟨i, t⟩ FunctionPart.stmts ∅
+      show Holds ⟨i, t⟩ FunctionPart.ctx.stmts ∅
       exact (holds_empty _ _).mpr trivial
 
 /-- The side claim of `narrow` about the goal: the domain knowledge of the

@@ -26,7 +26,7 @@ local macro "unfold_system" : tactic => `(tactic|
   unfold_ltl [Naive.endToEnd, Reviewed.endToEnd, Naive.design, Reviewed.design,
     holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
-    stmts, Table.sum, Landing.stmt, Mission.stmt, Design.stmt, LanderCalls.stmt,
+    Table.sum, Landing.stmt, Mission.stmt, Design.stmt,
     staysLanded, lowStays, cutsLater,
     Lander.contactReads, Lander.landedIsLow, Lander.readsOnlyOnContact, Lander.spuriousAtDeploy,
     Lander.deploysHigh, Lander.noEarlyCutoff, Lander.cutoffAfterLanding, Lander.cutsOnlyLow,
@@ -61,26 +61,26 @@ theorem surface_iff (t : Trace Sig) :
 section
 variable (m : M)
 
-theorem naiveW_iff : Holds m stmts Naive.endToEnd.W ↔ NaiveWorld m.behavior := by
+theorem naiveW_iff : Holds m ctx.stmts Naive.endToEnd.W ↔ NaiveWorld m.behavior := by
   unfold_system
   exact ⟨fun ⟨c, l, s, ls, o⟩ => ⟨(surface_iff _).mpr ⟨c, l, s, ls⟩, o⟩,
     fun ⟨w, o⟩ => by obtain ⟨c, l, s, ls⟩ := (surface_iff _).mp w; exact ⟨c, l, s, ls, o⟩⟩
 
-theorem reviewedW_iff : Holds m stmts Reviewed.endToEnd.W ↔ ReviewedWorld m.behavior := by
+theorem reviewedW_iff : Holds m ctx.stmts Reviewed.endToEnd.W ↔ ReviewedWorld m.behavior := by
   unfold_system
   exact ⟨fun ⟨c, l, s, ls, sp, h⟩ => ⟨(surface_iff _).mpr ⟨c, l, s, ls⟩, sp, h⟩,
     fun ⟨w, sp, h⟩ => by obtain ⟨c, l, s, ls⟩ := (surface_iff _).mp w; exact ⟨c, l, s, ls, sp, h⟩⟩
 
-theorem latchDesign_iff : Holds m stmts Naive.design.S ↔ LatchDesign m.behavior := by
+theorem latchDesign_iff : Holds m ctx.stmts Naive.design.S ↔ LatchDesign m.behavior := by
   unfold_system
   exact ⟨fun ⟨a, o, w⟩ => ⟨a, o, w⟩, fun ⟨a, o, w⟩ => ⟨a, o, w⟩⟩
 
-theorem filterDesign_iff : Holds m stmts Reviewed.design.S ↔ FilterDesign m.behavior := by
+theorem filterDesign_iff : Holds m ctx.stmts Reviewed.design.S ↔ FilterDesign m.behavior := by
   unfold_system
   exact ⟨fun ⟨a, o⟩ => ⟨a, o⟩, fun ⟨a, o⟩ => ⟨a, o⟩⟩
 
 theorem mission_iff :
-    Holds m stmts {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing} ↔
+    Holds m ctx.stmts {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing} ↔
       Requirements m.behavior := by
   unfold_system
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
@@ -88,8 +88,8 @@ theorem mission_iff :
 end
 
 /-- A problem is adequate if, in each behavior, `W` and `S` give all of `R`. -/
-theorem adequate_of_holds {P : Problem ctx} {S : Solution K}
-    (h : ∀ m : M, Holds m stmts (P.W ∪ S.S) → Holds m stmts P.R) :
+theorem adequate_of_holds {P : Problem ctx} {S : Solution ctx.K}
+    (h : ∀ m : M, Holds m ctx.stmts (P.W ∪ S.S) → Holds m ctx.stmts P.R) :
     S.Adequate (B := Trace Sig) P :=
   fun i r hr b hm => h ⟨i, b⟩ hm r hr
 
@@ -133,12 +133,12 @@ theorem reviewed_design_adequate : Reviewed.design.Adequate (B := Trace Sig) Rev
 /-- If `W` reads only phenomena that the environment controls, the machine
 cannot make `W` false. The hidden phenomena are those of `b`, and the
 others are those of the machine's behavior. -/
-theorem envFeasible_of_scope (P : Problem ctx) {S : Solution K}
+theorem envFeasible_of_scope (P : Problem ctx) {S : Solution ctx.K}
     (i : Interpretation Sig (Trace Sig))
     (b : Trace Sig)
-    (hscope : ∀ k ∈ P.W, ∀ p ∈ (Scope.scope (stmts k) : PhenSet Sig),
+    (hscope : ∀ k ∈ P.W, ∀ p ∈ (Scope.scope (ctx.stmts k) : PhenSet Sig),
       P.phenomenonClass p ∈ envControls)
-    (hW : Holds (⟨i, b⟩ : M) stmts P.W) : S.EnvFeasibleAt P i b := by
+    (hW : Holds (⟨i, b⟩ : M) ctx.stmts P.W) : S.EnvFeasibleAt P i b := by
   intro b' hag _
   let b'' : Trace Sig := fun n p => if P.phenomenonClass p = .eh then b n p else b' n p
   refine ⟨b'', ?_, ?_⟩
@@ -146,7 +146,7 @@ theorem envFeasible_of_scope (P : Problem ctx) {S : Solution K}
     have : P.phenomenonClass p ≠ .eh := (Finset.mem_filter.mp hp).2
     simp [b'', this]
   · intro k hk
-    refine (Formula.depends i (stmts k).statement b b'' ?_).mp (hW k hk)
+    refine (Formula.depends i (ctx.stmts k).statement b b'' ?_).mp (hW k hk)
     intro n p hp
     have hc := hscope k hk p hp
     by_cases he : P.phenomenonClass p = .eh
@@ -160,12 +160,12 @@ theorem envFeasible_of_scope (P : Problem ctx) {S : Solution K}
 /-- The descent control cannot make the domain knowledge false: the lander
 does not read the engines. -/
 theorem naive_design_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
-    (hW : Holds (⟨i, b⟩ : M) stmts Naive.endToEnd.W) :
+    (hW : Holds (⟨i, b⟩ : M) ctx.stmts Naive.endToEnd.W) :
     Naive.design.EnvFeasibleAt Naive.endToEnd i b :=
   envFeasible_of_scope _ i b (by decide) hW
 
 theorem reviewed_design_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
-    (hW : Holds (⟨i, b⟩ : M) stmts Reviewed.endToEnd.W) :
+    (hW : Holds (⟨i, b⟩ : M) ctx.stmts Reviewed.endToEnd.W) :
     Reviewed.design.EnvFeasibleAt Reviewed.endToEnd i b :=
   envFeasible_of_scope _ i b (by decide) hW
 

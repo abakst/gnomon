@@ -279,7 +279,7 @@ theorem agrees {M : ∀ Γ : Context Temporal, Γ.Model Trace} (a : Agree M) :
 
 /-- The platform `M`: what VeriFast assumed about what the program runs on.
 It is in the context of the function part. -/
-abbrev platform : List FunctionPart.K :=
+abbrev platform : List FunctionPart.ctx.K :=
   {↑Tool.harness, ↑Tool.c_semantics, ↑Tool.contracts}
 
 /-- The interpretation `i` says nothing about the platform statements: each
@@ -294,7 +294,7 @@ theorem noInformal_silent : SilentAboutPlatform noInformal := fun _ _ _ => trivi
 the interpretation says nothing about them. -/
 theorem platform_models {i : Interpretation Architecture.Sig (Trace Architecture.Sig)}
     (silent : SilentAboutPlatform i) (b : Trace Architecture.Sig) :
-    Holds (models i b FunctionPart.ctx) FunctionPart.stmts platform := by
+    Holds (models i b FunctionPart.ctx) FunctionPart.ctx.stmts platform := by
   rw [models_function]
   intro k hk
   simp only [Keys.mem_insert, Keys.mem_singleton] at hk
@@ -307,15 +307,15 @@ abbrev FunctionTrust : Type := ToolResult FunctionPart.ctx Cert
 program, so it issues no call while a call is pending. No tool proves this.
 It is a fact about how the platform runs the program, and a hypothesis of
 the end-to-end claim. -/
-abbrev timingPlatform : List TimingPart.K := {↑Timing.legal_caller}
+abbrev timingPlatform : List TimingPart.ctx.K := {↑Timing.legal_caller}
 
 /-- The part of the timing specification that no program implements: each
 pass ends. VeriFast proves no termination. -/
-abbrev timingOpen : List TimingPart.K := {↑Timing.passes_recur}
+abbrev timingOpen : List TimingPart.ctx.K := {↑Timing.passes_recur}
 
 /-- The certificate for `Timing.legal_caller`: no tool. The platform gives
 the statement. -/
-def sequential : Cert TimingPart.K where
+def sequential : Cert TimingPart.ctx.K where
   entry_proved := []
   extern_assumed := []
   other := []
@@ -344,7 +344,7 @@ theorem timingImplementation_noTool (program : String) :
 the presentation of the machine of the filtering design, with the result
 line of VeriFast (`Examples/LanderSteps/Generated.lean`, from
 `vf/verify.sh`). No person wrote a reading. -/
-abbrev vf : Cert FunctionPart.K := Generated.filter
+abbrev vf : Cert FunctionPart.ctx.K := Generated.filter
 
 /-- **The certificate proves the machine statement only**, and it assumes
 the three platform statements only. Nothing says what a driver function
@@ -370,15 +370,15 @@ def implementation : Implementation FunctionPart.ctx Cert where
 It satisfies the domain knowledge of the software, the result of VeriFast,
 and the specification of the timing part. -/
 theorem good_below (i : Interpretation Architecture.Sig (Trace Architecture.Sig)) :
-    Holds (models i descent.trace Architecture.ctx) Architecture.stmts software.W ∧
+    Holds (models i descent.trace Architecture.ctx) Architecture.ctx.stmts software.W ∧
       Models.satisfies (models i descent.trace FunctionPart.ctx) implementation.result ∧
-      Holds (models i descent.trace TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S := by
+      Holds (models i descent.trace TimingPart.ctx) TimingPart.ctx.stmts TimingPart.timing.solution.S := by
   obtain ⟨w, d, e, c, r, f, ps, tm⟩ := descent_spec
   refine ⟨?_, fun _ _ => ?_, ?_⟩
   · rw [models_architecture]
     exact (software_iff _).mpr ⟨w, d, e, c, r⟩
   · have proved : Certificate.proved vf = FunctionPart.reviewedMachine.solution.S := by decide
-    change Holds _ FunctionPart.stmts (Certificate.proved vf)
+    change Holds _ FunctionPart.ctx.stmts (Certificate.proved vf)
     rw [proved, models_function]
     exact (function_lifted ⟨i, descent.trace⟩ _).mp
       ((filterMachine_iff _).mpr ((machineB_iff false _).mpr ⟨f, ps⟩))
@@ -387,7 +387,7 @@ theorem good_below (i : Interpretation Architecture.Sig (Trace Architecture.Sig)
 
 /-- The same model satisfies the domain knowledge of the system level. -/
 theorem good_known (i : Interpretation Architecture.Sig (Trace Architecture.Sig)) :
-    Holds (models i descent.trace ctx) stmts endToEnd.W := by
+    Holds (models i descent.trace ctx) ctx.stmts endToEnd.W := by
   have h := (good_below i).1
   rw [models_architecture] at h
   rw [models_system]
@@ -478,13 +478,13 @@ mission.
 `timing` is a hypothesis because no tool proved it. No statement of the
 function part and no statement of the design is a hypothesis. -/
 theorem final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : Agree M)
-    (inside : Holds (M Architecture.ctx) Architecture.stmts insideControl)
+    (inside : Holds (M Architecture.ctx) Architecture.ctx.stmts insideControl)
     (tool : Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust))
-    (hM : Holds (M FunctionPart.ctx) FunctionPart.stmts platform)
-    (sequential : Holds (M TimingPart.ctx) TimingPart.stmts timingPlatform)
-    (timing : Holds (M TimingPart.ctx) TimingPart.stmts timingOpen)
-    (hW : Holds (M ctx) stmts endToEnd.W) :
-    Holds (M ctx) stmts endToEnd.R := by
+    (hM : Holds (M FunctionPart.ctx) FunctionPart.ctx.stmts platform)
+    (sequential : Holds (M TimingPart.ctx) TimingPart.ctx.stmts timingPlatform)
+    (timing : Holds (M TimingPart.ctx) TimingPart.ctx.stmts timingOpen)
+    (hW : Holds (M ctx) ctx.stmts endToEnd.W) :
+    Holds (M ctx) ctx.stmts endToEnd.R := by
   have none : ∀ {Γ : Context Temporal}, Holds (M Γ) Γ.stmts ∅ :=
     (holds_empty _ _).mpr trivial
   exact completed.sound M (agrees agree)
@@ -515,7 +515,7 @@ evidence, and it is a trusted item. The development above is the part below
 the rule, with no change. -/
 
 /-- Each sentence with its reading, for the two developments. -/
-abbrev allReadings : List (K × K) :=
+abbrev allReadings : List (ctx.K × ctx.K) :=
   [(↑Informal.contact_reads, ↑Landing.contact_reads),
    (↑Informal.landed_is_low, ↑Landing.landed_is_low),
    (↑Informal.stays_landed, ↑Landing.stays_landed),
@@ -548,8 +548,8 @@ def asRead : Interpretation Sig (Trace Sig) :=
 calculates the meaning of each sentence in `asRead`: it is the meaning of the
 formula. -/
 theorem asRead_reads : ∀ p ∈ allReadings, ∀ b : Trace Sig,
-    Models.satisfies (⟨asRead, b⟩ : M) (stmts p.1) ↔
-      Models.satisfies (⟨asRead, b⟩ : M) (stmts p.2) := by
+    Models.satisfies (⟨asRead, b⟩ : M) (ctx.stmts p.1) ↔
+      Models.satisfies (⟨asRead, b⟩ : M) (ctx.stmts p.2) := by
   intro p hp
   simp only [allReadings, List.mem_cons, List.not_mem_nil, or_false] at hp
   rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
@@ -603,7 +603,7 @@ def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions 
 
 /-- The descent, with each sentence as its formula, satisfies the sentences
 of `W`: each sentence is true, because its formula is true. -/
-theorem told_descent : Holds (models asReadBelow descent.trace ctx) stmts informal.W := by
+theorem told_descent : Holds (models asReadBelow descent.trace ctx) ctx.stmts informal.W := by
   have informalW : Keys.Same informal.W (readings.map Prod.fst) := by decide
   have read : Keys.Same endToEnd.W (readings.map Prod.snd) := by decide
   have known : ∀ p ∈ readings, p ∈ allReadings := by decide
@@ -668,13 +668,13 @@ reading is true (`reads`), the sentences about the lander give the sentences
 of the mission. -/
 theorem informal_final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : Agree M)
     (reads : ∀ t ∈ informalCompleted.trusted.head, Models.satisfies (M ctx).interpretation t)
-    (inside : Holds (M Architecture.ctx) Architecture.stmts insideControl)
+    (inside : Holds (M Architecture.ctx) Architecture.ctx.stmts insideControl)
     (tool : Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust))
-    (hM : Holds (M FunctionPart.ctx) FunctionPart.stmts platform)
-    (sequential : Holds (M TimingPart.ctx) TimingPart.stmts timingPlatform)
-    (timing : Holds (M TimingPart.ctx) TimingPart.stmts timingOpen)
-    (hW : Holds (M ctx) stmts informal.W) :
-    Holds (M ctx) stmts informal.R := by
+    (hM : Holds (M FunctionPart.ctx) FunctionPart.ctx.stmts platform)
+    (sequential : Holds (M TimingPart.ctx) TimingPart.ctx.stmts timingPlatform)
+    (timing : Holds (M TimingPart.ctx) TimingPart.ctx.stmts timingOpen)
+    (hW : Holds (M ctx) ctx.stmts informal.W) :
+    Holds (M ctx) ctx.stmts informal.R := by
   have none : ∀ {Γ : Context Temporal}, Holds (M Γ) Γ.stmts ∅ :=
     (holds_empty _ _).mpr trivial
   have introduced : informalCompleted.introduced =
@@ -698,12 +698,12 @@ theorem informal_final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : 
 theorem informal_final_not_empty : ∃ M : ∀ Γ : Context Temporal, Γ.Model Trace,
     Agree M ∧
       (∀ t ∈ informalCompleted.trusted.head, Models.satisfies (M ctx).interpretation t) ∧
-      Holds (M Architecture.ctx) Architecture.stmts insideControl ∧
+      Holds (M Architecture.ctx) Architecture.ctx.stmts insideControl ∧
       Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust) ∧
-      Holds (M FunctionPart.ctx) FunctionPart.stmts platform ∧
-      Holds (M TimingPart.ctx) TimingPart.stmts timingPlatform ∧
-      Holds (M TimingPart.ctx) TimingPart.stmts timingOpen ∧
-      Holds (M ctx) stmts informal.W :=
+      Holds (M FunctionPart.ctx) FunctionPart.ctx.stmts platform ∧
+      Holds (M TimingPart.ctx) TimingPart.ctx.stmts timingPlatform ∧
+      Holds (M TimingPart.ctx) TimingPart.ctx.stmts timingOpen ∧
+      Holds (M ctx) ctx.stmts informal.W :=
   have ⟨known, tool, timing⟩ := good_below asReadBelow
   ⟨models asReadBelow descent.trace, models_agree _ _,
     by rw [asReadBelow_system]; exact informal_readings_hold,
@@ -796,7 +796,7 @@ theorem agrees {M : ∀ Γ : Context Temporal, Γ.Model Trace} (a : Agree M) :
 the presentation of the machine of the latching design, with the result
 line of VeriFast (`Examples/LanderSteps/Generated.lean`, from
 `vf/verify.sh`). No person wrote a reading. -/
-abbrev vf : Cert FunctionPart.K := Generated.latch
+abbrev vf : Cert FunctionPart.ctx.K := Generated.latch
 
 /-- **The certificate proves the machine statement only**, and it assumes
 the three platform statements only. Nothing says what a driver function
@@ -822,16 +822,16 @@ false report of `Calm.lean`. It satisfies the domain knowledge of the
 software, the result of VeriFast, and the specification of the timing
 part. -/
 theorem good_below (i : Interpretation Architecture.Sig (Trace Architecture.Sig)) :
-    Holds (models i calm.trace Architecture.ctx) Architecture.stmts software.W ∧
+    Holds (models i calm.trace Architecture.ctx) Architecture.ctx.stmts software.W ∧
       Models.satisfies (models i calm.trace FunctionPart.ctx) implementation.result ∧
-      Holds (models i calm.trace TimingPart.ctx) TimingPart.stmts
+      Holds (models i calm.trace TimingPart.ctx) TimingPart.ctx.stmts
         TimingPart.timing.solution.S := by
   obtain ⟨w, d, e, c, r, f, ps, tm⟩ := calm_spec
   refine ⟨?_, fun _ _ => ?_, ?_⟩
   · rw [models_architecture]
     exact (naive_software_iff _).mpr ⟨w, d, e, c, r⟩
   · have proved : Certificate.proved vf = FunctionPart.latchMachine.solution.S := by decide
-    change Holds _ FunctionPart.stmts (Certificate.proved vf)
+    change Holds _ FunctionPart.ctx.stmts (Certificate.proved vf)
     rw [proved, models_function]
     exact (function_lifted ⟨i, calm.trace⟩ _).mp
       ((latchMachine_iff _).mpr ((machineB_iff true _).mpr ⟨f, ps⟩))
@@ -841,7 +841,7 @@ theorem good_below (i : Interpretation Architecture.Sig (Trace Architecture.Sig)
 /-- The same model satisfies the naive domain knowledge of the system
 level. -/
 theorem good_known (i : Interpretation Architecture.Sig (Trace Architecture.Sig)) :
-    Holds (models i calm.trace ctx) stmts endToEnd.W := by
+    Holds (models i calm.trace ctx) ctx.stmts endToEnd.W := by
   have h := (good_below i).1
   rw [models_architecture] at h
   rw [models_system]
@@ -904,13 +904,13 @@ The claim is true, and it says nothing about the real lander: the real
 lander does not satisfy `hW`, because `Landing.reads_only_on_contact` is
 false for it. -/
 theorem final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : Agree M)
-    (inside : Holds (M Architecture.ctx) Architecture.stmts insideControl)
+    (inside : Holds (M Architecture.ctx) Architecture.ctx.stmts insideControl)
     (tool : Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust))
-    (hM : Holds (M FunctionPart.ctx) FunctionPart.stmts platform)
-    (sequential : Holds (M TimingPart.ctx) TimingPart.stmts timingPlatform)
-    (timing : Holds (M TimingPart.ctx) TimingPart.stmts timingOpen)
-    (hW : Holds (M ctx) stmts endToEnd.W) :
-    Holds (M ctx) stmts endToEnd.R := by
+    (hM : Holds (M FunctionPart.ctx) FunctionPart.ctx.stmts platform)
+    (sequential : Holds (M TimingPart.ctx) TimingPart.ctx.stmts timingPlatform)
+    (timing : Holds (M TimingPart.ctx) TimingPart.ctx.stmts timingOpen)
+    (hW : Holds (M ctx) ctx.stmts endToEnd.W) :
+    Holds (M ctx) ctx.stmts endToEnd.R := by
   have none : ∀ {Γ : Context Temporal}, Holds (M Γ) Γ.stmts ∅ :=
     (holds_empty _ _).mpr trivial
   exact completed.sound M (agrees agree)
@@ -941,7 +941,7 @@ def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions 
 
 /-- The descent with no false report, with each sentence as its formula,
 satisfies the sentences of the naive `W`. -/
-theorem told_calm : Holds (models asReadBelow calm.trace ctx) stmts informal.W := by
+theorem told_calm : Holds (models asReadBelow calm.trace ctx) ctx.stmts informal.W := by
   have informalW : Keys.Same informal.W (readings.map Prod.fst) := by decide
   have read : Keys.Same endToEnd.W (readings.map Prod.snd) := by decide
   have known : ∀ p ∈ readings, p ∈ allReadings := by decide
@@ -991,13 +991,13 @@ theorem informal_trusted_card : informalCompleted.trusted.head.length = 8 := by
 statements.** -/
 theorem informal_final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : Agree M)
     (reads : ∀ t ∈ informalCompleted.trusted.head, Models.satisfies (M ctx).interpretation t)
-    (inside : Holds (M Architecture.ctx) Architecture.stmts insideControl)
+    (inside : Holds (M Architecture.ctx) Architecture.ctx.stmts insideControl)
     (tool : Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust))
-    (hM : Holds (M FunctionPart.ctx) FunctionPart.stmts platform)
-    (sequential : Holds (M TimingPart.ctx) TimingPart.stmts timingPlatform)
-    (timing : Holds (M TimingPart.ctx) TimingPart.stmts timingOpen)
-    (hW : Holds (M ctx) stmts informal.W) :
-    Holds (M ctx) stmts informal.R := by
+    (hM : Holds (M FunctionPart.ctx) FunctionPart.ctx.stmts platform)
+    (sequential : Holds (M TimingPart.ctx) TimingPart.ctx.stmts timingPlatform)
+    (timing : Holds (M TimingPart.ctx) TimingPart.ctx.stmts timingOpen)
+    (hW : Holds (M ctx) ctx.stmts informal.W) :
+    Holds (M ctx) ctx.stmts informal.R := by
   have none : ∀ {Γ : Context Temporal}, Holds (M Γ) Γ.stmts ∅ :=
     (holds_empty _ _).mpr trivial
   have introduced : informalCompleted.introduced =
@@ -1058,8 +1058,8 @@ phenomenon that is `period` at this level. So no statement of the function
 part reads `period`. -/
 theorem function_has_no_period :
     (∀ p : FunctionPart.Phen, FunctionPart.diagramRefinement.hom.map p ≠ Architecture.period) ∧
-      ∀ k : FunctionPart.K,
-        Architecture.period ∉ (Scope.scope (Architecture.stmts (FunctionPart.refinement.key k)) :
+      ∀ k : FunctionPart.ctx.K,
+        Architecture.period ∉ (Scope.scope (Architecture.ctx.stmts (FunctionPart.refinement.key k)) :
           PhenSet Architecture.Sig) := by
   decide
 

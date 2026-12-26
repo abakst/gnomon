@@ -160,7 +160,6 @@ inductive Dom where
   | control
   deriving DecidableEq, Repr, Fintype
 
-
 inductive BodyPhen where
   | landed
   deriving DecidableEq, Repr, Fintype
@@ -179,47 +178,40 @@ inductive ControlPhen where
   | period
   deriving DecidableEq, Repr, Fintype
 
-/-- The phenomena that a domain controls. -/
-abbrev PhenOf : Dom → Type
-  | .body => BodyPhen
-  | .legs => LegsPhen
-  | .radar => RadarPhen
-  | .control => ControlPhen
+/-- The phenomena that the lander and the surface control. Each phenomenon of
+this level is a Boolean. -/
+abbrev bodySig : Signature where
+  Phenomenon := BodyPhen
+  phenomenonName := KeyName.name
+  denotation := fun _ => Bool
+  designation
+    | .landed => ⟨"the lander rests on the surface of Mars, on its legs"⟩
 
-instance : (d : Dom) → Fintype (PhenOf d)
-  | .body => inferInstanceAs (Fintype BodyPhen)
-  | .legs => inferInstanceAs (Fintype LegsPhen)
-  | .radar => inferInstanceAs (Fintype RadarPhen)
-  | .control => inferInstanceAs (Fintype ControlPhen)
+/-- The phenomena that the legs control. -/
+abbrev legsSig : Signature where
+  Phenomenon := LegsPhen
+  phenomenonName := KeyName.name
+  denotation := fun _ => Bool
+  designation
+    | .deploying => ⟨"the landing legs move from the stowed position to the deployed position"⟩
+    | .sensor => ⟨"the touchdown sensor of one of the three legs (a Hall-effect switch) reads contact in two consecutive samples"⟩
 
-instance : (d : Dom) → DecidableEq (PhenOf d)
-  | .body => inferInstanceAs (DecidableEq BodyPhen)
-  | .legs => inferInstanceAs (DecidableEq LegsPhen)
-  | .radar => inferInstanceAs (DecidableEq RadarPhen)
-  | .control => inferInstanceAs (DecidableEq ControlPhen)
+/-- The phenomena that the radar controls. -/
+abbrev radarSig : Signature where
+  Phenomenon := RadarPhen
+  phenomenonName := KeyName.name
+  denotation := fun _ => Bool
+  designation
+    | .low => ⟨"the radar altimeter has sensed an altitude of 40 m, at this moment or before (the radar is powered off then, and the event is kept)"⟩
 
-def phenName : (d : Dom) → PhenOf d → String
-  | .body, .landed => "landed"
-  | .legs, .deploying => "deploying"
-  | .legs, .sensor => "sensor"
-  | .radar, .low => "low"
-  | .control, .cutoff => "cutoff"
-  | .control, .period => "period"
-
-def phenDesignation : (d : Dom) → PhenOf d → Designation
-  | .body, .landed => ⟨"the lander rests on the surface of Mars, on its legs"⟩
-  | .legs, .deploying => ⟨"the landing legs move from the stowed position to the deployed position"⟩
-  | .legs, .sensor => ⟨"the touchdown sensor of one of the three legs (a Hall-effect switch) reads contact in two consecutive samples"⟩
-  | .radar, .low => ⟨"the radar altimeter has sensed an altitude of 40 m, at this moment or before (the radar is powered off then, and the event is kept)"⟩
-  | .control, .cutoff => ⟨"the descent engines are shut down"⟩
-  | .control, .period => ⟨"the period of the control cycle: the value changes when a period ends (a tick). It is the unit of slow_descent"⟩
-
-/-- The signature of each domain. Each phenomenon is a Boolean. -/
-abbrev domain : Table Dom Signature := fun d =>
-  { Phenomenon := PhenOf d
-    phenomenonName := phenName d
-    denotation := fun _ => Bool
-    designation := phenDesignation d }
+/-- The phenomena that the descent control controls. -/
+abbrev controlSig : Signature where
+  Phenomenon := ControlPhen
+  phenomenonName := KeyName.name
+  denotation := fun _ => Bool
+  designation
+    | .cutoff => ⟨"the descent engines are shut down"⟩
+    | .period => ⟨"the period of the control cycle: the value changes when a period ends (a tick). It is the unit of slow_descent"⟩
 
 /-- The context diagram. Each interface gives the domains that it connects
 and the phenomena that they share.
@@ -231,7 +223,11 @@ The legs and the radar are also on the interface of `period`, only because
 `World.slow_descent` uses the period as its unit. -/
 abbrev diagram : ContextDiagram where
   Dom := Dom
-  domain := domain
+  domain
+    | .body => bodySig
+    | .legs => legsSig
+    | .radar => radarSig
+    | .control => controlSig
   interfaces := [
     { domains := {.legs, .control}, phenomena := {⟨.legs, .sensor⟩} },
     { domains := {.radar, .control}, phenomena := {⟨.radar, .low⟩} },
@@ -258,43 +254,39 @@ source, the text says so. -/
 def cited (text source : String) : String :=
   text ++ " [Source: " ++ source ++ "]"
 
-/-- A statement that is a formula with no ghost. -/
-def stmt (φ : Ltl Sig) (text : String) : Stmt Sig (Temporal Sig) :=
-  ⟨text, .atom (.formal (.ofLtl φ))⟩
-
 /-! ## W: the lander, its legs and its radar -/
 
 /-- At contact, the sensor reports contact. -/
 def contactReads : Ltl Sig :=
-  .always (.action (atom% fun s => s landed = true → s sensor = true))
+  □ atom% fun s => s landed = true → s sensor = true
 
 /-- On the surface, the radar has sensed 40 m. -/
 def landedIsLow : Ltl Sig :=
-  .always (.action (atom% fun s => s landed = true → s low = true))
+  □ atom% fun s => s landed = true → s low = true
 
 /-- The lander does not leave the surface. -/
 def staysLanded : Ltl Sig :=
-  .always (.implies (.action (atom% fun s => s landed = true))
-    (.always (.action (atom% fun s => s landed = true))))
+  □ (.implies (atom% fun s => s landed = true)
+    (□ atom% fun s => s landed = true))
 
 /-- The radar does not sense 40 m a second time: the event stays. -/
 def lowStays : Ltl Sig :=
-  .always (.implies (.action (atom% fun s => s low = true))
-    (.always (.action (atom% fun s => s low = true))))
+  □ (.implies (atom% fun s => s low = true)
+    (□ atom% fun s => s low = true))
 
 /-- **Naive.** What the designers believed: the sensor reports contact only
 at contact. The report shows that it is false. -/
 def readsOnlyOnContact : Ltl Sig :=
-  .always (.action (atom% fun s => s sensor = true → s landed = true))
+  □ atom% fun s => s sensor = true → s landed = true
 
 /-- **Reviewed.** A report without contact happens only while the legs
 deploy. -/
 def spuriousAtDeploy : Ltl Sig :=
-  .always (.action (atom% fun s => s sensor = true ∧ s landed = false → s deploying = true))
+  □ atom% fun s => s sensor = true ∧ s landed = false → s deploying = true
 
 /-- **Reviewed.** The legs deploy above 40 m. -/
 def deploysHigh : Ltl Sig :=
-  .always (.action (atom% fun s => s deploying = true → s low = false))
+  □ atom% fun s => s deploying = true → s low = false
 
 /-- From a moment in which the legs deploy, the radar does not sense 40 m
 before the next tick: the lander is high at the deployment, and it does not
@@ -304,57 +296,57 @@ the legs, with the control period as the unit. The formula limits only
 part for each value of `period`. -/
 def slowDescent : Ltl Sig :=
   .and
-    (.always (.implies (.action (atom% fun s => s deploying = true ∧ s period = true))
-      (.weakUntil (.action (atom% fun s => s low = false))
-        (.action (atom% fun s => s period = false)))))
-    (.always (.implies (.action (atom% fun s => s deploying = true ∧ s period = false))
-      (.weakUntil (.action (atom% fun s => s low = false))
-        (.action (atom% fun s => s period = true)))))
+    (□ (.implies (atom% fun s => s deploying = true ∧ s period = true)
+      (.weakUntil (atom% fun s => s low = false)
+        (atom% fun s => s period = false))))
+    (□ (.implies (atom% fun s => s deploying = true ∧ s period = false)
+      (.weakUntil (atom% fun s => s low = false)
+        (atom% fun s => s period = true))))
 
 /-- At the first moment, the engines are not shut down. -/
 def enginesRun : Ltl Sig :=
-  .action (atom% fun s => s cutoff = false)
+  (atom% fun s => s cutoff = false)
 
 /-! ## R: the requirements of the mission -/
 
 /-- The engines are not shut down before the lander is on the surface. -/
 def noEarlyCutoff : Ltl Sig :=
-  .always (.action (atom% fun s => s cutoff = true → s landed = true))
+  □ atom% fun s => s cutoff = true → s landed = true
 
 /-- When the lander is on the surface, the engines are shut down at some
 moment. -/
 def cutoffAfterLanding : Ltl Sig :=
-  .always (.implies (.action (atom% fun s => s landed = true))
-    (.eventually (.action (atom% fun s => s cutoff = true))))
+  □ (.implies (atom% fun s => s landed = true)
+    (◇ atom% fun s => s cutoff = true))
 
 /-! ## S: when the engines are shut down -/
 
 /-- The engines are shut down only below 40 m. -/
 def cutsOnlyLow : Ltl Sig :=
-  .always (.action (atom% fun s => s cutoff = true → s low = true))
+  □ atom% fun s => s cutoff = true → s low = true
 
 /-- The engines are not shut down until the sensor reports contact. -/
 def waitsForReading : Ltl Sig :=
-  .weakUntil (.action (atom% fun s => s cutoff = false)) (.action (atom% fun s => s sensor = true))
+  .weakUntil (atom% fun s => s cutoff = false) (atom% fun s => s sensor = true)
 
 /-- The engines are shut down only below 40 m and with a report of the
 sensor at that moment. -/
 def cutsOnlyOnReading : Ltl Sig :=
-  .always (.action (atom% fun s => s cutoff = true → s low = true ∧ s sensor = true))
+  □ atom% fun s => s cutoff = true → s low = true ∧ s sensor = true
 
 /-- When the sensor reports contact and the radar has sensed 40 m, the
 engines are shut down at that moment or later. -/
 def cutsLater : Ltl Sig :=
-  .always (.implies (.action (atom% fun s => s sensor = true ∧ s low = true))
-    (.eventually (.action (atom% fun s => s cutoff = true))))
+  □ (.implies (atom% fun s => s sensor = true ∧ s low = true)
+    (◇ atom% fun s => s cutoff = true))
 
 /-! ## An observation -/
 
 /-- The test of the legs: at some moment the legs deploy, the sensor reports
 contact, and the lander is not on the surface. -/
 def deployTest : Ltl Sig :=
-  .eventually (.action (atom% fun s =>
-    s deploying = true ∧ s sensor = true ∧ s landed = false))
+  ◇ atom% fun s =>
+    s deploying = true ∧ s sensor = true ∧ s landed = false
 
 /-! # The statements -/
 
@@ -372,29 +364,35 @@ inductive Landing where
   | deploys_high
   deriving DecidableEq, Repr, Fintype
 
-
 def Landing.stmt : Table Landing (Stmt Sig (Temporal Sig))
-  | .contact_reads => LanderSteps.stmt contactReads
+  | .contact_reads => .ofLtl
       (cited "When the lander is on the surface, the touchdown sensor reports contact."
         "JPL D-18709, p. 114: 'Each leg is fitted with a Hall Effect magnetic sensor that generates a voltage when its leg contacts the surface of Mars.' The report also permits a sensor that 'fails to detect the touchdown'; this statement excludes it.")
-  | .landed_is_low => LanderSteps.stmt landedIsLow
+      contactReads
+  | .landed_is_low => .ofLtl
       (cited "When the lander is on the surface, the radar has sensed 40 m."
         "JPL D-18709, p. 116: the enable flag 'is set to Enabled when the Radar senses 40 meters altitude'. The report does not say this statement directly: a lander on the surface has passed 40 m, and the statement assumes that the radar sensed it.")
-  | .stays_landed => LanderSteps.stmt staysLanded
+      landedIsLow
+  | .stays_landed => .ofLtl
       (cited "When the lander is on the surface, it is on the surface at each later moment."
         "Not from the report: an assumption of the example. The report does not discuss a lander that leaves the surface after contact.")
-  | .low_stays => LanderSteps.stmt lowStays
+      staysLanded
+  | .low_stays => .ofLtl
       (cited "When the radar has sensed 40 m, it has sensed 40 m at each later moment."
         "JPL D-18709, p. 116: the enable flag 'is initially set at Disabled when the sequence begins and then is set to Enabled when the Radar senses 40 meters altitude'. The logic that the report describes does not clear it.")
-  | .reads_only_on_contact => LanderSteps.stmt readsOnlyOnContact
+      lowStays
+  | .reads_only_on_contact => .ofLtl
       (cited "The touchdown sensor reports contact only when the lander is on the surface."
         "JPL D-18709, p. 119: 'the software designers and systems engineers were not aware of the transient behavior from the Hall Effect sensors'. This statement is what they believed. The report shows that it is false.")
-  | .spurious_at_deploy => LanderSteps.stmt spuriousAtDeploy
+      readsOnlyOnContact
+  | .spurious_at_deploy => .ofLtl
       (cited "If the touchdown sensor reports contact and the lander is not on the surface, the legs are deploying."
         "JPL D-18709, p. 114: 'The touchdown sensors characteristically generate a false momentary signal at leg deployment.' p. 117: 'When the transient dynamics have damped out ... the sensor will not provide an indication of True.' The report also names failed sensors; this statement excludes them.")
-  | .deploys_high => LanderSteps.stmt deploysHigh
+      spuriousAtDeploy
+  | .deploys_high => .ofLtl
       (cited "While the legs deploy, the radar has not sensed 40 m."
         "JPL D-18709, p. 114: the legs deploy 'at an altitude of about 1500 meters while the lander is still attached to the parachute'. p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'.")
+      deploysHigh
 
 /-- The requirements of the mission. -/
 inductive Mission where
@@ -402,14 +400,15 @@ inductive Mission where
   | cutoff_after_landing
   deriving DecidableEq, Repr, Fintype
 
-
 def Mission.stmt : Table Mission (Stmt Sig (Temporal Sig))
-  | .no_early_cutoff => LanderSteps.stmt noEarlyCutoff
+  | .no_early_cutoff => .ofLtl
       (cited "The descent engines are not shut down before the lander is on the surface."
         "JPL D-18709, p. 114: 'The flight software is also required to protect against a premature touchdown signal or a failed sensor in any of the landing legs.' After a premature shutdown the lander 'would free fall to the surface ... and be destroyed'.")
-  | .cutoff_after_landing => LanderSteps.stmt cutoffAfterLanding
+      noEarlyCutoff
+  | .cutoff_after_landing => .ofLtl
       (cited "When the lander is on the surface, the descent engines are shut down at that moment or later."
         "JPL D-18709, p. 114: 'It is important to get the engine thrust terminated within 50 milliseconds after touchdown to avoid overturning the lander.' This statement is weaker: it has no time limit.")
+      cutoffAfterLanding
 
 /-- The designs for the engines. The latching design, which flew, is
 `cuts_only_low`, `waits_for_reading` and `cuts_later`. The filtering design
@@ -421,20 +420,23 @@ inductive Design where
   | cuts_later
   deriving DecidableEq, Repr, Fintype
 
-
 def Design.stmt : Table Design (Stmt Sig (Temporal Sig))
-  | .cuts_only_low => LanderSteps.stmt cutsOnlyLow
+  | .cuts_only_low => .ofLtl
       (cited "The engines are shut down only when the radar has sensed 40 m."
         "JPL D-18709, p. 118, system requirement: 'the use of the touchdown sensor data shall not begin until 12 meters above the surface. (Note: The altitude was later changed from 12 meters to 40 meters above the surface.)' p. 116: the command needs 'Event Enabled'.")
-  | .waits_for_reading => LanderSteps.stmt waitsForReading
+      cutsOnlyLow
+  | .waits_for_reading => .ofLtl
       (cited "The engines are not shut down before the touchdown sensor has reported contact."
         "JPL D-18709, p. 116: 'The logic asks if both the Last Touchdown Indicator and the Current Touchdown Indicator are in the True state. If they are, the Indicator State is set to True'. The command needs the Indicator State to be True.")
-  | .cuts_only_on_reading => LanderSteps.stmt cutsOnlyOnReading
+      waitsForReading
+  | .cuts_only_on_reading => .ofLtl
       (cited "The engines are shut down only when the radar has sensed 40 m and the touchdown sensor reports contact."
         "JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.' p. 118: 'Touchdown determination shall be based on two sequential reads of a single sensor indicating touchdown.'")
-  | .cuts_later => LanderSteps.stmt cutsLater
+      cutsOnlyOnReading
+  | .cuts_later => .ofLtl
       (cited "When the touchdown sensor reports contact and the radar has sensed 40 m, the engines are shut down at that moment or later."
         "JPL D-18709, p. 114: thrust must end 'within 50 milliseconds after touchdown'. This statement is weaker: it has no time limit. The software needs more than one moment to answer.")
+      cutsLater
 
 /-- A requirement on the deployment of the legs, and the first moment. A
 person who knows the descent reviews these statements. `slow_descent` is in
@@ -444,14 +446,15 @@ inductive World where
   | engines_run
   deriving DecidableEq, Repr, Fintype
 
-
 def World.stmt : Table World (Stmt Sig (Temporal Sig))
-  | .slow_descent => LanderSteps.stmt slowDescent
+  | .slow_descent => .ofLtl
       (cited "From a moment in which the landing legs deploy, the radar does not sense 40 m before the next tick."
         "JPL D-18709, p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'. The statement needs much less than the report gives: not in the same period of 10 ms. It is a requirement on the part of the system that deploys the legs, which this example does not specify. The period is its unit (p. 118: 'sampled at 100-Hz rate').")
-  | .engines_run => LanderSteps.stmt enginesRun
+      slowDescent
+  | .engines_run => .ofLtl
       (cited "At the first moment, the descent engines are not shut down."
         "Not from the report: an assumption of the example. The descent that the report describes starts with the engines in operation (p. 114).")
+      enginesRun
 
 /-- What was observed in tests. An observation is not domain knowledge: it is
 a fact that a statement of `W` must permit. The naive `W` does not permit
@@ -461,11 +464,11 @@ inductive Observation where
   | deploy_test
   deriving DecidableEq, Repr, Fintype
 
-
 def Observation.stmt : Table Observation (Stmt Sig (Temporal Sig))
-  | .deploy_test => LanderSteps.stmt deployTest
+  | .deploy_test => .ofLtl
       (cited "In a test of the legs, the touchdown sensor reported contact while the legs deployed, without contact."
         "JPL D-18709, p. 118: in two deployment tests of a 2001 lander, the transients were 12, 26.5 and 7.3 ms, and 16, 12 and 25 ms; each test 'would have resulted in a premature descent engine thrust termination'.")
+      deployTest
 
 /-! # The informal statements
 
@@ -477,7 +480,7 @@ from the sentences to the formulas. -/
 /-- An informal statement with the text of the statement `of`. -/
 def sentence (name : String) (scope : PhenSet Sig) (of : Stmt Sig (Temporal Sig)) :
     Stmt Sig (Temporal Sig) :=
-  ⟨of.text, .atom (.informal ⟨name, ⟨"a sentence of the model"⟩, scope⟩)⟩
+  .informal of.text name "a sentence of the model" scope
 
 /-- The informal statements. -/
 inductive Informal where
@@ -522,31 +525,25 @@ def Informal.stmt : Table Informal (Stmt Sig (Temporal Sig))
 
 /-! # The table of the system level -/
 
-abbrev K : Type := Landing ⊕ Mission ⊕ Design ⊕ World ⊕ Observation ⊕ Informal
-
-/-- Lean can decide if two keys are the same. -/
-instance : DecidableEq K := KeyEq.dec
-
-abbrev stmts : Table K (Stmt Sig (Temporal Sig)) :=
-  Landing.stmt ⊕ₜ Mission.stmt ⊕ₜ Design.stmt ⊕ₜ World.stmt ⊕ₜ Observation.stmt ⊕ₜ
-    Informal.stmt
-
-/-- The context of the system level. -/
+/-- The context of the system level: the context diagram, and the table of
+all statements. The keys are the sum of the keys of each table. -/
 abbrev ctx : Context Temporal where
   diagram := diagram
-  K := K
-  stmts := stmts
+  K := Landing ⊕ Mission ⊕ Design ⊕ World ⊕ Observation ⊕ Informal
+  stmts := Landing.stmt ⊕ₜ Mission.stmt ⊕ₜ Design.stmt ⊕ₜ World.stmt ⊕ₜ Observation.stmt ⊕ₜ
+    Informal.stmt
+  deceq := KeyEq.dec
 
 /-- Each statement of the system level passes the check: it has no `○`, and
 no action of it reads the next state. -/
-theorem stutterFree : ∀ k : K, (stmts k).stutterFree = true := by
+theorem stutterFree : ∀ k : ctx.K, (ctx.stmts k).stutterFree = true := by
   decide
 
 /-- **Each formal statement of the system level is closed under
 stuttering**: it has the same truth value on a behavior and on that behavior
 with states repeated. No statement has a ghost, so this is the theorem for
 formulas with no `○`. -/
-theorem stutterClosed : ∀ k : K, (stmts k).StutterClosed := by
+theorem stutterClosed : ∀ k : ctx.K, (ctx.stmts k).StutterClosed := by
   intro k
   rcases k with k | k | k | k | k | k <;> cases k <;>
     first
@@ -587,7 +584,7 @@ def endToEnd : Problem ctx where
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
 
 /-- The specification of `endToEnd`: the latching design. -/
-def design : Solution K where
+def design : Solution ctx.K where
   name := "naive"
   S := {↑Design.cuts_only_low, ↑Design.waits_for_reading, ↑Design.cuts_later}
 
@@ -604,14 +601,14 @@ def endToEnd : Problem ctx where
   R := {↑Mission.no_early_cutoff, ↑Mission.cutoff_after_landing}
 
 /-- The specification of `endToEnd`: the filtering design. -/
-def design : Solution K where
+def design : Solution ctx.K where
   name := "reviewed"
   S := {↑Design.cuts_only_on_reading, ↑Design.cuts_later}
 
 /-! # The problem in informal statements -/
 
 /-- Each sentence of `W` with its reading. -/
-abbrev readings : List (K × K) :=
+abbrev readings : List (ctx.K × ctx.K) :=
   [(↑Informal.contact_reads, ↑Landing.contact_reads),
    (↑Informal.landed_is_low, ↑Landing.landed_is_low),
    (↑Informal.stays_landed, ↑Landing.stays_landed),
@@ -622,7 +619,7 @@ abbrev readings : List (K × K) :=
    (↑Informal.engines_run, ↑World.engines_run)]
 
 /-- Each sentence of `R` with its reading. -/
-abbrev missionReadings : List (K × K) :=
+abbrev missionReadings : List (ctx.K × ctx.K) :=
   [(↑Informal.no_early_cutoff, ↑Mission.no_early_cutoff),
    (↑Informal.cutoff_after_landing, ↑Mission.cutoff_after_landing)]
 
@@ -639,7 +636,7 @@ def informal : Problem ctx where
 namespace Naive
 
 /-- Each sentence of the naive `W` with its reading. -/
-abbrev readings : List (K × K) :=
+abbrev readings : List (ctx.K × ctx.K) :=
   [(↑Informal.contact_reads, ↑Landing.contact_reads),
    (↑Informal.landed_is_low, ↑Landing.landed_is_low),
    (↑Informal.stays_landed, ↑Landing.stays_landed),

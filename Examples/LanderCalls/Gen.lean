@@ -228,8 +228,8 @@ def callPhenomena : PhenSet Sig := {call, sensor, low}
 /-- The contract of a statement of the architecture level. It refuses a
 statement that reads another phenomenon than `call`, `sensor` and `low`, for
 example `tick`: it is not about calls only. -/
-def contract (k : Architecture.K) : Except String Contract := do
-  let s := Architecture.stmts k
+def contract (k : Architecture.ctx.K) : Except String Contract := do
+  let s := Architecture.ctx.stmts k
   let name := KeyName.name k
   let scope : PhenSet Sig := Scope.scope s
   unless scope ⊆ callPhenomena do
@@ -417,7 +417,7 @@ def certificate (d : Design) (manifest result : String) : Except String String :
     s!"    ⟨\"{f}\", [{", ".intercalate atCall}], [{if returns then "Tool.drivers" else ""}]⟩"
   let entries := proved.map fun f => s!"⟨\"{f}\", [], []⟩"
   return s!"/-- From the manifest and the result of VeriFast for `{d.name}.c`. -/
-def {d.name} : Cert FunctionPart.K where
+def {d.name} : Cert FunctionPart.ctx.K where
   entry_proved := [{", ".intercalate entries}]
   extern_assumed := [
 {",\n".intercalate externs}]

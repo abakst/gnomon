@@ -125,12 +125,12 @@ theorem models_agree (b : Trace Sig) : Agree (models b) where
 
 /-- The platform `M`: what VeriFast assumed about what the program runs on.
 It is in the context of the function part. -/
-abbrev platform : List FunctionPart.K :=
+abbrev platform : List FunctionPart.ctx.K :=
   {↑Tool.harness, ↑Tool.drivers, ↑Tool.c_semantics}
 
 /-- The platform statements are informal. In `models` each one is true. -/
 theorem platform_models (b : Trace Sig) :
-    Holds (models b FunctionPart.ctx) FunctionPart.stmts platform := by
+    Holds (models b FunctionPart.ctx) FunctionPart.ctx.stmts platform := by
   rw [models_function]
   intro k hk
   simp only [Keys.mem_insert, Keys.mem_singleton] at hk
@@ -191,7 +191,7 @@ theorem agrees {M : ∀ Γ : Context Temporal, Γ.Model Trace} (a : Agree M) :
 contracts of the calls: the tool proved the precondition of `engine_cutoff`
 and of `wait_period` at each call. A person wrote this value, as the reading
 of the result of the tool. -/
-def vf : Cert FunctionPart.K where
+def vf : Cert FunctionPart.ctx.K where
   entry_proved := [⟨"flight_software", [], []⟩]
   extern_assumed := [
     ⟨"below_40m", [], [Tool.drivers]⟩,
@@ -222,22 +222,22 @@ def implementation : Implementation FunctionPart.ctx Cert where
 It satisfies the domain knowledge of the software, the result of
 VeriFast, and the specification of the timing part. -/
 theorem good_below :
-    Holds (models calm Architecture.ctx) Architecture.stmts software.W ∧
+    Holds (models calm Architecture.ctx) Architecture.ctx.stmts software.W ∧
       Models.satisfies (models calm FunctionPart.ctx) implementation.result ∧
-        Holds (models calm TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S := by
+        Holds (models calm TimingPart.ctx) TimingPart.ctx.stmts TimingPart.timing.solution.S := by
   obtain ⟨hf, hw⟩ := machine_spec true calmWorld (clock_world _ _ _ _ _)
   refine ⟨?_, fun _ _ => ?_, ?_⟩
   · rw [models_architecture]
     exact (compose_holds (by decide) (calmWorld_holds noInformal) _).mono (by decide)
   · have proved : Certificate.proved vf = FunctionPart.naive.solution.S := by decide
-    change Holds _ FunctionPart.stmts (Certificate.proved vf)
+    change Holds _ FunctionPart.ctx.stmts (Certificate.proved vf)
     rw [proved, models_function]
     exact (function_lifted ⟨noInformal, calm⟩ _).mp ((latch_iff _).mpr hf)
   · rw [models_timing]
     exact (timing_lifted ⟨noInformal, calm⟩ _).mp ((waits_iff _).mpr hw)
 
 /-- The same model satisfies the domain knowledge of the system level. -/
-theorem good_known : Holds (models calm ctx) stmts endToEnd.W := by
+theorem good_known : Holds (models calm ctx) ctx.stmts endToEnd.W := by
   have h := good_below.1
   rw [models_architecture] at h
   rw [models_system]
@@ -317,11 +317,11 @@ requirements of the mission.
 function part and no statement of the design is a hypothesis. -/
 theorem final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : Agree M)
     (tool : Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust))
-    (hM : Holds (M FunctionPart.ctx) FunctionPart.stmts platform)
-    (inside : Holds (M Architecture.ctx) Architecture.stmts insideControl)
-    (timing : Holds (M TimingPart.ctx) TimingPart.stmts {↑Timing.waits_at_tick})
-    (hW : Holds (M ctx) stmts endToEnd.W) :
-    Holds (M ctx) stmts endToEnd.R := by
+    (hM : Holds (M FunctionPart.ctx) FunctionPart.ctx.stmts platform)
+    (inside : Holds (M Architecture.ctx) Architecture.ctx.stmts insideControl)
+    (timing : Holds (M TimingPart.ctx) TimingPart.ctx.stmts {↑Timing.waits_at_tick})
+    (hW : Holds (M ctx) ctx.stmts endToEnd.W) :
+    Holds (M ctx) ctx.stmts endToEnd.R := by
   have none : ∀ {Γ : Context Temporal}, Holds (M Γ) Γ.stmts ∅ :=
     (holds_empty _ _).mpr trivial
   exact completed.sound M (agrees agree)
@@ -389,7 +389,7 @@ theorem agrees {M : ∀ Γ : Context Temporal, Γ.Model Trace} (a : Agree M) :
 contracts of the calls: the tool proved the precondition of `engine_cutoff`
 and of `wait_period` at each call. A person wrote this value, as the reading
 of the result of the tool. -/
-def vf : Cert FunctionPart.K where
+def vf : Cert FunctionPart.ctx.K where
   entry_proved := [⟨"flight_software", [], []⟩]
   extern_assumed := [
     ⟨"below_40m", [], [Tool.drivers]⟩,
@@ -420,22 +420,22 @@ def implementation : Implementation FunctionPart.ctx Cert where
 It satisfies the domain knowledge of the software, the result of
 VeriFast, and the specification of the timing part. -/
 theorem good_below :
-    Holds (models descent Architecture.ctx) Architecture.stmts software.W ∧
+    Holds (models descent Architecture.ctx) Architecture.ctx.stmts software.W ∧
       Models.satisfies (models descent FunctionPart.ctx) implementation.result ∧
-        Holds (models descent TimingPart.ctx) TimingPart.stmts TimingPart.timing.solution.S := by
+        Holds (models descent TimingPart.ctx) TimingPart.ctx.stmts TimingPart.timing.solution.S := by
   obtain ⟨hf, hw⟩ := machine_spec false lossWorld (clock_world _ _ _ _ _)
   refine ⟨?_, fun _ _ => ?_, ?_⟩
   · rw [models_architecture]
     exact (compose_holds (by decide) (lossWorld_holds noInformal) _).mono (by decide)
   · have proved : Certificate.proved vf = FunctionPart.reviewed.solution.S := by decide
-    change Holds _ FunctionPart.stmts (Certificate.proved vf)
+    change Holds _ FunctionPart.ctx.stmts (Certificate.proved vf)
     rw [proved, models_function]
     exact (function_lifted ⟨noInformal, descent⟩ _).mp ((filter_iff _).mpr hf)
   · rw [models_timing]
     exact (timing_lifted ⟨noInformal, descent⟩ _).mp ((waits_iff _).mpr hw)
 
 /-- The same model satisfies the domain knowledge of the system level. -/
-theorem good_known : Holds (models descent ctx) stmts endToEnd.W := by
+theorem good_known : Holds (models descent ctx) ctx.stmts endToEnd.W := by
   have h := good_below.1
   rw [models_architecture] at h
   rw [models_system]
@@ -534,12 +534,12 @@ requirements of the mission.
 function part and no statement of the design is a hypothesis. -/
 theorem final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : Agree M)
     (tool : Models.satisfies (M FunctionPart.ctx) (⟨vf⟩ : FunctionTrust))
-    (hM : Holds (M FunctionPart.ctx) FunctionPart.stmts platform)
-    (inside : Holds (M Architecture.ctx) Architecture.stmts insideControl)
-    (slow : Holds (M Architecture.ctx) Architecture.stmts {↑World.slow_descent})
-    (timing : Holds (M TimingPart.ctx) TimingPart.stmts {↑Timing.waits_at_tick})
-    (hW : Holds (M ctx) stmts endToEnd.W) :
-    Holds (M ctx) stmts endToEnd.R := by
+    (hM : Holds (M FunctionPart.ctx) FunctionPart.ctx.stmts platform)
+    (inside : Holds (M Architecture.ctx) Architecture.ctx.stmts insideControl)
+    (slow : Holds (M Architecture.ctx) Architecture.ctx.stmts {↑World.slow_descent})
+    (timing : Holds (M TimingPart.ctx) TimingPart.ctx.stmts {↑Timing.waits_at_tick})
+    (hW : Holds (M ctx) ctx.stmts endToEnd.W) :
+    Holds (M ctx) ctx.stmts endToEnd.R := by
   have none : ∀ {Γ : Context Temporal}, Holds (M Γ) Γ.stmts ∅ :=
     (holds_empty _ _).mpr trivial
   exact completed.sound M (agrees agree)
