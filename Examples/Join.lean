@@ -159,7 +159,7 @@ theorem consistent_of_trace {P : Problem ctx} (hW : P.W = ∅) (hm : P.machine =
 /-! ## The join of the two lamps -/
 
 /-- The evidence for a claim: a proof in Lean at each interpretation. -/
-abbrev J (Γ : Context Ltl) : Justification (Claim (.relative Trace) Γ) :=
+abbrev J (Γ : Context Ltl) : Justification (Claim Trace Γ) :=
   fun c => ByProof (Γ.Interp Trace) c
 
 theorem goal_nonVacuous : goal.NonVacuous (B := Trace Sig) := by
@@ -232,18 +232,20 @@ theorem self_adequate {P : Problem ctx} {S : Solution K} (h : P.R ⊆ S.S) :
 def evidence : development.Evidence J solutions :=
   Development.Evidence.join
     (ByProof.ofAdequate designed_adequate)
-    ⟨union_consistent⟩
+    (.ofRelativelyConsistent union_consistent)
     (Fin.both (α := fun j => (open_ j).Evidence J (solutions j))
       (Development.Evidence.leaf (P := partA) (S := ⟨"lamp_a", {K.a_on}⟩)
         (ByProof.ofAdequate (self_adequate (by decide)))
-        ⟨fun i => consistent_of_trace rfl rfl (lamps true true) i (by unfold_join; exact fun _ => rfl)⟩)
+        (.ofRelativelyConsistent fun i =>
+          consistent_of_trace rfl rfl (lamps true true) i (by unfold_join; exact fun _ => rfl)))
       (Development.Evidence.leaf (P := partB) (S := ⟨"lamp_b", {K.b_on}⟩)
         (ByProof.ofAdequate (self_adequate (by decide)))
-        ⟨fun i => consistent_of_trace rfl rfl (lamps true true) i (by unfold_join; exact fun _ => rfl)⟩))
+        (.ofRelativelyConsistent fun i =>
+          consistent_of_trace rfl rfl (lamps true true) i (by unfold_join; exact fun _ => rfl))))
 
 /-- The development with its evidence. No program implements the
 specification: it stays a hypothesis of `sound`. -/
-def completed : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) J VerifierCertificate goal where
+def completed : CompletedDevelopment (.relative Trace) (Claim Trace) J VerifierCertificate goal where
   nonvacuous := goal_nonVacuous
   development := development
   solutions := solutions
@@ -289,17 +291,19 @@ relatively consistent. -/
 theorem parts_solved (i : Interpretation Sig (Trace Sig)) : ∀ j, (S j).SolvesAt (.relative Trace) (parts j) i := by
   refine Fin.both ?_ ?_
   · exact ⟨by decide, self_adequate (by decide) i,
-      consistent_of_trace rfl rfl (lamps true true) i
-        (by
-          change Holds _ stmts {K.a_on}
-          unfold_join
-          exact fun _ => rfl)⟩
+      (ConsistencyNotion.relative_checkAt (parts 0) (S 0) i).mpr
+        (consistent_of_trace rfl rfl (lamps true true) i
+          (by
+            change Holds _ stmts {K.a_on}
+            unfold_join
+            exact fun _ => rfl))⟩
   · exact ⟨by decide, self_adequate (by decide) i,
-      consistent_of_trace rfl rfl (lamps false true) i
-        (by
-          change Holds _ stmts {K.a_off}
-          unfold_join
-          exact fun _ => rfl)⟩
+      (ConsistencyNotion.relative_checkAt (parts 1) (S 1) i).mpr
+        (consistent_of_trace rfl rfl (lamps false true) i
+          (by
+            change Holds _ stmts {K.a_off}
+            unfold_join
+            exact fun _ => rfl))⟩
 
 /-- Obligation 1 is true: no behavior satisfies the two designed behaviors
 together, so they give each requirement. -/
@@ -324,7 +328,7 @@ theorem not_consistent (i : Interpretation Sig (Trace Sig)) :
 obligation 1 do not give a solution: the rule needs obligation 2. -/
 theorem not_solved (i : Interpretation Sig (Trace Sig)) :
     ¬ (Solution.union "clash" S).SolvesAt (.relative Trace) goal i :=
-  fun h => not_consistent i h.2.2
+  fun h => not_consistent i ((ConsistencyNotion.relative_checkAt goal _ i).mp h.2.2)
 
 end Clash
 

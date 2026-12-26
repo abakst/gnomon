@@ -86,11 +86,11 @@ def solutions : development.Solutions := fun _ => software.solution
 def evidence : development.Evidence J solutions :=
   Development.Evidence.refineNarrow
     (ByProof.ofAdequate naive_design_adequate)
-    ⟨naive_design_envFeasible⟩
+    (.ofEnvFeasible naive_design_envFeasible)
     ⟨fun i b _ => valve_specFeasible (endToEnd.lift refinement) _ (by decide) i b⟩
     (Development.Evidence.leaf
       (ByProof.ofAdequate naive_software_adequate)
-      ⟨naive_software_relativelyConsistent⟩)
+      (.ofRelativelyConsistent naive_software_relativelyConsistent))
 
 /-- The platform `M`: what VeriFast assumed about what the program runs
 on. -/
@@ -132,7 +132,7 @@ theorem known_calm (i : Interpretation Sig (Trace Sig)) :
 
 /-- **The naive development, with its implementation.** All that a person
 must review is reachable from this object. -/
-def completed : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) J Cert endToEnd where
+def completed : CompletedDevelopment (.relative Trace) (Claim Trace) J Cert endToEnd where
   nonvacuous := endToEnd_nonVacuous
   development := development
   solutions := solutions
@@ -236,11 +236,11 @@ def solutions : development.Solutions := fun _ => software.solution
 def evidence : development.Evidence J solutions :=
   Development.Evidence.refineNarrow
     (ByProof.ofAdequate reviewed_design_adequate)
-    ⟨reviewed_design_envFeasible⟩
+    (.ofEnvFeasible reviewed_design_envFeasible)
     ⟨fun i b _ => valve_specFeasible (endToEnd.lift refinement) _ (by decide) i b⟩
     (Development.Evidence.leaf
       (ByProof.ofAdequate reviewed_software_adequate)
-      ⟨reviewed_software_relativelyConsistent⟩)
+      (.ofRelativelyConsistent reviewed_software_relativelyConsistent))
 
 /-- The platform `M`: what VeriFast assumed about what the program runs
 on. `filter.c` has no latch, so the
@@ -283,7 +283,7 @@ theorem known_descent (i : Interpretation Sig (Trace Sig)) :
 
 /-- **The reviewed development, with its implementation.** All that a person
 must review is reachable from this object. -/
-def completed : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) J Cert endToEnd where
+def completed : CompletedDevelopment (.relative Trace) (Claim Trace) J Cert endToEnd where
   nonvacuous := endToEnd_nonVacuous
   development := development
   solutions := solutions
@@ -405,6 +405,15 @@ theorem asRead_reads : ∀ p ∈ allReadings, ∀ b : Trace Sig,
   rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     exact fun _ => Iff.rfl
 
+/-- In `asRead`, the sentences of a list hold exactly when their formulas
+hold: the two lists are the two sides of a list of readings. -/
+theorem asRead_holds (rs : List (ctx.K × ctx.K)) (b : Trace Sig) {told read : List ctx.K}
+    (known : ∀ p ∈ rs, p ∈ allReadings := by decide)
+    (hf : Keys.Same told (rs.map Prod.fst) := by decide)
+    (hs : Keys.Same read (rs.map Prod.snd) := by decide) :
+    Holds (⟨asRead, b⟩ : M) ctx.stmts told ↔ Holds (⟨asRead, b⟩ : M) ctx.stmts read :=
+  holds_readings _ _ rs (fun p hp => asRead_reads p (known p hp) b) hf hs
+
 /-- The sentences are about the system level: `asRead` says nothing about the
 platform statements. -/
 theorem asRead_silent : SilentAboutPlatform asRead := by
@@ -414,7 +423,7 @@ theorem asRead_silent : SilentAboutPlatform asRead := by
   rcases name with h | h | h | h <;> rw [h] <;> decide
 
 /-- The text of each reading. -/
-def accepted (c : Claim (.relative Trace) ctx) : ByText c :=
+def accepted (c : Claim Trace ctx) : ByText c :=
   "accepted in the review of the model: the formula says what the sentence says"
 
 namespace Naive
@@ -435,28 +444,20 @@ def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions 
 /-- The calm, with each sentence as its formula, satisfies the sentences of
 `W`: each sentence is true, because its formula is true. -/
 theorem told_calm : Holds (models ⟨asRead, calm⟩ ctx) ctx.stmts informal.W := by
-  have informalW : Keys.Same informal.W (readings.map Prod.fst) := by decide
-  have read : Keys.Same endToEnd.W (readings.map Prod.snd) := by decide
-  have known : ∀ p ∈ readings, p ∈ allReadings := by decide
   have formal := known_calm asRead
-  rw [models_system, holds_same _ _ read, holds_map] at formal
-  rw [models_system, holds_same _ _ informalW, holds_map]
-  exact fun p hp => (asRead_reads p (known p hp) calm).mpr (formal p hp)
+  rw [models_system] at formal ⊢
+  exact (asRead_holds readings _).mpr formal
 
 /-- The sentences of `W` alone do not give the sentences of `R`: in the same
 behavior as for the formulas, with each sentence as its formula. -/
 theorem informal_nonVacuous : informal.NonVacuous (B := Trace Sig) :=
   ⟨⟨asRead, hover⟩,
-    (holds_readings _ _ readings
-      (fun p hp => asRead_reads p ((by decide : ∀ p ∈ readings, p ∈ allReadings) p hp) hover)
-      (by decide) (by decide)).mpr ((naiveW_iff _).mpr naive_hover),
+    (asRead_holds readings hover).mpr ((naiveW_iff _).mpr naive_hover),
     fun h => hover_not_requirements ((mission_iff _).mp
-      ((holds_readings _ _ missionReadings
-        (fun p hp => asRead_reads p ((by decide : ∀ p ∈ missionReadings, p ∈ allReadings) p hp) hover)
-        (by decide) (by decide)).mp h))⟩
+      ((asRead_holds missionReadings hover).mp h))⟩
 
 /-- **The naive development from the informal statements, with its implementation.** -/
-def informalCompleted : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) JInformal Cert informal where
+def informalCompleted : CompletedDevelopment (.relative Trace) (Claim Trace) JInformal Cert informal where
   nonvacuous := informal_nonVacuous
   development := informalDevelopment
   solutions := informalSolutions
@@ -475,7 +476,7 @@ def informalCompleted : CompletedDevelopment (.relative Trace) (Claim (.relative
 /-- The evidence trusts the readings, and no other claim: one reading for
 each sentence of `W` and of `R`. They are all at the system level. -/
 theorem informal_trusted : informalCompleted.trusted =
-    .cons (Rule.readings informal (readings ++ missionReadings) (by decide)) (.one ∅) :=
+    .cons (Rule.readings informal (readings ++ missionReadings)) (.one ∅) :=
   rfl
 
 /-- A person must accept seven readings. -/
@@ -485,13 +486,13 @@ theorem informal_trusted_card : informalCompleted.trusted.head.length = 7 := by
 /-- The readings can be true together. -/
 theorem informal_readings_hold : ∀ t ∈ informalCompleted.trusted.head, Models.satisfies asRead t := by
   rw [show informalCompleted.trusted.head =
-      (Rule.readings informal (readings ++ missionReadings) (by decide)) from
+      (Rule.readings informal (readings ++ missionReadings)) from
     congrArg Groups.head informal_trusted]
   intro t ht
-  simp only [Rule.readings, List.mem_pmap, List.mem_filter] at ht
+  simp only [Rule.readings, List.mem_map, List.mem_filter] at ht
   obtain ⟨p, ⟨hp, _⟩, rfl⟩ := ht
   have known : ∀ p ∈ readings ++ missionReadings, p ∈ allReadings := by decide
-  exact asRead_reads p (known p hp)
+  exact (Claim.satisfies_reading asRead informal p.1 p.2).mpr (asRead_reads p (known p hp))
 
 /-- **The end-to-end claim, from the informal statements.** As `final`, but
 about the sentences: at an interpretation of the system level at which each
@@ -555,28 +556,20 @@ def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions 
 /-- The descent, with each sentence as its formula, satisfies the sentences of
 `W`: each sentence is true, because its formula is true. -/
 theorem told_descent : Holds (models ⟨asRead, descent⟩ ctx) ctx.stmts informal.W := by
-  have informalW : Keys.Same informal.W (readings.map Prod.fst) := by decide
-  have read : Keys.Same endToEnd.W (readings.map Prod.snd) := by decide
-  have known : ∀ p ∈ readings, p ∈ allReadings := by decide
   have formal := known_descent asRead
-  rw [models_system, holds_same _ _ read, holds_map] at formal
-  rw [models_system, holds_same _ _ informalW, holds_map]
-  exact fun p hp => (asRead_reads p (known p hp) descent).mpr (formal p hp)
+  rw [models_system] at formal ⊢
+  exact (asRead_holds readings _).mpr formal
 
 /-- The sentences of `W` alone do not give the sentences of `R`: in the same
 behavior as for the formulas, with each sentence as its formula. -/
 theorem informal_nonVacuous : informal.NonVacuous (B := Trace Sig) :=
   ⟨⟨asRead, hover⟩,
-    (holds_readings _ _ readings
-      (fun p hp => asRead_reads p ((by decide : ∀ p ∈ readings, p ∈ allReadings) p hp) hover)
-      (by decide) (by decide)).mpr ((reviewedW_iff _).mpr reviewed_hover),
+    (asRead_holds readings hover).mpr ((reviewedW_iff _).mpr reviewed_hover),
     fun h => hover_not_requirements ((mission_iff _).mp
-      ((holds_readings _ _ missionReadings
-        (fun p hp => asRead_reads p ((by decide : ∀ p ∈ missionReadings, p ∈ allReadings) p hp) hover)
-        (by decide) (by decide)).mp h))⟩
+      ((asRead_holds missionReadings hover).mp h))⟩
 
 /-- **The reviewed development from the informal statements, with its implementation.** -/
-def informalCompleted : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) JInformal Cert informal where
+def informalCompleted : CompletedDevelopment (.relative Trace) (Claim Trace) JInformal Cert informal where
   nonvacuous := informal_nonVacuous
   development := informalDevelopment
   solutions := informalSolutions
@@ -595,7 +588,7 @@ def informalCompleted : CompletedDevelopment (.relative Trace) (Claim (.relative
 /-- The evidence trusts the readings, and no other claim: one reading for
 each sentence of `W` and of `R`. They are all at the system level. -/
 theorem informal_trusted : informalCompleted.trusted =
-    .cons (Rule.readings informal (readings ++ missionReadings) (by decide)) (.one ∅) :=
+    .cons (Rule.readings informal (readings ++ missionReadings)) (.one ∅) :=
   rfl
 
 /-- A person must accept eight readings. -/
@@ -605,13 +598,13 @@ theorem informal_trusted_card : informalCompleted.trusted.head.length = 8 := by
 /-- The readings can be true together. -/
 theorem informal_readings_hold : ∀ t ∈ informalCompleted.trusted.head, Models.satisfies asRead t := by
   rw [show informalCompleted.trusted.head =
-      (Rule.readings informal (readings ++ missionReadings) (by decide)) from
+      (Rule.readings informal (readings ++ missionReadings)) from
     congrArg Groups.head informal_trusted]
   intro t ht
-  simp only [Rule.readings, List.mem_pmap, List.mem_filter] at ht
+  simp only [Rule.readings, List.mem_map, List.mem_filter] at ht
   obtain ⟨p, ⟨hp, _⟩, rfl⟩ := ht
   have known : ∀ p ∈ readings ++ missionReadings, p ∈ allReadings := by decide
-  exact asRead_reads p (known p hp)
+  exact (Claim.satisfies_reading asRead informal p.1 p.2).mpr (asRead_reads p (known p hp))
 
 /-- **The end-to-end claim, from the informal statements.** As `final`, but
 about the sentences: at an interpretation of the system level at which each

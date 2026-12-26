@@ -33,7 +33,7 @@ be in more than one part.
 open DarkCorners
 
 variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)] [Restrict B]
-variable [∀ S, Models (B S) (F S)] [Subst F B] {N : ConsistencyNotion F B} {Γ : Context F}
+variable [∀ S, Models (B S) (F S)] [Subst F B] [Vocabulary F B] {N : ConsistencyNotion F B} {Γ : Context F}
 
 /-- The requirements of all parts, as one list with a name. -/
 def Problem.designed {n : Nat} (name : String) (parts : Fin n → Problem Γ) : Solution Γ.K :=
@@ -68,9 +68,9 @@ def Rule.join (G : Problem Γ) {n : Nat} (parts : Fin n → Problem Γ) (name : 
   subproblem := parts
   combine := fun S => Solution.union name S
   obligations := fun S =>
-    [.adequate G (Problem.designed name parts), .consistent G (Solution.union name S)]
+    [.adequate G (Problem.designed name parts), .consistent N G (Solution.union name S)]
   solvesAt := fun i S side hsub => by
-    refine ⟨?_, ?_, side (.consistent G (Solution.union name S)) (by simp)⟩
+    refine ⟨?_, ?_, side (.consistent N G (Solution.union name S)) (by simp)⟩
     -- Each specification is in scope: the machine is the same.
     · intro k hk p hp
       obtain ⟨j, hj⟩ := Keys.mem_unionFin.mp hk
@@ -81,7 +81,8 @@ def Rule.join (G : Problem Γ) {n : Nat} (parts : Fin n → Problem Γ) (name : 
     -- Each part gives its requirements, and these give the requirements of `G`.
     · intro r hr b hWS
       rw [holds_union] at hWS
-      refine side (.adequate G (Problem.designed name parts)) (by simp) r hr b
+      refine (Claim.satisfies_adequate i G (Problem.designed name parts)).mp
+        (side (.adequate G (Problem.designed name parts)) (by simp)) r hr b
         ((holds_union _ _ _ _).mpr ⟨hWS.1, ?_⟩)
       intro k hk
       obtain ⟨j, hj⟩ := Keys.mem_unionFin.mp hk
@@ -108,12 +109,12 @@ def Development.join (G : Problem Γ) {n : Nat} (parts : Fin n → Problem Γ) (
 
 /-- Evidence for a use of `join`: for its two obligations, and for the
 development of each part. -/
-def Development.Evidence.join {J : ∀ Γ : Context F, Justification (Claim N Γ)}
+def Development.Evidence.join {J : ∀ Γ : Context F, Justification (Claim B Γ)}
     {G : Problem Γ} {n : Nat} {parts : Fin n → Problem Γ} {name : String}
     {subs : ∀ j, Development N (parts j)} {s : ∀ j, (subs j).Solutions}
     {machine : ∀ j, (parts j).machine = G.machine} {knowledge : ∀ j, (parts j).W ⊆ G.W}
     (adequate : J Γ (.adequate G (Problem.designed name parts)))
-    (consistent : J Γ (.consistent G
+    (consistent : J Γ (.consistent N G
       (Solution.union name fun j => (subs j).solution (s j))))
     (below : ∀ j, (subs j).Evidence J (s j)) :
     (Development.join G parts name subs machine knowledge).Evidence J s :=

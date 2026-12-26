@@ -8,5 +8,7 @@ import DarkCorners.Trace.Stretch
 import DarkCorners.Trace.GameForm
 import DarkCorners.Trace.StutterClosed
 import DarkCorners.Trace.GameMaps
+import DarkCorners.Trace.GameSides
+import DarkCorners.Trace.GameJudgment
 import DarkCorners.Trace.GameNotion
 import DarkCorners.Trace.GameProgram

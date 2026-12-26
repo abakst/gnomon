@@ -4,7 +4,7 @@ import DarkCorners.Trace.Game
 # Strategies along a map
 
 A strategy of one game gives a strategy of a second game, in three cases.
-The game form of the consistency check uses them for its laws
+The game form of the consistency check uses them for its properties
 (`DarkCorners.Trace.GameNotion`).
 
 1. **The same game for a player that sees more** (`Strategy.cast`).

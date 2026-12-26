@@ -92,7 +92,7 @@ theorem mem_unionOver {ι T : Type} [DecidableEq T] {l : List ι} {f : ι -> Lis
 
 section
 variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)] [Restrict B]
-variable [∀ S, Models (B S) (F S)] [Subst F B] {N : ConsistencyNotion F B}
+variable [∀ S, Models (B S) (F S)] [Subst F B] [Vocabulary F B] {N : ConsistencyNotion F B}
 
 variable (N) in
 /-- A development of the problem `P`, for the consistency notion `N`. One
@@ -112,19 +112,19 @@ variable {Γ : Context F}
 machine. Lean finds the removed domains, the name and the domain knowledge of
 the smaller problem from the problem of `sub`. -/
 def Development.narrow [DependsOnScope Γ.signature (B Γ.signature) (F Γ.signature)]
-    (G : Problem Γ) (D : Solution Γ.K)
+    [how : HasNarrowing N] (G : Problem Γ) (D : Solution Γ.K)
     {removed : Finset Γ.diagram.Dom} {name : String} {W : List Γ.K}
     {scope : D.ScopeOK G}
     {W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ.stmts k) : PhenSet Γ.signature),
       Γ.diagram.classOf (G.machine \ removed) p ∈ envReads}
     (sub : Development N (G.narrow D removed name W scope W_scope))
-    (ok : N.narrowOK G (G.narrow D removed name W scope W_scope) := by decide) :
+    (ok : how.narrowing.ok G (G.narrow D removed name W scope W_scope) := by decide) :
     Development N G :=
-  .apply (Rule.narrow G D removed name W scope W_scope ok) (fun _ => sub)
+  .apply (Rule.narrow how.narrowing G D removed name W scope W_scope ok) (fun _ => sub)
 
 /-- `H` with each statement replaced by its reading, and a development of the
 problem `L` that has the readings. -/
-def Development.formalize (H L : Problem Γ) (W R : List (Γ.K × Γ.K))
+def Development.formalize [N.Semantic] (H L : Problem Γ) (W R : List (Γ.K × Γ.K))
     (D : Development N L)
     (machine : H.machine = L.machine := by decide)
     (toldW : Keys.Same H.W (W.map Prod.fst) := by decide)
@@ -321,15 +321,16 @@ end Development
 
 /-- The claims about an open problem with a solution: it is adequate, and it
 is consistent for the notion. -/
-def Claim.ofLeaf {Γ : Context F} (P : Problem Γ) (S : Solution Γ.K) : List (Claim N Γ) :=
-  [.adequate P S, .consistent P S]
+def Claim.ofLeaf (N : ConsistencyNotion F B) {Γ : Context F} (P : Problem Γ) (S : Solution Γ.K) :
+    List (Claim B Γ) :=
+  [.adequate P S, .consistent N P S]
 
 /-- Each obligation of a development is true at the interpretation of its
 context: the claims about each open problem, and the obligations of each
 rule. -/
 def Development.Holds (I : ∀ Γ : Context F, Γ.Interp B) :
     {Γ : Context F} → {P : Problem Γ} → (D : Development N P) → D.Solutions → Prop
-  | Γ, _, .leaf P _, s => ∀ o ∈ Claim.ofLeaf (N := N) P s, Models.satisfies (I Γ) o
+  | Γ, _, .leaf P _, s => ∀ o ∈ Claim.ofLeaf N P s, Models.satisfies (I Γ) o
   | Γ, _, .apply r subs, s =>
     (∀ o ∈ r.obligations (fun j => (subs j).solution (s j)), Models.satisfies (I Γ) o) ∧
       ∀ j, (∀ o ∈ r.below (fun j => (subs j).solution (s j)) j,
@@ -338,9 +339,9 @@ def Development.Holds (I : ∀ Γ : Context F, Γ.Interp B) :
 
 /-- Evidence for each obligation of a development. `J Γ` is the kind of the
 evidence in the context `Γ`. -/
-def Development.Evidence (J : ∀ Γ : Context F, Justification (Claim N Γ)) :
+def Development.Evidence (J : ∀ Γ : Context F, Justification (Claim B Γ)) :
     {Γ : Context F} → {P : Problem Γ} → (D : Development N P) → D.Solutions → Type
-  | Γ, _, .leaf P _, s => _root_.Evidence (J Γ) (Claim.ofLeaf P s)
+  | Γ, _, .leaf P _, s => _root_.Evidence (J Γ) (Claim.ofLeaf N P s)
   | Γ, _, .apply r subs, s =>
     _root_.Evidence (J Γ) (r.obligations fun j => (subs j).solution (s j)) ×
       ∀ j, _root_.Evidence (J (r.link j).context) (r.below (fun j => (subs j).solution (s j)) j) ×
@@ -350,40 +351,41 @@ section
 variable {Γ : Context F}
 
 /-- Evidence for an open problem. -/
-def Development.Evidence.leaf {J : ∀ Γ : Context F, Justification (Claim N Γ)} {P : Problem Γ}
+def Development.Evidence.leaf {J : ∀ Γ : Context F, Justification (Claim B Γ)} {P : Problem Γ}
     {S : Solution Γ.K}
-    (adequate : J Γ (.adequate P S)) (consistent : J Γ (.consistent P S)) :
-    _root_.Evidence (J Γ) (Claim.ofLeaf P S) :=
+    (adequate : J Γ (.adequate P S)) (consistent : J Γ (.consistent N P S)) :
+    _root_.Evidence (J Γ) (Claim.ofLeaf N P S) :=
   .cons adequate (.cons consistent .nil)
 
 /-- Evidence for a use of `narrow`: for its three obligations (adequate, the
-side claim about the part that moved, the side claim about the goal), and for
+claim about the part that moved, the claim about the goal), and for
 the development of the smaller problem. -/
 def Development.Evidence.narrow [DependsOnScope Γ.signature (B Γ.signature) (F Γ.signature)]
-    {J : ∀ Γ : Context F, Justification (Claim N Γ)}
+    [how : HasNarrowing N]
+    {J : ∀ Γ : Context F, Justification (Claim B Γ)}
     {G : Problem Γ} {D : Solution Γ.K}
     {removed : Finset Γ.diagram.Dom} {name : String} {W : List Γ.K}
     {scope : D.ScopeOK G}
     {W_scope : ∀ k ∈ W, ∀ p ∈ (Scope.scope (Γ.stmts k) : PhenSet Γ.signature),
       Γ.diagram.classOf (G.machine \ removed) p ∈ envReads}
     {sub : Development N (G.narrow D removed name W scope W_scope)} {s : sub.Solutions}
-    {ok : N.narrowOK G (G.narrow D removed name W scope W_scope)}
+    {ok : how.narrowing.ok G (G.narrow D removed name W scope W_scope)}
     (adequate : J Γ (.adequate G D))
-    (part : J Γ (.side (N.partSide G (G.narrow D removed name W scope W_scope))))
-    (goal : J Γ (.side (N.goalSide G D)))
+    (part : J Γ (how.narrowing.part G (G.narrow D removed name W scope W_scope)))
+    (goal : J Γ (how.narrowing.goal G D))
     (below : sub.Evidence J s) :
     (Development.narrow G D sub ok).Evidence J (fun _ => s) :=
   (.cons adequate (.cons part (.cons goal .nil)), fun _ => (.nil, below))
 
 /-- Evidence for a use of `formalize`: evidence for each reading, and for the
 development below it. -/
-def Development.Evidence.formalize {J : ∀ Γ : Context F, Justification (Claim N Γ)}
+def Development.Evidence.formalize [N.Semantic] {J : ∀ Γ : Context F, Justification (Claim B Γ)}
     {H L : Problem Γ} {W R : List (Γ.K × Γ.K)} {D : Development N L} {s : D.Solutions}
     {machine : H.machine = L.machine}
     {toldW : Keys.Same H.W (W.map Prod.fst)} {readW : Keys.Same L.W (W.map Prod.snd)}
     {toldR : Keys.Same H.R (R.map Prod.fst)} {readR : Keys.Same L.R (R.map Prod.snd)}
     {can : ∀ p ∈ W ++ R, Rule.CanRead Γ p}
-    (readings : _root_.Evidence (J Γ) (Rule.readings H (W ++ R) can))
+    (readings : _root_.Evidence (J Γ) (Rule.readings H (W ++ R)))
     (below : D.Evidence J s) :
     (Development.formalize H L W R D machine toldW readW toldR readR can).Evidence J
       (fun _ => s) :=
@@ -392,7 +394,7 @@ def Development.Evidence.formalize {J : ∀ Γ : Context F, Justification (Claim
 end
 
 /-- The evidence of a development, as evidence of a different kind. -/
-def Development.Evidence.map {J J' : ∀ Γ : Context F, Justification (Claim N Γ)}
+def Development.Evidence.map {J J' : ∀ Γ : Context F, Justification (Claim B Γ)}
     (f : ∀ Γ c, J Γ c → J' Γ c) : {Γ : Context F} → {P : Problem Γ} →
     (D : Development N P) → (s : D.Solutions) → D.Evidence J s → D.Evidence J' s
   | Γ, _, .leaf _ _, _, e => _root_.Evidence.map (f Γ) e
@@ -402,7 +404,7 @@ def Development.Evidence.map {J J' : ∀ Γ : Context F, Justification (Claim N 
 
 section
 variable (T : Context F → Type) [∀ Γ, DecidableEq (T Γ)] [∀ Γ : Context F, Models (Γ.Interp B) (T Γ)]
-variable {J : ∀ Γ : Context F, Justification (Claim N Γ)}
+variable {J : ∀ Γ : Context F, Justification (Claim B Γ)}
 variable [∀ Γ : Context F, Justifies (B := Γ.Interp B) (T Γ) (J Γ)]
 
 /-- The items that the evidence trusts at each node. -/

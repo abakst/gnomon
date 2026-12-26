@@ -1332,7 +1332,7 @@ abbrev Cert : Type → Type := VerifierCertificate
 
 /-- The evidence for a claim: a proof in Lean at each interpretation of the
 informal statements. -/
-abbrev J (Γ : Context Temporal) : Justification (Claim (.game) Γ) :=
+abbrev J (Γ : Context Temporal) : Justification (Claim Trace Γ) :=
   fun c => ByProof (Γ.Interp Trace) c
 
 end LanderSteps.Architecture

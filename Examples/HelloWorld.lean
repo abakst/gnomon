@@ -35,7 +35,7 @@ open Architecture
 
 /-- The evidence for a claim: a proof in Lean at each interpretation of the
 informal statements. -/
-abbrev J (Γ : Context Ltl) : Justification (Claim (.relative Trace) Γ) :=
+abbrev J (Γ : Context Ltl) : Justification (Claim Trace Γ) :=
   fun c => ByProof (Γ.Interp Trace) c
 
 /-- The development of `endToEnd`: the rule `refineNarrow` with the calls,
@@ -51,11 +51,11 @@ def solutions : development.Solutions := fun _ => program.solution
 def evidence : development.Evidence J solutions :=
   Development.Evidence.refineNarrow
     (ByProof.ofAdequate calls_adequate)
-    ⟨calls_envFeasible⟩
+    (.ofEnvFeasible calls_envFeasible)
     ⟨fun i b _ => platform_specFeasible i b⟩
     (Development.Evidence.leaf
       (ByProof.ofAdequate program_adequate)
-      ⟨program_relativelyConsistent⟩)
+      (.ofRelativelyConsistent program_relativelyConsistent))
 
 /-! ## The implementation
 
@@ -105,7 +105,7 @@ theorem below_happy :
 
 /-- **The development, with its implementation.** All that a person must
 review is reachable from this object. -/
-def completed : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) J Cert endToEnd where
+def completed : CompletedDevelopment (.relative Trace) (Claim Trace) J Cert endToEnd where
   nonvacuous := endToEnd_nonVacuous
   development := development
   solutions := solutions

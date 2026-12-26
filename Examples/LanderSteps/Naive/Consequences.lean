@@ -74,7 +74,7 @@ theorem final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : Agree M)
 
 /-- The evidence trusts the readings, and no other claim. -/
 theorem informal_trusted : informalCompleted.trusted =
-    .cons (Rule.readings informal (readings ++ missionReadings) (by decide))
+    .cons (Rule.readings informal (readings ++ missionReadings))
       (.cons ∅ (.cons ∅ (.one ∅))) :=
   rfl
 

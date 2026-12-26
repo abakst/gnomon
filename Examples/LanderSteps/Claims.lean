@@ -616,7 +616,7 @@ theorem latchMachine_part_nonVacuous :
     FunctionPart.latchMachine.NonVacuous (B := Trace FunctionPart.Sig) :=
   .of_lift FunctionPart.refinement latchMachine_nonVacuous
 
-/-- The side claim of `narrow` about the part that moved. No domain moved,
+/-- The claim of `narrow` about the part that moved. No domain moved,
 and the machine problem has no domain knowledge: each strategy wins. -/
 theorem latchMachine_part_side (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
     (FunctionPart.ctx.machinePlayer
@@ -629,7 +629,7 @@ theorem latchMachine_part_side (i : Interpretation FunctionPart.Sig (Trace Funct
       show Holds ⟨i, t⟩ FunctionPart.ctx.stmts ∅
       exact (holds_empty _ _).mpr trivial
 
-/-- The side claim of `narrow` about the goal: the domain knowledge of the
+/-- The claim of `narrow` about the goal: the domain knowledge of the
 function part is receptive for its environment, and it has a play. -/
 theorem latchMachine_goal_side (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
     FunctionPart.latch.envPlayer.Receptive (Game.fromInit (FunctionPart.latch.knowledge i)) ∧
@@ -669,7 +669,7 @@ theorem functionMachine_part_nonVacuous :
     FunctionPart.reviewedMachine.NonVacuous (B := Trace FunctionPart.Sig) :=
   .of_lift FunctionPart.refinement functionMachine_nonVacuous
 
-/-- The side claim of `narrow` about the part that moved. No domain moved,
+/-- The claim of `narrow` about the part that moved. No domain moved,
 and the machine problem has no domain knowledge: each strategy wins. -/
 theorem functionMachine_part_side (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
     (FunctionPart.ctx.machinePlayer
@@ -682,7 +682,7 @@ theorem functionMachine_part_side (i : Interpretation FunctionPart.Sig (Trace Fu
       show Holds ⟨i, t⟩ FunctionPart.ctx.stmts ∅
       exact (holds_empty _ _).mpr trivial
 
-/-- The side claim of `narrow` about the goal: the domain knowledge of the
+/-- The claim of `narrow` about the goal: the domain knowledge of the
 function part is receptive for its environment, and it has a play. -/
 theorem functionMachine_goal_side (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
     FunctionPart.reviewed.envPlayer.Receptive (Game.fromInit (FunctionPart.reviewed.knowledge i)) ∧

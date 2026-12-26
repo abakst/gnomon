@@ -64,9 +64,9 @@ implementations of its specification. `N` is the consistency notion of the
 development. `T Γ` is the type of the items that the evidence trusts in the
 context `Γ`. -/
 structure CompletedDevelopment {B : Signature → Type} [∀ S, Behavior S (B S)] [Restrict B]
-    [∀ S, Models (B S) (F S)] [Subst F B] (N : ConsistencyNotion F B)
+    [∀ S, Models (B S) (F S)] [Subst F B] [Vocabulary F B] (N : ConsistencyNotion F B)
     (T : Context F → Type) [∀ Γ, DecidableEq (T Γ)] [∀ Γ : Context F, Models (Γ.Interp B) (T Γ)]
-    (J : ∀ Γ : Context F, Justification (Claim N Γ))
+    (J : ∀ Γ : Context F, Justification (Claim B Γ))
     [∀ Γ : Context F, Justifies (B := Γ.Interp B) (T Γ) (J Γ)]
     (C : Type → Type) [Certificate C]
     (result : Problem Γ) where
@@ -108,9 +108,9 @@ structure CompletedDevelopment {B : Signature → Type} [∀ S, Behavior S (B S)
 namespace CompletedDevelopment
 
 variable {B : Signature → Type} [∀ S, Behavior S (B S)] [Restrict B] [∀ S, Models (B S) (F S)]
-variable [Subst F B] {N : ConsistencyNotion F B}
+variable [Subst F B] [Vocabulary F B] {N : ConsistencyNotion F B}
 variable {T : Context F → Type} [∀ Γ, DecidableEq (T Γ)] [∀ Γ : Context F, Models (Γ.Interp B) (T Γ)]
-variable {J : ∀ Γ : Context F, Justification (Claim N Γ)}
+variable {J : ∀ Γ : Context F, Justification (Claim B Γ)}
 variable [∀ Γ : Context F, Justifies (B := Γ.Interp B) (T Γ) (J Γ)]
 variable {C : Type → Type} [Certificate C]
 variable {result : Problem Γ}

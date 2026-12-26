@@ -45,7 +45,7 @@ def functionEvidence : functionDevelopment.Evidence J functionSolutions :=
     (Development.Evidence.leaf (P := FunctionPart.reviewedMachine)
       (S := FunctionPart.reviewedMachine.solution)
       (ByProof.ofAdequate functionMachine_part_adequate)
-      ⟨functionMachine_part_consistent⟩)
+      (.ofGameConsistent functionMachine_part_consistent))
 
 /-- The two parts, each as an open problem in its own context. The rule
 `project` goes from the part at the architecture level to it. -/
@@ -75,14 +75,14 @@ def evidence : development.Evidence J solutions :=
     ⟨inside_realizable⟩
     (Development.Evidence.join (s := joined.solutions)
       (ByProof.ofAdequate join_adequate)
-      ⟨join_consistent⟩
+      (.ofGameConsistent join_consistent)
       (Fin.both (α := fun j => (open_ j).Evidence J (joined.solutions j))
         (Development.Evidence.project
           functionEvidence)
         (Development.Evidence.project
           (Development.Evidence.leaf (P := TimingPart.timing) (S := TimingPart.timing.solution)
             (ByProof.ofAdequate timing_part_adequate)
-            ⟨timing_part_consistent⟩))))
+            (.ofGameConsistent timing_part_consistent)))))
 
 /-- Models that agree, agree along each link of the development. The join
 does not change the context. -/
@@ -140,7 +140,7 @@ theorem good_known (i : Interpretation Architecture.Sig (Trace Architecture.Sig)
 /-- **The development, with its implementation.** All that a person must review is reachable from this
 object. The groups are in the order of the contexts: the system level, the
 architecture level, the function part, the timing part. -/
-def completed : CompletedDevelopment (.game) (Claim (.game)) J Cert endToEnd where
+def completed : CompletedDevelopment (.game) (Claim Trace) J Cert endToEnd where
   nonvacuous := endToEnd_nonVacuous
   development := development
   solutions := solutions
@@ -182,30 +182,22 @@ def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions 
 /-- The descent, with each sentence as its formula, satisfies the sentences
 of `W`: each sentence is true, because its formula is true. -/
 theorem told_descent : Holds (models asReadBelow descent.trace ctx) ctx.stmts informal.W := by
-  have informalW : Keys.Same informal.W (readings.map Prod.fst) := by decide
-  have read : Keys.Same endToEnd.W (readings.map Prod.snd) := by decide
-  have known : ∀ p ∈ readings, p ∈ allReadings := by decide
   have formal := good_known asReadBelow
-  rw [asReadBelow_system, holds_same _ _ read, holds_map] at formal
-  rw [asReadBelow_system, holds_same _ _ informalW, holds_map]
-  exact fun p hp => (asRead_reads p (known p hp) _).mpr (formal p hp)
+  rw [asReadBelow_system] at formal ⊢
+  exact (asRead_holds readings _).mpr formal
 
 /-- The sentences of `W` alone do not give the sentences of `R`: in the same
 behavior as for the formulas, with each sentence as its formula. -/
 theorem informal_nonVacuous : informal.NonVacuous (B := Trace Sig) :=
   ⟨⟨asRead, onSurface⟩,
-    (holds_readings _ _ readings
-      (fun p hp => asRead_reads p ((by decide : ∀ p ∈ readings, p ∈ allReadings) p hp) onSurface)
-      (by decide) (by decide)).mpr ((world_iff _).mpr ⟨⟨onSurface_surface, fun _ h => Bool.noConfusion h.2,
+    (asRead_holds readings onSurface).mpr ((world_iff _).mpr ⟨⟨onSurface_surface, fun _ h => Bool.noConfusion h.2,
       fun _ h => Bool.noConfusion h⟩, fun _ h => Bool.noConfusion h, rfl⟩),
     fun h => onSurface_not_requirements ((mission_iff _).mp
-      ((holds_readings _ _ missionReadings
-        (fun p hp => asRead_reads p ((by decide : ∀ p ∈ missionReadings, p ∈ allReadings) p hp) onSurface)
-        (by decide) (by decide)).mp h))⟩
+      ((asRead_holds missionReadings onSurface).mp h))⟩
 
 /-- **The development from the informal statements, with its
 implementation.** -/
-def informalCompleted : CompletedDevelopment (.game) (Claim (.game)) JInformal Cert informal where
+def informalCompleted : CompletedDevelopment (.game) (Claim Trace) JInformal Cert informal where
   nonvacuous := informal_nonVacuous
   development := informalDevelopment
   solutions := informalSolutions

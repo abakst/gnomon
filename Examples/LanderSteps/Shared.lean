@@ -220,6 +220,15 @@ theorem asRead_reads : ∀ p ∈ allReadings, ∀ b : Trace Sig,
   rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     exact fun _ => Iff.rfl
 
+/-- In `asRead`, the sentences of a list hold exactly when their formulas
+hold: the two lists are the two sides of a list of readings. -/
+theorem asRead_holds (rs : List (ctx.K × ctx.K)) (b : Trace Sig) {told read : List ctx.K}
+    (known : ∀ p ∈ rs, p ∈ allReadings := by decide)
+    (hf : Keys.Same told (rs.map Prod.fst) := by decide)
+    (hs : Keys.Same read (rs.map Prod.snd) := by decide) :
+    Holds (⟨asRead, b⟩ : M) ctx.stmts told ↔ Holds (⟨asRead, b⟩ : M) ctx.stmts read :=
+  holds_readings _ _ rs (fun p hp => asRead_reads p (known p hp) b) hf hs
+
 /-- `asRead` at the architecture level: a sentence of the system level has
 its meaning in `asRead`, and each other informal statement is true. -/
 noncomputable def asReadBelow : Interpretation Architecture.Sig (Trace Architecture.Sig) :=
@@ -246,11 +255,11 @@ theorem asReadBelow_silent : SilentAboutPlatform asReadBelow := by
   · trivial
 
 /-- The evidence for a claim: a proof in Lean, or a text. -/
-abbrev JInformal (Γ : Context Temporal) : Justification (Claim (.game) Γ) :=
+abbrev JInformal (Γ : Context Temporal) : Justification (Claim Trace Γ) :=
   fun c => ByProof (Γ.Interp Trace) c ⊕ ByText c
 
 /-- The text of each reading. -/
-def accepted (c : Claim (.game) ctx) : ByText c :=
+def accepted (c : Claim Trace ctx) : ByText c :=
   "accepted in the review of the model: the formula says what the sentence says"
 
 end LanderSteps

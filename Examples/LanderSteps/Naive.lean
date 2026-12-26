@@ -44,7 +44,7 @@ def functionEvidence : functionDevelopment.Evidence J functionSolutions :=
     (Development.Evidence.leaf (P := FunctionPart.latchMachine)
       (S := FunctionPart.latchMachine.solution)
       (ByProof.ofAdequate latchMachine_part_adequate)
-      ⟨latchMachine_part_consistent⟩)
+      (.ofGameConsistent latchMachine_part_consistent))
 
 /-- The two parts, each as an open problem in its own context. -/
 def open_ : ∀ j, Development (.game) (parts j) :=
@@ -73,14 +73,14 @@ def evidence : development.Evidence J solutions :=
     ⟨naive_inside_realizable⟩
     (Development.Evidence.join (s := joined.solutions)
       (ByProof.ofAdequate naive_join_adequate)
-      ⟨naive_join_consistent⟩
+      (.ofGameConsistent naive_join_consistent)
       (Fin.both (α := fun j => (open_ j).Evidence J (joined.solutions j))
         (Development.Evidence.project
           functionEvidence)
         (Development.Evidence.project
           (Development.Evidence.leaf (P := TimingPart.timing) (S := TimingPart.timing.solution)
             (ByProof.ofAdequate timing_part_adequate)
-            ⟨timing_part_consistent⟩))))
+            (.ofGameConsistent timing_part_consistent)))))
 
 /-- Models that agree, agree along each link of the development. -/
 theorem agrees {M : ∀ Γ : Context Temporal, Γ.Model Trace} (a : Agree M) :
@@ -137,7 +137,7 @@ theorem good_known (i : Interpretation Architecture.Sig (Trace Architecture.Sig)
   exact (Architecture.lifted_iff _ _).mp (h.mono (by decide))
 
 /-- **The naive development, with its implementation.** -/
-def completed : CompletedDevelopment (.game) (Claim (.game)) J Cert endToEnd where
+def completed : CompletedDevelopment (.game) (Claim Trace) J Cert endToEnd where
   nonvacuous := endToEnd_nonVacuous
   development := development
   solutions := solutions
@@ -176,29 +176,21 @@ def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions 
 /-- The descent with no false report, with each sentence as its formula,
 satisfies the sentences of the naive `W`. -/
 theorem told_calm : Holds (models asReadBelow calm.trace ctx) ctx.stmts informal.W := by
-  have informalW : Keys.Same informal.W (readings.map Prod.fst) := by decide
-  have read : Keys.Same endToEnd.W (readings.map Prod.snd) := by decide
-  have known : ∀ p ∈ readings, p ∈ allReadings := by decide
   have formal := good_known asReadBelow
-  rw [asReadBelow_system, holds_same _ _ read, holds_map] at formal
-  rw [asReadBelow_system, holds_same _ _ informalW, holds_map]
-  exact fun p hp => (asRead_reads p (known p hp) _).mpr (formal p hp)
+  rw [asReadBelow_system] at formal ⊢
+  exact (asRead_holds readings _).mpr formal
 
 /-- The sentences of `W` alone do not give the sentences of `R`: in the same
 behavior as for the formulas, with each sentence as its formula. -/
 theorem informal_nonVacuous : informal.NonVacuous (B := Trace Sig) :=
   ⟨⟨asRead, onSurface⟩,
-    (holds_readings _ _ readings
-      (fun p hp => asRead_reads p ((by decide : ∀ p ∈ readings, p ∈ allReadings) p hp) onSurface)
-      (by decide) (by decide)).mpr ((naive_iff _).mpr ⟨onSurface_surface, fun _ _ => rfl, rfl⟩),
+    (asRead_holds readings onSurface).mpr ((naive_iff _).mpr ⟨onSurface_surface, fun _ _ => rfl, rfl⟩),
     fun h => onSurface_not_requirements ((naive_mission_iff _).mp
-      ((holds_readings _ _ missionReadings
-        (fun p hp => asRead_reads p ((by decide : ∀ p ∈ missionReadings, p ∈ allReadings) p hp) onSurface)
-        (by decide) (by decide)).mp h))⟩
+      ((asRead_holds missionReadings onSurface).mp h))⟩
 
 /-- **The naive development from the informal statements, with its
 implementation.** -/
-def informalCompleted : CompletedDevelopment (.game) (Claim (.game)) JInformal Cert informal where
+def informalCompleted : CompletedDevelopment (.game) (Claim Trace) JInformal Cert informal where
   nonvacuous := informal_nonVacuous
   development := informalDevelopment
   solutions := informalSolutions

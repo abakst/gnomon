@@ -9,7 +9,7 @@ A reviewer does not need to read this file.
   A theorem `…_iff` proves that each set of statements means its structure.
 - `design_adequate`: the filtering design is adequate.
 - `WorldW.frozen`: the domain knowledge stays true when the lander, the legs
-  and the radar stop to change. It gives the side claim of the game form:
+  and the radar stop to change. It gives the claim of the game form about the environment:
   the descent control cannot make the domain knowledge false
   (`knowledge_receptive`).
 -/
@@ -342,7 +342,7 @@ phenomenon of the system level. -/
 theorem control_sees : ∀ p : Phen, diagram.classOf controlMachine p ∈ envReads := by
   decide
 
-/-- **The side claim of the game form, for the first problem.** The descent
+/-- **The claim of the game form about the environment, for the first problem.** The descent
 control cannot make the domain knowledge false: from each prefix of a
 behavior of the domain knowledge, the lander, the legs and the radar keep it
 true if they stop to change. -/
@@ -358,7 +358,7 @@ theorem knowledge_receptive (i : Interpretation Sig (Trace Sig)) :
   exact ⟨stop n hn landed (c _ (by decide)), stop n hn deploying (c _ (by decide)),
     stop n hn sensor (c _ (by decide)), stop n hn low (c _ (by decide))⟩
 
-/-- The same side claim, for the naive problem. -/
+/-- The same claim, for the naive problem. -/
 theorem Naive.knowledge_receptive (i : Interpretation Sig (Trace Sig)) :
     Naive.endToEnd.envPlayer.Receptive (Game.fromInit (Naive.endToEnd.knowledge i)) := by
   refine Game.Player.receptive_fromInit_of_program _ (Naive.endToEnd.knowledge_viewClosed i)
@@ -439,7 +439,7 @@ theorem Naive.endToEnd_nonVacuous : Naive.endToEnd.NonVacuous (B := Trace Sig) :
   ⟨⟨noInformal, onSurface⟩, (naive_iff _).mpr ⟨onSurface_surface, fun _ _ => rfl, rfl⟩,
     fun h => onSurface_not_requirements ((naive_mission_iff _).mp h)⟩
 
-/-- **The side claim of `refineNarrow` about the goal**: the descent control
+/-- **The claim of `refineNarrow` about the goal**: the descent control
 cannot make the domain knowledge false, and some play satisfies it. -/
 theorem knowledge_side (i : Interpretation Sig (Trace Sig)) :
     endToEnd.envPlayer.Receptive (Game.fromInit (endToEnd.knowledge i)) ∧

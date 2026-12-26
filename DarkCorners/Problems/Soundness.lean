@@ -21,7 +21,7 @@ open DarkCorners
 
 section
 variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)] [Restrict B]
-variable [∀ S, Models (B S) (F S)] [Subst F B] {N : ConsistencyNotion F B}
+variable [∀ S, Models (B S) (F S)] [Subst F B] [Vocabulary F B] {N : ConsistencyNotion F B}
 
 /-- Lean can decide if a solution is in the scope of a problem. -/
 def Solution.decideScope {Γ : Context F} (P : Problem Γ) (S : Solution Γ.K) :
@@ -128,8 +128,8 @@ theorem solves
 
 := by induction D with
       | leaf P _ =>
-        exact ⟨scope, holds (.adequate P s) (by simp [Claim.ofLeaf]),
-          holds (.consistent P s) (by simp [Claim.ofLeaf])⟩
+        exact ⟨scope, (Claim.satisfies_adequate _ P s).mp (holds (.adequate P s) (by simp [Claim.ofLeaf])),
+          holds (.consistent N P s) (by simp [Claim.ofLeaf])⟩
       | apply r subs ih =>
         exact r.solvesAt _ (fun j => I (r.link j).context) _ (fun j => (agree j).1) scope.1
           holds.1 (fun j => (holds.2 j).1)
@@ -171,7 +171,7 @@ theorem refines
       fun j => ih j (s j) (scope.2 j) (agree j).2 (holds.2 j).2 (below j) (hI.2 j).2 (hS.2 j).2
 
 variable (T : Context F → Type) [∀ Γ, DecidableEq (T Γ)] [∀ Γ : Context F, Models (Γ.Interp B) (T Γ)]
-variable {J : ∀ Γ : Context F, Justification (Claim N Γ)}
+variable {J : ∀ Γ : Context F, Justification (Claim B Γ)}
 variable [∀ Γ : Context F, Justifies (B := Γ.Interp B) (T Γ) (J Γ)]
 
 /-- Where the trusted items are true, each obligation of a development is

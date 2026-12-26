@@ -10,9 +10,9 @@ open DarkCorners in
 two types: a text trusts the claim itself, and a certificate trusts the
 result of the tool. The evidence trusts items of the sum of the two types. -/
 example {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)] [Restrict B]
-    [∀ S, Models (B S) (F S)] [Subst F B] (N : ConsistencyNotion F B) (Γ : Context F)
+    [∀ S, Models (B S) (F S)] [Subst F B] [Vocabulary F B] (Γ : Context F)
     {C : Type → Type} [Certificate C] [DecidableEq (C Γ.K)] :
     Justifies (B := Interpretation Γ.signature (B Γ.signature))
-      (Claim N Γ ⊕ InEachBehavior (ToolResult Γ C))
-      (fun c : Claim N Γ => ByText c ⊕ ByCertificate C c) :=
+      (Claim B Γ ⊕ InEachBehavior (ToolResult Γ C))
+      (fun c : Claim B Γ => ByText c ⊕ ByCertificate C c) :=
   inferInstance

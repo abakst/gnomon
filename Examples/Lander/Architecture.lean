@@ -273,12 +273,12 @@ abbrev Trust : Type := ToolResult ctx Cert
 
 /-- The evidence for a claim: a proof in Lean at each interpretation of the
 informal statements. -/
-abbrev J (Γ : Context Ltl) : Justification (Claim (.relative Trace) Γ) :=
+abbrev J (Γ : Context Ltl) : Justification (Claim Trace Γ) :=
   fun c => ByProof (Γ.Interp Trace) c
 
 /-- The evidence for a claim of a development that starts from the informal statements:
 a proof in Lean, or a text. A reading of a sentence has a text only. -/
-abbrev JInformal (Γ : Context Ltl) : Justification (Claim (.relative Trace) Γ) :=
+abbrev JInformal (Γ : Context Ltl) : Justification (Claim Trace Γ) :=
   fun c => ByProof (Γ.Interp Trace) c ⊕ ByText c
 
 end Lander.Architecture

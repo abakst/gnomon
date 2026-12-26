@@ -220,13 +220,14 @@ theorem game (i : Interpretation Sig (Trace Sig)) : spec.GameConsistentAt proble
 
 /-- The specification solves the problem, for the game form. -/
 theorem solves (i : Interpretation Sig (Trace Sig)) : spec.SolvesAt (.game) problem i :=
-  ⟨spec_scope, fun _ hr _ h => ((holds_union _ _ _ _).mp h).2 _ hr, game i⟩
+  ⟨spec_scope, fun _ hr _ h => ((holds_union _ _ _ _).mp h).2 _ hr,
+    (ConsistencyNotion.game_checkAt problem spec i).mpr (game i)⟩
 
 /-- The specification does not solve the problem, for relative
 consistency. -/
 theorem not_solves_relative (i : Interpretation Sig (Trace Sig)) :
     ¬ spec.SolvesAt (.relative Trace) problem i :=
-  fun h => not_relative i h.2.2
+  fun h => not_relative i ((ConsistencyNotion.relative_checkAt problem spec i).mp h.2.2)
 
 end Echo
 
@@ -293,11 +294,12 @@ theorem not_game (i : Interpretation Sig (Trace Sig)) : ¬ spec.GameConsistentAt
 /-- The specification solves the problem, for relative consistency. -/
 theorem solves_relative (i : Interpretation Sig (Trace Sig)) :
     spec.SolvesAt (.relative Trace) problem i :=
-  ⟨spec_scope, fun _ hr _ h => ((holds_union _ _ _ _).mp h).2 _ hr, relative i⟩
+  ⟨spec_scope, fun _ hr _ h => ((holds_union _ _ _ _).mp h).2 _ hr,
+    (ConsistencyNotion.relative_checkAt problem spec i).mpr (relative i)⟩
 
 /-- The specification does not solve the problem, for the game form. -/
 theorem not_solves (i : Interpretation Sig (Trace Sig)) : ¬ spec.SolvesAt (.game) problem i :=
-  fun h => not_game i h.2.2
+  fun h => not_game i ((ConsistencyNotion.game_checkAt problem spec i).mp h.2.2)
 
 end Predict
 
@@ -309,5 +311,23 @@ end GameExample
 /-- info: 'GameExample.Predict.not_game' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms GameExample.Predict.not_game
 
-/-- info: 'ConsistencyNotion.game' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms ConsistencyNotion.game
+/-- info: 'ConsistencyNotion.game.semantic' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ConsistencyNotion.game.semantic
+
+/-- info: 'ConsistencyNotion.game.refinementInvariant' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ConsistencyNotion.game.refinementInvariant
+
+/-- info: 'ConsistencyNotion.game.narrowing' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ConsistencyNotion.game.narrowing
+
+/-- info: 'ConsistencyNotion.relative.semantic' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ConsistencyNotion.relative.semantic
+
+/-- info: 'ConsistencyNotion.relative.refinementInvariant' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ConsistencyNotion.relative.refinementInvariant
+
+/-- info: 'ConsistencyNotion.relative.narrowing' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ConsistencyNotion.relative.narrowing
+
+/-- info: 'ConsistencyNotion.relative.assumeNarrowing' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ConsistencyNotion.relative.assumeNarrowing

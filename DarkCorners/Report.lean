@@ -101,6 +101,10 @@ inductive Doc where
   | statement (tag name text formula : String)
   /-- Rows of a name and a text. -/
   | table (rows : List (String × String))
+  /-- What became of each item of one context in a second context: the item
+  with its images. An item with no image is dropped. `new` has the items of
+  the second context that are the image of no item. -/
+  | mapping (rows : List (String × List String)) (new : List String)
   /-- The class of each phenomenon. -/
   | classes (items : List (String × String))
   /-- A part that the viewer shows with its own code: `kind` selects the
@@ -122,6 +126,10 @@ partial def Doc.lines (depth : Nat) : Doc → List String
     (if text.isEmpty then name else s!"{name}: {text}") ::
       (formula.splitOn "\n").map ("    " ++ ·)
   | .table rows => rows.map fun (a, b) => s!"{a}: {b}"
+  | .mapping rows new =>
+    (rows.map fun (a, images) =>
+      if images.isEmpty then s!"{a} ↦ (dropped)" else s!"{a} ↦ {", ".intercalate images}") ++
+    (if new.isEmpty then [] else [s!"(new): {", ".intercalate new}"])
   | .classes items =>
     ["phenomena: " ++ ", ".intercalate (items.map fun (p, c) => s!"{p} {c}")]
   | .widget _ lines _ => lines
@@ -141,6 +149,11 @@ partial def Doc.json : Doc → Json
   | .table rows => Json.mkObj [
       ("t", "table"),
       ("rows", Json.arr (rows.map fun (a, b) => Json.arr #[(a : Json), (b : Json)]).toArray)]
+  | .mapping rows new => Json.mkObj [
+      ("t", "mapping"),
+      ("rows", Json.arr (rows.map fun (a, images) =>
+        Json.arr #[(a : Json), Json.arr (images.map Json.str).toArray]).toArray),
+      ("new", Json.arr (new.map Json.str).toArray)]
   | .classes items => Json.mkObj [
       ("t", "classes"),
       ("items", Json.arr (items.map fun (p, c) =>
@@ -421,14 +434,103 @@ def problemJson (P : Problem Γ) (S : Solution Γ.K) : Json :=
     ("S", stmtsJson Γ S.S),
     ("R", stmtsJson Γ P.R)]
 
+/-! ### The sentence of a claim -/
+
+/-- The words of the operators and the quantifiers of a behavior type, for the
+sentence of a claim in a report. The words of a quantifier come before the
+set of behaviors: "`words`: `set`". -/
+class SentenceWords (F B : Signature → Type) [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)]
+    [Restrict B] [∀ S, Models (B S) (F S)] [Subst F B] [Vocabulary F B] where
+  op : {Γ : Context F} → Vocabulary.Op B Γ → String
+  quantifier : {Γ : Context F} → Vocabulary.Quant B Γ → String
+
+/-- The names of a set of domains. -/
+def domainNames {C : ContextDiagram} (M : Finset C.Dom) : String :=
+  names (keys M)
+
+/-- The words of the operator and the quantifiers of traces. -/
+instance [∀ S, Models (Trace S) (F S)] [Subst F Trace] : SentenceWords F Trace where
+  op := fun {_} (o : TraceOp) =>
+    match o with
+    | .fromInit => "fromInit"
+  quantifier := fun {Γ} (q : GameQuantifier Γ) =>
+    let side : Γ.Side → String
+      | .machine M => s!"the machine {domainNames M}"
+      | .env M => s!"the environment of the machine {domainNames M}"
+    match q with
+    | .realizable s => s!"{side s} has a strategy for"
+    | .receptive s => s!"receptive for {side s}"
+    | .hasPlay s => s!"{side s} has a play in"
+    | .stutterClosed => "closed under stuttering"
+
+/-- A set of behaviors as text. `⇒` binds less than `∧`. -/
+def propertyText {Sig : Signature} {K O : Type} [KeyName K] (op : O → String) :
+    Property Sig K O → (prec : Nat := 0) → String
+  | .stmts ks, _ => names ks
+  | .imp p q, prec =>
+    let text := s!"{propertyText op p 2} ⇒ {propertyText op q 1}"
+    if prec > 1 then s!"({text})" else text
+  | .and p q, prec =>
+    let text := s!"{propertyText op p 3} ∧ {propertyText op q 2}"
+    if prec > 2 then s!"({text})" else text
+  | .keeping same p, _ =>
+    let shown := ", ".intercalate ((keys same).map Sig.phenomenonName)
+    s!"keeping \{{shown}} ({propertyText op p 0})"
+  | .op o p, _ => s!"{op o}({propertyText op p 0})"
+
+/-- The parts of a formula that `and` joins. -/
+def conjuncts {A : Type} : Formula A → List (Formula A)
+  | .and a b => conjuncts a ++ conjuncts b
+  | f => [f]
+
+/-- A formula as text, from the text of an atom. -/
+def formulaText {A : Type} (atom : A → String) : Formula A → String
+  | .atom a => atom a
+  | .tt => "true"
+  | .not p => s!"not ({formulaText atom p})"
+  | .implies a b => s!"if ({formulaText atom a}) then ({formulaText atom b})"
+  | .and a b => s!"({formulaText atom a}) and ({formulaText atom b})"
+  | .or a b => s!"({formulaText atom a}) or ({formulaText atom b})"
+
+section
+variable {B : Signature → Type} [∀ S, Behavior S (B S)] [Restrict B] [∀ S, Models (B S) (F S)]
+variable [Subst F B] [Vocabulary F B] [SentenceWords F B]
+
+/-- A quantifier with a set of behaviors, as text. -/
+def atomText (a : Judgment.Atom Γ.signature Γ.K (Vocabulary.Op B Γ) (Vocabulary.Quant B Γ)) :
+    String :=
+  let words := match a.quantifier with
+    | .all => "in each behavior"
+    | .some => "in some behavior"
+    | .other q => SentenceWords.quantifier q
+  s!"{words}: {propertyText SentenceWords.op a.property}"
+
+/-- The sentence of a claim: one text for each part that `and` joins. -/
+def sentenceParts (j : Γ.Sentence B) : List String :=
+  (conjuncts j).map (formulaText atomText)
+
+/-- The sentence of a claim as one text. -/
+def sentenceText (j : Γ.Sentence B) : String :=
+  match sentenceParts j with
+  | [one] => one
+  | parts => " and ".intercalate (parts.map fun t => s!"({t})")
+
+/-- The sentence of a claim as lines of a report. -/
+def sentenceLines (j : Γ.Sentence B) : List String :=
+  match sentenceParts j with
+  | [] => []
+  | first :: rest => s!"    sentence: {first}" :: rest.map fun t => s!"      and {t}"
+
+end
+
 /-! ### Evidence and trusted items over a table -/
 
 section
 variable {B : Signature → Type} [∀ S, Behavior S (B S)] [Restrict B] [∀ S, Models (B S) (F S)]
-variable [Subst F B] {N : ConsistencyNotion F B}
+variable [Subst F B] [Vocabulary F B] [Report.SentenceWords F B] {N : ConsistencyNotion F B}
 
 instance {C : Type → Type} [Certificate C] [Detailed C] :
-    Described (ByCertificate (N := N) (Γ := Γ) C) where
+    Described (ByCertificate (B := B) (Γ := Γ) C) where
   describe := fun j => "certificate: " ++ Certificate.describe j.certificate
   json := fun j =>
     Json.mkObj [
@@ -453,50 +555,21 @@ instance {C : Type → Type} [Certificate C] : Trusted (ToolResult Γ C) where
       ("assumed", stmtsJson Γ (Certificate.assumed r.certificate)),
       ("proved", stmtsJson Γ (Certificate.proved r.certificate))]
 
-/-- The name of the kind of a claim. The notion gives the name of its check
-and of its side claims. -/
-def claimKind : Claim N Γ → String
-  | .adequate _ _ => "adequate"
-  | .consistent _ _ => N.name
-  | .side s => N.sideName s
-  | .reading _ _ _ _ _ => "reading"
+/-- The name of a claim: its label on one line. -/
+def claimName (c : Claim B Γ) : String :=
+  if c.subject.isEmpty then s!"{c.kind}: {c.problem.name}"
+  else s!"{c.kind}: {c.problem.name}: {names c.subject}"
 
-/-- What a claim is about: the name of its problem, or the two statements of
-a reading. -/
-def claimSubject (c : Claim N Γ) : String :=
-  match c.statements with
-  | some (told, read) => s!"{KeyName.name told} as {KeyName.name read}"
-  | none => c.problem.name
-
-/-- The line of a side claim that has its own line: it is about the
-statements only, not about `W, S ⊢ R`. -/
-def claimOwnLine (c : Claim N Γ) : Option String :=
-  match c with
-  | .side s => N.sideText s c.problem.name (names c.solution.S)
-  | _ => none
-
-/-- A claim in full: the problem with its solution on one line, or the two
-statements of a reading. -/
-def claimDetail (c : Claim N Γ) : List String :=
-  match c.statements with
-  | some (told, read) =>
-    [s!"    {KeyName.name told}: {stmtBody Γ told}",
-     s!"    {KeyName.name read}: {stmtBody Γ read}"]
-  | none =>
-    match claimOwnLine c with
-    | some line => [s!"    {line}"]
-    | none => [s!"    {sequent c.problem c.solution}"]
-
-/-- A claim: its kind and the name of its problem. -/
-instance : Trusted (Claim N Γ) where
-  name := fun c => s!"{claimKind c}: {claimSubject c}"
-  lines := fun c => s!"{claimKind c}: {claimSubject c}" :: claimDetail c
+/-- A claim: its label, its sentence, and each statement that the sentence
+names, in full. The form is the same for each claim. -/
+instance : Trusted (Claim B Γ) where
+  name := claimName
+  lines := fun c => claimName c :: sentenceLines c.sentence ++
+    c.keys.flatMap fun k => (stmtLines Γ k).map ("    " ++ ·)
   json := fun c =>
-    match c.statements with
-    | some (told, read) =>
-      Json.mkObj [("kind", claimKind c), ("told", stmtJson Γ told),
-        ("read", stmtJson Γ read)]
-    | none => Json.mkObj [("kind", claimKind c), ("problem", problemJson c.problem c.solution)]
+    Json.mkObj ([("kind", (c.kind : Json)), ("problem", (c.problem.name : Json))] ++
+      [("subject", Json.arr (c.subject.map fun k => Json.str (KeyName.name k)).toArray),
+       ("sentence", (sentenceText c.sentence : Json)), ("statements", stmtsJson Γ c.keys)])
 
 end
 
@@ -543,8 +616,8 @@ end Report
 
 section
 variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)] [Restrict B]
-variable [∀ S, Models (B S) (F S)] [Subst F B] {N : ConsistencyNotion F B} {Γ : Context F}
-variable {J : Justification (Claim N Γ)}
+variable [∀ S, Models (B S) (F S)] [Subst F B] [Vocabulary F B] [Report.SentenceWords F B] {N : ConsistencyNotion F B} {Γ : Context F}
+variable {J : Justification (Claim B Γ)}
 variable [∀ S, Report.Render (F S)] [Report.Described J]
 variable (T : Type) [DecidableEq T] [Models (Interpretation Γ.signature (B Γ.signature)) T] [Report.Trusted T]
 variable [Justifies (B := Interpretation Γ.signature (B Γ.signature)) T J]
@@ -556,29 +629,34 @@ def leafLines (P : Problem Γ) (S : Solution Γ.K) : List String :=
   [machineLine P, classesLine P] ++ stmtSection Γ "W" P.W ++ stmtSection Γ "S" S.S ++
     stmtSection Γ "R" P.R
 
-/-- The obligations of a node as text: each claim with its evidence, the items
-that the evidence trusts, and the problem of the claim in full. A problem
-with its solution is in full one time in a node. `shown` has those that the
-node shows before its obligations. -/
-def obligationLines {os : List (Claim N Γ)} (e : Evidence J os)
-    (shown : List (Problem Γ × Solution Γ.K) := []) : List String :=
+/-- The obligations of a node as text. Each claim has its label, its
+evidence, its sentence, the statements that the sentence names, and the names
+of the items that the evidence trusts. The part `Assumptions` of a report has
+each trusted item in full. A statement is in full one time in a node: `shown`
+has the statements that the node shows before its obligations. -/
+def obligationLines {os : List (Claim B Γ)} (e : Evidence J os)
+    (shown : List Γ.K := []) : List String :=
   (e.toList.foldl
-    (fun (acc : List String × List (Problem Γ × Solution Γ.K)) ⟨o, j⟩ =>
+    (fun (acc : List String × List Γ.K) ⟨o, j⟩ =>
       let trusted := (Justifies.trusted (B := Interpretation Γ.signature (B Γ.signature)) (T := T) j)
-      let here := (o.problem, o.solution)
-      -- A reading shows its two statements, not its problem in full.
-      let full := o.statements.isNone && (claimOwnLine o).isNone && !(here ∈ acc.2)
+      let new := o.keys.filter (· ∉ acc.2)
       let lines :=
-        s!"{Trusted.name o}: {Described.describe j}" :: claimDetail o ++
+        s!"{Trusted.name o}: {Described.describe j}" :: sentenceLines o.sentence ++
+        (new.flatMap fun k => (stmtLines Γ k).map ("    " ++ ·)) ++
         (if trusted.isEmpty then [] else
-          "  trusts:" :: trusted.flatMap fun t => (Trusted.lines t).map ("    " ++ ·)) ++
-        (if full then (leafLines o.problem o.solution).map ("    " ++ ·) else [])
-      (acc.1 ++ lines, if full then here :: acc.2 else acc.2))
+          "  trusts:" :: trusted.map fun t => "    " ++ Trusted.name t)
+      (acc.1 ++ lines, acc.2 ++ new))
     ([], shown)).1
+
+/-- The part `Obligations` of a node: the claims that the rule or the open
+problem needs, apart from the problem. -/
+def obligationSection (lines : List String) : List String :=
+  if lines.isEmpty then ["Obligations: (none)"]
+  else "Obligations:" :: lines.map ("  " ++ ·)
 
 open Lean in
 /-- The obligations of a node, each as JSON. -/
-def obligationsJson {os : List (Claim N Γ)} (e : Evidence J os) : List Json :=
+def obligationsJson {os : List (Claim B Γ)} (e : Evidence J os) : List Json :=
   e.toList.map fun ⟨o, j⟩ =>
     Json.mkObj [
       ("claim", Trusted.json o),
@@ -590,17 +668,11 @@ def obligationsJson {os : List (Claim N Γ)} (e : Evidence J os) : List Json :=
 
 /-- Each obligation with its name and the items that its evidence trusts. -/
 def obligationUses (T : Context F → Type) [DecidableEq (T Γ)] [Models (Γ.Interp B) (T Γ)]
-    [Justifies (B := Γ.Interp B) (T Γ) J] {os : List (Claim N Γ)} (e : Evidence J os) :
+    [Justifies (B := Γ.Interp B) (T Γ) J] {os : List (Claim B Γ)} (e : Evidence J os) :
     List (String × List (Σ Γ, T Γ)) :=
   e.toList.map fun ⟨o, j⟩ =>
     (Trusted.name o,
       ((Justifies.trusted (B := Γ.Interp B) (T := T Γ) j)).map fun t => ⟨Γ, t⟩)
-
-/-- The solution that a report shows at a use of a rule. A rule with readings
-changes the problem only: its goal is shown with no specification. -/
-def shownSolution (r : Rule N Γ)
-    (S : ∀ j, Solution (r.link j).context.K) : Solution Γ.K :=
-  if (r.obligations S).any (·.statements.isSome) then ⟨r.goal.name, ∅⟩ else r.combine S
 
 end Report
 
@@ -610,7 +682,7 @@ end
 
 section
 variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)] [Restrict B]
-variable [∀ S, Models (B S) (F S)] [Subst F B] {N : ConsistencyNotion F B}
+variable [∀ S, Models (B S) (F S)] [Subst F B] [Vocabulary F B] [Report.SentenceWords F B] {N : ConsistencyNotion F B}
 
 /-- The place of a node in the list of contexts: the number of its context,
 and the number of the first context below it. -/
@@ -631,27 +703,24 @@ def Report.Place.below {Γ : Context F} (at_ : Report.Place) (r : Rule N Γ)
 def Report.contextName (n : Nat) : String := s!"context {n}"
 
 /-- What became of each domain and each phenomenon of the context `a`, in the
-context `b`. In one context there is nothing to show. -/
+context `b`: each one with its images, or dropped, and the new ones. In one
+context there is nothing to show. -/
 def Report.stepDocs {Γ : Context F} (a b : Nat) (rule : String) : Link B Γ → List Doc
   | .same => []
   | .to Γ' _ _ machine phenomenon =>
-    let list (names : List String) := if names.isEmpty then "(none)" else ", ".intercalate names
-    let new (names : List String) := if names.isEmpty then [] else [("(new)", ", ".intercalate names)]
     let domains := (keys (Finset.univ : Finset Γ.diagram.Dom)).map fun d =>
-      (KeyName.name d, list ((keys (machine {d})).map KeyName.name))
+      (KeyName.name d, (keys (machine {d})).map KeyName.name)
     let newDomains := (keys (Finset.univ : Finset Γ'.diagram.Dom)).filter (· ∉ machine Finset.univ)
     let phens := (phenomena Γ.signature).map fun p =>
-      let after := (phenomena Γ'.signature).filter (phenomenon p)
       (Γ.signature.phenomenonName p,
-        if after.isEmpty then "(not in this context)"
-        else ", ".intercalate (after.map Γ'.signature.phenomenonName))
+        ((phenomena Γ'.signature).filter (phenomenon p)).map Γ'.signature.phenomenonName)
     let newPhens := (phenomena Γ'.signature).filter fun q =>
       (phenomena Γ.signature).all fun p => !phenomenon p q
     [.part s!"From {contextName a} to {contextName b}" "" "" none true [
       .note s!"Rule: {rule}. The end-to-end claim is about interpretations and behaviors of the two contexts that agree along this step.",
-      .part "Domains" "" "" none true [.table (domains ++ new (newDomains.map KeyName.name))],
+      .part "Domains" "" "" none true [.mapping domains (newDomains.map KeyName.name)],
       .part "Phenomena" "" "" none true
-        [.table (phens ++ new (newPhens.map Γ'.signature.phenomenonName))]]]
+        [.mapping phens (newPhens.map Γ'.signature.phenomenonName)]]]
 
 /-- For each context after the first: its number, and the step that goes to
 it. -/
@@ -667,44 +736,51 @@ end
 
 section
 variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)] [Restrict B]
-variable [∀ S, Models (B S) (F S)] [Subst F B] {N : ConsistencyNotion F B}
-variable {J : ∀ Γ : Context F, Justification (Claim N Γ)}
+variable [∀ S, Models (B S) (F S)] [Subst F B] [Vocabulary F B] [Report.SentenceWords F B] {N : ConsistencyNotion F B}
+variable {J : ∀ Γ : Context F, Justification (Claim B Γ)}
 variable [∀ S, Report.Render (F S)] [∀ Γ, Report.Described (J Γ)]
 variable (T : Context F → Type) [∀ Γ, DecidableEq (T Γ)] [∀ Γ : Context F, Models (Γ.Interp B) (T Γ)]
 variable [∀ Γ, Report.Trusted (T Γ)] [∀ Γ : Context F, Justifies (B := Γ.Interp B) (T Γ) (J Γ)]
 
 open Report in
 /-- The tree of a development with its solutions and its evidence. Each node
-has the name of its rule and of its problem, and each obligation with its
-evidence. A rule that goes to another context also has what became of the
+has two parts. The first is the problem: the name of the rule and its goal in
+full. The second is `Obligations`: each claim that the rule or the open
+problem needs, with its evidence. The form is the same for each rule. A rule that goes to another context also has what became of the
 domains and the phenomena. -/
 def Development.tree : {Γ : Context F} → {P : Problem Γ} →
     (D : Development N P) → (s : D.Solutions) → D.Evidence J s → (at_ : Place := {}) → Tree
-  | Γ, _, .leaf P _, s, e, _ =>
-    .node s!"open {P.name}: {sequent P s}"
-      (leafLines P s ++ obligationLines (J := J Γ) (B := B) (T Γ) e [(P, s)]) []
+  | Γ, _, .leaf P _, s, e, at_ =>
+    .node s!"open {P.name} ({contextName at_.here}): {sequent P s}"
+      (leafLines P s ++ obligationSection
+        (obligationLines (J := J Γ) (B := B) (T Γ) e (P.W ++ s.S ++ P.R))) []
   | Γ, _, .apply r subs, s, e, at_ =>
-    .node s!"{r.name} {r.goal.name}: {sequent r.goal
-        (shownSolution r fun j => (subs j).solution (s j))}"
-      (obligationLines (B := B) (T Γ) e.1 ++
+    let solution := r.combine fun j => (subs j).solution (s j)
+    .node s!"{r.name} {r.goal.name} ({contextName at_.here}): {sequent r.goal solution}"
+      (leafLines r.goal solution ++
+        obligationSection
+          (obligationLines (B := B) (T Γ) e.1 (r.goal.W ++ solution.S ++ r.goal.R) ++
+            (List.finRange r.arity).flatMap fun j =>
+              let below := (at_.below r subs j).here
+              let lines := obligationLines (B := B) (T _) (e.2 j).1
+              if below = at_.here ∨ lines.isEmpty then lines
+              else s!"in {contextName below}:" :: lines.map ("  " ++ ·)) ++
         (List.finRange r.arity).flatMap fun j =>
-          let below := (at_.below r subs j).here
-          let lines := obligationLines (B := B) (T _) (e.2 j).1
-          (if below = at_.here ∨ lines.isEmpty then lines
-            else s!"in {contextName below}:" :: lines.map ("  " ++ ·)) ++
-          (stepDocs at_.here below r.name (r.link j)).flatMap (Doc.lines 3))
+          (stepDocs at_.here (at_.below r subs j).here r.name (r.link j)).flatMap (Doc.lines 3))
       ((List.finRange r.arity).map fun j =>
         (subs j).tree (s j) (e.2 j).2 (at_.below r subs j))
 
 open Report Lean in
-/-- The tree of a development as JSON. An obligation in another context than
+/-- The tree of a development as JSON. Each node has the field `context`: the
+name of the context of its problem. An obligation in another context than
 the goal has the field `context`. A rule that goes to another context has the
 field `steps`: a list of documents. -/
 def Development.treeJson : {Γ : Context F} → {P : Problem Γ} →
     (D : Development N P) → (s : D.Solutions) → D.Evidence J s → (at_ : Place := {}) → Json
-  | Γ, _, .leaf P _, s, e, _ =>
+  | Γ, _, .leaf P _, s, e, at_ =>
     Json.mkObj [
       ("kind", "open"),
+      ("context", contextName at_.here),
       ("problem", problemJson P s),
       ("obligations", Json.arr (obligationsJson (J := J Γ) (B := B) (T Γ) e).toArray),
       ("children", Json.arr #[])]
@@ -713,7 +789,8 @@ def Development.treeJson : {Γ : Context F} → {P : Problem Γ} →
       stepDocs at_.here (at_.below r subs j).here r.name (r.link j)
     Json.mkObj ([
       ("kind", (r.name : Json)),
-      ("problem", problemJson r.goal (shownSolution r fun j => (subs j).solution (s j))),
+      ("context", contextName at_.here),
+      ("problem", problemJson r.goal (r.combine fun j => (subs j).solution (s j))),
       ("obligations", Json.arr (obligationsJson (B := B) (T Γ) e.1 ++
         (List.finRange r.arity).flatMap fun j =>
           let below := (at_.below r subs j).here
@@ -742,7 +819,7 @@ end
 
 section
 variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)] [Restrict B]
-variable [∀ S, Models (B S) (F S)] [Subst F B] {N : ConsistencyNotion F B}
+variable [∀ S, Models (B S) (F S)] [Subst F B] [Vocabulary F B] [Report.SentenceWords F B] {N : ConsistencyNotion F B}
 
 /-- Problems of one context in order, each with the domain knowledge that is
 not in `seen` and that no problem before it has. The second part is `seen`
@@ -764,33 +841,18 @@ def Report.levelsBelow {Γ : Context F} (l : Link B Γ) {X : Type 1} (seen : Lis
 domain knowledge that no higher level in the same context has. Each statement
 of `W` is thus at one level only.
 
-For each rule: the problem of each `adequate` obligation, and then the levels
-of its subproblems. The goal of a rule with readings is a level also: it is
-the informal problem. A leaf is a level. Each level has the number of its
-context. -/
+For each rule: its goal, and then the levels of its subproblems. A leaf is a
+level. Each level has the number of its context. -/
 def Development.levelKnowledge : {Γ : Context F} → {P : Problem Γ} →
     (D : Development N P) → D.Solutions → List Γ.K → (at_ : Report.Place := {}) →
       List (Nat × Σ Γ : Context F, Problem Γ × List Γ.K) × List Γ.K
   | _, _, .leaf P _, _, seen, at_ => Report.newKnowledge at_.here [P] seen
   | _, _, .apply r subs, s, seen, at_ =>
-    let os := r.obligations fun j => (subs j).solution (s j)
-    let here := Report.newKnowledge at_.here
-      ((if os.any (·.statements.isSome) then [r.goal] else []) ++
-        ((os.filter (·.isAdequate)).map Claim.problem).eraseDups) seen
+    let here := Report.newKnowledge at_.here [r.goal] seen
     (List.finRange r.arity).foldl (fun acc j =>
       let next := Report.levelsBelow (r.link j) acc.2 fun seen =>
         (subs j).levelKnowledge (s j) seen (at_.below r subs j)
       (acc.1 ++ next.1, next.2)) here
-
-/-- The readings of a development, from the highest to the lowest: each
-sentence with the statement that reads it. -/
-def Development.readings : {Γ : Context F} → {P : Problem Γ} →
-    (D : Development N P) → D.Solutions → List (Σ Γ : Context F, Γ.K × Γ.K)
-  | _, _, .leaf _ _, _ => []
-  | Γ, _, .apply r subs, s =>
-    ((r.obligations fun j => (subs j).solution (s j)).filterMap fun o =>
-      o.statements.map fun p => ⟨Γ, p⟩) ++
-      (List.finRange r.arity).flatMap fun j => (subs j).readings (s j)
 
 end
 
@@ -798,8 +860,8 @@ end
 
 section
 variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)] [Restrict B]
-variable [∀ S, Models (B S) (F S)] [Subst F B] {N : ConsistencyNotion F B} {Γ : Context F}
-variable {J : ∀ Γ : Context F, Justification (Claim N Γ)}
+variable [∀ S, Models (B S) (F S)] [Subst F B] [Vocabulary F B] [Report.SentenceWords F B] {N : ConsistencyNotion F B} {Γ : Context F}
+variable {J : ∀ Γ : Context F, Justification (Claim B Γ)}
 variable [∀ S, Report.Render (F S)] [∀ Γ, Report.Described (J Γ)]
 variable {T : Context F → Type} [∀ Γ, DecidableEq (T Γ)] [∀ Γ : Context F, Models (Γ.Interp B) (T Γ)]
 variable [∀ Γ, Report.Trusted (T Γ)] [∀ Γ : Context F, Justifies (B := Γ.Interp B) (T Γ) (J Γ)]
@@ -1001,7 +1063,6 @@ private def contextDocs (Γ : Context F) : List Doc := [
 def reviewDoc (X : CompletedDevelopment N T J C P) : Doc :=
   let uses := X.development.trustUses T X.solutions X.evidence
   let none_ (ds : List Doc) := if ds.isEmpty then [Doc.note "(none)"] else ds
-  let readings := X.development.readings X.solutions
   let steps := X.development.steps
   let model : Doc := .part "Model" "" "" none true (
     [.part "Context" "" "" none true (
@@ -1017,14 +1078,7 @@ def reviewDoc (X : CompletedDevelopment N T J C P) : Doc :=
     -- The specification of the problem, if the programs implement a different one.
     (if X.sameSpecification then [] else
       [stmtsDoc Γ "Specification" (X.place 1 X.solution.name) "S" true X.solution.S "(none)"
-        [.note (if X.many then "The specification of the problem, in the words of its context. The programs implement a specification of a problem below it." else "The specification of the problem. A rule moved a part of the machine to the environment: these statements are the requirements of the smaller machine.")]]) ++
-    -- Each sentence with its reading. The part is absent if no rule has a reading.
-    (if readings.isEmpty then [] else
-      [.part "Readings" "" "" (some readings.length) true
-        (.note "Each sentence is read as a statement. The two are true in the same behaviors. No proof shows this: see Trusted." ::
-          readings.map fun ⟨Γ, told, read⟩ =>
-            .part s!"{KeyName.name told} as {KeyName.name read}" "" "" none true
-              [stmtDoc Γ "" told, stmtDoc Γ "" read])]))
+        [.note (if X.many then "The specification of the problem, in the words of its context. The programs implement a specification of a problem below it." else "The specification of the problem. A rule moved a part of the machine to the environment: these statements are the requirements of the smaller machine.")]]))
   let specification : Doc :=
     .part "Specification" "" "S" (some ((groupNames X.specification).map (·.2.length)).sum) true (
       (X.allImplementations.map fun ⟨n, Γ, I⟩ =>

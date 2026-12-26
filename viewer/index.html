@@ -71,6 +71,7 @@
   .chip b { font-weight: 600; color: var(--accent); margin-left: 4px; }
   .note { color: var(--muted); margin: 2px 0 4px 6px; font-size: 13.5px; }
   table { border-collapse: collapse; margin: 4px 0 4px 6px; }
+  td.dropped { text-decoration: line-through; }
   td { padding: 2px 14px 2px 0; vertical-align: top; }
   .switch { margin: 4px 0 8px 6px; display: flex; gap: 6px; align-items: center; }
   .switch span { color: var(--muted); font-size: 13px; }
@@ -219,28 +220,32 @@ function certificateDetail(d) {
   return frag;
 }
 
-// The two statements of a reading: the sentence, and the formula that reads it.
-function readingPair(x) {
+// The label of a claim: its kind, its problem, and the statements that it is
+// about, if it is not about the whole problem.
+function claimLabel(c) {
+  const subject = c.subject && c.subject.length > 0 ? ": [" + c.subject.join(", ") + "]" : "";
+  return c.problem + subject;
+}
+
+// A claim in full: its sentence, and each statement that the sentence names.
+// The form is the same for each claim.
+function claimBody(c) {
   const frag = document.createDocumentFragment();
-  frag.append(el("div", "note", "The sentence and the formula are true in the same behaviors. No proof shows this: a person accepts it."));
-  const told = el("div", "note");
-  told.append(span("kind", "the sentence "), span("name", x.told.name));
-  const read = el("div", "note");
-  read.append(span("kind", "its reading "), span("name", x.read.name));
-  frag.append(told, el("pre", "formula", x.told.formula), read, el("pre", "formula", x.read.formula));
+  if (!c) return frag;
+  if (c.sentence) {
+    const note = el("div", "note");
+    note.append(span("kind", "sentence"));
+    frag.append(note, el("pre", "formula", c.sentence));
+  }
+  if (c.statements && c.statements.length > 0) frag.append(stmtList("statements", c.statements));
   return frag;
 }
 
-// A trusted item: a claim about a problem, a reading, or the result of a tool.
+// A trusted item: a claim, or the result of a tool.
 function trustedItem(x) {
-  if (x.told) {
-    const f = fold([span("tag trust", "trusted"), span("kind", "reading: " + x.told.name + " as " + x.read.name)], false);
-    f.body.append(readingPair(x));
-    return f.details;
-  }
-  if (x.problem) {
-    const f = fold([span("tag trust", "trusted"), span("kind", x.kind + ": " + x.problem.name), span("seq", sequent(x.problem))], false);
-    f.body.append(problem(x.problem, false));
+  if (x.sentence) {
+    const f = fold([span("tag trust", "trusted"), span("kind", x.kind + ": " + claimLabel(x))], false);
+    f.body.append(claimBody(x));
     return f.details;
   }
   if (x.kind === "tool-result") {
@@ -265,25 +270,13 @@ function evidence(what, e) {
   if (ev.source === "certificate") label = "certificate: " + ev.description;
   if (ev.source === "text") label = "text";
   const head = [span("tag ev", what)];
-  if (e.claim && e.claim.problem) {
-    head.push(span("kind", e.claim.problem.name));
-    // "can satisfy" is about the statements only, not about W, S ⊢ R.
-    head.push(span("seq", e.claim.kind === "can satisfy"
-      ? "the machine can make " + names(e.claim.problem.S) + " true"
-      : sequent(e.claim.problem)));
-  }
-  const isReading = e.claim && e.claim.told;
+  if (e.claim && e.claim.problem) head.push(span("kind", claimLabel(e.claim)));
   // An obligation in another context than the problem of its rule.
   if (e.context) head.push(span("text", "in " + e.context));
-  if (isReading) head.push(span("kind", e.claim.told.name + " as " + e.claim.read.name));
   head.push(span(null, label));
   const f = fold(head, false);
   if (ev.source === "text") f.body.append(el("div", "note", ev.text));
-  if (isReading) {
-    // The reading is the trusted item: show its statements once.
-    f.body.append(readingPair(e.claim));
-    return f.details;
-  }
+  f.body.append(claimBody(e.claim));
   if (ev.source === "proof") f.body.append(el("div", "note", "Lean checked the proof. It trusts nothing."));
   if (ev.source === "certificate") {
     if (!ev.complete) f.body.append(el("div", "note", "The certificate is not complete."));
@@ -299,11 +292,13 @@ function evidence(what, e) {
   return f.details;
 }
 
-// The obligations of the rule of a node, each with its evidence.
+// The part "Obligations" of a node: each claim that the rule or the open
+// problem needs, with its evidence. It is apart from the problem.
 function obligations(n) {
-  const frag = document.createDocumentFragment();
-  for (const o of n.obligations) frag.append(evidence(o.claim.kind || o.name, o));
-  return frag;
+  const f = fold([span("kind", "Obligations"), span("count", "(" + n.obligations.length + ")")], true);
+  if (n.obligations.length === 0) f.body.append(el("div", "note", "(none)"));
+  for (const o of n.obligations) f.body.append(evidence(o.claim.kind || o.name, o));
+  return f.details;
 }
 
 // What became of the domains and the phenomena, for a rule that goes to
@@ -319,18 +314,16 @@ function isLeaf(n) { return n.children.length === 0; }
 
 function node(n, depth) {
   if (isLeaf(n)) {
-    const f = fold([span("tag ev", n.kind), span("kind", n.problem.name), span("seq", sequent(n.problem))], false);
+    const f = fold([span("tag ev", n.kind), span("text", n.context), span("kind", n.problem.name), span("seq", sequent(n.problem))], false);
     f.body.append(problem(n.problem, false));
     f.body.append(obligations(n));
     return f.details;
   }
-  const f = fold([span("tag ev", n.kind), span("kind", n.problem.name), span("text", "on " + names(n.children[0].problem.R)), span("seq", sequent(n.problem))], depth < 2);
+  const f = fold([span("tag ev", n.kind), span("text", n.context), span("kind", n.problem.name), span("text", "on " + names(n.children[0].problem.R)), span("seq", sequent(n.problem))], depth < 2);
   const p = fold([span("kind", "the problem of this rule")], false);
   p.body.append(problem(n.problem, false));
   f.body.append(p.details);
-  const o = fold([span("kind", "the obligations of this rule"), span("count", "(" + n.obligations.length + ")")], false);
-  o.body.append(obligations(n));
-  f.body.append(o.details);
+  f.body.append(obligations(n));
   f.body.append(steps(n));
   for (const c of n.children) f.body.append(node(c, depth + 1));
   return f.details;
@@ -341,37 +334,22 @@ function node(n, depth) {
 // needs, then the problems below it. A leaf is an open problem with its
 // specification. `count` gives a number to each step that has a proof that
 // its statements give its requirements.
-function isFormalize(n) {
-  return n.obligations.length > 0 && n.obligations.every(o => o.claim && o.claim.told);
-}
-
 function topDown(n, count) {
   count = count || { level: 0 };
   if (isLeaf(n)) {
     count.level++;
-    const f = fold([span("tag ev", "level " + count.level), span("kind", n.problem.name), span("seq", sequent(n.problem))], false);
+    const f = fold([span("tag ev", "level " + count.level), span("text", n.context), span("kind", n.problem.name), span("seq", sequent(n.problem))], false);
     f.body.append(el("div", "note", "An open problem, with its specification."));
     f.body.append(problem(n.problem, false));
     f.body.append(obligations(n));
     return f.details;
   }
-  if (isFormalize(n)) {
-    // The informal problem is above all the levels.
-    const f = fold([span("tag ev", "informal"), span("kind", n.problem.name), span("seq", sequent(n.problem))], true);
-    f.body.append(el("div", "note", "The problem in informal statements only. No statement has a formula."));
-    f.body.append(problem(n.problem, false));
-    const o = fold([span("kind", "the readings"), span("count", "(" + n.obligations.length + ")")], false);
-    o.body.append(obligations(n));
-    f.body.append(o.details);
-    f.body.append(el("div", "note", "With each informal statement replaced by its reading, the problem is:"));
-    for (const c of n.children) f.body.append(topDown(c, count));
-    return f.details;
-  }
-  // A different rule: the goal with its specification is a level. Its
-  // obligations follow, and then the problems below it.
+  // A rule: the goal with its specification is a level. Its obligations
+  // follow, and then the problems below it. The form is the same for each
+  // rule.
   count.level++;
   const narrow = n.kind === "narrow";
-  const f = fold([span("tag ev", "level " + count.level), span("kind", n.problem.name), span("seq", sequent(n.problem))], true);
+  const f = fold([span("tag ev", "level " + count.level), span("text", n.context), span("kind", n.problem.name), span("seq", sequent(n.problem))], true);
   f.body.append(el("div", "note", narrow
     ? "The problem with its specification. Rule: narrow. A part of this machine moves to the environment, and this specification is the requirement of the problem below."
     : "The problem with its specification. Rule: " + n.kind + "."));
@@ -439,6 +417,24 @@ function doc(n, depth) {
     for (const row of n.rows) {
       const tr = el("tr");
       tr.append(el("td", null, row[0]), el("td", null, row[1]));
+      table.append(tr);
+    }
+    return table;
+  }
+  if (n.t === "mapping") {
+    // Each item with its images in the next context. An item with no image
+    // is dropped: its name has a line through it.
+    const table = el("table");
+    for (const row of n.rows) {
+      const tr = el("tr");
+      const dropped = row[1].length === 0;
+      tr.append(el("td", dropped ? "dropped" : null, row[0]), el("td", null, "↦"),
+        el("td", dropped ? "note" : null, dropped ? "dropped" : row[1].join(", ")));
+      table.append(tr);
+    }
+    if (n.new.length > 0) {
+      const tr = el("tr");
+      tr.append(el("td", "note", "new"), el("td", null, ""), el("td", null, n.new.join(", ")));
       table.append(tr);
     }
     return table;

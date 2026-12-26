@@ -103,7 +103,7 @@ theorem final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : Agree M)
 /-- The evidence trusts the readings, and no other claim: one reading for
 each sentence of `W` and of `R`. They are all at the system level. -/
 theorem informal_trusted : informalCompleted.trusted =
-    .cons (Rule.readings informal (readings ++ missionReadings) (by decide))
+    .cons (Rule.readings informal (readings ++ missionReadings))
       (.cons ∅ (.cons ∅ (.one ∅))) :=
   rfl
 
@@ -115,13 +115,13 @@ theorem informal_trusted_card : informalCompleted.trusted.head.length = 10 := by
 theorem informal_readings_hold :
     ∀ t ∈ informalCompleted.trusted.head, Models.satisfies asRead t := by
   rw [show informalCompleted.trusted.head =
-      (Rule.readings informal (readings ++ missionReadings) (by decide)) from
+      (Rule.readings informal (readings ++ missionReadings)) from
     congrArg Groups.head informal_trusted]
   intro t ht
-  simp only [Rule.readings, List.mem_pmap, List.mem_filter] at ht
+  simp only [Rule.readings, List.mem_map, List.mem_filter] at ht
   obtain ⟨p, ⟨hp, _⟩, rfl⟩ := ht
   have known : ∀ p ∈ readings ++ missionReadings, p ∈ allReadings := by decide
-  exact asRead_reads p (known p hp)
+  exact (Claim.satisfies_reading asRead informal p.1 p.2).mpr (asRead_reads p (known p hp))
 
 /-- **The end-to-end claim, from the informal statements.** As `final`, but
 about the sentences: at an interpretation of the system level at which each
