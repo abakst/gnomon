@@ -280,20 +280,6 @@ theorem reviewed_design_adequate : Reviewed.design.Adequate (B := Trace Sig) Rev
     exact (mission_iff m).mpr
       (filtering_reviewed ((reviewedW_iff m).mp h.1) ((filter_iff m).mp h.2))
 
-theorem filter_naive_adequate : Candidate.filterNaive.solution.Adequate (B := Trace Sig) Candidate.filterNaive :=
-  adequate_of_holds fun m h => by
-    rw [holds_union] at h
-    exact (mission_iff m).mpr (filtering_naive ((naiveW_iff m).mp h.1) ((filter_iff m).mp h.2))
-
-/-- **The design that flew is not adequate with the reviewed `W`.** `loss`
-satisfies `W` and `S`, and the engines stop above the surface. -/
-theorem latch_reviewed_not_adequate : ¬ Candidate.latchReviewed.solution.Adequate (B := Trace Sig) Candidate.latchReviewed := by
-  intro h
-  have hR : Holds (⟨noInformal, loss⟩ : M) ctx.stmts Candidate.latchReviewed.R := fun r hr =>
-    h noInformal r hr loss ((holds_union _ _ _ _).mpr
-      ⟨(reviewedW_iff _).mpr reviewed_loss, (latch_iff _).mpr latching_loss⟩)
-  exact loss_early ((mission_iff _).mp hR)
-
 /-! ## The environment can follow the machine -/
 
 /-- A truth value of a statement depends only on the phenomena in its
@@ -346,22 +332,10 @@ theorem reviewed_design_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Tr
 
 /-! ## The test of the legs -/
 
-/-- The test of the legs falsifies the naive `W`. -/
-theorem deploy_test_refutes_naive (m : M) (obs : Holds m ctx.stmts {↑Observation.deploy_test}) :
-    ¬ Holds m ctx.stmts Naive.endToEnd.W := by
-  intro h
-  have w := (naiveW_iff m).mp h
+/-- The meaning of the test of the legs. -/
+theorem test_iff (m : M) : Holds m ctx.stmts {↑Observation.deploy_test} ↔
+    ∃ n, m.behavior n deploying = true ∧ m.behavior n sensor = true ∧
+      m.behavior n landed = false := by
   unfold_lander
-  obtain ⟨n, _, hs, hl⟩ := obs
-  have := w.onlyContact n hs
-  simp_all
-
-/-- The reviewed `W` permits the test of the legs. -/
-theorem deploy_test_fits_reviewed :
-    Holds (⟨noInformal, descent⟩ : M) ctx.stmts (Reviewed.endToEnd.W ∪ {↑Observation.deploy_test}) := by
-  rw [holds_union]
-  refine ⟨(reviewedW_iff _).mpr reviewed_descent, ?_⟩
-  unfold_lander
-  exact ⟨0, by simp [descent]⟩
 
 end Lander

@@ -1,17 +1,29 @@
 import Examples.LanderSteps.Claims
 import Examples.LanderSteps.Lasso
+import Examples.LanderSteps.Descent
 
 /-!
-# lander with steps: what each part of the development is necessary for
+# lander with steps: counterexamples
 
-A reviewer reads the three theorems, and the behaviors `loss` and `late`.
+Findings about the model. No development uses a theorem of this file.
+
+What each part of the development is necessary for:
 
 - `latch_not_adequate`: the latching design is not adequate with the
-  reviewed domain knowledge. The timing part does not help.
+  reviewed domain knowledge. The timing part does not help. The behavior is
+  `loss`.
 - `filter_needs_pass_short`: without `Function.pass_short`, the filtering
-  design is not adequate.
+  design is not adequate. The behavior is `late`.
 - `filter_needs_timing`: the function part of the filtering design alone is
   not adequate. Its behavior is `still`: the software issues no call.
+
+The test of the legs:
+
+- `deploy_test_refutes_naive`: no behavior satisfies the test and the naive
+  domain knowledge.
+- `deploy_test_fits_reviewed`: the descent satisfies the test and the
+  reviewed domain knowledge.
+- `descent_story`: what the descent of `Descent.lean` shows.
 
 A behavior is a lasso (`Lasso.lean`): a list of states, then a loop of
 states with no end.
@@ -285,4 +297,50 @@ theorem filter_needs_timing (i : Interpretation Sig (Trace Sig)) :
   · obtain ⟨k, hk⟩ := ((design_iff _).mp h).later 0 ⟨rfl, rfl⟩
     exact Bool.noConfusion (show false = true from hk)
 
+/-! ## The test of the legs -/
+
+set_option maxRecDepth 100000 in
+/-- **What the descent shows.**
+
+1. At instant 11, `read_sensor` returns true, and the lander is not on the
+   surface: a false report.
+2. At each instant, if the engines are shut down, the lander is on the
+   surface.
+3. The lander comes to the surface at instant 24, and the engines shut down
+   at instant 30. -/
+theorem descent_story :
+    ((descent.snap 11).result = true ∧ (descent.snap 11).landed = false) ∧
+      (∀ n, (descent.snap n).cutoff = true → (descent.snap n).landed = true) ∧
+      ((descent.snap 23).landed = false ∧ (descent.snap 24).landed = true ∧
+        (descent.snap 29).cutoff = false ∧ (descent.snap 30).cutoff = true) :=
+  ⟨by decide,
+    descent.all (by decide) descent_period (fun _ s _ => s.cutoff = true → s.landed = true)
+      (by decide),
+    by decide⟩
+
+/-- **The reviewed domain knowledge permits the test of the legs.** The
+descent satisfies the two: at instant 9 the legs deploy, the sensor reports
+contact, and the lander is not on the surface. -/
+theorem deploy_test_fits_reviewed (i : Interpretation LanderSteps.Sig (Trace LanderSteps.Sig)) :
+    Holds (⟨i, system descent.trace⟩ : LanderSteps.M) LanderSteps.ctx.stmts
+      (endToEnd.W ∪ {↑Observation.deploy_test}) :=
+  (holds_union _ _ _ _).mpr ⟨(LanderSteps.world_iff _).mpr descent_spec.1,
+    (LanderSteps.test_iff _).mpr ⟨9,
+      (by decide : (descent.snap 9).deploying = true ∧ (descent.snap 9).sensor = true ∧
+        (descent.snap 9).landed = false)⟩⟩
+
 end LanderSteps.Architecture
+
+namespace LanderSteps
+
+/-- **The test of the legs falsifies the naive domain knowledge.** No
+behavior satisfies the two. -/
+theorem deploy_test_refutes_naive (m : M) (obs : Holds m ctx.stmts {↑Observation.deploy_test}) :
+    ¬Holds m ctx.stmts Naive.endToEnd.W := by
+  intro h
+  obtain ⟨n, -, hs, hl⟩ := (test_iff m).mp obs
+  have := ((naive_iff m).mp h).onlyContact n hs
+  rw [hl] at this
+  exact Bool.noConfusion this
+
+end LanderSteps

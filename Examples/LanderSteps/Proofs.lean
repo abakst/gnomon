@@ -175,16 +175,6 @@ theorem test_iff : Holds m ctx.stmts {↑Observation.deploy_test} ↔
       m.behavior n landed = false := by
   unfold_system
 
-/-- **The test of the legs falsifies the naive domain knowledge.** No
-behavior satisfies the two. -/
-theorem deploy_test_refutes_naive (obs : Holds m ctx.stmts {↑Observation.deploy_test}) :
-    ¬Holds m ctx.stmts Naive.endToEnd.W := by
-  intro h
-  obtain ⟨n, -, hs, hl⟩ := (test_iff m).mp obs
-  have := ((naive_iff m).mp h).onlyContact n hs
-  rw [hl] at this
-  exact Bool.noConfusion this
-
 end
 
 /-- A lander on the surface stays there. -/

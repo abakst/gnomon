@@ -10,10 +10,9 @@ reads the table of `descent` and the two theorems at the end.
   software, the function part of the filtering design, and the specification
   of the timing part. `Examples/LanderSteps.lean` uses it to show that the
   hypotheses of the end-to-end claim can be true together.
-- `descent_story`: the behavior has a false report of the sensor above 40 m,
-  and the engines shut down after the landing and not before.
-- `deploy_test_fits_reviewed`: the behavior satisfies the reviewed domain
-  knowledge and the test of the legs.
+
+`Findings/Counterexamples.lean` has two findings about the behavior:
+`descent_story` and `deploy_test_fits_reviewed`.
 -/
 
 open DarkCorners
@@ -157,35 +156,5 @@ theorem descent_spec : WorldW (system descent.trace) ∧ DriversW descent.trace 
   have g := descent_good
   have tm := (timingS_iff_parts _).mp descent_timing
   ⟨g.world, g.drivers, g.engine, g.clock, g.reply, g.function, tm.2, tm.1⟩
-
-set_option maxRecDepth 100000 in
-/-- **What the descent shows.**
-
-1. At instant 11, `read_sensor` returns true, and the lander is not on the
-   surface: a false report.
-2. At each instant, if the engines are shut down, the lander is on the
-   surface.
-3. The lander comes to the surface at instant 24, and the engines shut down
-   at instant 30. -/
-theorem descent_story :
-    ((descent.snap 11).result = true ∧ (descent.snap 11).landed = false) ∧
-      (∀ n, (descent.snap n).cutoff = true → (descent.snap n).landed = true) ∧
-      ((descent.snap 23).landed = false ∧ (descent.snap 24).landed = true ∧
-        (descent.snap 29).cutoff = false ∧ (descent.snap 30).cutoff = true) :=
-  ⟨by decide,
-    descent.all (by decide) descent_period (fun _ s _ => s.cutoff = true → s.landed = true)
-      (by decide),
-    by decide⟩
-
-/-- **The reviewed domain knowledge permits the test of the legs.** The
-descent satisfies the two: at instant 9 the legs deploy, the sensor reports
-contact, and the lander is not on the surface. -/
-theorem deploy_test_fits_reviewed (i : Interpretation LanderSteps.Sig (Trace LanderSteps.Sig)) :
-    Holds (⟨i, system descent.trace⟩ : LanderSteps.M) LanderSteps.ctx.stmts
-      (endToEnd.W ∪ {↑Observation.deploy_test}) :=
-  (holds_union _ _ _ _).mpr ⟨(LanderSteps.world_iff _).mpr descent_spec.1,
-    (LanderSteps.test_iff _).mpr ⟨9,
-      (by decide : (descent.snap 9).deploying = true ∧ (descent.snap 9).sensor = true ∧
-        (descent.snap 9).landed = false)⟩⟩
 
 end LanderSteps.Architecture

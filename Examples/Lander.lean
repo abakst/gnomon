@@ -22,8 +22,10 @@ this order:
    problems and the designs.
 2. `Architecture.lean`: the architecture level. The refinement, the problems
    of the software, and the certificates.
-3. This file: the two developments with their implementations, what a person
-   must accept for each one, and what the review changed.
+3. This file: the two developments with their implementations, and what a
+   person must accept for each one.
+4. `Findings/Counterexamples.lean` and `Findings/NaiveVsReviewed.lean`:
+   findings about the model. No development uses them.
 
 `Proofs.lean` and `ArchitectureProofs.lean` have the proofs only. The C files
 and the annotations for VeriFast are in `Examples/Lander/vf`.
@@ -60,49 +62,6 @@ open DarkCorners
 namespace Lander
 
 open Architecture
-
-/-! # The requirement is not a specification
-
-The first idea for a specification is the requirement itself: "shut the
-engines down only on the surface". It is not a specification: it reads
-`landed`, and the machine does not see `landed`. The scope check of
-`Problem` refuses it. To write `S`, a person must say how the machine knows
-that the lander is on the surface. That is domain knowledge, and it goes into
-`W`, where a reviewer reads it. -/
-
-theorem requirement_is_not_a_spec :
-    ¬ ∀ p ∈ (Scope.scope (ctx.stmts ↑Mission.no_early_cutoff) : PhenSet Sig),
-      diagram.classOf controlMachine p ∈ envReads ∩ machineReads := by
-  decide
-
-/-- The design for the engines is a specification of the descent control, and
-not of the software: it reads `cutoff`, and the software does not see the
-engines. The contract of `step` is a specification of the software, and not
-of the descent control: it reads the command, and the command is inside the
-descent control. So each machine has its specification, and the rule
-`refineNarrow` connects the two. -/
-theorem each_machine_has_its_specification :
-    Naive.design.ScopeOK Naive.endToEnd ∧
-      ¬ (Naive.design.lift refinement).ScopeOK Naive.software ∧
-        Naive.software.solution.ScopeOK Naive.software ∧
-          ¬ Naive.software.solution.ScopeOK (Naive.endToEnd.lift refinement) := by
-  decide
-
-/-- A statement about the latch of `latch.c` is not a specification either:
-it reads `indicated`, and the environment does not see the state of the
-machine. The contract says what the software commands, not how it keeps the
-report of the sensor. -/
-theorem latch_state_is_not_a_spec :
-    ¬ ∀ p ∈ (Scope.scope latchState : PhenSet Architecture.Sig),
-      Architecture.diagram.classOf softwareMachine p ∈ envReads ∩ machineReads := by
-  decide
-
-/-- It is also not domain knowledge and not a requirement: `W` and `R` are
-about what the environment can read. -/
-theorem latch_state_is_not_about_the_world :
-    ¬ ∀ p ∈ (Scope.scope latchState : PhenSet Architecture.Sig),
-      Architecture.diagram.classOf softwareMachine p ∈ envReads := by
-  decide
 
 /-- The interpretation `i` says nothing about the platform statements. They
 are statements of the architecture level, so an interpretation of the system
@@ -397,37 +356,6 @@ theorem final (M : ∀ Γ : Context Ltl, Γ.Model Trace)
 #guard_msgs in #print axioms final
 
 end Reviewed
-
-/-! # What the review changed
-
-The two developments have the same requirements. They differ in what a
-person must accept. -/
-
-/-- The review took the false statement about the sensor out of the domain
-knowledge. -/
-theorem review_removed : Naive.endToEnd.W \ Reviewed.endToEnd.W =
-    {↑Landing.reads_only_on_contact} := by
-  decide
-
-/-- The review added the two statements about the legs that the tests
-permit. -/
-theorem review_added : Reviewed.endToEnd.W \ Naive.endToEnd.W =
-    {↑Landing.spurious_at_deploy, ↑Landing.deploys_high} := by
-  decide
-
-/-- The platform lost one assumption: the initial value of the latch,
-because the new code has no latch. -/
-theorem platform_removed : Naive.platform \ Reviewed.platform = {↑Tool.latch_init} := by
-  decide
-
-/-- The platform got no new assumption. -/
-theorem platform_added : Reviewed.platform \ Naive.platform = ∅ := by
-  decide
-
-/-- The two implementations trust a different result of VeriFast each. -/
-theorem tool_results_differ :
-    Naive.implementation.result ≠ Reviewed.implementation.result := by
-  decide
 
 /-! # From the informal statements to the formulas
 

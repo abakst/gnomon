@@ -3,7 +3,6 @@ import Examples.LanderSteps.Model
 import Examples.LanderSteps.Proofs
 import Examples.LanderSteps.Architecture
 import Examples.LanderSteps.Claims
-import Examples.LanderSteps.Counterexamples
 import Examples.LanderSteps.Descent
 import Examples.LanderSteps.Calm
 import Examples.LanderSteps.Generated
@@ -102,12 +101,14 @@ claim about the sentences, with the readings as a hypothesis.
 
 ## What the review changed
 
-`review_removed`, `review_added`, `same_requirements`, `same_inside`,
-`tool_results_differ`: the two developments differ in four statements of
+In `Examples/LanderSteps/Findings/NaiveVsReviewed.lean`: `review_removed`,
+`review_added`, `same_requirements`, `same_inside`, `tool_results_differ`.
+The two developments differ in four statements of
 `W`, in the design, and in the function part with its program. All the rest
 is the same.
 
-Theorems about the model:
+Theorems about the model. The first four are in
+`Examples/LanderSteps/Findings/Counterexamples.lean`:
 
 | theorem | says |
 |---|---|
@@ -1030,35 +1031,6 @@ theorem informal_final (M : ∀ Γ : Context Temporal, Γ.Model Trace) (agree : 
 #guard_msgs in #print axioms informal_final
 
 end Naive
-
-/-! # What the review changed -/
-
-/-- The two developments have the same requirements. -/
-theorem same_requirements : Naive.endToEnd.R = endToEnd.R := rfl
-
-/-- The review removed one statement from the domain knowledge: what the
-designers believed about the sensor. -/
-theorem review_removed : Naive.endToEnd.W \ endToEnd.W = {↑Landing.reads_only_on_contact} := by
-  decide
-
-/-- The review added three statements: the two about the legs that the
-tests permit, and the requirement on the deployment. -/
-theorem review_added : endToEnd.W \ Naive.endToEnd.W =
-    {↑Landing.spurious_at_deploy, ↑Landing.deploys_high, ↑World.slow_descent} := by
-  decide
-
-/-- The two developments have the same statements about the drivers, the
-engines and the clock, the same platform, and the same timing part. -/
-theorem same_inside : Naive.completed.introduced = completed.introduced ∧
-    Naive.completed.platform = completed.platform ∧
-    Naive.completed.unimplemented = completed.unimplemented :=
-  ⟨Naive.completed_introduced.trans completed_introduced.symm,
-    Naive.completed_platform.trans completed_platform.symm,
-    Naive.completed_unimplemented.trans completed_unimplemented.symm⟩
-
-/-- The two implementations trust a different result of VeriFast each. -/
-theorem tool_results_differ : Naive.implementation.result ≠ implementation.result := by
-  decide
 
 /-! ## The list of the assumptions
 

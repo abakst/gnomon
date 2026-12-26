@@ -8,7 +8,7 @@ about each instant is true for a lasso, if it is true at each instant of the
 list and of one turn of the loop (`Lasso.all`). Lean decides that.
 
 `Lasso.good` gives the domain knowledge of the software and the function
-part from checks that Lean decides. `Counterexamples.lean` and `Descent.lean`
+part from checks that Lean decides. `Findings/Counterexamples.lean` and `Descent.lean`
 use it.
 -/
 
