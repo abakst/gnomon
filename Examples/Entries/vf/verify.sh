@@ -49,3 +49,6 @@ echo "== the printed expressions against the machine of Lean, on random traces"
 gen checker > "$out/check.c"
 cc -o "$out/check" "$out/check.c"
 gen traces 7 500 | "$out/check"
+
+echo "== the header file against the printed header, in the kernel of Lean"
+(cd "$root" && lake env lean Examples/Entries/Header.lean) && echo "ok: gen_requests.h"

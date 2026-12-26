@@ -66,3 +66,6 @@ for d in latch filter; do
   ${CC:-cc} -o "$out/check_$d" "$out/check_$d.c"
   gen traces $d 2027 500 | "$out/check_$d" | sed "s/^/$d: /"
 done
+
+echo "== the header files against the printed headers, in the kernel of Lean"
+(cd "$root" && lake env lean Examples/LanderSteps/Headers.lean) && echo "ok: gen_latch.h, gen_filter.h"
