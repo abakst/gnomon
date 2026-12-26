@@ -30,30 +30,30 @@ local notation "F" => false
 
 | Instant | Step |
 |---|---|
-| 1, 2 | `wait_period`, and the period ends |
+| 1, 2 | the entry function returns, and the platform calls `step` |
 | 3 | call of `read_sensor`. The legs deploy: `sensor` is true |
 | 4 | the call returns true |
 | 5, 6 | `below_40m` returns false |
-| 7, 8 | `wait_period`, and the period ends. The radar senses 40 m |
+| 7, 8 | the entry function returns, and the platform calls `step`. The radar senses 40 m |
 | 9, 10 | `read_sensor` returns false |
 | 11, 12 | `below_40m` returns true |
 | 13 | call of `engine_cutoff`: the software kept the report of instant 4 |
 | 14 | the engines shut down. The lander is not on the surface |
-| 15 to 17 | the call returns, `wait_period`, and the period ends |
+| 15 to 17 | the call returns, the entry function returns, and the platform calls `step` |
 
 Then two passes with no end: the lander does not come to the surface. -/
 def loss : Lasso where
   pre := [
     --  landed deploying sensor low cutoff result rbit period cbit call
-    ⟨F, F, F, F, F, F, F, F, F, .wait_period⟩,
-    ⟨F, F, F, F, F, F, F, F, T, .wait_period⟩,
-    ⟨F, F, F, F, F, F, F, T, T, .wait_period⟩,
+    ⟨F, F, F, F, F, F, F, F, F, .finish⟩,
+    ⟨F, F, F, F, F, F, F, F, T, .finish⟩,
+    ⟨F, F, F, F, F, F, F, T, T, .finish⟩,
     ⟨F, T, T, F, F, F, F, T, F, .read_sensor⟩,
     ⟨F, T, T, F, F, T, T, T, F, .read_sensor⟩,
     ⟨F, F, F, F, F, T, T, T, T, .below_40m⟩,
     ⟨F, F, F, F, F, F, F, T, T, .below_40m⟩,
-    ⟨F, F, F, F, F, F, F, T, F, .wait_period⟩,
-    ⟨F, F, F, T, F, F, F, F, F, .wait_period⟩,
+    ⟨F, F, F, F, F, F, F, T, F, .finish⟩,
+    ⟨F, F, F, T, F, F, F, F, F, .finish⟩,
     ⟨F, F, F, T, F, F, F, F, T, .read_sensor⟩,
     ⟨F, F, F, T, F, F, T, F, T, .read_sensor⟩,
     ⟨F, F, F, T, F, F, T, F, F, .below_40m⟩,
@@ -61,8 +61,8 @@ def loss : Lasso where
     ⟨F, F, F, T, F, T, F, F, T, .engine_cutoff⟩,
     ⟨F, F, F, T, T, T, F, F, T, .engine_cutoff⟩,
     ⟨F, F, F, T, T, T, T, F, T, .engine_cutoff⟩,
-    ⟨F, F, F, T, T, T, T, F, F, .wait_period⟩,
-    ⟨F, F, F, T, T, T, T, T, F, .wait_period⟩]
+    ⟨F, F, F, T, T, T, T, F, F, .finish⟩,
+    ⟨F, F, F, T, T, T, T, T, F, .finish⟩]
   loop := [
     ⟨F, F, F, T, T, T, T, T, T, .read_sensor⟩,
     ⟨F, F, F, T, T, F, F, T, T, .read_sensor⟩,
@@ -70,16 +70,16 @@ def loss : Lasso where
     ⟨F, F, F, T, T, T, T, T, F, .below_40m⟩,
     ⟨F, F, F, T, T, T, T, T, T, .engine_cutoff⟩,
     ⟨F, F, F, T, T, T, F, T, T, .engine_cutoff⟩,
-    ⟨F, F, F, T, T, T, F, T, F, .wait_period⟩,
-    ⟨F, F, F, T, T, T, F, F, F, .wait_period⟩,
+    ⟨F, F, F, T, T, T, F, T, F, .finish⟩,
+    ⟨F, F, F, T, T, T, F, F, F, .finish⟩,
     ⟨F, F, F, T, T, T, F, F, T, .read_sensor⟩,
     ⟨F, F, F, T, T, F, T, F, T, .read_sensor⟩,
     ⟨F, F, F, T, T, F, T, F, F, .below_40m⟩,
     ⟨F, F, F, T, T, T, F, F, F, .below_40m⟩,
     ⟨F, F, F, T, T, T, F, F, T, .engine_cutoff⟩,
     ⟨F, F, F, T, T, T, T, F, T, .engine_cutoff⟩,
-    ⟨F, F, F, T, T, T, T, F, F, .wait_period⟩,
-    ⟨F, F, F, T, T, T, T, T, F, .wait_period⟩]
+    ⟨F, F, F, T, T, T, T, F, F, .finish⟩,
+    ⟨F, F, F, T, T, T, T, T, F, .finish⟩]
 
 set_option maxRecDepth 100000 in
 theorem loss_period : loss.gh (loss.pre.length + loss.loop.length) = loss.gh loss.pre.length := by
@@ -156,23 +156,23 @@ theorem latch_not_adequate (i : Interpretation Sig (Trace Sig)) :
 
 | Instant | Step |
 |---|---|
-| 1, 2 | `wait_period`, and the period ends |
+| 1, 2 | the entry function returns, and the platform calls `step` |
 | 3, 4 | `read_sensor` returns true: the legs deploy |
 | 5, 6 | a second call of `read_sensor`. It returns false |
 | 7 | the period ends in the pass. The radar senses 40 m |
 | 8, 9 | `below_40m` returns true |
 | 10 | call of `engine_cutoff`: the report of instant 4 is of this pass |
 | 11 | the engines shut down. The lander is not on the surface |
-| 12 to 14 | the call returns, `wait_period`, and the period ends |
+| 12 to 14 | the call returns, the entry function returns, and the platform calls `step` |
 
 Then two passes with no end. The clock statement permits the tick of
 instant 7: the pass has two calls of `read_sensor`. -/
 def late : Lasso where
   pre := [
     --  landed deploying sensor low cutoff result rbit period cbit call
-    ⟨F, F, F, F, F, F, F, F, F, .wait_period⟩,
-    ⟨F, F, F, F, F, F, F, F, T, .wait_period⟩,
-    ⟨F, F, F, F, F, F, F, T, T, .wait_period⟩,
+    ⟨F, F, F, F, F, F, F, F, F, .finish⟩,
+    ⟨F, F, F, F, F, F, F, F, T, .finish⟩,
+    ⟨F, F, F, F, F, F, F, T, T, .finish⟩,
     ⟨F, T, T, F, F, F, F, T, F, .read_sensor⟩,
     ⟨F, T, T, F, F, T, T, T, F, .read_sensor⟩,
     ⟨F, F, F, F, F, T, T, T, T, .read_sensor⟩,
@@ -183,21 +183,21 @@ def late : Lasso where
     ⟨F, F, F, T, F, T, T, F, T, .engine_cutoff⟩,
     ⟨F, F, F, T, T, T, T, F, T, .engine_cutoff⟩,
     ⟨F, F, F, T, T, T, F, F, T, .engine_cutoff⟩,
-    ⟨F, F, F, T, T, T, F, F, F, .wait_period⟩,
-    ⟨F, F, F, T, T, T, F, T, F, .wait_period⟩]
+    ⟨F, F, F, T, T, T, F, F, F, .finish⟩,
+    ⟨F, F, F, T, T, T, F, T, F, .finish⟩]
   loop := [
     ⟨F, F, F, T, T, T, F, T, T, .read_sensor⟩,
     ⟨F, F, F, T, T, F, T, T, T, .read_sensor⟩,
     ⟨F, F, F, T, T, F, T, T, F, .below_40m⟩,
     ⟨F, F, F, T, T, T, F, T, F, .below_40m⟩,
-    ⟨F, F, F, T, T, T, F, T, T, .wait_period⟩,
-    ⟨F, F, F, T, T, T, F, F, T, .wait_period⟩,
+    ⟨F, F, F, T, T, T, F, T, T, .finish⟩,
+    ⟨F, F, F, T, T, T, F, F, T, .finish⟩,
     ⟨F, F, F, T, T, T, F, F, F, .read_sensor⟩,
     ⟨F, F, F, T, T, F, T, F, F, .read_sensor⟩,
     ⟨F, F, F, T, T, F, T, F, T, .below_40m⟩,
     ⟨F, F, F, T, T, T, F, F, T, .below_40m⟩,
-    ⟨F, F, F, T, T, T, F, F, F, .wait_period⟩,
-    ⟨F, F, F, T, T, T, F, T, F, .wait_period⟩]
+    ⟨F, F, F, T, T, T, F, F, F, .finish⟩,
+    ⟨F, F, F, T, T, T, F, T, F, .finish⟩]
 
 set_option maxRecDepth 100000 in
 theorem late_period : late.gh (late.pre.length + late.loop.length) = late.gh late.pre.length := by

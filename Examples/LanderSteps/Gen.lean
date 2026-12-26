@@ -5,8 +5,9 @@ import Examples.LanderSteps.Adequacy
 
 This program writes, for each design:
 
-- the header `vf/gen_latch.h`, `vf/gen_filter.h`: the contracts of the driver
-  functions, from the statements of the function part;
+- the header `vf/gen_latch.h`, `vf/gen_filter.h`: the contracts of the entry
+  functions and of the driver functions, from the statements of the function
+  part;
 - the certificate `Generated.lean`, from the output of VeriFast;
 - a test of the printed ghost: `vf/check_*.c` and traces for it.
 
@@ -20,21 +21,44 @@ This program writes, for each design:
 
 ## From a statement to a contract
 
-A call of a driver function in C is two steps of a behavior: the call, and
-the return with `result`. A statement of the function part is
-`□ (called ∧ call = f → φ)`, or a conjunction of such parts, with the ghost
-`Calls` or the ghost `Pass`. `φ` reads the field `st` of `Calls`, or the
-fields `sensor`, `radar`, `cut` of `Pass`.
+The function part is an automaton on the events of the software (see
+`Architecture.lean`): the ghosts are its state, and each statement is a
+guard. A statement is `□ (called ∧ call = f → φ)`, or a conjunction of such
+parts, with the ghost `Calls` or the ghost `Pass`. `φ` reads the field `st`
+of `Calls`, or the fields `sensor`, `radar`, `cut` of `Pass`. `f` is a driver
+function, or `finish` for the return of an entry function.
 
 - The ghost `St` is the predicate `st`, with one argument for each field.
   The ghost `Pass` is the predicate `pass`, with one argument for each of
   its three fields.
+
+A call of a driver function in C is two steps of a behavior: the call, and
+the return with `result`.
+
 - `requires` is the step of the call: `φ` is the precondition of `f`.
 - `ensures` is the step of the return: the ghosts after the call of `f`
   (`St.call`, `Pass.next`) and then after its return with `result`
   (`St.ret`; the return does not change `Pass`).
-- The first ghosts are the precondition of the function type `entry`. The
-  platform starts a function of this type (`Tool.harness`).
+
+An entry function is `init` or `step`. The platform calls it, and the
+program returns from it with the action `finish`.
+
+- `ensures` is the step of the return: the `φ` of `finish` is the
+  postcondition of each entry function.
+- `requires` of `init` has the first ghosts, and `module(…)`: the program
+  owns its global variables, with their first values.
+- `requires` of `step` has the ghosts after the return of the entry function
+  before (`St.call`, `Pass.next` at `finish`). The caller establishes it: the
+  platform calls `step` only after that return (`Tool.harness`). No C code
+  calls `step`, so VeriFast checks no caller.
+- `inv` is the invariant of the variables of the program. The header
+  declares it, and the C file defines it. Each entry function gives it at its
+  return, for the ghost `St` of the return. `step` has it at its call, for
+  the same ghost. The definition is not trusted: with a definition that is
+  false, VeriFast rejects `init`.
+
+A definition of an entry function in the C file must repeat its contract.
+VeriFast compares the two.
 
 The header has no moment and no period. The generator refuses a statement
 that reads a phenomenon other than the four wires of the channel.
@@ -42,6 +66,17 @@ that reads a phenomenon other than the four wires of the channel.
 No platform statement says what a driver function returns. That is a
 statement about the drivers, in the domain knowledge of the software
 (`Drivers.returns_sensor`, `Drivers.returns_low`).
+
+**Sources.** The reading of a contract as a statement about the trace of the
+calls is that of Penninckx, Jacobs and Piessens, "Sound, modular and
+compositional verification of the input/output behavior of programs" (ESOP
+2015), Theorem 1: each trace of a program with an accepted contract is
+allowed by the contract, also for a run that does not end. **Differences:**
+there the contract is a set of permissions in the precondition of `main`;
+here it is a ghost state with an update in each postcondition. There the
+language has one `main`; here the platform calls the entry functions, and
+`Tool.harness` says how. So their theorem supports the reading of the driver
+contracts, and it does not cover the entry functions.
 
 ## What is trusted
 
@@ -103,6 +138,15 @@ def BExp.print : BExp → String
   | .or a b => s!"({a.print} || {b.print})"
   | .imp a b => s!"(!{a.print} || {b.print})"
 
+/-- The expression with other names for the variables. -/
+def BExp.printWith (ns : List String) : BExp → String
+  | .lit b => if b then "true" else "false"
+  | .var i => ns.getD i "?"
+  | .not a => s!"!{a.printWith ns}"
+  | .and a b => s!"({a.printWith ns} && {b.printWith ns})"
+  | .or a b => s!"({a.printWith ns} || {b.printWith ns})"
+  | .imp a b => s!"(!{a.printWith ns} || {b.printWith ns})"
+
 def BExp.usesResult : BExp → Bool
   | .lit _ => false
   | .var i => i == 5
@@ -127,10 +171,18 @@ steps of one call in C. -/
 def St.after (keep : Bool) (g : St) (f : Fn) (result : Bool) : St :=
   (g.call keep f).ret f result
 
-/-- The driver functions, and if they return a value. -/
+/-- The actions of the software, and if they return a value: the return of
+an entry function (`finish`), and the driver functions. -/
 def functions : List (Fn × String × Bool) :=
-  [(.wait_period, "wait_period", false), (.read_sensor, "read_sensor", true),
+  [(.finish, "finish", false), (.read_sensor, "read_sensor", true),
    (.below_40m, "below_40m", true), (.engine_cutoff, "engine_cutoff", false)]
+
+/-- The driver functions: the functions of C with no body. -/
+def drivers : List (Fn × String × Bool) := functions.filter (·.1 != .finish)
+
+/-- The entry functions: the functions of C that the platform calls. The
+first one is called at the first state. -/
+def entries : List String := ["init", "step"]
 
 /-- All values of the six Booleans. -/
 def inputs : List (St × Bool) := do
@@ -173,7 +225,7 @@ def Pass.after (p : Pass) (f : Fn) : Pass := Pass.next p f (!p.cbit)
 
 /-- The new history `Pass` after a call of `f`, as three expressions. -/
 def passUpdate : Fn → List BExp
-  | .wait_period => [.lit false, .lit false, .lit false]
+  | .finish => [.lit false, .lit false, .lit false]
   | .read_sensor => [.lit true, .var 7, .var 8]
   | .below_40m => [.var 6, .lit true, .var 8]
   | .engine_cutoff => [.var 6, .var 7, .lit true]
@@ -203,7 +255,7 @@ theorem after_is_two_steps (keep : Bool) (g : St) (f f' : Fn) (r r' : Bool) :
 /-- A call is allowed with the ghosts `g` and `p`. -/
 def allowed (g : St) (p : Pass) : Fn → Bool
   | .engine_cutoff => g.seen && g.low && !p.cut
-  | .wait_period => g.readSensor && g.readRadar && (!(g.seen && g.low) || g.cut)
+  | .finish => g.readSensor && g.readRadar && (!(g.seen && g.low) || g.cut)
   | .read_sensor => !p.sensor
   | .below_40m => !p.radar
 
@@ -249,7 +301,7 @@ theorem allowed_iff (keep : Bool) (t : Trace Architecture.Sig) :
 /-- The precondition of each driver function, as an expression. -/
 def preExp : Fn → BExp
   | .engine_cutoff => .and (.and (.var 0) (.var 1)) (.not (.var 8))
-  | .wait_period => .and (.var 2) (.and (.var 3) (.imp (.and (.var 0) (.var 1)) (.var 4)))
+  | .finish => .and (.var 2) (.and (.var 3) (.imp (.and (.var 0) (.var 1)) (.var 4)))
   | .read_sensor => .not (.var 6)
   | .below_40m => .not (.var 7)
 
@@ -387,11 +439,16 @@ def stArgs : String := ", ".intercalate ((names.take 5).map ("?" ++ ·))
 
 def passArgs : String := ", ".intercalate ((names.drop 6).map ("?" ++ ·))
 
+/-- The names of the fields of `St` at the return of the entry function
+before: the arguments of the invariant in the precondition of `step`. -/
+def lastNames : List String := (names.take 5).map (· ++ "0") ++ names.drop 5
+
 def header (d : Design) : Except String String := do
   let cs ← d.contracts
   let (init, passInit) ← Design.inits cs
   let guard := s!"GEN_{d.name.toUpper}_H"
-  let mut out := s!"// gen_{d.name}.h: the contracts of the driver functions, for the {d.name} design.
+  let mut out := s!"// gen_{d.name}.h: the contracts of the entry functions and of the driver
+// functions, for the {d.name} design.
 // Generated by Examples/LanderSteps/Gen.lean from the statements of the
 // function part. Do not edit.
 #ifndef {guard}
@@ -405,13 +462,11 @@ def header (d : Design) : Except String String := do
 // The calls of the present pass: Pass.
 //@ predicate pass(bool {", bool ".intercalate (names.drop 6)});
 
-// The platform starts one function of this type, with the first ghosts.
-// (Tool.harness)
-typedef void entry(void);
-    //@ requires st({", ".intercalate init}) &*& pass({", ".intercalate passInit});
-    //@ ensures false;
+// The invariant of the variables of the program, for a value of St. The C
+// file has its definition.
+//@ predicate inv(bool {", bool ".intercalate (names.take 5)};);
 "
-  for (f, fname, returns) in functions do
+  for (f, fname, returns) in drivers do
     let u ← match update d.keep f with
       | some u => pure u
       | none => throw s!"no expression for the ghost after {fname}"
@@ -430,6 +485,33 @@ typedef void entry(void);
 {ret} {fname}(void);
     //@ requires {pre};
     //@ ensures st({", ".intercalate (u.map BExp.print)}) &*& pass({", ".intercalate ((passUpdate f).map BExp.print)});
+"
+  -- The entry functions. The return of an entry function is the action `finish`.
+  let u ← match update d.keep .finish with
+    | some u => pure u
+    | none => throw "no expression for the ghost after the return of an entry function"
+  if u.any BExp.usesResult then throw "the return of an entry function has no value"
+  let mine := cs.filter fun (_, c) => c.pres.any (·.1 == "finish")
+  if mine.isEmpty && preExp .finish != .lit true then
+    throw "the return of an entry function has a precondition and no statement"
+  let from_ := ", ".intercalate (mine.map fun (k, _) => s!"Function.{KeyName.name k}")
+  let post := s!"st({stArgs}) &*& pass(_, _, _) &*& inv({", ".intercalate (names.take 5)}) &*& {(preExp .finish).print}"
+  let last := ", ".intercalate ((names.take 5).map ("?" ++ · ++ "0"))
+  out := out ++ s!"
+// The platform calls init one time, at the first state, with the first
+// ghosts and the global variables of the program. (Tool.harness)
+// Step of the return: {from_}.
+void init(void);
+    //@ requires st({", ".intercalate init}) &*& pass({", ".intercalate passInit}) &*& module({d.name}, true);
+    //@ ensures {post};
+
+// The platform calls step again and again, each call after the return of the
+// call before. (Tool.harness) The ghosts at the call are those after the
+// return before: St.call and Pass.next at finish.
+// Step of the return: {from_}.
+void step(void);
+    //@ requires inv({last}) &*& st({", ".intercalate (u.map (BExp.printWith lastNames))}) &*& pass({", ".intercalate ((passUpdate .finish).map BExp.print)});
+    //@ ensures {post};
 "
   return out ++ "\n#endif\n"
 
@@ -506,7 +588,7 @@ def traces (d : Design) (seed count : Nat) : String := Id.run do
       let (i, gen') := randNat gen 0 3
       let (r, gen'') := randNat gen' 0 1
       gen := gen''
-      let (f, fname, returns) := functions.getD i (.wait_period, "wait_period", false)
+      let (f, fname, returns) := functions.getD i (.finish, "finish", false)
       let result := returns && r == 1
       out := out ++ s!"{fname} {bit result} {" ".intercalate ((fields g ++ passFields p).map bit)} {bit (allowed g p f)}\n"
       g := St.after d.keep g f result
@@ -534,21 +616,29 @@ def readResult (text : String) : Except String String := do
   | [.str "success", .str msg] => return msg
   | _ => throw "VeriFast did not report success"
 
-/-- The certificate of a design as Lean text. Each statement is the reading
-of the precondition of its function. -/
+/-- The certificate of a design as Lean text. A statement about a call of a
+driver function is the reading of the precondition of the function. A
+statement about the return of an entry function is the reading of the
+postcondition of each entry function. -/
 def certificate (d : Design) (manifest result : String) : Except String String := do
   let cs ← d.contracts
   let msg ← readResult result
   let (assumed, proved) := readManifest manifest
+  for e in entries do
+    unless proved.contains e do throw s!"VeriFast did not prove the entry function {e}"
+  for e in proved do
+    unless entries.contains e do throw s!"{e} is not an entry function of the header"
   for (_, c) in cs do
     for (f, _) in c.pres do
-      unless assumed.contains f do
+      unless f == "finish" || assumed.contains f do
         throw s!"{f} has a statement, and VeriFast did not use its contract"
   let externs := assumed.map fun f =>
     let atCall := (cs.filter fun (_, c) => c.pres.any (·.1 == f)).map
       fun (k, _) => s!"Function.{KeyName.name k}"
     s!"    ⟨\"{f}\", [{", ".intercalate atCall}], []⟩"
-  let entries := proved.map fun f => s!"⟨\"{f}\", [], []⟩"
+  let atReturn := (cs.filter fun (_, c) => c.pres.any (·.1 == "finish")).map
+    fun (k, _) => s!"Function.{KeyName.name k}"
+  let entries := proved.map fun f => s!"⟨\"{f}\", [], [{", ".intercalate atReturn}]⟩"
   return s!"/-- From the manifest and the result of VeriFast for `{d.name}.c`. -/
 def {d.name} : Cert FunctionPart.K where
   entry_proved := [{", ".intercalate entries}]

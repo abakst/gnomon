@@ -9,12 +9,14 @@ The claims of the game form need strategies. This file has two programs
 (`Game.Program`), and what each fair run of them satisfies.
 
 - `softProgram keep`: the flight software, of the latching design if `keep`
-  is true and of the filtering design if not. When no call is pending, it
-  issues the next call of the pass (`nextCall`). Each fair run
+  is true and of the filtering design if not. When no call is pending and an
+  entry function is open, it issues the next call of the pass, or it returns
+  from the entry function (`nextCall`). Each fair run
   satisfies the function part (`SoftRun.function`). If each call returns, it
   satisfies the specification of the timing part (`SoftRun.timing`).
 - `serveProgram`: the drivers, the clock and the engines. They answer the
-  pending call. Each fair run satisfies the statements about them
+  pending call. When no entry function is open, the clock ends the period:
+  the platform calls `step`. Each fair run satisfies the statements about them
   (`Served.drivers`, `Served.engine`, `Served.inPass`, `Served.runs`,
   `Served.reply`).
 
@@ -37,10 +39,10 @@ theorem returned_iff (t : Trace Sig) (n : Nat) :
     Returned t (n + 1) ↔ t (n + 1) rbit ≠ t n rbit := by
   simp [Returned, histRun, Hist.returned, Hist.next]
 
-/-- After a tick while the software is in `wait_period`, with no call in the
+/-- After a tick while no entry function is open, with no call in the
 same step, no call is pending. -/
 theorem not_pending_of_ticked {n : Nat} (ht : Ticked t n)
-    (hf : (histRun t n).fn = Fn.wait_period) (hc : ¬Called t n) :
+    (hf : (histRun t n).fn = Fn.finish) (hc : ¬Called t n) :
     (histRun t (n + 1)).pending = false := by
   unfold Called at hc
   unfold Ticked at ht
@@ -56,13 +58,13 @@ theorem at_ {P : Nat → Prop} {n x : Nat} (h : n ≤ x) (hx : P x) : ∃ j, P (
 /-! ## The software -/
 
 /-- The next call of a pass: the two reads, the command if the two values of
-the ghost are true, then `wait_period`. The ghost has the design: for the
+the ghost are true, then the return (`finish`). The ghost has the design: for the
 latching design it keeps the two values from one pass to the next. -/
 def nextCall (st : St) : Fn :=
   if st.readSensor = false then .read_sensor
   else if st.readRadar = false then .below_40m
   else if st.seen = true ∧ st.low = true ∧ st.cut = false then .engine_cutoff
-  else .wait_period
+  else .finish
 
 theorem nextCall_sensor {st : St} (h : nextCall st = Fn.read_sensor) : st.readSensor = false := by
   obtain ⟨a, b, c, d, e⟩ := st
@@ -80,7 +82,7 @@ theorem nextCall_cutoff {st : St} (h : nextCall st = Fn.engine_cutoff) :
   revert h
   cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> decide
 
-theorem nextCall_wait {st : St} (h : nextCall st = Fn.wait_period) :
+theorem nextCall_wait {st : St} (h : nextCall st = Fn.finish) :
     st.readSensor = true ∧ st.readRadar = true ∧
       (st.seen = true ∧ st.low = true → st.cut = true) := by
   obtain ⟨a, b, c, d, e⟩ := st
@@ -121,7 +123,7 @@ structure Inv (h : Hist) (st : St) : Prop where
 section Step
 variable (keep : Bool) (g : St) (cd rt res : Bool) (cl fn : Fn)
 
-theorem St.step_flags (h : ¬(cd = true ∧ cl = Fn.wait_period)) :
+theorem St.step_flags (h : ¬(cd = true ∧ cl = Fn.finish)) :
     (g.readSensor = true → (St.step keep g cd cl rt fn res).readSensor = true) ∧
       (g.readRadar = true → (St.step keep g cd cl rt fn res).readRadar = true) ∧
         (g.cut = true → (St.step keep g cd cl rt fn res).cut = true) := by
@@ -148,21 +150,21 @@ end Step
 
 theorem sensorRead_succ (t : Trace Sig) (n : Nat) : (histRun t (n + 1)).sensorRead =
     if (histRun t n).called (t n cbit) then
-      (decide (t n call ≠ Fn.wait_period) &&
+      (decide (t n call ≠ Fn.finish) &&
         ((histRun t n).sensorRead || decide (t n call = Fn.read_sensor)))
     else (histRun t n).sensorRead :=
   rfl
 
 theorem radarRead_succ (t : Trace Sig) (n : Nat) : (histRun t (n + 1)).radarRead =
     if (histRun t n).called (t n cbit) then
-      (decide (t n call ≠ Fn.wait_period) &&
+      (decide (t n call ≠ Fn.finish) &&
         ((histRun t n).radarRead || decide (t n call = Fn.below_40m)))
     else (histRun t n).radarRead :=
   rfl
 
 theorem cut_succ (t : Trace Sig) (n : Nat) : (histRun t (n + 1)).cut =
     if (histRun t n).called (t n cbit) then
-      (decide (t n call ≠ Fn.wait_period) &&
+      (decide (t n call ≠ Fn.finish) &&
         ((histRun t n).cut || decide (t n call = Fn.engine_cutoff)))
     else (histRun t n).cut :=
   rfl
@@ -184,7 +186,7 @@ theorem SoftRun.inv {keep : Bool} (r : SoftRun keep t) :
         simpa [Returned] using hr
       have not_pending : ∀ {f : Fn}, ¬((histRun t n).pending = true ∧ (histRun t n).fn = f) :=
         fun h => by rw [hp] at h; exact Bool.noConfusion h.1
-      have flags : t n call ≠ Fn.wait_period → _ :=
+      have flags : t n call ≠ Fn.finish → _ :=
         fun hw => St.step_flags keep (callsRun keep t n).st true false (t n result)
           (t n call) (histRun t (n + 1)).fn (fun h => hw h.2)
       refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
@@ -250,7 +252,7 @@ theorem short_of_inv {h : Hist} {st : St} (I : Inv h st) (hp : h.pending = false
   by_contra hne
   rw [Bool.not_eq_false] at hne
   cases hn : nextCall st with
-  | wait_period => rw [hn] at hne; exact Bool.noConfusion hne
+  | finish => rw [hn] at hne; exact Bool.noConfusion hne
   | read_sensor =>
     rw [hn] at hne
     have := (I.sensor hne).resolve_right not_pending
@@ -291,7 +293,7 @@ theorem mu_lt {a b : St} (h₁ : a.readSensor = true → b.readSensor = true)
   revert h₁ h₂ h₃ strict
   cases x <;> cases y <;> cases z <;> cases x' <;> cases y' <;> cases z' <;> simp [mu]
 
-/-- With no call of `wait_period`, the pass keeps what it has used. -/
+/-- With no return of an entry function, the pass keeps what it has used. -/
 theorem flags_stay (keep : Bool) {a b : Nat} (hab : a ≤ b)
     (no : ∀ j, a ≤ j → j < b → ¬Waits t j) :
     ((callsRun keep t a).st.readSensor = true → (callsRun keep t b).st.readSensor = true) ∧
@@ -337,8 +339,8 @@ theorem SoftRun.settle {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) {a : N
   · exact h
   · exact absurd h fx
 
-/-- From an instant with no pending call, the software comes to
-`wait_period`, if each call returns. The induction is on the number of the
+/-- From an instant with no pending call, the software comes to the return
+of the entry function, if each call returns. The induction is on the number of the
 driver functions that the pass has not used. -/
 theorem SoftRun.reach {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : ∀ d m,
     (histRun t m).pending = false → mu (callsRun keep t m).st ≤ d →
@@ -360,10 +362,10 @@ theorem SoftRun.reach {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : ∀ d
     obtain ⟨f₁, f₂, f₃⟩ := flags_stay keep hmc no
     obtain ⟨-, hcall, -⟩ := r.issue c hcalled
     obtain ⟨hp₁, hf₁⟩ := pending_of_called hcalled
-    by_cases hw : nextCall (callsRun keep t c).st = Fn.wait_period
+    by_cases hw : nextCall (callsRun keep t c).st = Fn.finish
     · exact at_ (P := fun j => (histRun t j).waiting = true) (show m ≤ c + 1 by omega)
         ((Hist.waiting_iff _).mpr ⟨hp₁, by rw [hf₁, hcall, hw]⟩)
-    · have hne : t c call ≠ Fn.wait_period := by rw [hcall]; exact hw
+    · have hne : t c call ≠ Fn.finish := by rw [hcall]; exact hw
       have busy : (histRun t (c + 1)).busy = true :=
         (Hist.busy_iff _).mpr ⟨hp₁, by rw [hf₁]; exact hne⟩
       obtain ⟨x, hx, nocall, ret, fnx, np⟩ := r.settle rp busy
@@ -379,7 +381,7 @@ theorem SoftRun.reach {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : ∀ d
       have strict : mu (callsRun keep t (x + 1)).st < mu (callsRun keep t c).st := by
         refine mu_lt g₁ g₂ g₃ ?_
         cases hn : nextCall (callsRun keep t c).st with
-        | wait_period => exact absurd hn hw
+        | finish => exact absurd hn hw
         | read_sensor =>
           refine Or.inl ⟨nextCall_sensor hn, ?_⟩
           rw [stx]
@@ -410,7 +412,7 @@ theorem SoftRun.timing {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : Timi
   recur n := by
     cases hp : (histRun t n).pending
     · exact r.reach rp _ n hp (le_refl _)
-    · by_cases hf : (histRun t n).fn = Fn.wait_period
+    · by_cases hf : (histRun t n).fn = Fn.finish
       · exact ⟨0, (Hist.waiting_iff _).mpr ⟨hp, hf⟩⟩
       · obtain ⟨x, hx, -, -, -, np⟩ := r.settle rp ((Hist.busy_iff _).mpr ⟨hp, hf⟩)
         obtain ⟨k, hk⟩ := r.reach rp _ (x + 1) np (le_refl _)
@@ -559,14 +561,15 @@ structure Out where
 state. The other arguments are the present values of `sensor`, `low`,
 `cutoff`, `result`, `rbit` and `period`.
 
-- `wait_period`: the period ends.
+- `finish` (no entry function is open): the period ends, and the platform
+  calls `step`.
 - `read_sensor`, `below_40m`: the call returns the value.
 - `engine_cutoff`: the engines shut down. In a later step, the call
   returns. -/
 def serveOut (h : Hist) (sn lw ct rs rb pd : Bool) : Option Out :=
   if h.pending = true then
     match h.fn with
-    | .wait_period => some ⟨ct, rs, rb, !pd⟩
+    | .finish => some ⟨ct, rs, rb, !pd⟩
     | .read_sensor => some ⟨ct, sn, !rb, pd⟩
     | .below_40m => some ⟨ct, lw, !rb, pd⟩
     | .engine_cutoff => if ct = true then some ⟨ct, rs, !rb, pd⟩ else some ⟨true, rs, rb, pd⟩
@@ -705,7 +708,7 @@ theorem inPass (pre : ∀ n, n ≤ k → InPassAt u n) : ∀ n, InPassAt u n := 
   · obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
     exact sv.inPassAt (by omega)
 
-/-- `Clock.clock_runs`: the clock answers a pending `wait_period`. -/
+/-- `Clock.clock_runs`: the clock answers the time with no open entry function. -/
 theorem runs (n : Nat) : ∃ j, (histRun u (n + j)).waiting = false := by
   obtain ⟨m, hm, h⟩ := sv.fair (max n k)
   have hnm : n ≤ m := le_trans (le_max_left n k) hm

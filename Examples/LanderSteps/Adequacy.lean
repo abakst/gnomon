@@ -8,7 +8,7 @@ A reviewer does not need to read this file.
 - Facts about the histories `histRun` and `callsRun`: where a pending call and
   a value of the ghost come from.
 - `timing_design`: `Schedule.pass_fits` and `Function.pass_short` give that
-  the software is in `wait_period` at each tick.
+  no entry function is open at each tick.
 - `filter_design`: obligation 1 of the join. The domain knowledge and the
   two designed behaviors give the filtering design.
 -/
@@ -19,7 +19,8 @@ namespace LanderSteps.Architecture
 
 variable {t : Trace Sig}
 
-/-- The step to the state `n` is a call. -/
+/-- The step to the state `n` is an action of the software: a call of a
+driver function, or the return of an entry function. -/
 def Called (t : Trace Sig) (n : Nat) : Prop := (histRun t n).called (t n cbit) = true
 
 /-- The step to the state `n` is a return of the drivers. -/
@@ -28,15 +29,15 @@ def Returned (t : Trace Sig) (n : Nat) : Prop := (histRun t n).returned (t n rbi
 /-- The step to the state `n` is a tick. -/
 def Ticked (t : Trace Sig) (n : Nat) : Prop := (histRun t n).ticked (t n period) = true
 
-/-- The step to the state `n` is a call of `wait_period`. -/
-def Waits (t : Trace Sig) (n : Nat) : Prop := Called t n ∧ t n call = Fn.wait_period
+/-- The step to the state `n` is the return of an entry function. -/
+def Waits (t : Trace Sig) (n : Nat) : Prop := Called t n ∧ t n call = Fn.finish
 
 /-! ## The history of the calls -/
 
 theorem pending_succ (t : Trace Sig) (n : Nat) : (histRun t (n + 1)).pending =
     if (histRun t n).called (t n cbit) then true
-    else if ((histRun t n).returned (t n rbit) && !decide ((histRun t n).fn = Fn.wait_period)) ||
-        ((histRun t n).ticked (t n period) && decide ((histRun t n).fn = Fn.wait_period))
+    else if ((histRun t n).returned (t n rbit) && !decide ((histRun t n).fn = Fn.finish)) ||
+        ((histRun t n).ticked (t n period) && decide ((histRun t n).fn = Fn.finish))
       then false
     else (histRun t n).pending :=
   rfl
@@ -119,12 +120,12 @@ theorem called_between {a b : Nat} (hab : a ≤ b) (ha : (histRun t a).pending =
         rw [hc, hp] at hb
         simp at hb
 
-/-- A pending call ends only by a return of the drivers, or by a tick for
-`wait_period`. -/
+/-- A pending call ends only by a return of the drivers. The time with no
+open entry function ends only by a tick. -/
 theorem ended_of_pending {n : Nat} (hp : (histRun t n).pending = true)
     (hn : (histRun t (n + 1)).pending = false) :
-    ¬Called t n ∧ ((Returned t n ∧ (histRun t n).fn ≠ Fn.wait_period) ∨
-      (Ticked t n ∧ (histRun t n).fn = Fn.wait_period)) := by
+    ¬Called t n ∧ ((Returned t n ∧ (histRun t n).fn ≠ Fn.finish) ∨
+      (Ticked t n ∧ (histRun t n).fn = Fn.finish)) := by
   have hc : ¬Called t n := by
     intro hc
     rw [(pending_of_called hc).1] at hn
@@ -136,10 +137,10 @@ theorem ended_of_pending {n : Nat} (hp : (histRun t n).pending = true)
   simp only [Bool.false_eq_true, ite_false] at hn
   by_contra hcon
   rw [not_or] at hcon
-  have : (((histRun t n).returned (t n rbit) && !decide ((histRun t n).fn = Fn.wait_period)) ||
-      ((histRun t n).ticked (t n period) && decide ((histRun t n).fn = Fn.wait_period))) =
+  have : (((histRun t n).returned (t n rbit) && !decide ((histRun t n).fn = Fn.finish)) ||
+      ((histRun t n).ticked (t n period) && decide ((histRun t n).fn = Fn.finish))) =
         false := by
-    by_cases hf : (histRun t n).fn = Fn.wait_period
+    by_cases hf : (histRun t n).fn = Fn.finish
     · have := hcon.2
       simp only [Ticked, hf, and_true, Bool.not_eq_true] at this
       simp [hf, this]
@@ -152,7 +153,7 @@ theorem ended_of_pending {n : Nat} (hp : (histRun t n).pending = true)
 /-- After a return of a pending call that the drivers answer, with no call
 in the same step, no call is pending. -/
 theorem not_pending_of_returned {n : Nat} (hr : Returned t n)
-    (hf : (histRun t n).fn ≠ Fn.wait_period) (hc : ¬Called t n) :
+    (hf : (histRun t n).fn ≠ Fn.finish) (hc : ¬Called t n) :
     (histRun t (n + 1)).pending = false := by
   unfold Called at hc
   unfold Returned at hr
@@ -169,7 +170,7 @@ theorem not_long (h : ∀ n, Called t n → (histRun t n).repeats (t n call) = f
   | zero => rfl
   | succ n ih =>
     show (if (histRun t n).called (t n cbit) then
-      (decide (t n call ≠ Fn.wait_period) && ((histRun t n).long || (histRun t n).repeats (t n call)))
+      (decide (t n call ≠ Fn.finish) && ((histRun t n).long || (histRun t n).repeats (t n call)))
       else (histRun t n).long) = false
     by_cases hc : Called t n
     · have := h n hc
@@ -181,7 +182,7 @@ theorem not_long (h : ∀ n, Called t n → (histRun t n).repeats (t n call) = f
       rw [hc]
       exact ih
 
-/-- **The software is in `wait_period` at each tick.** `Schedule.pass_fits`
+/-- **No entry function is open at each tick.** `Schedule.pass_fits`
 says that a pass with at most one call of each driver function is inside one
 period. `Function.pass_short` says that each pass has this form. -/
 theorem timing_design (c : ClockW t) (s : TimingS t) : TimingB t where
@@ -236,35 +237,35 @@ variable (keep : Bool) (g : St) (cd rt res : Bool) (cl fn : Fn)
 
 theorem St.step_seen (h : (St.step false g cd cl rt fn res).seen = true) :
     (rt = true ∧ fn = Fn.read_sensor ∧ res = true) ∨
-      (g.seen = true ∧ ¬(cd = true ∧ cl = Fn.wait_period)) := by
+      (g.seen = true ∧ ¬(cd = true ∧ cl = Fn.finish)) := by
   obtain ⟨seen, low, rs, rr, cut⟩ := g
   cases cd <;> cases rt <;> cases cl <;> cases fn <;>
     simp_all [St.step, St.call, St.ret] <;> exact h.symm
 
 theorem St.step_low (h : (St.step false g cd cl rt fn res).low = true) :
     (rt = true ∧ fn = Fn.below_40m ∧ res = true) ∨
-      (g.low = true ∧ ¬(cd = true ∧ cl = Fn.wait_period)) := by
+      (g.low = true ∧ ¬(cd = true ∧ cl = Fn.finish)) := by
   obtain ⟨seen, low, rs, rr, cut⟩ := g
   cases cd <;> cases rt <;> cases cl <;> cases fn <;>
     simp_all [St.step, St.call, St.ret]
 
 theorem St.step_cut (h : (St.step keep g cd cl rt fn res).cut = true) :
     (cd = true ∧ cl = Fn.engine_cutoff) ∨
-      (g.cut = true ∧ ¬(cd = true ∧ cl = Fn.wait_period)) := by
+      (g.cut = true ∧ ¬(cd = true ∧ cl = Fn.finish)) := by
   obtain ⟨seen, low, rs, rr, cut⟩ := g
   cases cd <;> cases rt <;> cases cl <;> cases fn <;>
     simp_all [St.step, St.call, St.ret]
 
 theorem St.step_readSensor (h : (St.step keep g cd cl rt fn res).readSensor = true) :
     (rt = true ∧ fn = Fn.read_sensor) ∨
-      (g.readSensor = true ∧ ¬(cd = true ∧ cl = Fn.wait_period)) := by
+      (g.readSensor = true ∧ ¬(cd = true ∧ cl = Fn.finish)) := by
   obtain ⟨seen, low, rs, rr, cut⟩ := g
   cases cd <;> cases rt <;> cases cl <;> cases fn <;>
     simp_all [St.step, St.call, St.ret]
 
 theorem St.step_readRadar (h : (St.step keep g cd cl rt fn res).readRadar = true) :
     (rt = true ∧ fn = Fn.below_40m ∧ (St.step keep g cd cl rt fn res).low = res) ∨
-      (g.readRadar = true ∧ ¬(cd = true ∧ cl = Fn.wait_period) ∧
+      (g.readRadar = true ∧ ¬(cd = true ∧ cl = Fn.finish) ∧
         (St.step keep g cd cl rt fn res).low = g.low) := by
   obtain ⟨seen, low, rs, rr, cut⟩ := g
   cases cd <;> cases rt <;> cases cl <;> cases fn <;>
@@ -275,7 +276,7 @@ theorem St.step_seen_of_return (h₁ : rt = true) (h₂ : fn = Fn.read_sensor) (
   obtain ⟨seen, low, rs, rr, cut⟩ := g
   cases cd <;> cases cl <;> simp_all [St.step, St.call, St.ret]
 
-theorem St.step_seen_keeps (h₁ : g.seen = true) (h₂ : ¬(cd = true ∧ cl = Fn.wait_period)) :
+theorem St.step_seen_keeps (h₁ : g.seen = true) (h₂ : ¬(cd = true ∧ cl = Fn.finish)) :
     (St.step keep g cd cl rt fn res).seen = true := by
   obtain ⟨seen, low, rs, rr, cut⟩ := g
   cases cd <;> cases rt <;> cases cl <;> cases fn <;>
@@ -458,11 +459,11 @@ theorem seen_of_return (keep : Bool) {r : Nat} (hr : Returned t r)
 /-! ## Obligation 1 of the join -/
 
 theorem Hist.busy_iff (g : Hist) :
-    g.busy = true ↔ g.pending = true ∧ g.fn ≠ Fn.wait_period := by
+    g.busy = true ↔ g.pending = true ∧ g.fn ≠ Fn.finish := by
   simp [Hist.busy]
 
 theorem Hist.waiting_iff (g : Hist) :
-    g.waiting = true ↔ g.pending = true ∧ g.fn = Fn.wait_period := by
+    g.waiting = true ↔ g.pending = true ∧ g.fn = Fn.finish := by
   simp [Hist.waiting]
 
 /-- The first instant from `a` where `f` is true. -/
@@ -514,7 +515,7 @@ theorem pending_before {n : Nat} (hc : ¬Called t n) (h : (histRun t (n + 1)).pe
   rw [hn] at h
   simp at h
 
-/-- The software starts to be in `wait_period` only by a call of it. -/
+/-- An entry function is closed only by its return. -/
 theorem waits_of_rise {e : Nat} (h₀ : (histRun t e).waiting = false)
     (h₁ : (histRun t (e + 1)).waiting = true) : Waits t e := by
   obtain ⟨hp, hf⟩ := (Hist.waiting_iff _).mp h₁
@@ -525,15 +526,15 @@ theorem waits_of_rise {e : Nat} (h₀ : (histRun t e).waiting = false)
     rw [(Hist.waiting_iff _).mpr ⟨pending_before hc hp, hf⟩] at h₀
     exact absurd h₀ (by simp)
 
-/-- After each instant, the software calls `wait_period`. -/
+/-- After each instant, the software returns from an entry function. -/
 theorem waits_after (c : ClockW t) (b : TimingB t) (n : Nat) : ∃ e, n ≤ e ∧ Waits t e := by
   obtain ⟨k₁, h₁⟩ := c.runs n
   obtain ⟨k₂, h₂⟩ := b.recur (n + k₁)
   obtain ⟨e, he, -, h₃, h₄, -⟩ := rise_after (fun j => (histRun t j).waiting) (n + k₁) k₂ h₁ h₂
   exact ⟨e, by omega, waits_of_rise h₃ h₄⟩
 
-/-- No tick is between a return of the drivers and the next call of
-`wait_period`: the software is in `wait_period` at each tick. -/
+/-- No tick is between a return of the drivers and the next return of an
+entry function: no entry function is open at each tick. -/
 theorem no_tick_in_pass (d : DriversW t) (b : TimingB t) {r e : Nat} (hr : Returned t r)
     (hre : r ≤ e) (no : ∀ j, r < j → j ≤ e → ¬Waits t j)
     (tick : t (e + 1) period ≠ t e period) : False := by
@@ -551,7 +552,7 @@ theorem no_tick_in_pass (d : DriversW t) (b : TimingB t) {r e : Nat} (hr : Retur
   · exact no c h (by omega) hwait
 
 /-- The period does not change between a return of the drivers and the next
-call of `wait_period`. -/
+return of an entry function. -/
 theorem period_const (d : DriversW t) (b : TimingB t) {r e : Nat} (hr : Returned t r)
     (no : ∀ j, r < j → j < e → ¬Waits t j) :
     ∀ j, r ≤ j → j ≤ e → t j period = t r period := by

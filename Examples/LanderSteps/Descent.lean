@@ -27,48 +27,48 @@ local notation "F" => false
 
 | Instants | Pass | What occurs |
 |---|---|---|
-| 1 to 8 | 1 | `wait_period`, the period ends; `read_sensor` and `below_40m` return false; `wait_period`, the period ends |
+| 1 to 8 | 1 | the entry function returns, the platform calls `step`; `read_sensor` and `below_40m` return false; the entry function returns, the platform calls `step` |
 | 9 | 2 | the legs deploy: `sensor` is true |
 | 10, 11 | 2 | `read_sensor` returns true: a false report |
 | 12 | 2 | the deployment is complete: `sensor` is false |
-| 13 to 16 | 2 | `below_40m` returns false: no command. `wait_period`, the period ends |
+| 13 to 16 | 2 | `below_40m` returns false: no command. the entry function returns, the platform calls `step` |
 | 17 | 3 | the radar senses 40 m |
 | 18 to 23 | 3 | `read_sensor` returns false, `below_40m` returns true: no command. The software does not use the report of pass 2 |
 | 24 | 4 | the lander is on the surface: `sensor` is true |
 | 25 to 28 | 4 | `read_sensor` and `below_40m` return true |
 | 29, 30 | 4 | call of `engine_cutoff`, and the engines shut down |
-| 31 to 33 | 4 | the call returns; `wait_period`, the period ends |
+| 31 to 33 | 4 | the call returns; the entry function returns, the platform calls `step` |
 
 Then two passes with no end: the lander is on the surface, the two reads
 return true, and the software calls `engine_cutoff` in each pass. -/
 def descent : Lasso where
   pre := [
     --  landed deploying sensor low cutoff result rbit period cbit call
-    ⟨F, F, F, F, F, F, F, F, F, .wait_period⟩,
-    ⟨F, F, F, F, F, F, F, F, T, .wait_period⟩,
-    ⟨F, F, F, F, F, F, F, T, T, .wait_period⟩,
+    ⟨F, F, F, F, F, F, F, F, F, .finish⟩,
+    ⟨F, F, F, F, F, F, F, F, T, .finish⟩,
+    ⟨F, F, F, F, F, F, F, T, T, .finish⟩,
     ⟨F, F, F, F, F, F, F, T, F, .read_sensor⟩,
     ⟨F, F, F, F, F, F, T, T, F, .read_sensor⟩,
     ⟨F, F, F, F, F, F, T, T, T, .below_40m⟩,
     ⟨F, F, F, F, F, F, F, T, T, .below_40m⟩,
-    ⟨F, F, F, F, F, F, F, T, F, .wait_period⟩,
-    ⟨F, F, F, F, F, F, F, F, F, .wait_period⟩,
-    ⟨F, T, T, F, F, F, F, F, F, .wait_period⟩,
+    ⟨F, F, F, F, F, F, F, T, F, .finish⟩,
+    ⟨F, F, F, F, F, F, F, F, F, .finish⟩,
+    ⟨F, T, T, F, F, F, F, F, F, .finish⟩,
     ⟨F, T, T, F, F, F, F, F, T, .read_sensor⟩,
     ⟨F, T, T, F, F, T, T, F, T, .read_sensor⟩,
     ⟨F, F, F, F, F, T, T, F, T, .read_sensor⟩,
     ⟨F, F, F, F, F, T, T, F, F, .below_40m⟩,
     ⟨F, F, F, F, F, F, F, F, F, .below_40m⟩,
-    ⟨F, F, F, F, F, F, F, F, T, .wait_period⟩,
-    ⟨F, F, F, F, F, F, F, T, T, .wait_period⟩,
-    ⟨F, F, F, T, F, F, F, T, T, .wait_period⟩,
+    ⟨F, F, F, F, F, F, F, F, T, .finish⟩,
+    ⟨F, F, F, F, F, F, F, T, T, .finish⟩,
+    ⟨F, F, F, T, F, F, F, T, T, .finish⟩,
     ⟨F, F, F, T, F, F, F, T, F, .read_sensor⟩,
     ⟨F, F, F, T, F, F, T, T, F, .read_sensor⟩,
     ⟨F, F, F, T, F, F, T, T, T, .below_40m⟩,
     ⟨F, F, F, T, F, T, F, T, T, .below_40m⟩,
-    ⟨F, F, F, T, F, T, F, T, F, .wait_period⟩,
-    ⟨F, F, F, T, F, T, F, F, F, .wait_period⟩,
-    ⟨T, F, T, T, F, T, F, F, F, .wait_period⟩,
+    ⟨F, F, F, T, F, T, F, T, F, .finish⟩,
+    ⟨F, F, F, T, F, T, F, F, F, .finish⟩,
+    ⟨T, F, T, T, F, T, F, F, F, .finish⟩,
     ⟨T, F, T, T, F, T, F, F, T, .read_sensor⟩,
     ⟨T, F, T, T, F, T, T, F, T, .read_sensor⟩,
     ⟨T, F, T, T, F, T, T, F, F, .below_40m⟩,
@@ -76,8 +76,8 @@ def descent : Lasso where
     ⟨T, F, T, T, F, T, F, F, T, .engine_cutoff⟩,
     ⟨T, F, T, T, T, T, F, F, T, .engine_cutoff⟩,
     ⟨T, F, T, T, T, T, T, F, T, .engine_cutoff⟩,
-    ⟨T, F, T, T, T, T, T, F, F, .wait_period⟩,
-    ⟨T, F, T, T, T, T, T, T, F, .wait_period⟩]
+    ⟨T, F, T, T, T, T, T, F, F, .finish⟩,
+    ⟨T, F, T, T, T, T, T, T, F, .finish⟩]
   loop := [
     ⟨T, F, T, T, T, T, T, T, T, .read_sensor⟩,
     ⟨T, F, T, T, T, T, F, T, T, .read_sensor⟩,
@@ -85,16 +85,16 @@ def descent : Lasso where
     ⟨T, F, T, T, T, T, T, T, F, .below_40m⟩,
     ⟨T, F, T, T, T, T, T, T, T, .engine_cutoff⟩,
     ⟨T, F, T, T, T, T, F, T, T, .engine_cutoff⟩,
-    ⟨T, F, T, T, T, T, F, T, F, .wait_period⟩,
-    ⟨T, F, T, T, T, T, F, F, F, .wait_period⟩,
+    ⟨T, F, T, T, T, T, F, T, F, .finish⟩,
+    ⟨T, F, T, T, T, T, F, F, F, .finish⟩,
     ⟨T, F, T, T, T, T, F, F, T, .read_sensor⟩,
     ⟨T, F, T, T, T, T, T, F, T, .read_sensor⟩,
     ⟨T, F, T, T, T, T, T, F, F, .below_40m⟩,
     ⟨T, F, T, T, T, T, F, F, F, .below_40m⟩,
     ⟨T, F, T, T, T, T, F, F, T, .engine_cutoff⟩,
     ⟨T, F, T, T, T, T, T, F, T, .engine_cutoff⟩,
-    ⟨T, F, T, T, T, T, T, F, F, .wait_period⟩,
-    ⟨T, F, T, T, T, T, T, T, F, .wait_period⟩]
+    ⟨T, F, T, T, T, T, T, F, F, .finish⟩,
+    ⟨T, F, T, T, T, T, T, T, F, .finish⟩]
 
 set_option maxRecDepth 100000 in
 theorem descent_period :

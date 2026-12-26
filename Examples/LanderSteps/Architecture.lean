@@ -9,8 +9,28 @@ software, the drivers, the clock, and the descent engines.
 
 ## The call model
 
-One step of a trace is one move of one side. A call of a driver function is
-two steps: the software issues the call, and later the drivers return.
+The program has two entry functions, `init` and `step`. The platform calls
+`init` one time, and then `step` when each period ends. An entry function
+calls the driver functions. This is the usual form of control software:
+`init(); while(1) loop()` in Erbsen and others, "Integration verification
+across software and hardware for a simple embedded system" (PLDI 2021),
+section 5.2, and `reset` and `step` in Biernacki, Colaço, Hamon and Pouzet,
+"Clock-directed modular code generation for synchronous data-flow languages"
+(LCTES 2008). That the platform calls the touchdown monitor in each period is
+an assumption of the example; JPL D-18709, p. 118, gives only the rate of the
+samples.
+
+One step of a trace is one move of one side. There are four events:
+
+| Event | Made by | In a trace |
+|---|---|---|
+| the platform calls `step` | the clock | a change of `period` (a tick) |
+| an entry function returns | the software | a change of `cbit`, with `finish` as `call` |
+| the software calls a driver function | the software | a change of `cbit`, with the function as `call` |
+| a driver function returns | the drivers | a change of `rbit`, with the value as `result` |
+
+The first state is inside `init`: the platform has called it, and it has not
+returned. So the call of `init` is no step.
 
 The interface is the procedure interface of Abadi, Lamport and Merz, "A TLA
 Solution to the RPC-Memory Specification Problem" (1996), section 1: a
@@ -18,26 +38,37 @@ channel with four wires.
 
 | Wire | Controlled by | In the source |
 |---|---|---|
-| `call` | the software | `arg`: the function |
-| `cbit` | the software | `cbit`: the software changes it to issue a call |
+| `call` | the software | `arg`: the function, or `finish` |
+| `cbit` | the software | `cbit`: the software changes it to issue a call or to return |
 | `result` | the drivers | `res`: the value that the call returns |
 | `rbit` | the drivers | `rbit`: the drivers change it to return |
 
-`wait_period` is a call that the clock answers: it returns at the next tick,
-which is a change of `period`.
+**Differences from the source.**
 
-**Difference from the source.** There a call is pending when `cbit` and
-`rbit` are different, and the first state has no pending call. In the game
-the environment selects the first state, and no statement that a rule
-introduces can limit it. So here a call is pending by the history of the
-steps (`Hist`): a call is a change of `cbit`, and a return is a change of
-`rbit` (or of `period`, for `wait_period`). The first state has an empty
-history. This is "pending" of Herlihy and Wing, "Linearizability" (1990),
-section 2.1: an invocation with no matching response after it. A change of
-`call` or of `result` alone is no event.
+1. The software also returns on the channel: the value `finish` of `call` is
+   the return of the open entry function. The platform answers it at the next
+   tick, with the next call of `step`. Reason: the source has one direction
+   of calls. Here the platform calls the software, and the software calls the
+   drivers. This example has one entry function after `init`, so the channel
+   needs no wire for the name of the entry function.
+2. There a call is pending when `cbit` and `rbit` are different, and the
+   first state has no pending call. In the game the environment selects the
+   first state, and no statement that a rule introduces can limit it. So here
+   a call is pending by the history of the steps (`Hist`): a call is a change
+   of `cbit`, and a return is a change of `rbit`. The first state has an
+   empty history. This is "pending" of Herlihy and Wing, "Linearizability"
+   (1990), section 2.1: an invocation with no matching response after it. A
+   change of `call` or of `result` alone is no event.
 
-**A well-formed history** (the same section) is `Timing.legal_caller`: the
-software issues no call while a call is pending. It is `LegalCaller` of
+**No entry function is open** from a return of an entry function to the next
+tick. The history has this as "the action `finish` is pending" (`Hist.waiting`).
+
+**A pass** is the time in which an entry function is open: from the first
+state or a tick to the next return of an entry function.
+
+**A well-formed history** (Herlihy and Wing, the same section) is
+`Timing.legal_caller`: the software issues no call and no return while a
+driver call is pending or no entry function is open. It is `LegalCaller` of
 Abadi, Lamport and Merz. `Drivers.legal_returner` is their `LegalReturner`.
 
 ## The statements
@@ -47,14 +78,28 @@ Abadi, Lamport and Merz. `Drivers.legal_returner` is their `LegalReturner`.
 | `Drivers` | what a call returns | domain knowledge of the software |
 | `Engine` | the engines | domain knowledge of the software |
 | `Schedule` | the speed of the processor against the period | domain knowledge of the software |
-| `Clock` | the clock does not stop | domain knowledge of the software |
+| `Clock` | the platform calls `step` again | domain knowledge of the software |
 | `Reply` | each call returns | domain knowledge of the software |
-| `Function` | which calls the software issues, in which order | designed behavior and specification of the function part |
-| `Timing` | the software issues one call at a time, and it waits for the period again and again | designed behavior and specification of the timing part |
+| `Function` | which calls the software issues, in which order, and when an entry function returns | designed behavior and specification of the function part |
+| `Timing` | the software issues one call at a time, and each entry function returns | designed behavior and specification of the timing part |
 | `Tool` | what the program runs on | platform of an implementation |
 
 A statement about calls has a ghost: `Calls` and `Pass` for the function
 part, `Hist` for the others. A ghost is not a phenomenon.
+
+**The function part is an automaton on the events of the software.** The
+ghost is the state. Each event has an update of the ghost (`St.call`,
+`St.ret`, `Pass.next`), and each event of the software has a guard: what the
+ghost must be at a call of a driver function, and at the return of an entry
+function. The statements of `Function` are the guards. This is the form of
+the Aoraï plug-in of Frama-C (Stouls and Prevosto, "Aoraï plugin tutorial",
+Frama-C 33.0, sections 3.1 and 5.1): an automaton on the calls and returns of
+C functions, with variables, checked by generated contracts.
+**Differences:** Aoraï has events only for functions with a body, and one
+`main`. Here the events are also the calls of functions with no body (the
+drivers), and the platform calls the entry functions. The ghost has no update
+at the call of `step`: the reset of a pass is at the return of the entry
+function before, which is an event of the software.
 
 ## Time
 
@@ -66,8 +111,9 @@ the period, as a timing analysis of one path of the program gives it.
 
 That each pass has this form is `Function.pass_short`. It is a statement of
 the function part: it reads the calls only, and VeriFast proves it. The two
-statements give "when a period ends, the software is in `wait_period`"
-(`timing_design` in `Adequacy.lean`).
+statements give "when a period ends, no entry function is open"
+(`timing_design` in `Adequacy.lean`). So the platform calls `step` only after
+the return of the entry function before: the calls are not nested.
 
 **What the model assumes about speed.** In the model, a period does not end
 in a short pass (`Schedule.pass_fits`), and the radar does not sense 40 m
@@ -79,7 +125,7 @@ with at most one call of each driver function is shorter than one period
 
 - On a slower processor `pass_fits` is false. Then the claim says nothing
   about the lander. It is not a wrong claim.
-- No statement here says "the software finishes a pass in time" as a duty of
+- No statement here says "the software ends a pass in time" as a duty of
   the software. No statement counts steps, and VeriFast proves no bound on
   time. The evidence for `pass_fits` is a timing analysis of the binary
   (worst-case execution time), which is not a part of this example.
@@ -122,10 +168,12 @@ instance : Fintype Dom :=
 
 instance : KeyName Dom := .ofRepr
 
-/-- A driver function. -/
+/-- An action of the software on the channel: the return of the open entry
+function (`finish`), or a call of a driver function. -/
 inductive Fn where
-  /-- `wait_period()`: it returns at the next tick. -/
-  | wait_period
+  /-- The return of the open entry function, `init` or `step`. The pass
+  ends. The platform answers at the next tick, with a call of `step`. -/
+  | finish
   /-- `read_sensor()`: it returns the value of `sensor`. -/
   | read_sensor
   /-- `below_40m()`: it returns the value of `low`. -/
@@ -198,7 +246,7 @@ abbrev Val : (d : Dom) → PhenOf d → Type
   | .clock, _ => Bool
 
 instance : (d : Dom) → (p : PhenOf d) → Nonempty (Val d p)
-  | .software, .call => ⟨.wait_period⟩
+  | .software, .call => ⟨.finish⟩
   | .software, .cbit => ⟨false⟩
   | .body, _ => ⟨false⟩
   | .legs, _ => ⟨false⟩
@@ -225,9 +273,9 @@ def phenDesignation : (d : Dom) → PhenOf d → Designation
   | .engine, .cutoff => ⟨"the descent engines are shut down"⟩
   | .drivers, .result => ⟨"the value that the last call of a driver function returned"⟩
   | .drivers, .rbit => ⟨"the return wire: the drivers change the value to return from a call"⟩
-  | .clock, .period => ⟨"the period of the control cycle: the value changes when a period ends (a tick)"⟩
-  | .software, .call => ⟨"the driver function of the last call that the flight software issued"⟩
-  | .software, .cbit => ⟨"the call wire: the flight software changes the value to issue a call"⟩
+  | .clock, .period => ⟨"the period of the control cycle: the value changes when a period ends (a tick). At a tick the platform calls the entry function step"⟩
+  | .software, .call => ⟨"the last action of the flight software on the channel: the driver function that it called, or finish for the return of the entry function"⟩
+  | .software, .cbit => ⟨"the call wire: the flight software changes the value to call a driver function or to return from the entry function"⟩
 
 /-- The signature of each domain. -/
 abbrev domain : Table Dom Signature := fun d =>
@@ -304,15 +352,15 @@ abbrev diagramRefinement : ContextDiagram.Refinement LanderSteps.diagram diagram
 /-- The ghost of the function part: what the software has read and done.
 
 - `seen`: a call of `read_sensor` returned true. The filtering design
-  forgets it at a call of `wait_period`.
+  forgets it at the return of an entry function.
 - `low`: the last call of `below_40m` returned true. The filtering design
-  forgets it at a call of `wait_period`.
+  forgets it at the return of an entry function.
 - `readSensor`, `readRadar`: this pass has a return of `read_sensor`, of
   `below_40m`.
 - `cut`: this pass has a call of `engine_cutoff`.
 
-At the first moment, no pass is open: the first call of `wait_period` has
-nothing to check. -/
+At the first moment `init` is open, and the ghost has the two reads: `init`
+needs no call of a driver function before its return. -/
 structure St where
   seen : Bool := false
   low : Bool := false
@@ -324,7 +372,7 @@ structure St where
 /-- The ghost after the step of a call. `keep` is true for the latching
 design: it keeps `seen` and `low` from one pass to the next. -/
 def St.call (keep : Bool) (g : St) : Fn → St
-  | .wait_period => ⟨keep && g.seen, keep && g.low, false, false, false⟩
+  | .finish => ⟨keep && g.seen, keep && g.low, false, false, false⟩
   | .read_sensor => g
   | .below_40m => g
   | .engine_cutoff => { g with cut := true }
@@ -332,7 +380,7 @@ def St.call (keep : Bool) (g : St) : Fn → St
 /-- The ghost after the step of a return, with the returned value. -/
 def St.ret (g : St) (f : Fn) (result : Bool) : St :=
   match f with
-  | .wait_period => g
+  | .finish => g
   | .read_sensor => { g with seen := g.seen || result, readSensor := true }
   | .below_40m => { g with low := result, readRadar := true }
   | .engine_cutoff => g
@@ -344,7 +392,7 @@ structure Calls where
   started : Bool := false
   cbit : Bool := false
   rbit : Bool := false
-  fn : Fn := .wait_period
+  fn : Fn := .finish
   st : St := {}
   deriving DecidableEq, Repr
 
@@ -367,15 +415,17 @@ def Calls.next (keep : Bool) (g : Calls) (call : Fn) (cbit result rbit : Bool) :
 /-- The history of the calls against the clock: a history of Herlihy and
 Wing, "Linearizability" (1990), section 2.1, with only what the statements
 read. An invocation is a change of `cbit`, and a response is a change of
-`rbit` or, for `wait_period`, of `period`. **Difference:** the source keeps
+`rbit`. The return of an entry function is a change of `cbit` with `finish`,
+and the next tick ends it. **Difference:** the source keeps
 the sequence of the events. This record keeps the pending call and the calls
 of the present pass. Reason: the update of a ghost reads one state, and no
 statement reads more.
 
 - `started`, `cbit`, `rbit`, `period`: as for `Calls`.
-- `pending`: a call is pending. `fn` is its function.
+- `pending`: a call of a driver function is pending, or no entry function is
+  open (the action `finish` is pending). `fn` is the function, or `finish`.
 - `sensorRead`, `radarRead`, `cut`: this pass has a call of `read_sensor`, of
-  `below_40m`, of `engine_cutoff`. A pass ends at a call of `wait_period`.
+  `below_40m`, of `engine_cutoff`. A pass ends at the return of an entry function.
 - `long`: this pass has two calls of one driver function. -/
 structure Hist where
   started : Bool := false
@@ -383,7 +433,7 @@ structure Hist where
   rbit : Bool := false
   period : Bool := false
   pending : Bool := false
-  fn : Fn := .wait_period
+  fn : Fn := .finish
   sensorRead : Bool := false
   radarRead : Bool := false
   cut : Bool := false
@@ -401,21 +451,23 @@ def returned (g : Hist) (rbit : Bool) : Bool := g.started && (rbit != g.rbit)
 /-- The step to this state is a tick. -/
 def ticked (g : Hist) (period : Bool) : Bool := g.started && (period != g.period)
 
-/-- The software is in `wait_period`. -/
-def waiting (g : Hist) : Bool := g.pending && decide (g.fn = .wait_period)
+/-- No entry function is open: the software returned, and no tick came
+after. -/
+def waiting (g : Hist) : Bool := g.pending && decide (g.fn = .finish)
 
-/-- A call that the drivers answer is pending. -/
-def busy (g : Hist) : Bool := g.pending && !decide (g.fn = .wait_period)
+/-- A call of a driver function is pending. -/
+def busy (g : Hist) : Bool := g.pending && !decide (g.fn = .finish)
 
 /-- This pass has a call of the function before. -/
 def repeats (g : Hist) : Fn → Bool
-  | .wait_period => false
+  | .finish => false
   | .read_sensor => g.sensorRead
   | .below_40m => g.radarRead
   | .engine_cutoff => g.cut
 
 /-- The history after a state with these values. A return of the drivers
-ends a call that they answer. A tick ends a call of `wait_period`. -/
+ends a call that they answer. A tick ends the time with no open entry
+function: the platform calls `step`. -/
 def next (g : Hist) (call : Fn) (cbit rbit period : Bool) : Hist :=
   { started := true
     cbit := cbit
@@ -423,21 +475,21 @@ def next (g : Hist) (call : Fn) (cbit rbit period : Bool) : Hist :=
     period := period
     pending :=
       if g.called cbit then true
-      else if (g.returned rbit && !decide (g.fn = .wait_period)) ||
-          (g.ticked period && decide (g.fn = .wait_period)) then false
+      else if (g.returned rbit && !decide (g.fn = .finish)) ||
+          (g.ticked period && decide (g.fn = .finish)) then false
       else g.pending
     fn := if g.called cbit then call else g.fn
     sensorRead :=
-      if g.called cbit then (decide (call ≠ .wait_period) && (g.sensorRead || decide (call = .read_sensor)))
+      if g.called cbit then (decide (call ≠ .finish) && (g.sensorRead || decide (call = .read_sensor)))
       else g.sensorRead
     radarRead :=
-      if g.called cbit then (decide (call ≠ .wait_period) && (g.radarRead || decide (call = .below_40m)))
+      if g.called cbit then (decide (call ≠ .finish) && (g.radarRead || decide (call = .below_40m)))
       else g.radarRead
     cut :=
-      if g.called cbit then (decide (call ≠ .wait_period) && (g.cut || decide (call = .engine_cutoff)))
+      if g.called cbit then (decide (call ≠ .finish) && (g.cut || decide (call = .engine_cutoff)))
       else g.cut
     long :=
-      if g.called cbit then (decide (call ≠ .wait_period) && (g.long || g.repeats call))
+      if g.called cbit then (decide (call ≠ .finish) && (g.long || g.repeats call))
       else g.long }
 
 end Hist
@@ -447,7 +499,7 @@ the function part can keep. Its update reads `call` and `cbit` only.
 
 - `started`, `cbit`: as for `Calls`.
 - `sensor`, `radar`, `cut`: this pass has a call of `read_sensor`, of
-  `below_40m`, of `engine_cutoff`. A pass ends at a call of `wait_period`.
+  `below_40m`, of `engine_cutoff`. A pass ends at the return of an entry function.
 
 `Statements.lean` proves that these fields are equal to those of `Hist` at
 each instant (`passRun_eq`). -/
@@ -466,7 +518,7 @@ def called (g : Pass) (cbit : Bool) : Bool := g.started && (cbit != g.cbit)
 
 /-- This pass has a call of the function before. -/
 def repeats (g : Pass) : Fn → Bool
-  | .wait_period => false
+  | .finish => false
   | .read_sensor => g.sensor
   | .below_40m => g.radar
   | .engine_cutoff => g.cut
@@ -476,13 +528,13 @@ def next (g : Pass) (call : Fn) (cbit : Bool) : Pass :=
   { started := true
     cbit := cbit
     sensor :=
-      if g.called cbit then (decide (call ≠ .wait_period) && (g.sensor || decide (call = .read_sensor)))
+      if g.called cbit then (decide (call ≠ .finish) && (g.sensor || decide (call = .read_sensor)))
       else g.sensor
     radar :=
-      if g.called cbit then (decide (call ≠ .wait_period) && (g.radar || decide (call = .below_40m)))
+      if g.called cbit then (decide (call ≠ .finish) && (g.radar || decide (call = .below_40m)))
       else g.radar
     cut :=
-      if g.called cbit then (decide (call ≠ .wait_period) && (g.cut || decide (call = .engine_cutoff)))
+      if g.called cbit then (decide (call ≠ .finish) && (g.cut || decide (call = .engine_cutoff)))
       else g.cut }
 
 end Pass
@@ -541,7 +593,7 @@ abbrev Val : (d : Dom) → PhenOf d → Type
   | .drivers, _ => Bool
 
 instance : (d : Dom) → (p : PhenOf d) → Nonempty (Val d p)
-  | .software, .call => ⟨.wait_period⟩
+  | .software, .call => ⟨.finish⟩
   | .software, .cbit => ⟨false⟩
   | .drivers, _ => ⟨false⟩
 
@@ -635,7 +687,7 @@ abbrev Val : (d : Dom) → PhenOf d → Type
   | .clock, _ => Bool
 
 instance : (d : Dom) → (p : PhenOf d) → Nonempty (Val d p)
-  | .software, .call => ⟨.wait_period⟩
+  | .software, .call => ⟨.finish⟩
   | .software, .cbit => ⟨false⟩
   | .drivers, _ => ⟨false⟩
   | .clock, _ => ⟨false⟩
@@ -786,7 +838,7 @@ def TimingPart.hist : GStep TimingPart.Sig Hist :=
   gstep% (init := {}) fun g s _ =>
     Hist.next g (s TimingPart.call) (s TimingPart.cbit) (s TimingPart.rbit) (s TimingPart.period)
 
-/-- The period ends only while the software is in `wait_period`, or in a
+/-- The period ends only while no entry function is open, or in a
 pass that has two calls of one driver function.
 
 This is the synchrony hypothesis of Benveniste and Berry, "The synchronous
@@ -812,7 +864,7 @@ def passFits : Ltl TimingPart.Sig Hist :=
   .always (.action (atom% fun g s =>
     g.ticked (s TimingPart.period) = true → g.waiting = true ∨ g.long = true))
 
-/-- The clock does not stop: the software does not stay in `wait_period`. -/
+/-- The clock does not stop: the time with no open entry function has an end. -/
 def clockRuns : Ltl TimingPart.Sig Hist :=
   .always (.eventually (.action (atom% fun g _ => g.waiting = false)))
 
@@ -829,7 +881,7 @@ instance : Fintype Schedule := ⟨{.pass_fits}, by intro k; cases k; decide⟩
 
 def TimingPart.scheduleStmt : Table Schedule (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
   | .pass_fits =>
-      ⟨cited "A period ends only while the software is in wait_period, or in a pass that has two calls of one driver function: a pass with at most one call of each driver function is inside one period."
+      ⟨cited "A period ends only while no entry function is open, or in a pass that has two calls of one driver function: a pass with at most one call of each driver function is inside one period."
         "Not from the report: an assumption of the example. It is the synchrony hypothesis of Benveniste and Berry (1991), for a pass with at most one call of each driver function: the pass is inside one cycle of the clock. The period is 10 ms (JPL D-18709, p. 118: 'sampled at 100-Hz rate'). A timing analysis of the binary supports it.",
        .atom (.formal (.ghosted TimingPart.hist passFits))⟩
 
@@ -844,7 +896,7 @@ instance : Fintype Clock := ⟨{.clock_runs}, by intro k; cases k; decide⟩
 
 def TimingPart.clockStmt : Table Clock (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
   | .clock_runs =>
-      ⟨cited "The software does not stay in wait_period: the period ends."
+      ⟨cited "The time with no open entry function has an end: the period ends, and the platform calls step."
         "JPL D-18709, p. 118: 'The touchdown sensors shall be sampled at 100-Hz rate.' The statement says only that the cycle does not stop.",
        .atom (.formal (.ghosted TimingPart.hist clockRuns))⟩
 
@@ -892,11 +944,12 @@ def prohibition : Ltl FunctionPart.Sig Calls :=
     g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.engine_cutoff →
       g.st.seen = true ∧ g.st.low = true))
 
-/-- A call of `wait_period` needs a complete pass: the two reads, and the
-command if `seen` and `low` are true. -/
+/-- The return of an entry function needs a complete pass: the two reads,
+and the command if `seen` and `low` are true. The first ghost has the two
+reads, so `init` needs no call. -/
 def passComplete : Ltl FunctionPart.Sig Calls :=
   .always (.action (atom% fun g s =>
-    g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.wait_period →
+    g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.finish →
       g.st.readSensor = true ∧ g.st.readRadar = true ∧
         (g.st.seen = true ∧ g.st.low = true → g.st.cut = true)))
 
@@ -939,7 +992,7 @@ def FunctionPart.functionStmt :
         "JPL D-18709, p. 117: 'the flight software does not reset the Indicator State to False: instead, the indicator remains as True', and the command needs 'Event Enabled'.",
        .atom (.formal (.ghosted latchStep prohibition))⟩
   | .latch_pass_complete =>
-      ⟨cited "When the software calls wait_period, this pass has a return of read_sensor and a return of below_40m. If a call of read_sensor returned true before and the last call of below_40m returned true, this pass also has a call of engine_cutoff."
+      ⟨cited "At the return of step, this pass has a return of read_sensor and a return of below_40m. At the return of init or of step: if a call of read_sensor returned true before and the last call of below_40m returned true, this pass has a call of engine_cutoff. The function init needs no call of read_sensor or below_40m."
         "JPL D-18709, p. 116: 'If the Indicator State is True, the Indicator Health is Good, and the Touchdown Event is Enabled, the command to terminate thrust of the descent engines will be issued.' This statement does not have the health test.",
        .atom (.formal (.ghosted latchStep passComplete))⟩
   | .filter_cut_needs_reading =>
@@ -947,30 +1000,32 @@ def FunctionPart.functionStmt :
         "JPL D-18709, p. 116: 'a line of code (Indicator State = False) that the Mars 2001 program added to correct the logic'. With that line, the Indicator State is from the samples of the current cycle.",
        .atom (.formal (.ghosted filterStep prohibition))⟩
   | .filter_pass_complete =>
-      ⟨cited "When the software calls wait_period, this pass has a return of read_sensor and a return of below_40m. If a call of read_sensor returned true in this pass and the last call of below_40m in this pass returned true, this pass also has a call of engine_cutoff."
+      ⟨cited "At the return of step, this pass has a return of read_sensor and a return of below_40m. At the return of init or of step: if a call of read_sensor returned true in this pass and the last call of below_40m in this pass returned true, this pass has a call of engine_cutoff. The function init needs no call of read_sensor or below_40m."
         "JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.'",
        .atom (.formal (.ghosted filterStep passComplete))⟩
   | .pass_short =>
-      ⟨cited "From one call of wait_period to the next, the software calls each of read_sensor, below_40m and engine_cutoff at most one time."
-        "Not from the report: an assumption of the example about the form of the control loop. Schedule.pass_fits is about a pass of this form.",
+      ⟨cited "In one pass, the software calls each of read_sensor, below_40m and engine_cutoff at most one time."
+        "Not from the report: an assumption of the example about the form of an entry function. Schedule.pass_fits is about a pass of this form.",
        .atom (.formal (.ghosted passStep passShort))⟩
 
 /-! # The timing part -/
 
-/-- The software issues no call while a call is pending: `LegalCaller` of
+/-- The software issues no call and no return while a call is pending or no
+entry function is open: `LegalCaller` of
 Abadi, Lamport and Merz (1996), section 1, and a well-formed history of
 Herlihy and Wing (1990), section 2.1. **Difference:** "pending" is from the
 history, not from the two wires (see the header). -/
 def legalCaller : Ltl TimingPart.Sig Hist :=
   .always (.action (atom% fun g s => g.called (s TimingPart.cbit) = true → g.pending = false))
 
-/-- The software is in `wait_period` again and again. -/
+/-- No entry function is open, again and again: each call of an entry
+function returns. -/
 def passesRecur : Ltl TimingPart.Sig Hist :=
   .always (.eventually (.action (atom% fun g _ => g.waiting = true)))
 
 /-- The statements of the timing part: its specification, which is also its
-designed behavior. Their ghost reads `period`: a call of `wait_period` is
-pending until the period ends. -/
+designed behavior. Their ghost reads `period`: no entry function is open
+from a return to the next tick. -/
 inductive Timing where
   | legal_caller
   | passes_recur
@@ -983,11 +1038,11 @@ instance : Fintype Timing :=
 /-- The statements of the timing part, in its context. -/
 def TimingPart.timingStmt : Table Timing (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
   | .legal_caller =>
-      ⟨cited "The software issues no call while a call is pending: the history of the calls is well-formed."
+      ⟨cited "The software issues no call of a driver function and no return of an entry function while a call of a driver function is pending or no entry function is open: the history of the calls is well-formed."
         "Not from the report. It is LegalCaller of Abadi, Lamport and Merz (1996), and a well-formed history of Herlihy and Wing (1990). A sequential C program satisfies it, on a platform that runs one call at a time: a call does not return before the step of its return. So it is a platform statement of the implementation (timingImplementation), and no tool proves it.",
        .atom (.formal (.ghosted TimingPart.hist legalCaller))⟩
   | .passes_recur =>
-      ⟨"After each moment, the software is in wait_period again.",
+      ⟨"After each moment, no entry function is open again: each call of an entry function returns.",
        .atom (.formal (.ghosted TimingPart.hist passesRecur))⟩
 
 /-! ## The platform -/
@@ -1008,8 +1063,8 @@ instance : Fintype Tool := ⟨{.harness, .c_semantics}, by intro k; cases k <;> 
 /-- The platform statements, in the context of the function part. -/
 def FunctionPart.toolStmt : Table Tool (Stmt FunctionPart.Sig (Temporal FunctionPart.Sig))
   | .harness =>
-    ⟨(cited "The platform starts one function of the type entry of the generated header. Each call of a driver function by the program is one step that changes cbit, with that function as call, in the order of the program. The value that the call returns in the program is result at the step that changes rbit. The software changes cbit in no other step. Before each call and after each return, the ghost predicate st of the generated header has the value of the ghost of the function part."
-      "Not from the report: it describes the generated header of this example."),
+    ⟨(cited "The platform calls the function init of the generated header one time, with the global variables of the program at their first values. This call is the first state. After the return of init, the platform calls the function step again and again, each call after the return of the call before. Nothing changes the variables of the program from a return of an entry function to the next call. The return of an entry function by the program is one step that changes cbit, with finish as call. Each call of a driver function by the program is one step that changes cbit, with that function as call, in the order of the program. The value that the call returns in the program is result at the step that changes rbit. The software changes cbit in no other step. At each call of an entry function, at each call of a driver function and after each return, the ghost predicates st and pass of the generated header have the values of the ghosts of the function part."
+      "Not from the report: it describes the generated header of this example. The form init, then step again and again, is that of Erbsen and others (PLDI 2021), section 5.2."),
      .atom (.informal ⟨"harness", ⟨"the generated header gen_latch.h or gen_filter.h"⟩,
        {FunctionPart.call, FunctionPart.cbit, FunctionPart.result, FunctionPart.rbit}⟩)⟩
   | .c_semantics =>

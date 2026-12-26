@@ -199,7 +199,7 @@ def start : State Sig := fun p =>
   | ⟨.engine, _⟩ => false
   | ⟨.drivers, _⟩ => false
   | ⟨.clock, _⟩ => false
-  | ⟨.software, .call⟩ => Fn.wait_period
+  | ⟨.software, .call⟩ => Fn.finish
   | ⟨.software, .cbit⟩ => false
 
 /-- The behavior in which nothing changes. -/
@@ -274,8 +274,8 @@ theorem inside_realizable (i : Interpretation Sig (Trace Sig)) :
 
 /-- **Obligation 1 of the join.** The proof uses `World.slow_descent`, the
 statements about the drivers, the clock and the engines, and the two designed
-behaviors. `Schedule.pass_fits` and `Function.pass_short` give that the
-software is in `wait_period` at each tick (`timing_design`). -/
+behaviors. `Schedule.pass_fits` and `Function.pass_short` give that no entry
+function is open at each tick (`timing_design`). -/
 theorem join_adequate :
     (Problem.designed "software" parts).Adequate (B := Trace Sig) software :=
   adequate_of_holds fun m h => by
@@ -356,7 +356,7 @@ theorem timing_adequate : timing.solution.Adequate (B := Trace Sig) timing :=
 /-! ### Behaviors -/
 
 /-- The timing part is not vacuous: in `still` the clock statements are true,
-and the software is never in `wait_period`. -/
+and an entry function is always open. -/
 theorem timing_nonVacuous : timing.NonVacuous (B := Trace Sig) := by
   refine ⟨⟨noInformal, still⟩, (timingW_iff _).mpr ⟨⟨fun n h => ?_, fun n => ?_⟩, fun n => ?_⟩,
     fun h => ?_⟩

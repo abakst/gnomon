@@ -132,7 +132,7 @@ def ReplyW (t : Trace Sig) : Prop :=
 structure FunctionB (keep : Bool) (t : Trace Sig) : Prop where
   cutNeeds : ∀ n, (callsRun keep t n).called (t n cbit) = true ∧ t n call = Fn.engine_cutoff →
     (callsRun keep t n).st.seen = true ∧ (callsRun keep t n).st.low = true
-  pass : ∀ n, (callsRun keep t n).called (t n cbit) = true ∧ t n call = Fn.wait_period →
+  pass : ∀ n, (callsRun keep t n).called (t n cbit) = true ∧ t n call = Fn.finish →
     (callsRun keep t n).st.readSensor = true ∧ (callsRun keep t n).st.readRadar = true ∧
       ((callsRun keep t n).st.seen = true ∧ (callsRun keep t n).st.low = true →
         (callsRun keep t n).st.cut = true)
@@ -154,7 +154,7 @@ structure TimingS (t : Trace Sig) : Prop where
   short : ∀ n, (histRun t n).called (t n cbit) = true → (histRun t n).repeats (t n call) = false
   recur : ∀ n, ∃ k, (histRun t (n + k)).waiting = true
 
-/-- What the schedule and `TimingS` give: the software is in `wait_period`
+/-- What the schedule and `TimingS` give: no entry function is open
 at each tick. -/
 structure TimingB (t : Trace Sig) : Prop where
   legal : ∀ n, (histRun t n).called (t n cbit) = true → (histRun t n).pending = false

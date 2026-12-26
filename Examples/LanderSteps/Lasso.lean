@@ -53,7 +53,7 @@ namespace Lasso
 
 variable (l : Lasso)
 
-def idle : Snap := ⟨false, false, false, false, false, false, false, false, false, .wait_period⟩
+def idle : Snap := ⟨false, false, false, false, false, false, false, false, false, .finish⟩
 
 /-- The state at each instant. -/
 def snap (n : Nat) : Snap :=
@@ -156,7 +156,7 @@ def StepOK (h : Hist) (c : Calls) (s s' : Snap) : Prop :=
     (h.ticked s'.period = true → h.waiting = true ∨ h.long = true) ∧
     (c.called s'.cbit = true ∧ s'.call = Fn.engine_cutoff →
       c.st.seen = true ∧ c.st.low = true) ∧
-    (c.called s'.cbit = true ∧ s'.call = Fn.wait_period →
+    (c.called s'.cbit = true ∧ s'.call = Fn.finish →
       c.st.readSensor = true ∧ c.st.readRadar = true ∧
         (c.st.seen = true ∧ c.st.low = true → c.st.cut = true)) ∧
     (s.landed = true → s.sensor = true) ∧ (s.landed = true → s.low = true) ∧

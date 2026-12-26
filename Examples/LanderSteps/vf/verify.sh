@@ -1,10 +1,15 @@
 #!/bin/sh
-# Generate the headers, run VeriFast 26.10 on the six programs, generate the
+# Generate the headers, run VeriFast 26.10 on the eight programs, generate the
 # certificates, and test the printed ghost. Set VERIFAST to the binary.
 #
-# Expected: latch.c and filter.c accepted. latch_wrong.c, filter_wrong.c,
-# filter_wrong_start.c (a wrong first ghost) and filter_wrong_twice.c (two
-# reads in one pass) rejected.
+# Expected: latch.c and filter.c accepted. Rejected: latch_wrong.c and
+# filter_wrong.c (no altitude check), latch_wrong_init.c (a wrong first value
+# of the variable), filter_wrong_start.c (a wrong first ghost),
+# filter_wrong_twice.c (two reads in one pass) and filter_wrong_skip.c (a
+# step that reads nothing).
+#
+# The header of a design names the module of its program (latch, filter), so
+# VeriFast reads each wrong program under the name of its design.
 #
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -37,8 +42,12 @@ for f in latch filter; do
   fi
   mv -f $f.vfmanifest "$out/" 2>/dev/null || true
 done
-for f in latch_wrong filter_wrong filter_wrong_start filter_wrong_twice; do
-  if "$VERIFAST" -target Linux64 -prover z3v4.5 -c $f.c > "$out/$f.txt" 2>&1; then
+for f in latch_wrong latch_wrong_init filter_wrong filter_wrong_start filter_wrong_twice filter_wrong_skip; do
+  d=${f%%_*}
+  mkdir -p "$out/$f"
+  cp $f.c "$out/$f/$d.c"
+  cp gen_$d.h "$out/$f/"
+  if (cd "$out/$f" && "$VERIFAST" -target Linux64 -prover z3v4.5 -c $d.c) > "$out/$f.txt" 2>&1; then
     echo "$f.c: ACCEPTED (expected: rejected)"
   else
     echo "$f.c: rejected: $(grep -m1 'error' "$out/$f.txt" | sed 's/.*error: //')"
@@ -46,7 +55,7 @@ for f in latch_wrong filter_wrong filter_wrong_start filter_wrong_twice; do
   fi
 done
 echo "$accepted accepted, $rejected rejected"
-[ $accepted -eq 2 ] && [ $rejected -eq 4 ]
+[ $accepted -eq 2 ] && [ $rejected -eq 6 ]
 
 echo "== certificates"
 gen certificate "$out/latch.vfmanifest" "$out/latch.json" \

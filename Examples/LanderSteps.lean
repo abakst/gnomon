@@ -20,8 +20,10 @@ naive domain knowledge, the latching design and `vf/latch.c`.
 
 The problem of `Examples/LanderSteps/Model.lean`, with the game form of the
 consistency check (`ConsistencyNotion.game`). One step of a behavior is one move of one
-side. A call of a driver function is two steps: the software issues the
-call, and the drivers return with `result`.
+side. The program has two entry functions: the platform calls `init` one
+time, and then `step` when each period ends. A call of a driver function is
+two steps: the software issues the call, and the drivers return with
+`result`. The return of an entry function is one step of the software.
 `Examples/LanderSteps/Architecture.lean` has the model.
 
 The development has three rules and four contexts:
@@ -32,10 +34,11 @@ the software problem.
    drivers, the clock and the engines go to the environment of the software.
    The rule introduces the statements about them (`insideControl`).
 2. `join`: the software problem has two parts for the same machine.
-   - The function part: which calls, in which order. Its statements read
-     `call` and `result`. They do not read `period`.
-   - The timing part: the software issues one call at a time, and it is in
-     `wait_period` again and again. Its statements read `period`.
+   - The function part: which calls, in which order, and when an entry
+     function returns. Its statements read `call` and `result`. They do not
+     read `period`.
+   - The timing part: the software issues one call at a time, and each
+     entry function returns. Its statements read `period`.
 3. `project`, one time for each part: from the part at the architecture
    level to the same problem in the context of the part.
 4. Two open problems, one for each part, each in its context.
@@ -56,16 +59,18 @@ Each strategy is a program: `softProgram` and `serveProgram` in
 
 `vf/filter.c` implements the function part. VeriFast proved it against the
 header `vf/gen_filter.h`, which `Examples/LanderSteps/Gen.lean` makes from
-the statements of the function part: `requires` is the step of the call, and
-`ensures` is the step of the return, with `result`. `vf` is the certificate.
+the statements of the function part. For a driver function, `requires` is
+the step of the call, and `ensures` is the step of the return, with
+`result`. For an entry function (`init`, `step`), `ensures` is the step of
+its return, and the caller establishes `requires`. `vf` is the certificate.
 The timing part has two statements, and no tool proves them:
 
-- `Timing.legal_caller` (the software issues no call while a call is
-  pending) is a platform statement: a sequential C program on a platform
+- `Timing.legal_caller` (the software issues no call and no return while a
+  call is pending or no entry function is open) is a platform statement: a sequential C program on a platform
   that runs one call at a time satisfies it. `timingImplementation` says
   so, with no tool and no trusted result.
-- `Timing.passes_recur` (each pass ends) has no program. VeriFast proves no
-  termination.
+- `Timing.passes_recur` (each entry function returns) has no program. The
+  header asks VeriFast for no proof of termination.
 
 `final` is the end-to-end claim. Its hypotheses are the result of VeriFast,
 the platform statements of the two parts, the statements about the drivers,
@@ -299,21 +304,22 @@ theorem timingImplementation_noTool (program : String) :
   decide
 
 /-- The certificate of VeriFast for `filter.c`. The function part is in the
-contracts of the calls: the tool proved the precondition of each driver
-function at each call. A person wrote this value, as the reading
+contracts: the tool proved the precondition of each driver function at each
+call, and the postcondition of each entry function (`init`, `step`) at its
+return. A person wrote this value, as the reading
 of the result of the tool. No reading says what a driver function returns:
 that is a statement about the drivers (`Drivers.returns_sensor`,
 `Drivers.returns_low`), not a platform statement. -/
 def vf : Cert FunctionPart.K where
-  entry_proved := [⟨"flight_software", [], []⟩]
+  entry_proved := [⟨"init", [], [Function.filter_pass_complete]⟩,
+    ⟨"step", [], [Function.filter_pass_complete]⟩]
   extern_assumed := [
     ⟨"below_40m", [Function.pass_short], []⟩,
     ⟨"engine_cutoff", [Function.filter_cut_needs_reading, Function.pass_short], []⟩,
-    ⟨"read_sensor", [Function.pass_short], []⟩,
-    ⟨"wait_period", [Function.filter_pass_complete], []⟩]
+    ⟨"read_sensor", [Function.pass_short], []⟩]
   other := []
   context := [Tool.harness, Tool.c_semantics]
-  description := "VeriFast 26.10 on filter.c with gen_filter.h: 0 errors found (6 statements verified)"
+  description := "VeriFast 26.10 on filter.c with gen_filter.h: 0 errors found (5 statements verified)"
 
 /-- **The certificate is the one that the generator made** from the manifest
 and the result of VeriFast (`vf/verify.sh`). -/
@@ -737,15 +743,15 @@ theorem agrees {M : ∀ Γ : Context Temporal, Γ.Model Trace} (a : Agree M) :
 /-- The certificate of VeriFast for `latch.c`. A person wrote this value, as
 the reading of the result of the tool. -/
 def vf : Cert FunctionPart.K where
-  entry_proved := [⟨"flight_software", [], []⟩]
+  entry_proved := [⟨"init", [], [Function.latch_pass_complete]⟩,
+    ⟨"step", [], [Function.latch_pass_complete]⟩]
   extern_assumed := [
     ⟨"below_40m", [Function.pass_short], []⟩,
     ⟨"engine_cutoff", [Function.latch_cut_needs_reading, Function.pass_short], []⟩,
-    ⟨"read_sensor", [Function.pass_short], []⟩,
-    ⟨"wait_period", [Function.latch_pass_complete], []⟩]
+    ⟨"read_sensor", [Function.pass_short], []⟩]
   other := []
   context := [Tool.harness, Tool.c_semantics]
-  description := "VeriFast 26.10 on latch.c with gen_latch.h: 0 errors found (8 statements verified)"
+  description := "VeriFast 26.10 on latch.c with gen_latch.h: 0 errors found (11 statements verified)"
 
 /-- **The certificate is the one that the generator made** from the manifest
 and the result of VeriFast (`vf/verify.sh`). -/
