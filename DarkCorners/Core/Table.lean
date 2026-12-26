@@ -19,8 +19,6 @@ types of keys, so the keys of two parts cannot clash.
 - `KeyIn K₁ K₂`: the keys `K₁` are a part of the keys `K₂`. Lean finds the
   path in a sum, and a key of a part is used as a key of the whole with no
   more writing (a coercion).
-- `Table.Sub t₁ t₂`: `t₁` is a part of `t₂`: a key of `t₁` has the same value
-  in `t₂`.
 - `KeyName K`: each key has a name, for reports.
 - `KeyEq K`: Lean can decide if two keys are the same.
 
@@ -45,7 +43,7 @@ Mathlib has the pieces, and no bundled table of this kind:
 
 - `Sum.elim` is the join, and `Function.Embedding` (`K₁ ↪ K₂`, with `inl`,
   `inr`, `trans`) is the inclusion of keys. This module uses the two.
-- `List.map` moves a list of keys along an embedding (`List.lift` here).
+- `List.map` moves a list of keys along an embedding.
 - `AList` and `Finmap` are maps with keys in one type, with a proof that no
   key is there two times. They fit tables that are joined with a check
   (`Nodup` of the keys), not tables that are joined with a sum.
@@ -114,14 +112,6 @@ instance {K₁ K₂ : Type} [KeyIn K₁ K₂] : CoeHTCT K₁ K₂ where
 
 end KeyIn
 
-/-- A list of keys of a part, as a list of keys of the whole. -/
-def _root_.List.lift {K₁ : Type} (K₂ : Type) [KeyIn K₁ K₂] (s : List K₁) : List K₂ :=
-  s.map KeyIn.emb
-
-@[simp] theorem _root_.List.mem_lift {K₁ K₂ : Type} [KeyIn K₁ K₂] (s : List K₁) (k : K₁) :
-    (KeyIn.lift k : K₂) ∈ s.lift K₂ ↔ k ∈ s := by
-  simp [List.lift, KeyIn.lift]
-
 /-! ## Equality of keys -/
 
 /-- Lean can decide if two keys are the same. The class has the same content
@@ -168,32 +158,6 @@ person writes, and the instance of a sum, come first. -/
 instance (priority := low) KeyName.ofRepr {K : Type} [Repr K] : KeyName K where
   name := fun k => ((reprStr k).splitOn ".").getLast?.getD ""
 
-/-! ## Tables of a part -/
-
-/-- `t₁` is a part of `t₂`: a key of `t₁` has the same value in `t₂`. -/
-class Table.Sub {K₁ K₂ : Type} {α : Type u} [KeyIn K₁ K₂] (t₁ : Table K₁ α) (t₂ : Table K₂ α) : Prop where
-  get : ∀ k : K₁, t₂ (KeyIn.lift k) = t₁ k
-
-namespace Table.Sub
-
-instance refl {K : Type} {α : Type u} (t : Table K α) : Table.Sub t t where
-  get := fun _ => rfl
-
-instance left {K₁ K₂ K₃ : Type} {α : Type u} [KeyIn K₁ K₂] (t₁ : Table K₁ α) (t₂ : Table K₂ α)
-    (t₃ : Table K₃ α) [Table.Sub t₁ t₂] : Table.Sub t₁ (t₂ ⊕ₜ t₃) where
-  get := fun k => Table.Sub.get (t₂ := t₂) k
-
-instance right {K₁ K₂ K₃ : Type} {α : Type u} [KeyIn K₁ K₃] (t₁ : Table K₁ α) (t₂ : Table K₂ α)
-    (t₃ : Table K₃ α) [Table.Sub t₁ t₃] : Table.Sub t₁ (t₂ ⊕ₜ t₃) where
-  get := fun k => Table.Sub.get (t₂ := t₃) k
-
-/-- The values of a list of keys of a part are the same in the whole. -/
-theorem map_lift {K₁ K₂ : Type} {α : Type u} [KeyIn K₁ K₂] (t₁ : Table K₁ α) (t₂ : Table K₂ α)
-    [Table.Sub t₁ t₂] (ks : List K₁) : (ks.map KeyIn.lift).map t₂ = ks.map t₁ := by
-  simp [Function.comp_def, Table.Sub.get (t₁ := t₁) (t₂ := t₂)]
-
-end Table.Sub
-
 /-! ## Example -/
 
 section Example
@@ -230,8 +194,6 @@ example : (Fruit ⊕ Tool) ⊕ Metal := Tool.saw
 
 -- The value is the value of the part.
 example : all Tool.saw = "a saw" := rfl
-example : Table.Sub tools all := inferInstance
-example : Table.Sub (fruits ⊕ₜ tools) all := inferInstance
 
 -- Lean decides if two keys are equal, also keys of two parts.
 example : ((Fruit.pear : (Fruit ⊕ Tool) ⊕ Metal) ≠ Tool.saw) := by decide

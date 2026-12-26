@@ -181,16 +181,6 @@ is in the table, after substitution. -/
 abbrev refinement : Context.Refinement HelloWorld.ctx ctx where
   diagram := diagramRefinement
 
-/-! # The machines -/
-
-/-- The machine of the system level, in this context: the program with the
-platform that runs it. The program counter is inside it. -/
-abbrev computerMachine : Finset Dom := {.program, .platform}
-
-/-- The smaller machine: the program. The platform is in its environment: it
-controls the program counter, and the program reads it. -/
-abbrev programMachine : Finset Dom := computerMachine \ {.platform}
-
 /-! # Evidence -/
 
 /-- The certificates of this example come from a verifier of function

@@ -12,9 +12,7 @@ of `DarkCorners.Problems.Basic`: a theorem of this file says so.
 |---|---|
 | `Judgment.adequate P S` | `S.AdequateAt P` |
 | `Judgment.reading a b` | `a` and `b` are true in the same behaviors |
-| `Judgment.satisfiable P S` | `S.ConsistentAt P` |
 | `Judgment.specFeasible P S` | `S.SpecFeasibleAt P`, for each behavior of `W` |
-| `Judgment.conservative P S` | `S.ConservativeAt P`, for each behavior of `W` |
 | `Judgment.envFeasible P S` | `S.EnvFeasibleAt P`, for each behavior of `W` |
 | `Judgment.relativelyConsistent P S` | `S.RelativelyConsistentAt P` |
 
@@ -58,20 +56,10 @@ def adequate (P : Problem Γ) (S : Solution Γ.K) : Γ.Judgment O Q :=
 def reading (a b : Γ.K) : Γ.Judgment O Q :=
   .is .all (.and (.imp (.stmts [a]) (.stmts [b])) (.imp (.stmts [b]) (.stmts [a])))
 
-/-- Some behavior satisfies `W` and `S`. -/
-def satisfiable (P : Problem Γ) (S : Solution Γ.K) : Γ.Judgment O Q :=
-  .is .some (.stmts (P.W ∪ S.S))
-
 /-- The machine can satisfy `S`: for each behavior of `W`, some behavior
 satisfies `S` and has the same visible behavior of the environment. -/
 def specFeasible (P : Problem Γ) (S : Solution Γ.K) : Γ.Judgment O Q :=
   .is .all (.imp (.stmts P.W) (.keeping P.envVisible (.stmts S.S)))
-
-/-- `S` excludes no behavior of the environment: for each behavior of `W`,
-some behavior satisfies `W` and `S` and has the same behavior of the
-environment. -/
-def conservative (P : Problem Γ) (S : Solution Γ.K) : Γ.Judgment O Q :=
-  .is .all (.imp (.stmts P.W) (.keeping P.envControlled (.stmts (P.W ∪ S.S))))
 
 /-- The machine cannot make `W` false: for each behavior of `S` that has the
 visible behavior of the environment of some behavior of `W`, the hidden part
@@ -109,18 +97,9 @@ theorem holds_reading (a b : Γ.K) :
       fun hb k hk => by
         rw [List.mem_singleton.mp hk]; exact (h t).mpr (hb b (List.mem_singleton_self b))⟩
 
-theorem holds_satisfiable :
-    Γ.holds i (satisfiable (O := O) (Q := Q) P S) ↔ S.ConsistentAt P i :=
-  Iff.rfl
-
 theorem holds_specFeasible :
     Γ.holds i (specFeasible (O := O) (Q := Q) P S) ↔
       ∀ b, Holds (⟨i, b⟩ : Γ.Model B) Γ.stmts P.W → S.SpecFeasibleAt P i b :=
-  Iff.rfl
-
-theorem holds_conservative :
-    Γ.holds i (conservative (O := O) (Q := Q) P S) ↔
-      ∀ b, Holds (⟨i, b⟩ : Γ.Model B) Γ.stmts P.W → S.ConservativeAt P i b :=
   Iff.rfl
 
 /-- The judgment has the hidden part in its condition: a behavior of `S`

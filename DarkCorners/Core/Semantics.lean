@@ -261,17 +261,4 @@ def Entails (ps : List A) (q : A): Prop :=
 /-- `ps ⊢[B] q`: the formulas `ps` entail `q` over behaviors of type `B`. -/
 notation:25 ps:26 " ⊢[" B "] " q:26 => Entails B ps q
 
-def Valid (a : A) := [] ⊢[B] a
-
-/-- Cut: if `Γ₁` with `M` gives `r`, and `Γ₂` gives each formula of `M`, then
-`Γ₁` with `Γ₂` gives `r`. -/
-theorem Entails.cut {Γ₁ Γ₂ M : List A} {r : A}
-    (h₁ : Γ₁ ++ M ⊢[B] r) (h₂ : ∀ m ∈ M, Γ₂ ⊢[B] m) : Γ₁ ++ Γ₂ ⊢[B] r := by
-  intro m hm
-  rw [List.forall_iff_forall_mem] at hm
-  apply h₁ m
-  rw [List.forall_iff_forall_mem]
-  intro x hx
-  rcases List.mem_append.mp hx with h | h
-  · exact hm x (List.mem_append_left _ h)
-  · exact h₂ x h m (List.forall_iff_forall_mem.mpr fun y hy => hm y (List.mem_append_right _ hy))
+end

@@ -31,9 +31,6 @@ namespace Stretch
 
 variable {f : Nat → Nat}
 
-theorem id : Stretch (fun n => n) :=
-  ⟨rfl, fun _ => Or.inr rfl, fun n => ⟨n, Nat.le_refl n⟩⟩
-
 theorem mono (hf : Stretch f) {m n : Nat} (h : m ≤ n) : f m ≤ f n := by
   induction n with
   | zero => rw [Nat.le_zero.mp h]
@@ -117,55 +114,12 @@ theorem hdrop_stretch {f : Nat → Nat} (hf : Stretch f) (h : Nat → G) (n : Na
   show h (f (n + i)) = h (f n + (f (n + i) - f n))
   rw [hf.drop_add]
 
-/-- Two traces are stuttering-equivalent: they are stretches of one
-trace. -/
-def StutterEquiv (t t' : Trace Sig) : Prop :=
-  ∃ (u : Trace Sig) (f g : Nat → Nat), Stretch f ∧ Stretch g ∧ t = u.stretch f ∧ t' = u.stretch g
-
 /-- `P` is closed under stuttering: a trace and each stretch of it are
 together in `P` or together not in `P`. -/
 def StutterClosed (P : Set (Trace Sig)) : Prop :=
   ∀ (t : Trace Sig) (f : Nat → Nat), Stretch f → (t.stretch f ∈ P ↔ t ∈ P)
 
-/-- `P` is closed under stuttering if and only if it does not separate two
-stuttering-equivalent traces. -/
-theorem stutterClosed_iff {P : Set (Trace Sig)} :
-    StutterClosed P ↔ ∀ t t', StutterEquiv t t' → (t ∈ P ↔ t' ∈ P) := by
-  constructor
-  · rintro h _ _ ⟨u, f, g, hf, hg, rfl, rfl⟩
-    exact (h u f hf).trans (h u g hg).symm
-  · intro h t f hf
-    exact h _ _ ⟨t, f, fun n => n, hf, Stretch.id, rfl, rfl⟩
-
 namespace StutterClosed
-
-variable {P Q : Set (Trace Sig)}
-
-theorem univ : StutterClosed (Set.univ : Set (Trace Sig)) :=
-  fun _ _ _ => Iff.rfl
-
-theorem compl (h : StutterClosed P) : StutterClosed Pᶜ :=
-  fun t f hf => not_congr (h t f hf)
-
-theorem inter (h : StutterClosed P) (h' : StutterClosed Q) : StutterClosed (P ∩ Q) :=
-  fun t f hf => and_congr (h t f hf) (h' t f hf)
-
-theorem union (h : StutterClosed P) (h' : StutterClosed Q) : StutterClosed (P ∪ Q) :=
-  fun t f hf => or_congr (h t f hf) (h' t f hf)
-
-/-- `P ⇒ Q`: the property of part 1 of the game form. -/
-theorem imp (h : StutterClosed P) (h' : StutterClosed Q) :
-    StutterClosed {t | t ∈ P → t ∈ Q} :=
-  fun t f hf => imp_congr (h t f hf) (h' t f hf)
-
-/-- `I ⇒ P`: the property of part 2 of the game form. A stretch does not
-change the first state. -/
-theorem fromInit (h : StutterClosed P) : StutterClosed (Game.fromInit P) := by
-  intro t f hf
-  have e : t.stretch f 0 = t 0 := by show t (f 0) = t 0; rw [hf.zero]
-  show ((∃ t' ∈ P, t' 0 = t.stretch f 0) → t.stretch f ∈ P) ↔ ((∃ t' ∈ P, t' 0 = t 0) → t ∈ P)
-  rw [e]
-  exact imp_congr Iff.rfl (h t f hf)
 
 /-- A property "each step satisfies `a`" is closed under stuttering, if a
 step that changes nothing satisfies `a`. -/

@@ -105,17 +105,6 @@ theorem Solution.GameConsistentAt.of_lift {Γ₀ Γ₁ : Context F} (ρ : Contex
       along).mp
       ((ConsistencyNotion.game_checkAt (P.lift ρ) (Sol.lift ρ) i₁).mpr h))
 
-/-- The game form of a problem gives the game form of the problem in a finer
-context. -/
-theorem Solution.GameConsistentAt.lift {Γ₀ Γ₁ : Context F} (ρ : Context.Refinement Γ₀ Γ₁)
-    {i₀ : Γ₀.Interp Trace} {i₁ : Γ₁.Interp Trace} {P : Problem Γ₀} {Sol : Solution Γ₀.K}
-    (along : Interpretation.Along ρ.hom i₀ i₁) (h : Sol.GameConsistentAt P i₀) :
-    (Sol.lift ρ).GameConsistentAt (P.lift ρ) i₁ :=
-  (ConsistencyNotion.game_checkAt (P.lift ρ) (Sol.lift ρ) i₁).mp
-    ((ConsistencyNotion.RefinementInvariant.lift (N := ConsistencyNotion.game) ρ (P := P) (S := Sol)
-      along).mpr
-      ((ConsistencyNotion.game_checkAt P Sol i₀).mpr h))
-
 /-! ## Narrowing -/
 
 /-- The `Narrowing` of the game form.

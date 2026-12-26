@@ -19,13 +19,8 @@ that give it.
 - `Stretch f`: `f` is a map of instants that starts at 0, goes up by 0 or 1
   at each instant, and has no bound. `t.stretch f` is the trace `t` with
   each state repeated a finite number of times, at least one time.
-- `StutterEquiv t t'`: the two traces are stretches of one trace. In the
-  source, two behaviors are equivalent if they are the same after the
-  removal of each step that does not change the state. That definition is
-  not in this file, and no theorem here connects the two.
 - `StutterClosed P`: a trace and each stretch of it are together in `P` or
-  together not in `P`. This is the same as: `P` does not separate two
-  stuttering-equivalent traces (`stutterClosed_iff`).
+  together not in `P`.
 
 ## The theorems
 

@@ -219,12 +219,8 @@ legs deploy, the radar does not sense 40 m before the next tick of the
 clock".
 
 The obligation in the finer context is the claim of the second `Narrowing` of
-the notion (`HasAssumeNarrowing`). For relative consistency it is
-`Claim.conservative`:
-`W` excludes no behavior of the environment. For each behavior that
-satisfies the domain knowledge of `P`, a behavior satisfies `W` and has the
-same values for each phenomenon that the environment of `P` controls,
-visible or hidden.
+the notion (`HasAssumeNarrowing`). Relative consistency has no second
+`Narrowing`, so this rule is not for it.
 
 So a statement of `W` can read a phenomenon that the machine of `P` does not
 see. The scope check of a completed development (`platformScope`) does not

@@ -15,13 +15,12 @@ parts). The sentences are in `DarkCorners.Problems.Judgment`: they use the
 quantifier `all` and hidden parts only, so they are for each behavior type.
 
 This file gives the notion (`ConsistencyNotion.relative`), its two properties
-(`Semantic`, `RefinementInvariant`) and its two `Narrowing`s.
+(`Semantic`, `RefinementInvariant`) and its `Narrowing`.
 
 **Difference from the source.** The source has one check. The library also
 has its two parts as claims (`Claim.envFeasible`, `Claim.specFeasible`),
 because the rule `narrow` proves the first part from below and has the second
-part as an obligation. `Claim.conservative` is not in the source: it is a
-stronger form of `Claim.specFeasible`, for statements about the environment.
+part as an obligation.
 
 The two parts are the two conditions of a contract: the machine can satisfy
 `S` (the contract has an implementation), and the machine cannot make `W`
@@ -131,16 +130,6 @@ def specFeasible (P : Problem Γ) (S : Solution Γ.K) : Claim B Γ where
   subject := S.S
   sentence := Judgment.specFeasible P S
 
-/-- `S` excludes no behavior of the environment: for each behavior that
-satisfies `W`, a behavior satisfies `W` and `S` and has the same values for
-each phenomenon that the environment controls. This is stronger than
-`specFeasible`. -/
-def conservative (P : Problem Γ) (S : Solution Γ.K) : Claim B Γ where
-  kind := "excludes no behavior of the environment"
-  problem := P
-  subject := S.S
-  sentence := Judgment.conservative P S
-
 variable (i : Γ.Interp B) (P : Problem Γ) (S : Solution Γ.K)
 
 theorem satisfies_envFeasible :
@@ -152,11 +141,6 @@ theorem satisfies_specFeasible :
     Models.satisfies i (specFeasible (B := B) P S) ↔
       ∀ b, Holds (⟨i, b⟩ : Γ.Model B) Γ.stmts P.W → S.SpecFeasibleAt P i b :=
   Judgment.holds_specFeasible i P S
-
-theorem satisfies_conservative :
-    Models.satisfies i (conservative (B := B) P S) ↔
-      ∀ b, Holds (⟨i, b⟩ : Γ.Model B) Γ.stmts P.W → S.ConservativeAt P i b :=
-  Judgment.holds_conservative i P S
 
 end Claim
 
@@ -217,28 +201,7 @@ def ConsistencyNotion.relative.narrowing [Extend B] :
           ((Claim.satisfies_specFeasible i G ⟨L.name, L.W⟩).mp part) b hW,
         (Claim.satisfies_envFeasible i G D).mp goal b hW⟩
 
-/-- The second `Narrowing` of relative consistency, for statements about the
-environment. The claim about the part that moved is `Claim.conservative`:
-the domain knowledge of the smaller problem excludes no behavior of the
-environment. It gives the claim of the first `Narrowing`. -/
-def ConsistencyNotion.relative.assumeNarrowing [Extend B] :
-    Narrowing (ConsistencyNotion.relative (F := F) B) where
-  ok := ConsistencyNotion.relative.narrowing.ok
-  decOk := ConsistencyNotion.relative.narrowing.decOk
-  goal := ConsistencyNotion.relative.narrowing.goal
-  part := fun G L => .conservative G ⟨L.name, L.W⟩
-  goal_lift := ConsistencyNotion.relative.narrowing.goal_lift
-  sound := fun G L D S i requires sub visible scope adequate consistent part goal =>
-    ConsistencyNotion.relative.narrowing.sound G L D S i requires sub visible scope adequate
-      consistent
-      ((Claim.satisfies_specFeasible i G ⟨L.name, L.W⟩).mpr fun b hW =>
-        ((Claim.satisfies_conservative i G ⟨L.name, L.W⟩).mp part b hW).specFeasible)
-      goal
-
 instance [Extend B] : HasNarrowing (ConsistencyNotion.relative (F := F) B) :=
   ⟨ConsistencyNotion.relative.narrowing⟩
-
-instance [Extend B] : HasAssumeNarrowing (ConsistencyNotion.relative (F := F) B) :=
-  ⟨ConsistencyNotion.relative.assumeNarrowing⟩
 
 end

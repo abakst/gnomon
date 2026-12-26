@@ -139,11 +139,6 @@ end
 
 namespace Development
 
-/-- The open problems of a development, each with its context. -/
-def leaves : {Γ : Context F} → {P : Problem Γ} → Development N P → List (Σ Γ : Context F, Problem Γ)
-  | Γ, _, .leaf P _ => [⟨Γ, P⟩]
-  | _, _, .apply r subs => (List.finRange r.arity).flatMap fun j => (subs j).leaves
-
 /-- A solution for each open problem of a development. -/
 def Solutions : {Γ : Context F} → {P : Problem Γ} → Development N P → Type
   | Γ, _, .leaf _ _ => Solution Γ.K

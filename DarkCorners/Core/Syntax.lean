@@ -89,12 +89,6 @@ def Formula.map (g : A -> A') : Formula A -> Formula A'
   | .and p q => .and (p.map g) (q.map g)
   | .or p q => .or (p.map g) (q.map g)
 
-def Formula.conj (Φ : List (Formula A)): Formula A :=
-  match Φ with
-  | [] => tt
-  | [φ] => φ
-  | φ :: Φ' => List.foldl .and φ Φ'
-
 
 def Statement.scope (S : Signature) (A : Type) [Scope S A] (s : Statement S A) :=
   match s with

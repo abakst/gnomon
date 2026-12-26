@@ -174,22 +174,6 @@ theorem Solution.SpecFeasibleAt.lift (along : Interpretation.Along ρ.hom i₀ i
     rw [Extend.restrict_extend]
     exact hS
 
-/-- If `S` excludes no behavior of the environment for the restriction of `b`,
-the lifted `S` excludes none for `b`. -/
-theorem Solution.ConservativeAt.lift (along : Interpretation.Along ρ.hom i₀ i₁)
-    {b : B Γ₁.signature} (h : Sol.ConservativeAt P i₀ (Restrict.restrict ρ.hom b)) :
-    (Sol.lift ρ).ConservativeAt (P.lift ρ) i₁ b := by
-  obtain ⟨b₀, hb₀, hS⟩ := h
-  refine ⟨Extend.extend ρ.hom ρ.diagram.phenomenon_inj b₀ b, ?_, ?_⟩
-  · refine (Behavior.equiv _).symm (Behavior.agree_mono
-      (ρ.filter_class_subset P.machine (· ∈ envControls))
-      (Extend.agree ρ.hom ρ.diagram.phenomenon_inj ((Behavior.equiv _).symm hb₀)
-        ((Behavior.equiv _).refl b)))
-  · rw [holds_union] at hS ⊢
-    refine ⟨(ρ.holds_lift along P.W _).mpr ?_, (ρ.holds_lift along Sol.S _).mpr ?_⟩ <;>
-      rw [Extend.restrict_extend]
-    exacts [hS.1, hS.2]
-
 /-- If the machine cannot make `W` false for the restriction of `b`, it cannot
 make the lifted `W` false for `b`. -/
 theorem Solution.EnvFeasibleAt.lift (along : Interpretation.Along ρ.hom i₀ i₁)
@@ -215,22 +199,6 @@ theorem Solution.RelativelyConsistentAt.lift (along : Interpretation.Along ρ.ho
   intro b hW
   obtain ⟨hspec, henv⟩ := h _ ((ρ.holds_lift along P.W b).mp hW)
   exact ⟨hspec.lift ρ along, henv.lift ρ along⟩
-
-/-- Not vacuous at the upper level gives not vacuous at the lower level. The
-witness is an extension of the upper witness. -/
-theorem Problem.NonVacuous.lift (h : P.NonVacuous (B := B Γ₀.signature)) :
-    (P.lift ρ).NonVacuous (B := B Γ₁.signature) := by
-  obtain ⟨⟨i, b⟩, hW, hR⟩ := h
-  obtain ⟨base⟩ := Behavior.nonempty (Sig := Γ₁.signature) (Bx := B Γ₁.signature)
-  have along := Interpretation.extend_along ρ.hom ρ.diagram.phenomenon_inj i
-  refine ⟨⟨i.extend ρ.hom, Extend.extend ρ.hom ρ.diagram.phenomenon_inj b base⟩, ?_, ?_⟩
-  · refine (ρ.holds_lift along P.W _).mpr ?_
-    rw [Extend.restrict_extend]
-    exact hW
-  · intro hR'
-    have := (ρ.holds_lift along P.R _).mp hR'
-    rw [Extend.restrict_extend] at this
-    exact hR this
 
 end Transport
 

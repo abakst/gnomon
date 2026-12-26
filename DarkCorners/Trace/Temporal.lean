@@ -183,39 +183,12 @@ end
 section
 variable {S S' : Signature} {G : Type}
 
-/-- An update after substitution. It reads the images of the phenomena. -/
-def GStep.subst (f : S.Hom S') (st : GStep S G) : GStep S' G where
-  init := st.init
-  next := fun g s s' => st.next g (s.restrict f) (s'.restrict f)
-  scope := st.scope.image f.map
-  depends := fun _ _ _ _ _ h h' =>
-    st.depends _ _ _ _ _
-      (fun p hp => congrArg (cast (f.denotation p)) (h _ (Finset.mem_image_of_mem _ hp)))
-      (fun p hp => congrArg (cast (f.denotation p)) (h' _ (Finset.mem_image_of_mem _ hp)))
-  term := fun name => st.term (name ∘ f.map)
-
-theorem ghist_subst (f : S.Hom S') (st : GStep S G) (t : Trace S') :
-    ghist (st.subst f) t = ghist st (t.restrict f) := by
-  funext n
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    rw [ghist_succ, ghist_succ, ih]
-    rfl
-
 /-- A statement after substitution. -/
 def Temporal.subst (f : S.Hom S') (φ : Temporal S) : Temporal S' where
   holds := fun t => φ.holds (t.restrict f)
   scope := φ.scope.image f.map
   depends := fun t t' ag => φ.depends _ _ ((Restrict.agree f φ.scope t t').mp ag)
   term := fun name => φ.term (name ∘ f.map)
-
-/-- The substitution goes into the update and the body. -/
-theorem Temporal.ghosted_subst (f : S.Hom S') (st : GStep S G) (body : Ltl S G) (t : Trace S') :
-    ((Temporal.ghosted st body).subst f).holds t ↔
-      (Temporal.ghosted (st.subst f) (body.subst f)).holds t := by
-  rw [Temporal.ghosted_holds, ghist_subst, Ltl.subst_sat]
-  rfl
 
 instance : Subst Temporal Trace where
   subst := Temporal.subst

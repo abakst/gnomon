@@ -329,5 +329,3 @@ end GameExample
 /-- info: 'ConsistencyNotion.relative.narrowing' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms ConsistencyNotion.relative.narrowing
 
-/-- info: 'ConsistencyNotion.relative.assumeNarrowing' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms ConsistencyNotion.relative.assumeNarrowing

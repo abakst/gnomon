@@ -102,15 +102,6 @@ def Same (s t : List α) : Prop := s ⊆ t ∧ t ⊆ s
 instance : Decidable (Same s t) := inferInstanceAs (Decidable (_ ∧ _))
 
 omit [DecidableEq α] in
-theorem Same.mem (h : Same s t) : a ∈ s ↔ a ∈ t := ⟨@h.1 _, @h.2 _⟩
-
-omit [DecidableEq α] in
-theorem Same.refl (s : List α) : Same s s := ⟨List.Subset.refl _, List.Subset.refl _⟩
-
-omit [DecidableEq α] in
-theorem Same.of_eq (h : s = t) : Same s t := h ▸ Same.refl s
-
-omit [DecidableEq α] in
-theorem Same.symm (h : Same s t) : Same t s := ⟨h.2, h.1⟩
+theorem Same.of_eq (h : s = t) : Same s t := h ▸ ⟨List.Subset.refl _, List.Subset.refl _⟩
 
 end Keys
