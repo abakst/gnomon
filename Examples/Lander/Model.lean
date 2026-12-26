@@ -238,47 +238,6 @@ def cutoffAfterLanding : Ltl Sig :=
   □ (.implies (atom% fun s => s landed = true)
     (◇ atom% fun s => s cutoff = true))
 
-/-! ## S, latching design
-
-The design that flew. The descent control keeps each report of the sensor, and uses
-it below 40 m. -/
-
-/-- After a report of the sensor, the engines are shut down at each instant
-below 40 m. -/
-def cutsAfterReading : Ltl Sig :=
-  □ (.implies (atom% fun s => s sensor = true)
-    (□ atom% fun s => s low = true → s cutoff = true))
-
-/-- The engines are shut down only below 40 m. -/
-def cutsOnlyLow : Ltl Sig :=
-  □ atom% fun s => s cutoff = true → s low = true
-
-/-- The engines are not shut down until the sensor reports contact. -/
-def waitsForReading : Ltl Sig :=
-  .weakUntil (atom% fun s => s cutoff = false) (atom% fun s => s sensor = true)
-
-/-! ## S, filtering design
-
-The design after the review. The descent control uses the report of the current
-cycle only, and only below 40 m. -/
-
-/-- Below 40 m, a report of the sensor shuts the engines down. -/
-def cutsOnReading : Ltl Sig :=
-  □ atom% fun s => s low = true ∧ s sensor = true → s cutoff = true
-
-/-- The engines are shut down only below 40 m and with a report of the
-sensor in the same cycle. -/
-def cutsOnlyOnReading : Ltl Sig :=
-  □ atom% fun s => s cutoff = true → s low = true ∧ s sensor = true
-
-/-! # Observations -/
-
-/-- The test of the legs: at some instant the legs deploy, the sensor reports
-contact, and the lander is not on the surface. -/
-def deployTest : Ltl Sig :=
-  ◇ atom% fun s =>
-    s deploying = true ∧ s sensor = true ∧ s landed = false
-
 /-! # The statements -/
 
 /-- The lander, its legs and its radar. A person who knows the hardware
@@ -341,7 +300,8 @@ def Mission.stmt : Table Mission (Stmt Sig (Ltl Sig))
         "JPL D-18709, p. 114: 'It is important to get the engine thrust terminated within 50 milliseconds after touchdown to avoid overturning the lander.' This statement is weaker: it has no time limit.")
       cutoffAfterLanding
 
-/-- The latching design, for the engines. -/
+/-- The latching design, for the engines: the design that flew. The descent
+control keeps each report of the sensor, and uses it below 40 m. -/
 inductive Latch where
   | cuts_after_reading
   | cuts_only_low
@@ -349,34 +309,44 @@ inductive Latch where
   deriving DecidableEq, Repr
 
 def Latch.stmt : Table Latch (Stmt Sig (Ltl Sig))
+  -- After a report of the sensor, the engines are shut down at each instant
+  -- below 40 m.
   | .cuts_after_reading => .formal
       (cited "After the touchdown sensor has reported contact, the engines are shut down at each instant at which the radar has sensed 40 m."
         "JPL D-18709, p. 117: 'the flight software does not reset the Indicator State to False: instead, the indicator remains as True', and 'If the Indicator State is True, the Indicator Health is Good, and the Touchdown Event is Enabled, the command to terminate thrust of the descent engines will be issued.' This statement does not have the health test.")
-      cutsAfterReading
+      (□ (.implies (atom% fun s => s sensor = true)
+         (□ atom% fun s => s low = true → s cutoff = true)))
+  -- The engines are shut down only below 40 m.
   | .cuts_only_low => .formal
       (cited "The engines are shut down only when the radar has sensed 40 m."
         "JPL D-18709, p. 118, system requirement: 'the use of the touchdown sensor data shall not begin until 12 meters above the surface. (Note: The altitude was later changed from 12 meters to 40 meters above the surface.)' p. 116: the command needs 'Event Enabled'.")
-      cutsOnlyLow
+      (□ atom% fun s => s cutoff = true → s low = true)
+  -- The engines are not shut down until the sensor reports contact.
   | .waits_for_reading => .formal
       (cited "The engines are not shut down before the touchdown sensor has reported contact."
         "JPL D-18709, p. 116: 'The logic asks if both the Last Touchdown Indicator and the Current Touchdown Indicator are in the True state. If they are, the Indicator State is set to True'. The command needs the Indicator State to be True.")
-      waitsForReading
+      (.weakUntil (atom% fun s => s cutoff = false) (atom% fun s => s sensor = true))
 
-/-- The filtering design, for the engines. -/
+/-- The filtering design, for the engines: the design after the review. The
+descent control uses the report of the current cycle only, and only below
+40 m. -/
 inductive Filter where
   | cuts_on_reading
   | cuts_only_on_reading
   deriving DecidableEq, Repr
 
 def Filter.stmt : Table Filter (Stmt Sig (Ltl Sig))
+  -- Below 40 m, a report of the sensor shuts the engines down.
   | .cuts_on_reading => .formal
       (cited "When the radar has sensed 40 m and the touchdown sensor reports contact, the engines are shut down."
         "JPL D-18709, p. 116: 'a line of code (Indicator State = False) that the Mars 2001 program added to correct the logic'. With that line, the Indicator State is calculated from the samples of the current cycle.")
-      cutsOnReading
+      (□ atom% fun s => s low = true ∧ s sensor = true → s cutoff = true)
+  -- The engines are shut down only below 40 m and with a report of the
+  -- sensor in the same cycle.
   | .cuts_only_on_reading => .formal
       (cited "The engines are shut down only when the radar has sensed 40 m and the touchdown sensor reports contact."
         "JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.' p. 118: 'Touchdown determination shall be based on two sequential reads of a single sensor indicating touchdown.'")
-      cutsOnlyOnReading
+      (□ atom% fun s => s cutoff = true → s low = true ∧ s sensor = true)
 
 /-- What was observed in tests. An observation is not domain knowledge: it is
 a fact that a statement of `W` must permit. -/
@@ -385,10 +355,13 @@ inductive Observation where
   deriving DecidableEq, Repr
 
 def Observation.stmt : Table Observation (Stmt Sig (Ltl Sig))
+  -- The test of the legs: at some instant the legs deploy, the sensor reports
+  -- contact, and the lander is not on the surface.
   | .deploy_test => .formal
       (cited "In a test of the legs, the touchdown sensor reported contact while the legs deployed, without contact."
         "JPL D-18709, p. 118: in two deployment tests of a 2001 lander, the transients were 12, 26.5 and 7.3 ms, and 16, 12 and 25 ms; each test 'would have resulted in a premature descent engine thrust termination'.")
-      deployTest
+      (◇ atom% fun s =>
+         s deploying = true ∧ s sensor = true ∧ s landed = false)
 
 /-! # The informal statements
 

@@ -24,8 +24,7 @@ local macro "unfold_lander" : tactic => `(tactic|
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
     Table.sum, Landing.stmt, Mission.stmt, Latch.stmt, Filter.stmt, Observation.stmt,
     contactReads, landedIsLow, staysLanded, lowStays, readsOnlyOnContact, spuriousAtDeploy, deploysHigh,
-    noEarlyCutoff, cutoffAfterLanding, cutsAfterReading, cutsOnlyLow, waitsForReading,
-    cutsOnReading, cutsOnlyOnReading, deployTest] at *)
+    noEarlyCutoff, cutoffAfterLanding] at *)
 
 /-! ## The statements in ordinary Lean -/
 
