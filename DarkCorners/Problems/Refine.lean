@@ -31,7 +31,7 @@ abbrev link : Link B Γ₀ :=
   .to Γ₁ (Interpretation.Along ρ.hom) (fun b b' => Restrict.restrict ρ.hom b' = b)
     ρ.diagram.fiber (fun p q => ρ.hom.map p = q)
 
-/-- In models that agree, a set of statements and the lifted set are true
+/-- In models that agree, a list of statements and the lifted list are true
 together. -/
 theorem holds_of_agree {m : Γ₀.Model B} {m' : Γ₁.Model B}
     (interp : Interpretation.Along ρ.hom m.interpretation m'.interpretation)

@@ -30,13 +30,14 @@ behavior there: the two views of the tree, for example.
 A formula is printed with the usual symbols (`DarkCorners.IR.pretty`). The
 JSON also has each formula in the form for tools, in the field `sexpr`.
 
-A statement has the name of its key (`DarkCorners.KeyName`). A set of keys is
-printed in the order in which the set was made. Two equal sets can have two
-orders.
+A statement has the name of its key (`DarkCorners.KeyName`). A list of keys
+is printed in its order: the order in which a person wrote it. A set of
+domains or of phenomena is printed in the order in which the set was made;
+two equal sets can have two orders.
 
 If a development has more than one context, the report gives each one a number:
 its position in `Development.contexts`. The part "Context" shows each context,
-and what each domain and phenomenon of the context before it became. The sets
+and what each domain and phenomenon of the context before it became. The lists
 of the claim are in groups, one for each context.
 
 The report does not name the theorems that prove the claims. For that, a
@@ -160,8 +161,9 @@ opaque phenomena (Sig : Signature) : List Sig.Phenomenon
 unsafe def keysImpl {K : Type} (ks : Finset K) : List K :=
   Quot.unquot ks.val
 
-/-- The keys of a set, as a list, in the order in which the set was made. A
-program can calculate it. A proof cannot use it. -/
+/-- The elements of a set of domains or of phenomena, as a list, in the order
+in which the set was made. A program can calculate it. A proof cannot use it.
+The lists of statements do not need it. -/
 @[implemented_by keysImpl]
 opaque keys {K : Type} (ks : Finset K) : List K
 
@@ -245,7 +247,7 @@ instance {T₁ T₂ : Type} [Trusted T₁] [Trusted T₂] : Trusted (T₁ ⊕ T�
     | .inl t₁ => Trusted.json t₁
     | .inr t₂ => Trusted.json t₂
 
-/-- The names of a set of statements. -/
+/-- The names of a list of statements. -/
 def names {K : Type} [KeyName K] (ks : List K) : String :=
   "[" ++ ", ".intercalate (ks.map KeyName.name) ++ "]"
 
@@ -273,7 +275,7 @@ def stmtLines (k : Γ.K) : List String :=
   (if head.isEmpty then KeyName.name k else s!"{KeyName.name k}: {head}") ::
     ((stmtBody Γ k).splitOn "\n").map ("    " ++ ·)
 
-/-- A set of statements with a title. -/
+/-- A list of statements with a title. -/
 def stmtSection (title : String) (ks : List Γ.K) : List String :=
   if ks.isEmpty then [s!"{title}: (none)"]
   else s!"{title}:" :: ks.flatMap fun k => (stmtLines Γ k).map ("  " ++ ·)
@@ -381,8 +383,8 @@ def stmtDoc (tag : String) (k : Γ.K) : Doc :=
   .statement tag (KeyName.name k) (stmtHead Γ k) (stmtBody Γ k)
 
 variable (Γ) in
-/-- A set of statements with a title. `empty` is the text for an empty
-set. -/
+/-- A list of statements with a title. `empty` is the text for an empty
+list. -/
 def stmtsDoc (title subtitle tag : String) (opened : Bool) (ks : List Γ.K)
     (empty : String := "(none)") (before : List Doc := []) : Doc :=
   let list := ks
@@ -814,7 +816,7 @@ private def numbered {Z : Context F → Type} {cs : List (Context F)} (g : Group
   g.toList.zipIdx.map fun (z, i) => (i + 1, z)
 
 /-- The development has more than one context. Then a report shows the number
-of the context of each set. -/
+of the context of each list. -/
 private def many (X : CompletedDevelopment N T J C P) : Bool := X.contexts.length > 1
 
 /-- A subtitle with the number of its context, if there is more than one. -/

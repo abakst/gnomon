@@ -49,7 +49,7 @@ that give it.
      (`Temporal.ghosted_ghostOnly_stutterClosed`.)
 
 3. The condition goes through `∧`, `¬`, `→`, substitution of phenomena, and
-   sets of statements (`holds_stutterClosed`). So the two properties of the
+   lists of statements (`holds_stutterClosed`). So the two properties of the
    game form are closed, if each formal statement is closed and the reading
    of each informal statement is closed (`Problem.knowledge_stutterClosed`,
    `Solution.traces_stutterClosed`).

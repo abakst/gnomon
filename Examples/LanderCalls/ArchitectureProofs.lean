@@ -954,7 +954,7 @@ theorem reviewed_join_adequate :
       (filter_design w e ((slow_iff m).mp hslow) ((filter_iff m).mp (hB' 0))
         ((timingB_iff m).mp (hB' 1))))
 
-/-- The specifications of the two parts, as one set. -/
+/-- The specifications of the two parts, as one list. -/
 abbrev joined (name : String) (function : Solution K) : Solution K :=
   Solution.union name ![function, timing.solution]
 

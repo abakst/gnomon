@@ -13,7 +13,7 @@ commands:
 - `run nonvacuous`: a behavior that satisfies `W` and not `R`;
 - `check adequate`: no behavior satisfies `W` and `S` and not `R`.
 
-`Alloy.statements stmts ks` is a set of statements as a module, with one
+`Alloy.statements stmts ks` is a list of statements as a module, with one
 command that looks for a behavior that satisfies all of them.
 
 The export is a tool for the user: a way to look at behaviors of a statement
@@ -453,16 +453,16 @@ def conj (ks : List K) : String :=
   if ks.isEmpty then "(no none)"
   else " and ".intercalate (ks.map fun k => s!"st_{sanitize (KeyName.name k)}")
 
-/-- A set of statements as an Alloy module. The command looks for a behavior
+/-- A list of statements as an Alloy module. The command looks for a behavior
 that satisfies all of them. -/
 def statements (stmts : Table K (Stmt Sig A)) (title : String) (ks : List K)
     (bounds : Bounds := {}) : Except String String :=
   let ks := ks
   moduleText stmts title ks [] [⟨"run", "all_true", conj ks⟩] bounds
 
-/-- The difference of two sets of statements as an Alloy module, with two
-commands. `only_first` looks for a behavior that the first set permits and
-the second set does not. `only_second` is the reverse. `first` and `second`
+/-- The difference of two lists of statements as an Alloy module, with two
+commands. `only_first` looks for a behavior that the first list permits and
+the second list does not. `only_second` is the reverse. `first` and `second`
 are the names of the two predicates. -/
 def difference (stmts : Table K (Stmt Sig A)) (title : String)
     (first second : String) (ks₁ ks₂ : List K) (bounds : Bounds := {}) :

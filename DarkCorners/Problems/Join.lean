@@ -35,7 +35,7 @@ open DarkCorners
 variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)] [Restrict B]
 variable [∀ S, Models (B S) (F S)] [Subst F B] {N : ConsistencyNotion F B} {Γ : Context F}
 
-/-- The requirements of all parts, as one set with a name. -/
+/-- The requirements of all parts, as one list with a name. -/
 def Problem.designed {n : Nat} (name : String) (parts : Fin n → Problem Γ) : Solution Γ.K :=
   ⟨name, Keys.unionFin fun j => (parts j).R⟩
 
@@ -47,7 +47,7 @@ def Solution.union {K : Type} [DecidableEq K] {n : Nat} (name : String)
 section
 variable {M K X : Type} [Models M X] [DecidableEq K] (m : M) (t : Table K X)
 
-/-- A union of sets holds exactly when each set holds. -/
+/-- A union of lists holds exactly when each list holds. -/
 theorem holds_biUnion {n : Nat} (f : Fin n → List K) :
     Holds m t (Keys.unionFin f) ↔ ∀ j, Holds m t (f j) :=
   ⟨fun h j k hk => h k (Keys.mem_unionFin.mpr ⟨j, hk⟩),

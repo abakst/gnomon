@@ -44,17 +44,17 @@ instance {Γ : Context F} {P : Problem Γ} (D : Development N P) (s : D.Solution
     Decidable (D.ScopeOK s) :=
   D.decideScope s
 
-/-! ## Sets of the nodes and groups -/
+/-! ## Lists of the nodes and groups -/
 
 section
 variable {Y : Context F → Type}
 
-/-- `q` is true for each element of the set of each node. -/
-def Sets.All (q : ∀ Γ, Y Γ → Prop) :
-    {Γ : Context F} → {P : Problem Γ} → (D : Development N P) → D.Sets Y → Prop
+/-- `q` is true for each element of the list of each node. -/
+def Lists.All (q : ∀ Γ, Y Γ → Prop) :
+    {Γ : Context F} → {P : Problem Γ} → (D : Development N P) → D.Lists Y → Prop
   | Γ, _, .leaf _ _, s => ∀ y ∈ (show List (Y Γ) from s), q Γ y
   | Γ, _, .apply r subs, s => (∀ y ∈ s.1, q Γ y) ∧
-      ∀ j, (∀ y ∈ (s.2 j).1, q (r.link j).context y) ∧ Sets.All q (subs j) (s.2 j).2
+      ∀ j, (∀ y ∈ (s.2 j).1, q (r.link j).context y) ∧ Lists.All q (subs j) (s.2 j).2
 
 omit [Restrict B] [∀ S, Models (B S) (F S)] in
 theorem _root_.Link.all_of_groups {Γ : Context F} {cs : List (Context F)} (q : ∀ Γ, Y Γ → Prop)
@@ -69,9 +69,9 @@ theorem _root_.Link.all_of_groups {Γ : Context F} {cs : List (Context F)} (q : 
 variable [∀ Γ, DecidableEq (Y Γ)]
 
 /-- What is true for each group is true at each node. -/
-theorem Sets.all_of_groups (q : ∀ Γ, Y Γ → Prop) {Γ : Context F} {P : Problem Γ}
-    (D : Development N P) : ∀ s : D.Sets Y,
-      (Sets.groups D s).All (fun Γ s => ∀ y ∈ s, q Γ y) → Sets.All q D s := by
+theorem Lists.all_of_groups (q : ∀ Γ, Y Γ → Prop) {Γ : Context F} {P : Problem Γ}
+    (D : Development N P) : ∀ s : D.Lists Y,
+      (Lists.groups D s).All (fun Γ s => ∀ y ∈ s, q Γ y) → Lists.All q D s := by
   induction D with
   | leaf P _ => exact fun _ h => h.1
   | apply r subs ih =>
@@ -154,8 +154,8 @@ theorem refines
   _root_.Holds (M Γ) Γ.stmts (D.solution s).S
 
 := by
-  replace hI := Sets.all_of_groups (fun Γ k => Models.satisfies (M Γ) (Γ.stmts k)) D _ hI
-  replace hS := Sets.all_of_groups (fun Γ k => Models.satisfies (M Γ) (Γ.stmts k)) D _ hS
+  replace hI := Lists.all_of_groups (fun Γ k => Models.satisfies (M Γ) (Γ.stmts k)) D _ hI
+  replace hS := Lists.all_of_groups (fun Γ k => Models.satisfies (M Γ) (Γ.stmts k)) D _ hS
   induction D with
   | leaf P _ => exact hS
   | apply r subs ih =>
@@ -188,7 +188,7 @@ theorem holds_of_evidence
   D.Holds I s
 
 := by
-  replace trust := Sets.all_of_groups (fun Γ t => Models.satisfies (I Γ) t) D _ trust
+  replace trust := Lists.all_of_groups (fun Γ t => Models.satisfies (I Γ) t) D _ trust
   induction D with
   | leaf P _ => exact _root_.Evidence.sound (T _) e _ trust
   | apply r subs ih =>

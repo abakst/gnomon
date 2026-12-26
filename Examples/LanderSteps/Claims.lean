@@ -286,7 +286,7 @@ theorem join_adequate :
     have tm : TimingS m.behavior := (timingS_iff_parts _).mpr ⟨(timingP_iff m).mp (hB' 1), ps⟩
     exact (design_iff m).mpr (filter_design w d e c r f (timing_design c tm))
 
-/-- The specifications of the two parts, as one set. -/
+/-- The specifications of the two parts, as one list. -/
 abbrev joined : Solution K := Solution.union "software" ![function.solution, timing.solution]
 
 theorem joined_holds (m : M) :
@@ -466,7 +466,7 @@ theorem naive_join_adequate :
     exact (latchDesign_iff m).mpr (latch_design w d e c r f (timing_design c tm))
 
 /-- The specifications of the two parts of the naive development, as one
-set. -/
+list. -/
 abbrev naiveJoined : Solution K :=
   Solution.union "software" ![Naive.function.solution, timing.solution]
 

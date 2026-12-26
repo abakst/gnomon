@@ -121,7 +121,7 @@ def completed : CompletedDevelopment (.relative Trace) (Claim (.relative Trace))
 /-! ## What follows from the development
 
 `completed` is the result. The theorems below are consequences that a reader
-can want to see in Lean. The report shows the same sets. -/
+can want to see in Lean. The report shows the same lists. -/
 
 /-- What a person must accept about the inside of the machine: the platform
 runs the program. The rule `refineNarrow` introduced these statements, at the

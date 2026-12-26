@@ -16,7 +16,7 @@ open DarkCorners
 
 namespace HelloWorld
 
-/-- Unfold the formulas of this file: the sets of keys of a problem, the
+/-- Unfold the formulas of this file: the lists of keys of a problem, the
 tables, and the formulas. -/
 local macro "unfold_hello" : tactic => `(tactic|
   unfold_ltl [endToEnd, calls,

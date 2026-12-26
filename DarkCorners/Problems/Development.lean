@@ -75,7 +75,7 @@ theorem Evidence.sound {os : List O} (e : Evidence J os) (m : M)
 
 end
 
-/-- The union of a set for each element of a list. -/
+/-- The union of a list for each element of a list. -/
 def unionOver {ι T : Type} [DecidableEq T] (l : List ι) (f : ι -> List T) : List T :=
   l.foldr (fun j acc => f j ∪ acc) ∅
 
@@ -163,7 +163,7 @@ def ScopeOK : {Γ : Context F} → {P : Problem Γ} → (D : Development N P) �
   | _, _, .apply r subs, s =>
     r.accepts (fun j => (subs j).solution (s j)) ∧ ∀ j, (subs j).ScopeOK (s j)
 
-/-! ### The contexts of a development, and its sets
+/-! ### The contexts of a development, and its lists
 
 Each step to another context starts a group. The groups of the root and of a
 step contain all nodes that `same` links connect. -/
@@ -176,7 +176,7 @@ def Link.contexts {Γ : Context F} : Link B Γ → List (Context F) → List (Co
   | .same, cs => cs
   | .to Γ' _ _ _ _, cs => Γ' :: cs
 
-/-- The part of a set of a subproblem that is in the first group of the
+/-- The part of a list of a subproblem that is in the first group of the
 goal. -/
 def Link.pull {Y : Context F → Type} {Γ : Context F} :
     (l : Link B Γ) → List (Y l.context) → List (Y Γ)
@@ -208,77 +208,77 @@ context is in the list one time for each step that goes to it. -/
 abbrev contexts {Γ : Context F} {P : Problem Γ} (D : Development N P) : List (Context F) :=
   Γ :: D.otherContexts
 
-/-- A set for each node of a development, in the context of the node. A rule
-also has a set in the context of each subproblem. -/
-def Sets (Y : Context F → Type) : {Γ : Context F} → {P : Problem Γ} → Development N P → Type
+/-- A list for each node of a development, in the context of the node. A rule
+also has a list in the context of each subproblem. -/
+def Lists (Y : Context F → Type) : {Γ : Context F} → {P : Problem Γ} → Development N P → Type
   | Γ, _, .leaf _ _ => List (Y Γ)
-  | Γ, _, .apply r subs => List (Y Γ) × ∀ j, List (Y (r.link j).context) × (subs j).Sets Y
+  | Γ, _, .apply r subs => List (Y Γ) × ∀ j, List (Y (r.link j).context) × (subs j).Lists Y
 
 section
 variable {Y : Context F → Type} [∀ Γ, DecidableEq (Y Γ)]
 
-/-- The union of the sets of the nodes in the first group. -/
-def Sets.first : {Γ : Context F} → {P : Problem Γ} → (D : Development N P) → D.Sets Y → List (Y Γ)
+/-- The union of the lists of the nodes in the first group. -/
+def Lists.first : {Γ : Context F} → {P : Problem Γ} → (D : Development N P) → D.Lists Y → List (Y Γ)
   | _, _, .leaf _ _, s => s
   | _, _, .apply r subs, s => s.1 ∪ unionOver (List.finRange r.arity) fun j =>
-      (r.link j).pull (Y := Y) ((s.2 j).1 ∪ Sets.first (subs j) (s.2 j).2)
+      (r.link j).pull (Y := Y) ((s.2 j).1 ∪ Lists.first (subs j) (s.2 j).2)
 
-/-- The union of the sets of the nodes in each other group. -/
-def Sets.others : {Γ : Context F} → {P : Problem Γ} → (D : Development N P) → D.Sets Y →
+/-- The union of the lists of the nodes in each other group. -/
+def Lists.others : {Γ : Context F} → {P : Problem Γ} → (D : Development N P) → D.Lists Y →
     Groups (fun Γ => List (Y Γ)) D.otherContexts
   | _, _, .leaf _ _, _ => .nil
   | _, _, .apply r subs, s => Groups.flatMap (Z := fun Γ => List (Y Γ))
       (fun j => (r.link j).groups (Z := fun Γ => List (Y Γ))
-        ((s.2 j).1 ∪ Sets.first (subs j) (s.2 j).2) (Sets.others (subs j) (s.2 j).2))
+        ((s.2 j).1 ∪ Lists.first (subs j) (s.2 j).2) (Lists.others (subs j) (s.2 j).2))
       (List.finRange r.arity)
 
-/-- The union of the sets of the nodes in each group. -/
-def Sets.groups {Γ : Context F} {P : Problem Γ} (D : Development N P) (s : D.Sets Y) :
+/-- The union of the lists of the nodes in each group. -/
+def Lists.groups {Γ : Context F} {P : Problem Γ} (D : Development N P) (s : D.Lists Y) :
     Groups (fun Γ => List (Y Γ)) D.contexts :=
-  .cons (Sets.first D s) (Sets.others D s)
+  .cons (Lists.first D s) (Lists.others D s)
 
 end
 
 /-- The introduced statements at each node. -/
-def introducedSets : {Γ : Context F} → {P : Problem Γ} → (D : Development N P) →
-    D.Sets fun Γ => Γ.K
+def introducedLists : {Γ : Context F} → {P : Problem Γ} → (D : Development N P) →
+    D.Lists fun Γ => Γ.K
   | _, _, .leaf _ _ => ([] : List _)
-  | _, _, .apply r subs => (r.introduced, fun j => (r.introducedBelow j, (subs j).introducedSets))
+  | _, _, .apply r subs => (r.introduced, fun j => (r.introducedBelow j, (subs j).introducedLists))
 
 /-- At each node, the introduced statements that are about the environment
 (`Rule.assumedBelow`). -/
-def assumedSets : {Γ : Context F} → {P : Problem Γ} → (D : Development N P) →
-    D.Sets fun Γ => Γ.K
+def assumedLists : {Γ : Context F} → {P : Problem Γ} → (D : Development N P) →
+    D.Lists fun Γ => Γ.K
   | _, _, .leaf _ _ => ([] : List _)
   | _, _, .apply r subs =>
-    (([] : List _), fun j => (r.introducedBelow j ∩ r.assumedBelow j, (subs j).assumedSets))
+    (([] : List _), fun j => (r.introducedBelow j ∩ r.assumedBelow j, (subs j).assumedLists))
 
 /-- The specification at each leaf. -/
-def specificationSets : {Γ : Context F} → {P : Problem Γ} → (D : Development N P) →
-    D.Solutions → D.Sets fun Γ => Γ.K
+def specificationLists : {Γ : Context F} → {P : Problem Γ} → (D : Development N P) →
+    D.Solutions → D.Lists fun Γ => Γ.K
   | _, _, .leaf _ _, s => s.S
   | _, _, .apply _ subs, s =>
-    (([] : List _), fun j => (([] : List _), (subs j).specificationSets (s j)))
+    (([] : List _), fun j => (([] : List _), (subs j).specificationLists (s j)))
 
 /-- The specifications of the open problems of a development, in groups. The
 programs implement these. -/
 def specification {Γ : Context F} {P : Problem Γ} (D : Development N P) (s : D.Solutions) :
     Groups (fun Γ => List Γ.K) D.contexts :=
-  Sets.groups (Y := fun Γ => Γ.K) D (D.specificationSets s)
+  Lists.groups (Y := fun Γ => Γ.K) D (D.specificationLists s)
 
 /-- The statements that the rules of a development introduce, in groups: what
 is known about the parts of the machine that a rule moved to the
 environment. -/
 def introduced {Γ : Context F} {P : Problem Γ} (D : Development N P) :
     Groups (fun Γ => List Γ.K) D.contexts :=
-  Sets.groups (Y := fun Γ => Γ.K) D D.introducedSets
+  Lists.groups (Y := fun Γ => Γ.K) D D.introducedLists
 
 /-- The introduced statements that are about the environment, in groups. A
 rule that introduces one has an obligation that shows that these statements
 exclude no behavior of the environment. -/
 def assumed {Γ : Context F} {P : Problem Γ} (D : Development N P) :
     Groups (fun Γ => List Γ.K) D.contexts :=
-  Sets.groups (Y := fun Γ => Γ.K) D D.assumedSets
+  Lists.groups (Y := fun Γ => Γ.K) D D.assumedLists
 
 /-- The introduced statements that are about the machine side, in groups. -/
 def inside {Γ : Context F} {P : Problem Γ} (D : Development N P) :
@@ -406,18 +406,18 @@ variable {J : ∀ Γ : Context F, Justification (Claim N Γ)}
 variable [∀ Γ : Context F, Justifies (B := Γ.Interp B) (T Γ) (J Γ)]
 
 /-- The items that the evidence trusts at each node. -/
-def Development.trustedSets : {Γ : Context F} → {P : Problem Γ} → (D : Development N P) →
-    (s : D.Solutions) → D.Evidence J s → D.Sets T
+def Development.trustedLists : {Γ : Context F} → {P : Problem Γ} → (D : Development N P) →
+    (s : D.Solutions) → D.Evidence J s → D.Lists T
   | Γ, _, .leaf _ _, _, e => _root_.Evidence.trusted (M := Γ.Interp B) (T Γ) e
   | Γ, _, .apply r subs, s, e => (_root_.Evidence.trusted (M := Γ.Interp B) (T Γ) e.1, fun j =>
       (_root_.Evidence.trusted (M := (r.link j).context.Interp B) (T _) (e.2 j).1,
-        (subs j).trustedSets (s j) (e.2 j).2))
+        (subs j).trustedLists (s j) (e.2 j).2))
 
 /-- The items that the evidence trusts, in groups. `T Γ` is the type of the
 items in the context `Γ`. With proofs in Lean only, each group is empty. -/
 def Development.trusted {Γ : Context F} {P : Problem Γ} (D : Development N P) (s : D.Solutions)
     (e : D.Evidence J s) : Groups (fun Γ => List (T Γ)) D.contexts :=
-  Sets.groups D (D.trustedSets T s e)
+  Lists.groups D (D.trustedLists T s e)
 
 end
 

@@ -14,7 +14,7 @@ A `CompletedDevelopment` has all that a person needs for a review:
   rules introduce about the machine do not read what the environment hides;
 - `consistent`: a model that shows that the end-to-end claim is not empty.
 
-A person must accept these sets. They are definitions. All but `result.W` are
+A person must accept these lists. They are definitions. All but `result.W` are
 in groups, one for each context of the development (`Groups`):
 
 | A person must accept | Definition |
@@ -422,7 +422,7 @@ theorem consistent_one {D : Development N result} {s : D.Solutions}
   · exact Groups.all_of_head one _ (by rw [m.everywhere_self]; exact holds.2.2)
 
 /-- **The end-to-end claim for a development in one context** (`one`). It is
-about one model. The sets are those of the one group. -/
+about one model. The lists are those of the one group. -/
 theorem sound_one (X : CompletedDevelopment N T J C result) (one : X.contexts = [Γ])
     (m : Γ.Model B)
     (trust : ∀ t ∈ X.trusted.head, Models.satisfies m.interpretation t)

@@ -37,7 +37,7 @@ example {C : ContextDiagram} (ρ : ContextDiagram.Refinement Γ₀.diagram C)
       { diagram := C, K := Γ₀.K ⊕ K, stmts := (Stmt.subst ρ.hom ∘ Γ₀.stmts) ⊕ₜ new } where
   diagram := ρ
 
-/-- The scope condition of a set of keys moves along the refinement: if each
+/-- The scope condition of a list of keys moves along the refinement: if each
 phenomenon of each upper statement has a class in `cls` for the machine `M`,
 then each phenomenon of each lifted statement has a class in `cls` for the
 fibre of `M`. -/

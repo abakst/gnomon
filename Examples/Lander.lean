@@ -42,7 +42,7 @@ Each of `Naive` and `Reviewed` has two parts:
 
 `completed` is the one object that has the two. The theorems after it are
 consequences of the development, and `final` is the end-to-end claim. All
-that a person must accept is reachable from `completed`. The sets are in
+that a person must accept is reachable from `completed`. The lists are in
 groups: the first group is the system level, and the second one is the
 architecture level.
 
@@ -200,7 +200,7 @@ def completed : CompletedDevelopment (.relative Trace) (Claim (.relative Trace))
 /-! ## What follows from the development
 
 `completed` is the result. The theorems below are consequences that a reader
-can want to see in Lean. The report shows the same sets. -/
+can want to see in Lean. The report shows the same lists. -/
 
 /-- The specification of `endToEnd` is the design. -/
 theorem completed_solution : completed.solution = design := rfl
@@ -350,7 +350,7 @@ def completed : CompletedDevelopment (.relative Trace) (Claim (.relative Trace))
 /-! ## What follows from the development
 
 `completed` is the result. The theorems below are consequences that a reader
-can want to see in Lean. The report shows the same sets. -/
+can want to see in Lean. The report shows the same lists. -/
 
 /-- The specification of `endToEnd` is the design. -/
 theorem completed_solution : completed.solution = design := rfl

@@ -141,7 +141,7 @@ def lamps (va vb : Bool) : Trace Sig := fun _ p =>
   | a => va
   | b => vb
 
-/-- The machine can make a set of statements true, if the trace `t` satisfies
+/-- The machine can make a list of statements true, if the trace `t` satisfies
 them: the problems of this file have no domain knowledge, and the environment
 controls no phenomenon. -/
 theorem consistent_of_trace {P : Problem ctx} (hW : P.W = ∅) (hm : P.machine = machine)

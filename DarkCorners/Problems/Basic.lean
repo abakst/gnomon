@@ -73,7 +73,7 @@ structure Solution (K : Type) where
   name : String
   S : List K
 
-/-- Two problems are the same if their names, their machines and their sets
+/-- Two problems are the same if their names, their machines and their lists
 of keys are the same. -/
 theorem Problem.ext_iff' (P Q : Problem Γ) :
     P = Q ↔ P.name = Q.name ∧ P.machine = Q.machine ∧ P.W = Q.W ∧ P.R = Q.R := by
@@ -160,8 +160,8 @@ def Solution.EnvFeasibleAt (P : Problem Γ) (Sol : Solution Γ.K) (i : Interpret
       ∃ b'', Behavior.agree P.notEnvHidden b' b''
            ∧ Holds (⟨ i, b'' ⟩ : Structure Γ.signature B) Γ.stmts P.W
 
-/-- A set that excludes no behavior of the environment is a set that the
-machine can satisfy. -/
+/-- A specification that excludes no behavior of the environment is a
+specification that the machine can satisfy. -/
 theorem Solution.ConservativeAt.specFeasible {P : Problem Γ} {Sol : Solution Γ.K}
     {i : Interpretation Γ.signature B} {b : B} (h : Sol.ConservativeAt P i b) :
     Sol.SpecFeasibleAt P i b := by
