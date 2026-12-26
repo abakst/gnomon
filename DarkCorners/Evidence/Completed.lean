@@ -272,9 +272,7 @@ theorem sound_of_assumptions (X : CompletedDevelopment N T J C result)
 
 `Assumptions` has six groups. `Assumption` is one item of one group, and
 `Assumes` says which items a completed development has. `sound_of_assumed`
-is the end-to-end claim from the items: a report that shows each item of
-`Assumes` shows each assumption of the claim. `assumptionCount` is the number
-of the items, for a report to compare with what it shows. -/
+is the end-to-end claim from the items. -/
 
 /-- One assumption of the end-to-end claim of a development of a problem in
 the context `Γ`. -/
@@ -328,16 +326,6 @@ theorem sound_of_assumed (X : CompletedDevelopment N T J C result)
       one fun k hk => h (.introduced z.1 k) ⟨z.2, hz, hk⟩
   · exact Groups.all_iff_toList.mpr fun z hz =>
       one fun k hk => h (.unimplemented z.1 k) ⟨z.2, hz, hk⟩
-
-/-- The number of the assumptions: the sum of the sizes of the six groups. A
-report compares it with the number of the items that it shows. -/
-def assumptionCount (X : CompletedDevelopment N T J C result) : Nat :=
-  ((X.trusted.toList.map fun z => z.2.card).sum) +
-    ((X.toolResults.toList.map fun z => z.2.length).sum) +
-    ((X.platform.toList.map fun z => z.2.card).sum) +
-    result.W.card +
-    ((X.introduced.toList.map fun z => z.2.card).sum) +
-    ((X.unimplemented.toList.map fun z => z.2.card).sum)
 
 /-! ## The assumptions as a list
 

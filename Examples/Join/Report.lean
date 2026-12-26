@@ -1,5 +1,6 @@
 import DarkCorners.Report
 import Examples.Join
+import Examples.Join.Keys
 
 /-!
 # join: the report
@@ -38,13 +39,13 @@ def standalone (json : Lean.Json) : IO String := do
 def main (args : List String) : IO Unit := do
   let title := "join"
   match args with
-  | [] => IO.print (completed.report title)
+  | [] => IO.print (completed.report title JoinExample_completed_keys)
   | file :: _ =>
     let path := System.FilePath.mk file
     let text ← match path.extension with
-      | some "json" => pure ((completed.reportJson title).pretty ++ "\n")
-      | some "html" => standalone (completed.reportJson title)
-      | _ => pure (completed.report title)
+      | some "json" => pure ((completed.reportJson title JoinExample_completed_keys).pretty ++ "\n")
+      | some "html" => standalone (completed.reportJson title JoinExample_completed_keys)
+      | _ => pure (completed.report title JoinExample_completed_keys)
     if let some dir := path.parent then
       IO.FS.createDirAll dir
     IO.FS.writeFile path text

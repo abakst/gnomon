@@ -898,41 +898,20 @@ def claimDoc (X : CompletedDevelopment N T J C P) : Doc :=
     .part "Trusted" "" "trust" (some trusted.length) true
       (if trusted.isEmpty then [.note "(none)"] else trusted.map Doc.note)])
 
-/-- The assumptions from the sets, with no list of all keys. `keys` lists
-each set, and Lean does not verify `keys`: no theorem is about this list. The
-order of the parts is the order of `assumptionItems`. -/
-private def unprovedItems (X : CompletedDevelopment N T J C P) : List (Nat × Assumption Γ T C) :=
-  let flat {Z : Context F → Type} (g : Groups Z X.contexts)
-      (list : ∀ Δ, Z Δ → List (Assumption Γ T C)) : List (Nat × Assumption Γ T C) :=
-    (numbered g).flatMap fun ⟨n, Δ, z⟩ => (list Δ z).map fun a => (n, a)
-  flat X.trusted (fun Δ ts => (keys ts).map (.trusted Δ)) ++
-    flat X.toolResults (fun Δ rs => rs.map (.tool Δ)) ++
-    flat X.platform (fun Δ ks => (keys ks).map (.platform Δ)) ++
-    (keys P.W).map (fun k => (1, .knowledge k)) ++
-    flat X.introduced (fun Δ ks => (keys ks).map (.introduced Δ)) ++
-    flat X.unimplemented (fun Δ ks => (keys ks).map (.unimplemented Δ))
-
 variable [∀ Γ : Context F, JustifiesListed (B := Γ.Interp B) (T Γ) (J Γ)]
 
 /-- **Each assumption of the end-to-end claim, in full.** The part shows each
-element of one list, and nothing else selects what it shows.
-
-With a list of all keys of each context (`lists`), the list is
-`CompletedDevelopment.assumptionItems`. Lean proves that it has each
-assumption (`mem_assumptionItems`) and that the requirements follow from its
-items (`sound_of_items`). With no `lists`, the list is from the sets by a
-function that Lean does not verify, and the part says so; it compares the
-length of the list with `assumptionCount`.
+element of the list `CompletedDevelopment.assumptionItems`, and nothing else
+selects what it shows. `lists` is a list of all keys of each context. Lean
+proves that the list has each assumption (`mem_assumptionItems`) and that the
+requirements follow from its items (`sound_of_items`).
 
 After the items: what the claim needs and the development cannot have as a
 value. This list is the same for each development.
 
-The result says if the list is complete: proved, or by the count. -/
-def assumptionsShown (X : CompletedDevelopment N T J C P) (lists : Option X.KeyLists := none) :
-    Bool × Doc :=
-  let items := match lists with
-    | some E => X.assumptionItems E
-    | none => X.unprovedItems
+The result says if the part shows each element of the list. -/
+def assumptionsShown (X : CompletedDevelopment N T J C P) (lists : X.KeyLists) : Bool × Doc :=
+  let items := X.assumptionItems lists
   let none_ (ds : List Doc) := if ds.isEmpty then [Doc.note "(none)"] else ds
   -- Statements, under the number of their context if there is more than one.
   let grouped (ps : List (Nat × Doc)) : List Doc :=
@@ -966,15 +945,10 @@ def assumptionsShown (X : CompletedDevelopment N T J C P) (lists : Option X.KeyL
     | _ => none
   let shown := trusted.length + tools.length + platform.length + knowledge.length +
     introduced.length + open_.length
-  let complete := shown == items.length &&
-    (lists.isSome || items.length == X.assumptionCount)
-  let source : List Doc := match lists with
-    | some _ => [
-      .note s!"This part shows the {items.length} items of the list CompletedDevelopment.assumptionItems.",
-      .note "Lean proves that the list has each assumption of the completed development and no other item (mem_assumptionItems)."]
-    | none => [
-      .note s!"NOT PROVED: the report did not get a list of all keys of each context. The {items.length} items are from the sets, by a function that Lean does not verify.",
-      .note s!"The sizes of the sets give {X.assumptionCount} assumptions."]
+  let complete := shown == items.length
+  let source : List Doc := [
+    .note s!"This part shows the {items.length} items of the list CompletedDevelopment.assumptionItems.",
+    .note "Lean proves that the list has each assumption of the completed development and no other item (mem_assumptionItems)."]
   (complete, .part "Assumptions" "" "" (some shown) true ([
     .note "The end-to-end claim: if each item of this part is true, the requirements are true (CompletedDevelopment.sound_of_items).",
     .part "Environment" (X.place 1) "W" (some knowledge.length) true
@@ -1007,20 +981,13 @@ def assumptionsShown (X : CompletedDevelopment N T J C P) (lists : Option X.KeyL
 
 /-- Each assumption of the end-to-end claim, in full: see
 `assumptionsShown`. -/
-def assumptionsDoc (X : CompletedDevelopment N T J C P) (lists : Option X.KeyLists := none) : Doc :=
+def assumptionsDoc (X : CompletedDevelopment N T J C P) (lists : X.KeyLists) : Doc :=
   (X.assumptionsShown lists).2
 
-/-- The part `Assumptions` shows each assumption of the completed
-development: by a theorem with `lists`, by the count with no `lists`. A
-program that writes a report can stop if this is false. -/
-def reportComplete (X : CompletedDevelopment N T J C P) (lists : Option X.KeyLists := none) :
-    Bool :=
+/-- The part `Assumptions` shows each element of the list of the assumptions.
+A program that writes a report can stop if this is false. -/
+def reportComplete (X : CompletedDevelopment N T J C P) (lists : X.KeyLists) : Bool :=
   (X.assumptionsShown lists).1
-
-/-- Only the part `Assumptions`, as text. -/
-def assumptionsText (X : CompletedDevelopment N T J C P) (lists : Option X.KeyLists := none) :
-    String :=
-  "\n".intercalate ((X.assumptionsDoc lists).lines 0) ++ "\n"
 
 /-- A context: its diagram, its domains and its interfaces. -/
 private def contextDocs (Γ : Context F) : List Doc := [
@@ -1091,7 +1058,7 @@ titles and the order of the parts are here, and only here:
   is outside the development;
 - `Review`: each line of the claim in full;
 - `Development`: the tree of rules. -/
-def doc (X : CompletedDevelopment N T J C P) (lists : Option X.KeyLists := none) : List Doc :=
+def doc (X : CompletedDevelopment N T J C P) (lists : X.KeyLists) : List Doc :=
   [X.claimDoc,
    X.assumptionsDoc lists,
    X.reviewDoc,
@@ -1102,7 +1069,7 @@ def doc (X : CompletedDevelopment N T J C P) (lists : Option X.KeyLists := none)
 open Lean in
 /-- A completed development as JSON, for `viewer/index.html`. -/
 def reportJson (X : CompletedDevelopment N T J C P) (title : String)
-    (lists : Option X.KeyLists := none) : Json :=
+    (lists : X.KeyLists) : Json :=
   Json.mkObj [
     ("schema", "dark-corners-report/8"),
     ("title", title),
@@ -1110,7 +1077,7 @@ def reportJson (X : CompletedDevelopment N T J C P) (title : String)
 
 /-- A completed development as text. -/
 def report (X : CompletedDevelopment N T J C P) (title : String)
-    (lists : Option X.KeyLists := none) : String :=
+    (lists : X.KeyLists) : String :=
   "\n".intercalate (title :: (X.doc lists).flatMap (Doc.lines 0)) ++ "\n"
 
 end CompletedDevelopment
