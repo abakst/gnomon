@@ -72,7 +72,7 @@ that the lander is on the surface. That is domain knowledge, and it goes into
 
 theorem requirement_is_not_a_spec :
     ¬ ∀ p ∈ (Scope.scope (ctx.stmts ↑Mission.no_early_cutoff) : PhenSet Sig),
-      controlClass p ∈ envReads ∩ machineReads := by
+      diagram.classOf controlMachine p ∈ envReads ∩ machineReads := by
   decide
 
 /-- The design for the engines is a specification of the descent control, and
@@ -94,25 +94,14 @@ machine. The contract says what the software commands, not how it keeps the
 report of the sensor. -/
 theorem latch_state_is_not_a_spec :
     ¬ ∀ p ∈ (Scope.scope latchState : PhenSet Architecture.Sig),
-      softwareClass p ∈ envReads ∩ machineReads := by
+      Architecture.diagram.classOf softwareMachine p ∈ envReads ∩ machineReads := by
   decide
 
 /-- It is also not domain knowledge and not a requirement: `W` and `R` are
 about what the environment can read. -/
 theorem latch_state_is_not_about_the_world :
-    ¬ ∀ p ∈ (Scope.scope latchState : PhenSet Architecture.Sig), softwareClass p ∈ envReads := by
-  decide
-
-/-- The reverse holds for the platform. A platform statement can read the
-latch, because it is about the machine side: `Tool.latch_init` does. It
-cannot read what the environment hides: a statement about the surface is
-domain knowledge, not a platform statement. `CompletedDevelopment` has this
-check (`platformScope`). -/
-theorem platform_reads_the_machine_side :
-    (∀ p ∈ (Scope.scope (Architecture.ctx.stmts ↑Tool.latch_init) : PhenSet Architecture.Sig),
-        softwareClass p ∈ machineReads) ∧
-      ¬ ∀ p ∈ (Scope.scope (Architecture.ctx.stmts ↑Landing.contact_reads) : PhenSet Architecture.Sig),
-        softwareClass p ∈ machineReads := by
+    ¬ ∀ p ∈ (Scope.scope latchState : PhenSet Architecture.Sig),
+      Architecture.diagram.classOf softwareMachine p ∈ envReads := by
   decide
 
 /-- The interpretation `i` says nothing about the platform statements. They

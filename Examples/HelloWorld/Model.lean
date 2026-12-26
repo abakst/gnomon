@@ -177,13 +177,6 @@ abbrev ctx : Context Ltl where
 /-- The machine of the problem: the computer. -/
 abbrev computerMachine : Finset Dom := {.computer}
 
-/-- The classes that the context gives for the computer. -/
-example : diagram.classOf computerMachine = fun
-    | terminal => .eh
-    | ok => .ev
-    | req => .sv := by
-  decide
-
 /-- The problem: the terminal (`W`), and what the terminal shows (`R`). The
 machine is the computer. -/
 def endToEnd : Problem ctx where

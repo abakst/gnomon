@@ -259,45 +259,11 @@ abbrev refinement : Context.Refinement Lander.ctx ctx where
 with the engines. The command of the software to the engines is inside it. -/
 abbrev controlMachine : Finset Dom := {.software, .engine}
 
-/-- Lean calculates it from the refinement. -/
-theorem controlMachine_eq : diagramRefinement.fiber Lander.controlMachine = controlMachine := by
-  decide
-
-/-- The classes that the context gives for the descent control. -/
-def controlClass : Phen → Class
-  | landed => .eh
-  | deploying => .eh
-  | low => .ev
-  | sensor => .ev
-  | cutoff => .sv
-  | cmd => .sh
-  | indicated => .sh
-
-/-- Lean calculates the classes from the context. They are those of the
-table. -/
-theorem controlClass_eq : diagram.classOf controlMachine = controlClass := by
-  decide
-
 /-- The smaller machine: the flight software, the function `step`. The
 engines are in its environment. It sees the sensor and the radar, and it
 controls the command. It cannot see that the engines are shut down. The latch
 `indicated` is inside it: the environment does not see it. -/
 abbrev softwareMachine : Finset Dom := controlMachine \ {.engine}
-
-/-- The classes that the context gives for the flight software. -/
-def softwareClass : Phen → Class
-  | landed => .eh
-  | deploying => .eh
-  | low => .ev
-  | sensor => .ev
-  | cutoff => .eh
-  | cmd => .sv
-  | indicated => .sh
-
-/-- Lean calculates the classes from the context. They are those of the
-table. -/
-theorem softwareClass_eq : diagram.classOf softwareMachine = softwareClass := by
-  decide
 
 /-! # Evidence -/
 

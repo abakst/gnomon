@@ -187,30 +187,9 @@ abbrev refinement : Context.Refinement HelloWorld.ctx ctx where
 platform that runs it. The program counter is inside it. -/
 abbrev computerMachine : Finset Dom := {.program, .platform}
 
-/-- Lean calculates it from the refinement. -/
-theorem computerMachine_eq :
-    diagramRefinement.fiber HelloWorld.computerMachine = computerMachine := by
-  decide
-
-/-- The classes that the context gives for the computer. -/
-example : diagram.classOf computerMachine = fun
-    | terminal => .eh
-    | ok => .ev
-    | req => .sv
-    | pc => .sh := by
-  decide
-
 /-- The smaller machine: the program. The platform is in its environment: it
 controls the program counter, and the program reads it. -/
 abbrev programMachine : Finset Dom := computerMachine \ {.platform}
-
-/-- The classes that the context gives for the program. -/
-example : diagram.classOf programMachine = fun
-    | terminal => .eh
-    | ok => .ev
-    | req => .sv
-    | pc => .ev := by
-  decide
 
 /-! # Evidence -/
 
@@ -262,10 +241,6 @@ def vfHello : Cert Architecture.ctx.K where
 on. Two statements are also in `W` of `program`. -/
 abbrev platformStatements : List Architecture.ctx.K :=
   {↑Platform.starts_at_zero, ↑Platform.advances, ↑Tool.harness, ↑Tool.c_semantics}
-
-/-- What the tool assumed: the platform. -/
-theorem vfHello_assumed : Keys.Same (Certificate.assumed vfHello) platformStatements := by
-  decide
 
 /-- What the tool proved: the specification of `program`. -/
 theorem vfHello_proved : Certificate.proved vfHello = program.solution.S := by

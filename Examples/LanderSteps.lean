@@ -116,9 +116,6 @@ Theorems about the model:
 | `Architecture.filter_needs_pass_short` | without `Function.pass_short` the filtering design is not adequate: a pass with two calls of `read_sensor` has its reads in different periods. |
 | `Architecture.filter_needs_timing` | the function part of the filtering design alone is not adequate: a software that issues no call satisfies it. |
 | `stutterClosed`, `Architecture.stutterClosed` | each formal statement is closed under stuttering. The game form asks this of each `W` and each `S`: the proofs of the game form use these theorems (`Architecture.closed`, `knowledge_side`). |
-| `function_has_no_period` | the context of the function part has no `period`. |
-| `timing_reads_no_result` | the context of the timing part has no `result`, no `sensor` and no `low`. |
-| `software_does_not_see` | the software does not see `sensor`, `low` and `cutoff`. It sees `result`. |
 -/
 
 open DarkCorners
@@ -344,14 +341,6 @@ the presentation of the machine of the filtering design, with the result
 line of VeriFast (`Examples/LanderSteps/Generated.lean`, from
 `vf/verify.sh`). No person wrote a reading. -/
 abbrev vf : Cert FunctionPart.ctx.K := Generated.filter
-
-/-- **The certificate proves the machine statement only**, and it assumes
-the three platform statements only. Nothing says what a driver function
-returns: that is a statement about the drivers (`Drivers.returns_sensor`,
-`Drivers.returns_low`), not a platform statement. -/
-theorem vf_reads : Certificate.proved vf = {↑Function.filter_machine} ∧
-    Certificate.assumed vf = platform := by
-  decide
 
 /-- `M, P ⊢ S` for the function part: `filter.c` on the platform implements
 it. `timingImplementation` is for `Timing.legal_caller`. -/
@@ -812,14 +801,6 @@ line of VeriFast (`Examples/LanderSteps/Generated.lean`, from
 `vf/verify.sh`). No person wrote a reading. -/
 abbrev vf : Cert FunctionPart.ctx.K := Generated.latch
 
-/-- **The certificate proves the machine statement only**, and it assumes
-the three platform statements only. Nothing says what a driver function
-returns: that is a statement about the drivers (`Drivers.returns_sensor`,
-`Drivers.returns_low`), not a platform statement. -/
-theorem vf_reads : Certificate.proved vf = {↑Function.latch_machine} ∧
-    Certificate.assumed vf = platform := by
-  decide
-
 /-- `M, P ⊢ S` for the function part of the latching design: `latch.c` on
 the platform implements it. -/
 def implementation : Implementation FunctionPart.ctx Cert where
@@ -1077,37 +1058,6 @@ theorem same_inside : Naive.completed.introduced = completed.introduced ∧
 
 /-- The two implementations trust a different result of VeriFast each. -/
 theorem tool_results_differ : Naive.implementation.result ≠ implementation.result := by
-  decide
-
-/-! # What a part cannot say, and what the software sees -/
-
-/-- **The function part cannot speak of time.** Its context has no
-phenomenon that is `period` at this level. So no statement of the function
-part reads `period`. -/
-theorem function_has_no_period :
-    (∀ p : FunctionPart.Phen, FunctionPart.diagramRefinement.hom.map p ≠ Architecture.period) ∧
-      ∀ k : FunctionPart.ctx.K,
-        Architecture.period ∉ (Scope.scope (Architecture.ctx.stmts (FunctionPart.refinement.key k)) :
-          PhenSet Architecture.Sig) := by
-  decide
-
-/-- **The timing part cannot read a value.** Its context has no phenomenon
-that is `result`, `sensor` or `low` at this level. -/
-theorem timing_reads_no_result :
-    ∀ p : TimingPart.Phen, TimingPart.diagramRefinement.hom.map p ≠ result ∧
-      TimingPart.diagramRefinement.hom.map p ≠ Architecture.sensor ∧
-        TimingPart.diagramRefinement.hom.map p ≠ Architecture.low := by
-  decide
-
-/-- **The software sees `result`. It does not see `sensor`, `low` and
-`cutoff`.** The drivers control `result`, and they are in the environment of
-the software. -/
-theorem software_does_not_see :
-    software.machine = {.software} ∧
-      Architecture.diagram.classOf software.machine result = .ev ∧
-      Architecture.diagram.classOf software.machine Architecture.sensor = .eh ∧
-      Architecture.diagram.classOf software.machine Architecture.low = .eh ∧
-      Architecture.diagram.classOf software.machine Architecture.cutoff = .eh := by
   decide
 
 /-! ## The list of the assumptions

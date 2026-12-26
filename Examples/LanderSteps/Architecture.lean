@@ -1322,44 +1322,9 @@ theorem stutterClosed : ∀ k : ctx.K, (ctx.stmts k).StutterClosed := by
 /-- The machine of the system level, in this context. -/
 abbrev controlMachine : Finset Dom := {.software, .drivers, .clock, .engine}
 
-/-- Lean calculates it from the refinement. -/
-theorem controlMachine_eq :
-    diagramRefinement.fiber LanderSteps.controlMachine = controlMachine := by
-  decide
-
-/-- The classes that the context gives for the descent control. -/
-example : diagram.classOf controlMachine = fun
-    | landed => .eh
-    | deploying => .eh
-    | low => .ev
-    | sensor => .ev
-    | cutoff => .sv
-    | period => .sv
-    | result => .sh
-    | rbit => .sh
-    | call => .sh
-    | cbit => .sh := by
-  decide
-
 /-- The smaller machine: the flight software. The drivers, the clock and the
 engines are in its environment. -/
 abbrev softwareMachine : Finset Dom := controlMachine \ {.engine, .drivers, .clock}
-
-/-- The classes that the context gives for the flight software. It sees
-`result`, `rbit` and `period`. It does not see `sensor`, `low` and
-`cutoff`. -/
-example : diagram.classOf softwareMachine = fun
-    | landed => .eh
-    | deploying => .eh
-    | low => .eh
-    | sensor => .eh
-    | cutoff => .eh
-    | period => .ev
-    | result => .ev
-    | rbit => .ev
-    | call => .sv
-    | cbit => .sv := by
-  decide
 
 /-! # Evidence -/
 

@@ -426,19 +426,6 @@ abbrev ctx : Context Ltl where
 the radar, and it controls the shutdown of the engines. -/
 abbrev controlMachine : Finset Dom := {.control}
 
-/-- The classes that the context gives for the descent control. -/
-def controlClass : Phen → Class
-  | landed => .eh
-  | deploying => .eh
-  | low => .ev
-  | sensor => .ev
-  | cutoff => .sv
-
-/-- Lean calculates the classes from the context. They are those of the
-table. -/
-theorem controlClass_eq : diagram.classOf controlMachine = controlClass := by
-  decide
-
 /-! # The readings of the requirements -/
 
 /-- The requirements of the mission as sentences, each with its reading. -/

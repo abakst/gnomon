@@ -136,21 +136,6 @@ theorem seenBy_iff (sensor : Nat → Bool) (n : Nat) :
     seenBy sensor n = true ↔ ∃ k ≤ n, sensor k = true := by
   simp [seenBy, List.any_eq_true, List.mem_range, Nat.lt_succ_iff]
 
-theorem seenBy_zero (sensor : Nat → Bool) : seenBy sensor 0 = sensor 0 := by
-  simp [seenBy]
-
-theorem seenBy_succ (sensor : Nat → Bool) (n : Nat) :
-    seenBy sensor (n + 1) = (sensor (n + 1) || seenBy sensor n) := by
-  rw [Bool.eq_iff_iff, Bool.or_eq_true, seenBy_iff, seenBy_iff]
-  constructor
-  · rintro ⟨k, hk, hs⟩
-    rcases Nat.lt_or_eq_of_le hk with h | h
-    · exact .inr ⟨k, by omega, hs⟩
-    · exact .inl (h ▸ hs)
-  · rintro (h | ⟨k, hk, hs⟩)
-    · exact ⟨n + 1, le_rfl, h⟩
-    · exact ⟨k, by omega, hs⟩
-
 /-- What `latch.c` outputs at instant `n`: `latch_cmd(n)`. -/
 def latchOut (t : Trace Sig) (n : Nat) : Bool := t n low && seenBy (t · sensor) n
 
