@@ -13,22 +13,22 @@ open Architecture
 
 /-- From the manifest and the result of VeriFast for `latch.c`. -/
 def latch : Cert FunctionPart.K where
-  entry_proved := [⟨"init", [], [Function.latch_pass_complete]⟩, ⟨"step", [], [Function.latch_pass_complete]⟩]
+  entry_proved := [⟨"init", [], [Function.latch_machine]⟩, ⟨"step", [], [Function.latch_machine]⟩]
   extern_assumed := [
-    ⟨"below_40m", [Function.pass_short], []⟩,
-    ⟨"engine_cutoff", [Function.latch_cut_needs_reading, Function.pass_short], []⟩,
-    ⟨"read_sensor", [Function.pass_short], []⟩]
+    ⟨"below_40m", [Function.latch_machine], []⟩,
+    ⟨"engine_cutoff", [Function.latch_machine], []⟩,
+    ⟨"read_sensor", [Function.latch_machine], []⟩]
   other := []
   context := [Tool.harness, Tool.c_semantics]
   description := "VeriFast 26.10 on latch.c with gen_latch.h: 0 errors found (11 statements verified)"
 
 /-- From the manifest and the result of VeriFast for `filter.c`. -/
 def filter : Cert FunctionPart.K where
-  entry_proved := [⟨"init", [], [Function.filter_pass_complete]⟩, ⟨"step", [], [Function.filter_pass_complete]⟩]
+  entry_proved := [⟨"init", [], [Function.filter_machine]⟩, ⟨"step", [], [Function.filter_machine]⟩]
   extern_assumed := [
-    ⟨"below_40m", [Function.pass_short], []⟩,
-    ⟨"engine_cutoff", [Function.filter_cut_needs_reading, Function.pass_short], []⟩,
-    ⟨"read_sensor", [Function.pass_short], []⟩]
+    ⟨"below_40m", [Function.filter_machine], []⟩,
+    ⟨"engine_cutoff", [Function.filter_machine], []⟩,
+    ⟨"read_sensor", [Function.filter_machine], []⟩]
   other := []
   context := [Tool.harness, Tool.c_semantics]
   description := "VeriFast 26.10 on filter.c with gen_filter.h: 0 errors found (5 statements verified)"

@@ -539,6 +539,122 @@ def next (g : Pass) (call : Fn) (cbit : Bool) : Pass :=
 
 end Pass
 
+/-! # The machine of the program
+
+The specification of the C program as a `Machine` of
+`DarkCorners.ContractVerifier.Machine`: an automaton on the calls and returns
+of the program. A person wrote it. The header for VeriFast is printed from
+it, and `Statements.lean` proves that a program that follows the machine
+satisfies the statements of the function part. -/
+
+/-- The driver functions: the functions of C with no body. -/
+inductive Driver where
+  | read_sensor
+  | below_40m
+  | engine_cutoff
+  deriving DecidableEq, Repr
+
+/-- The action of the software that is a call of this driver function. -/
+def Driver.fn : Driver → Fn
+  | .read_sensor => .read_sensor
+  | .below_40m => .below_40m
+  | .engine_cutoff => .engine_cutoff
+
+/-- The driver function of an action. `finish` is the return of an entry
+function, and it has none. -/
+def Fn.driver? : Fn → Option Driver
+  | .finish => none
+  | .read_sensor => some .read_sensor
+  | .below_40m => some .below_40m
+  | .engine_cutoff => some .engine_cutoff
+
+/-- The ghost of the machine: `St`, and the calls of the present pass
+(`sensor`, `radar`, `cut`: this pass has a call of `read_sensor`, of
+`below_40m`, of `engine_cutoff`). -/
+structure Run where
+  st : St := {}
+  sensor : Bool := false
+  radar : Bool := false
+  cut : Bool := false
+  deriving DecidableEq, Repr
+
+open DarkCorners.ContractVerifier in
+/-- **The machine of the program.** `keep` is true for the latching design.
+The program has one entry function after `init`, so the type of the entry
+functions is `Unit`.
+
+- At the return of an entry function, the pass ends (`leave`): the ghost has
+  no read and no call, and the filtering design forgets `seen` and `low`.
+  The context has no phenomenon for the call of `step`, so the machine has
+  this update at the return, and no update at the call (`enter`).
+- A call of a driver function needs that the pass has no call of it before.
+  A call of `engine_cutoff` needs `seen` and `low` too.
+- The return of an entry function needs a complete pass. -/
+def machine (keep : Bool) : Machine Driver Unit Bool Run where
+  first := {}
+  leave g := { st := g.st.call keep .finish }
+  call
+    | .read_sensor, g => { g with sensor := true }
+    | .below_40m, g => { g with radar := true }
+    | .engine_cutoff, g => { g with st := g.st.call keep .engine_cutoff, cut := true }
+  ret d r g := { g with st := g.st.ret d.fn r }
+  pre
+    | .read_sensor, g => !g.sensor
+    | .below_40m, g => !g.radar
+    | .engine_cutoff, g => g.st.seen && g.st.low && !g.cut
+  done _ g := g.st.readSensor && g.st.readRadar && (!(g.st.seen && g.st.low) || g.st.cut)
+
+/-- What the machine statement keeps: the two wires in the state before,
+the function of the last action, if `init` is open, and the ghost of the
+machine. `started` is false at the first state only. -/
+structure MHist where
+  started : Bool := false
+  cbit : Bool := false
+  rbit : Bool := false
+  fn : Fn := .finish
+  inInit : Bool := true
+  run : Run := {}
+  deriving DecidableEq, Repr
+
+namespace MHist
+
+open DarkCorners.ContractVerifier
+
+/-- The step to this state has an action of the software: `cbit` changed. -/
+def called (g : MHist) (cbit : Bool) : Bool := g.started && (cbit != g.cbit)
+
+/-- The step to this state has a return of the drivers: `rbit` changed. -/
+def returned (g : MHist) (rbit : Bool) : Bool := g.started && (rbit != g.rbit)
+
+/-- The event of the machine for an action of the software: a call of a
+driver function, or the return of the open entry function. -/
+def act (g : MHist) (call : Fn) : Event Driver Unit Bool :=
+  match call.driver? with
+  | some d => .call d
+  | none => .leave (if g.inInit then none else some ())
+
+/-- The events of the machine in the step to a state with these values of
+the wires. The call of `step` is not here: no wire of this context has it. -/
+def events (g : MHist) (call : Fn) (cbit result rbit : Bool) : List (Event Driver Unit Bool) :=
+  let fn := if g.called cbit then call else g.fn
+  (if g.called cbit then [g.act call] else []) ++
+    (if g.returned rbit then
+      match fn.driver? with
+      | some d => [.ret d result]
+      | none => []
+    else [])
+
+/-- The history after a state with these values of the wires. -/
+def next (keep : Bool) (g : MHist) (call : Fn) (cbit result rbit : Bool) : MHist :=
+  { started := true
+    cbit := cbit
+    rbit := rbit
+    fn := if g.called cbit then call else g.fn
+    inInit := g.inInit && !(g.called cbit && decide (call = .finish))
+    run := (machine keep).steps g.run (g.events call cbit result rbit) }
+
+end MHist
+
 /-- A statement that is a formula with no ghost. -/
 def stmt (φ : Ltl Sig) (text : String) : Stmt Sig (Temporal Sig) :=
   ⟨text, .atom (.formal (.ofLtl φ))⟩
@@ -969,21 +1085,51 @@ def passShort : Ltl FunctionPart.Sig Pass :=
     (g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.engine_cutoff →
       g.cut = false)))
 
+/-- The history of the machine statement, for the latching design. -/
+def latchMachineStep : GStep FunctionPart.Sig MHist :=
+  gstep% (init := {}) fun g s _ =>
+    MHist.next true g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
+      (s FunctionPart.rbit)
+
+/-- The history of the machine statement, for the filtering design. -/
+def filterMachineStep : GStep FunctionPart.Sig MHist :=
+  gstep% (init := {}) fun g s _ =>
+    MHist.next false g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
+      (s FunctionPart.rbit)
+
+/-- The program follows the machine of the latching design: each action of
+the software has the guard of the machine. -/
+def latchFollows : Ltl FunctionPart.Sig MHist :=
+  .always (.action (atom% fun g s =>
+    g.called (s FunctionPart.cbit) = true →
+      (machine true).allows g.run (g.act (s FunctionPart.call)) = true))
+
+/-- The program follows the machine of the filtering design. -/
+def filterFollows : Ltl FunctionPart.Sig MHist :=
+  .always (.action (atom% fun g s =>
+    g.called (s FunctionPart.cbit) = true →
+      (machine false).allows g.run (g.act (s FunctionPart.call)) = true))
+
 /-- The statements of the function part. `pass_short` is for the two
-designs. The others are for one design each. A person compares each one with
-the contract of a driver function in the generated header. -/
+designs. The others are for one design each. `latch_machine` and
+`filter_machine` are the machine statements: the specification of the C
+program. `Statements.lean` proves that each one gives the three statements
+of its design. -/
 inductive Function where
   | latch_cut_needs_reading
   | latch_pass_complete
   | filter_cut_needs_reading
   | filter_pass_complete
   | pass_short
+  | latch_machine
+  | filter_machine
   deriving DecidableEq, Repr
 
 instance : KeyName Function := .ofRepr
 instance : Fintype Function :=
   ⟨{.latch_cut_needs_reading, .latch_pass_complete, .filter_cut_needs_reading,
-    .filter_pass_complete, .pass_short}, by intro k; cases k <;> decide⟩
+    .filter_pass_complete, .pass_short, .latch_machine, .filter_machine},
+    by intro k; cases k <;> decide⟩
 
 /-- The statements of the function part, in its context. -/
 def FunctionPart.functionStmt :
@@ -1008,6 +1154,14 @@ def FunctionPart.functionStmt :
       ⟨cited "In one pass, the software calls each of read_sensor, below_40m and engine_cutoff at most one time."
         "Not from the report: an assumption of the example about the form of an entry function. Schedule.pass_fits is about a pass of this form.",
        .atom (.formal (.ghosted passStep passShort))⟩
+  | .latch_machine =>
+      ⟨cited "The program follows the machine of the latching design (machine true): each call of a driver function and each return of an entry function has the guard of the machine, for the ghost of the machine after the events before."
+        "Not from the report: it is the specification of the C program latch.c. The header gen_latch.h has it as contracts.",
+       .atom (.formal (.ghosted latchMachineStep latchFollows))⟩
+  | .filter_machine =>
+      ⟨cited "The program follows the machine of the filtering design (machine false): each call of a driver function and each return of an entry function has the guard of the machine, for the ghost of the machine after the events before."
+        "Not from the report: it is the specification of the C program filter.c. The header gen_filter.h has it as contracts.",
+       .atom (.formal (.ghosted filterMachineStep filterFollows))⟩
 
 /-! # The timing part -/
 
@@ -1235,6 +1389,17 @@ theorem latchStep_settles : latchStep.OneState ∧ latchStep.Settles :=
 theorem filterStep_settles : filterStep.OneState ∧ filterStep.Settles :=
   ⟨fun _ _ _ _ => rfl, fun g _ => Calls.next_settles false g _ _ _ _⟩
 
+theorem MHist.next_settles (keep : Bool) (g : MHist) (call : Fn) (cbit result rbit : Bool) :
+    MHist.next keep (MHist.next keep g call cbit result rbit) call cbit result rbit =
+      MHist.next keep g call cbit result rbit := by
+  simp [MHist.next, MHist.called, MHist.returned, MHist.events]
+
+theorem latchMachineStep_settles : latchMachineStep.OneState ∧ latchMachineStep.Settles :=
+  ⟨fun _ _ _ _ => rfl, fun g _ => MHist.next_settles true g _ _ _ _⟩
+
+theorem filterMachineStep_settles : filterMachineStep.OneState ∧ filterMachineStep.Settles :=
+  ⟨fun _ _ _ _ => rfl, fun g _ => MHist.next_settles false g _ _ _ _⟩
+
 theorem passStep_settles : passStep.OneState ∧ passStep.Settles :=
   ⟨fun _ _ _ _ => rfl, fun g _ => Pass.next_settles g _ _⟩
 
@@ -1242,8 +1407,9 @@ theorem passStep_settles : passStep.OneState ∧ passStep.Settles :=
 ghost sees no event. -/
 macro "quiet" : tactic =>
   `(tactic| (intro g s _; simp [hist, engineHist, TimingPart.hist, latchStep, filterStep,
-    passStep, Hist.next, Hist.called, Hist.returned, Hist.ticked, Calls.next, Calls.called,
-    Calls.returned, Pass.next, Pass.called]))
+    passStep, latchMachineStep, filterMachineStep, Hist.next, Hist.called, Hist.returned,
+    Hist.ticked, Calls.next, Calls.called, Calls.returned, Pass.next, Pass.called, MHist.next,
+    MHist.called]))
 
 /-- Proves that a statement with a ghost is closed under stuttering, from
 the two facts about its ghost. -/
@@ -1264,6 +1430,8 @@ theorem FunctionPart.stutterClosed : ∀ k : FunctionPart.K, (FunctionPart.stmts
   · stutter_closed filterStep_settles
   · stutter_closed filterStep_settles
   · stutter_closed passStep_settles
+  · stutter_closed latchMachineStep_settles
+  · stutter_closed filterMachineStep_settles
   all_goals exact trivial
 
 /-- **Each statement of the timing part is closed under stuttering.** -/
@@ -1429,6 +1597,27 @@ def Architecture.FunctionPart.latch.solution : Solution FunctionPart.K where
   S := {↑Function.latch_cut_needs_reading, ↑Function.latch_pass_complete,
     ↑Function.pass_short}
 
+/-- The machine problem of the filtering design: the function part with its
+statements as the requirements. The rule `narrow` goes from the function
+part to it, with no domain removed. Its specification is the machine
+statement. -/
+abbrev Architecture.FunctionPart.reviewedMachine : Problem FunctionPart.ctx :=
+  FunctionPart.reviewed.narrow FunctionPart.reviewed.solution ∅ "reviewed_machine" ∅
+
+/-- Its specification: the program follows the machine. -/
+def Architecture.FunctionPart.reviewedMachine.solution : Solution FunctionPart.K where
+  name := "reviewed_machine"
+  S := {↑Function.filter_machine}
+
+/-- The machine problem of the latching design. -/
+abbrev Architecture.FunctionPart.latchMachine : Problem FunctionPart.ctx :=
+  FunctionPart.latch.narrow FunctionPart.latch.solution ∅ "latch_machine" ∅
+
+/-- Its specification: the program follows the machine. -/
+def Architecture.FunctionPart.latchMachine.solution : Solution FunctionPart.K where
+  name := "latch_machine"
+  S := {↑Function.latch_machine}
+
 /-- The timing part at this level: the lifted problem. The rule `project`
 goes from it to `TimingPart.timing`. -/
 abbrev timing : Problem Architecture.ctx := TimingPart.timing.lift TimingPart.refinement
@@ -1460,6 +1649,14 @@ abbrev function : Problem Architecture.ctx := FunctionPart.reviewed.lift Functio
 abbrev function.solution : Solution Architecture.K :=
   FunctionPart.reviewed.solution.lift FunctionPart.refinement
 
+/-- The machine problem at this level. -/
+abbrev functionMachine : Problem Architecture.ctx :=
+  FunctionPart.reviewedMachine.lift FunctionPart.refinement
+
+/-- Its specification at this level. -/
+abbrev functionMachine.solution : Solution Architecture.K :=
+  FunctionPart.reviewedMachine.solution.lift FunctionPart.refinement
+
 /-- The two parts of `software`. -/
 abbrev parts : Fin 2 → Problem Architecture.ctx := ![function, timing]
 
@@ -1478,6 +1675,14 @@ abbrev function : Problem Architecture.ctx := FunctionPart.latch.lift FunctionPa
 /-- Its specification at this level. -/
 abbrev function.solution : Solution Architecture.K :=
   FunctionPart.latch.solution.lift FunctionPart.refinement
+
+/-- The machine problem of the latching design at this level. -/
+abbrev functionMachine : Problem Architecture.ctx :=
+  FunctionPart.latchMachine.lift FunctionPart.refinement
+
+/-- Its specification at this level. -/
+abbrev functionMachine.solution : Solution Architecture.K :=
+  FunctionPart.latchMachine.solution.lift FunctionPart.refinement
 
 /-- The two parts of `Naive.software`. The timing part is that of the
 reviewed development. -/

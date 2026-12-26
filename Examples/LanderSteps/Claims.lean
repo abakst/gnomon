@@ -388,6 +388,43 @@ theorem function_nonVacuous : function.NonVacuous (B := Trace Sig) := by
     revert this
     decide
 
+
+/-! ### The machine problem
+
+The rule `narrow` goes from the function part to the machine problem, with
+no domain removed. The specification of the machine problem is the machine
+statement. Its adequacy claim is that the machine implements the
+specification (`machineB_iff`). -/
+
+/-- **The machine implements the specification**, at this level: the
+machine statement gives the statements of the function part. -/
+theorem functionMachine_adequate : functionMachine.solution.Adequate (B := Trace Sig) functionMachine :=
+  adequate_of_holds fun m h =>
+    (filter_iff m).mpr ((machineB_iff false _).mp ((filterMachine_iff m).mp ((holds_union _ _ _ _).mp h).2))
+
+/-- The software has a strategy for the machine statement: the program
+`softProgram`. Each of its runs satisfies the function part, so it follows
+the machine. -/
+theorem functionMachine_consistent (i : Interpretation Sig (Trace Sig)) :
+    functionMachine.solution.GameConsistentAt functionMachine i where
+  machine := by
+    show (ctx.machinePlayer functionMachine.machine).Realizable _
+    rw [show functionMachine.machine = ({.software} : Finset Dom) by decide]
+    exact (soft_wins false).mono fun t ⟨f, ps, _⟩ _ =>
+      (filterMachine_iff ⟨i, t⟩).mpr ((machineB_iff false t).mpr ⟨f, ps⟩)
+  environment := env_receptive (by decide) i fun t u _ _ => by
+    show Holds ⟨i, u⟩ stmts functionMachine.W
+    rw [show functionMachine.W = ∅ by decide]
+    exact (holds_empty _ _).mpr trivial
+  play := still_play (by
+    show Holds ⟨i, still⟩ stmts functionMachine.W
+    rw [show functionMachine.W = ∅ by decide]
+    exact (holds_empty _ _).mpr trivial)
+
+/-- The machine problem is not vacuous: its requirements are those of the
+function part. -/
+theorem functionMachine_nonVacuous : functionMachine.NonVacuous (B := Trace Sig) := function_nonVacuous
+
 /-! ### The naive development
 
 The same obligations for the naive problem and the latching design. The
@@ -486,6 +523,43 @@ theorem latch_nonVacuous : Naive.function.NonVacuous (B := Trace Sig) := by
     revert this
     decide
 
+
+/-! ### The machine problem of the latching design
+
+The rule `narrow` goes from the function part to the machine problem, with
+no domain removed. The specification of the machine problem is the machine
+statement. Its adequacy claim is that the machine implements the
+specification (`machineB_iff`). -/
+
+/-- **The machine implements the specification**, at this level: the
+machine statement gives the statements of the function part. -/
+theorem latchMachine_adequate : Naive.functionMachine.solution.Adequate (B := Trace Sig) Naive.functionMachine :=
+  adequate_of_holds fun m h =>
+    (latch_iff m).mpr ((machineB_iff true _).mp ((latchMachine_iff m).mp ((holds_union _ _ _ _).mp h).2))
+
+/-- The software has a strategy for the machine statement: the program
+`softProgram`. Each of its runs satisfies the function part, so it follows
+the machine. -/
+theorem latchMachine_consistent (i : Interpretation Sig (Trace Sig)) :
+    Naive.functionMachine.solution.GameConsistentAt Naive.functionMachine i where
+  machine := by
+    show (ctx.machinePlayer Naive.functionMachine.machine).Realizable _
+    rw [show Naive.functionMachine.machine = ({.software} : Finset Dom) by decide]
+    exact (soft_wins true).mono fun t ⟨f, ps, _⟩ _ =>
+      (latchMachine_iff ⟨i, t⟩).mpr ((machineB_iff true t).mpr ⟨f, ps⟩)
+  environment := env_receptive (by decide) i fun t u _ _ => by
+    show Holds ⟨i, u⟩ stmts Naive.functionMachine.W
+    rw [show Naive.functionMachine.W = ∅ by decide]
+    exact (holds_empty _ _).mpr trivial
+  play := still_play (by
+    show Holds ⟨i, still⟩ stmts Naive.functionMachine.W
+    rw [show Naive.functionMachine.W = ∅ by decide]
+    exact (holds_empty _ _).mpr trivial)
+
+/-- The machine problem is not vacuous: its requirements are those of the
+function part. -/
+theorem latchMachine_nonVacuous : Naive.functionMachine.NonVacuous (B := Trace Sig) := latch_nonVacuous
+
 /-! ### The leaves, each in its context -/
 
 theorem latch_part_adequate :
@@ -503,6 +577,45 @@ theorem latch_part_nonVacuous :
   .of_lift FunctionPart.refinement latch_nonVacuous
 
 
+/-! The machine problem of the latching design, in its context. -/
+
+theorem latchMachine_part_adequate :
+    FunctionPart.latchMachine.solution.Adequate (B := Trace FunctionPart.Sig)
+      FunctionPart.latchMachine :=
+  fun i => .of_lift FunctionPart.refinement
+    (Interpretation.extend_along _ FunctionPart.refinement.diagram.phenomenon_inj i)
+    (latchMachine_adequate _)
+
+theorem latchMachine_part_consistent (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
+    FunctionPart.latchMachine.solution.GameConsistentAt FunctionPart.latchMachine i :=
+  .of_lift FunctionPart.refinement
+    (Interpretation.extend_along _ FunctionPart.refinement.diagram.phenomenon_inj i)
+    (latchMachine_consistent _)
+
+theorem latchMachine_part_nonVacuous :
+    FunctionPart.latchMachine.NonVacuous (B := Trace FunctionPart.Sig) :=
+  .of_lift FunctionPart.refinement latchMachine_nonVacuous
+
+/-- The side claim of `narrow` about the part that moved. No domain moved,
+and the machine problem has no domain knowledge: each strategy wins. -/
+theorem latchMachine_part_side (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
+    (FunctionPart.ctx.machinePlayer
+        (FunctionPart.latch.machine \ FunctionPart.latchMachine.machine)).Realizable
+      {t | t ∈ FunctionPart.latch.knowledge i →
+        t ∈ (⟨FunctionPart.latchMachine.name, FunctionPart.latchMachine.W⟩ :
+          Solution FunctionPart.K).traces i} :=
+  (Game.Program.idle _ true (Set.mem_singleton _)).realizable (e := false)
+    (by simp [Context.machinePlayer]) fun t _ _ _ => by
+      show Holds ⟨i, t⟩ FunctionPart.stmts ∅
+      exact (holds_empty _ _).mpr trivial
+
+/-- The side claim of `narrow` about the goal: the domain knowledge of the
+function part is receptive for its environment, and it has a play. -/
+theorem latchMachine_goal_side (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
+    FunctionPart.latch.envPlayer.Receptive (Game.fromInit (FunctionPart.latch.knowledge i)) ∧
+      FunctionPart.latch.envPlayer.HasPlay (FunctionPart.latch.knowledge i) :=
+  ⟨(latch_part_consistent i).environment, (latch_part_consistent i).play⟩
+
 theorem function_part_adequate :
     FunctionPart.reviewed.solution.Adequate (B := Trace FunctionPart.Sig) FunctionPart.reviewed :=
   fun _ r hr _ hm => ((holds_union _ _ _ _).mp hm).2 r hr
@@ -516,6 +629,46 @@ theorem function_part_consistent (i : Interpretation FunctionPart.Sig (Trace Fun
 theorem function_part_nonVacuous :
     FunctionPart.reviewed.NonVacuous (B := Trace FunctionPart.Sig) :=
   .of_lift FunctionPart.refinement function_nonVacuous
+
+
+/-! The machine problem, in its context. -/
+
+theorem functionMachine_part_adequate :
+    FunctionPart.reviewedMachine.solution.Adequate (B := Trace FunctionPart.Sig)
+      FunctionPart.reviewedMachine :=
+  fun i => .of_lift FunctionPart.refinement
+    (Interpretation.extend_along _ FunctionPart.refinement.diagram.phenomenon_inj i)
+    (functionMachine_adequate _)
+
+theorem functionMachine_part_consistent (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
+    FunctionPart.reviewedMachine.solution.GameConsistentAt FunctionPart.reviewedMachine i :=
+  .of_lift FunctionPart.refinement
+    (Interpretation.extend_along _ FunctionPart.refinement.diagram.phenomenon_inj i)
+    (functionMachine_consistent _)
+
+theorem functionMachine_part_nonVacuous :
+    FunctionPart.reviewedMachine.NonVacuous (B := Trace FunctionPart.Sig) :=
+  .of_lift FunctionPart.refinement functionMachine_nonVacuous
+
+/-- The side claim of `narrow` about the part that moved. No domain moved,
+and the machine problem has no domain knowledge: each strategy wins. -/
+theorem functionMachine_part_side (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
+    (FunctionPart.ctx.machinePlayer
+        (FunctionPart.reviewed.machine \ FunctionPart.reviewedMachine.machine)).Realizable
+      {t | t ∈ FunctionPart.reviewed.knowledge i →
+        t ∈ (⟨FunctionPart.reviewedMachine.name, FunctionPart.reviewedMachine.W⟩ :
+          Solution FunctionPart.K).traces i} :=
+  (Game.Program.idle _ true (Set.mem_singleton _)).realizable (e := false)
+    (by simp [Context.machinePlayer]) fun t _ _ _ => by
+      show Holds ⟨i, t⟩ FunctionPart.stmts ∅
+      exact (holds_empty _ _).mpr trivial
+
+/-- The side claim of `narrow` about the goal: the domain knowledge of the
+function part is receptive for its environment, and it has a play. -/
+theorem functionMachine_goal_side (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
+    FunctionPart.reviewed.envPlayer.Receptive (Game.fromInit (FunctionPart.reviewed.knowledge i)) ∧
+      FunctionPart.reviewed.envPlayer.HasPlay (FunctionPart.reviewed.knowledge i) :=
+  ⟨(function_part_consistent i).environment, (function_part_consistent i).play⟩
 
 theorem timing_part_adequate :
     TimingPart.timing.solution.Adequate (B := Trace TimingPart.Sig) TimingPart.timing :=

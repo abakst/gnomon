@@ -218,52 +218,6 @@ theorem after_is_two_steps (keep : Bool) (g : St) (f f' : Fn) (r r' : Bool) :
 
 /-! ## What a call needs: an ordinary function -/
 
-/-- A call is allowed with the ghosts `g` and `p`. -/
-def allowed (g : St) (p : Pass) : Fn → Bool
-  | .engine_cutoff => g.seen && g.low && !p.cut
-  | .finish => g.readSensor && g.readRadar && (!(g.seen && g.low) || g.cut)
-  | .read_sensor => !p.sensor
-  | .below_40m => !p.radar
-
-/-- **The function part is true exactly when each call is allowed.** -/
-theorem allowed_iff (keep : Bool) (t : Trace Architecture.Sig) :
-    FunctionB keep t ∧ PassShort t ↔ ∀ n, (callsRun keep t n).called (t n cbit) = true →
-      allowed (callsRun keep t n).st (passRun t n) (t n call) = true := by
-  have ec : ∀ n b, (passRun t n).called b = (callsRun keep t n).called b := fun n b => by
-    obtain ⟨h₁, h₂, -⟩ := passRun_eq t n
-    rw [called_eq]
-    simp only [Pass.called, Hist.called, h₁, h₂]
-  constructor
-  · intro ⟨h, ps⟩ n hn
-    have r := ps n (by rw [ec]; exact hn)
-    generalize hc : t n call = c at r ⊢
-    cases c
-    · have := h.pass n ⟨hn, hc⟩
-      simp only [allowed]
-      cases hs : (callsRun keep t n).st.seen <;> cases hl : (callsRun keep t n).st.low <;>
-        simp_all
-    · simpa [allowed, Pass.repeats] using r
-    · simpa [allowed, Pass.repeats] using r
-    · have := h.cutNeeds n ⟨hn, hc⟩
-      simp only [Pass.repeats] at r
-      simp [allowed, this.1, this.2, r]
-  · intro h
-    refine ⟨⟨fun n hc => ?_, fun n hc => ?_⟩, fun n hn => ?_⟩
-    · have := h n hc.1
-      rw [hc.2] at this
-      simp only [allowed, Bool.and_eq_true] at this
-      exact this.1
-    · have := h n hc.1
-      rw [hc.2] at this
-      simp only [allowed, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at this
-      refine ⟨this.1.1, this.1.2, fun hsl => ?_⟩
-      rcases this.2 with h' | h'
-      · rw [hsl.1, hsl.2] at h'; exact Bool.noConfusion h'
-      · exact h'
-    · have := h n (by rw [← ec]; exact hn)
-      generalize t n call = c at this ⊢
-      cases c <;> simp_all [allowed, Pass.repeats]
-
 /-- The precondition of each driver function, as an expression. -/
 def preExp : Fn → BExp
   | .engine_cutoff => .and (.and (.var 0) (.var 1)) (.not (.var 7))
@@ -432,7 +386,7 @@ def machine (d : Design) : Except String Machine := do
     if (source fname).isEmpty && preExp f != .lit true then
       throw s!"{fname} has a precondition and no statement"
     pure ({ name := fname, returns, guard := preExp f, update := u ++ passUpdate f,
-            source := source fname } : Driver)
+            source := source fname } : Entries.Driver)
   let en ← match enter d.keep with
     | some u => pure u
     | none => throw "no expression for the ghost after the return of an entry function"
@@ -504,13 +458,11 @@ def certificate (d : Design) (manifest result : String) : Except String String :
     for (f, _) in c.pres do
       unless f == "finish" || assumed.contains f do
         throw s!"{f} has a statement, and VeriFast did not use its contract"
-  let externs := assumed.map fun f =>
-    let atCall := (cs.filter fun (_, c) => c.pres.any (·.1 == f)).map
-      fun (k, _) => s!"Function.{KeyName.name k}"
-    s!"    ⟨\"{f}\", [{", ".intercalate atCall}], []⟩"
-  let atReturn := (cs.filter fun (_, c) => c.pres.any (·.1 == "finish")).map
-    fun (k, _) => s!"Function.{KeyName.name k}"
-  let entries := proved.map fun f => s!"⟨\"{f}\", [], [{", ".intercalate atReturn}]⟩"
+  -- VeriFast proved the contracts of the machine: the certificate names the
+  -- machine statement of the design only.
+  let key := s!"Function.{d.name}_machine"
+  let externs := assumed.map fun f => s!"    ⟨\"{f}\", [{key}], []⟩"
+  let entries := proved.map fun f => s!"⟨\"{f}\", [], [{key}]⟩"
   return s!"/-- From the manifest and the result of VeriFast for `{d.name}.c`. -/
 def {d.name} : Cert FunctionPart.K where
   entry_proved := [{", ".intercalate entries}]

@@ -26,7 +26,7 @@ two steps: the software issues the call, and the drivers return with
 `result`. The return of an entry function is one step of the software.
 `Examples/LanderSteps/Architecture.lean` has the model.
 
-The development has three rules and four contexts:
+The development has four rules and four contexts:
 the system level, the architecture level, and one context for each part of
 the software problem.
 
@@ -41,7 +41,20 @@ the software problem.
      entry function returns. Its statements read `period`.
 3. `project`, one time for each part: from the part at the architecture
    level to the same problem in the context of the part.
-4. Two open problems, one for each part, each in its context.
+4. `narrow`, for the function part, with no domain removed: from the
+   function part to the machine problem. The machine problem has the
+   statements of the function part as its requirements. Its specification
+   is one statement: the program follows the machine
+   (`Function.filter_machine`). A person wrote the machine
+   (`Architecture.machine`).
+5. Two open problems: the machine problem and the timing part, each in its
+   context.
+
+**The machine implements the specification.** The adequacy claim of the
+machine problem is `functionMachine_part_adequate`: a behavior that follows
+the machine satisfies the statements of the function part
+(`Architecture.machineB_iff`). It is evidence of the development: `final`
+needs it.
 
 ## The obligations in the game form
 
@@ -50,16 +63,17 @@ the software problem.
 | `refineNarrow` | `knowledge_side` | the lander, the legs and the radar: for the domain knowledge of the system level. Also: some play satisfies it (`knowledge_play`) |
 | `refineNarrow` | `inside_realizable` | the drivers, the clock and the engines: for the statements about them |
 | `join` | `join_consistent` | the software: for the two specifications. Its environment: for the domain knowledge of the software |
-| leaf | `function_part_consistent`, `timing_part_consistent` | the software: for the specification of the part. Its environment: for the domain knowledge of the part |
+| `narrow` | `functionMachine_part_side`, `functionMachine_goal_side` | no domain moved: each strategy wins. The environment of the function part: for its domain knowledge |
+| leaf | `functionMachine_part_consistent`, `timing_part_consistent` | the software: for the machine statement, and for the specification of the timing part. Its environment: for the domain knowledge of the part |
 
 Each strategy is a program: `softProgram` and `serveProgram` in
 `Examples/LanderSteps/Programs.lean`.
 
 ## The implementation
 
-`vf/filter.c` implements the function part. VeriFast proved it against the
-header `vf/gen_filter.h`, which `Examples/LanderSteps/Gen.lean` makes from
-the statements of the function part. For a driver function, `requires` is
+`vf/filter.c` implements the machine statement. VeriFast proved it against
+the header `vf/gen_filter.h`, which has the contracts of the machine. For a
+driver function, `requires` is
 the step of the call, and `ensures` is the step of the return, with
 `result`. For an entry function (`init`, `step`), `ensures` is the step of
 its return, and the caller establishes `requires`. `vf` is the certificate.
@@ -192,11 +206,37 @@ theorem models_agree (i : Interpretation Architecture.Sig (Trace Architecture.Si
 
 /-! # The development -/
 
+/-- The development of the function part: the rule `narrow` with no domain
+removed, and the machine problem as an open problem. The specification of
+the machine problem is the machine statement. -/
+abbrev functionDevelopment : Development (.game) FunctionPart.reviewed :=
+  .narrow FunctionPart.reviewed FunctionPart.reviewed.solution
+    (.leaf FunctionPart.reviewedMachine functionMachine_part_nonVacuous)
+
+abbrev functionSolutions : functionDevelopment.Solutions :=
+  fun _ => FunctionPart.reviewedMachine.solution
+
+/-- The evidence for the function part. The adequacy claim of the machine
+problem is the proof that the machine implements the specification. -/
+def functionEvidence : functionDevelopment.Evidence J functionSolutions :=
+  Development.Evidence.narrow (J := J) (G := FunctionPart.reviewed)
+    (D := FunctionPart.reviewed.solution)
+    (sub := .leaf FunctionPart.reviewedMachine functionMachine_part_nonVacuous)
+    (s := show (Development.leaf (N := .game) FunctionPart.reviewedMachine
+      functionMachine_part_nonVacuous).Solutions from FunctionPart.reviewedMachine.solution)
+    (ByProof.ofAdequate function_part_adequate)
+    ⟨functionMachine_part_side⟩
+    ⟨functionMachine_goal_side⟩
+    (Development.Evidence.leaf (P := FunctionPart.reviewedMachine)
+      (S := FunctionPart.reviewedMachine.solution)
+      (ByProof.ofAdequate functionMachine_part_adequate)
+      ⟨functionMachine_part_consistent⟩)
+
 /-- The two parts, each as an open problem in its own context. The rule
 `project` goes from the part at the architecture level to it. -/
 def open_ : ∀ j, Development (.game) (parts j) :=
   Fin.both
-    (.project FunctionPart.refinement (.leaf FunctionPart.reviewed function_part_nonVacuous))
+    (.project FunctionPart.refinement functionDevelopment)
     (.project TimingPart.refinement (.leaf TimingPart.timing timing_part_nonVacuous))
 
 /-- The development of `software`: the join of the two parts. -/
@@ -205,7 +245,7 @@ def joined : Development (.game) software :=
 
 def joined.solutions : joined.Solutions :=
   Fin.both (α := fun j => (open_ j).Solutions)
-    (fun _ => FunctionPart.reviewed.solution) (fun _ => TimingPart.timing.solution)
+    (fun _ => functionSolutions) (fun _ => TimingPart.timing.solution)
 
 def development : Development (.game) endToEnd :=
   .refineNarrow refinement endToEnd design joined
@@ -223,10 +263,7 @@ def evidence : development.Evidence J solutions :=
       ⟨join_consistent⟩
       (Fin.both (α := fun j => (open_ j).Evidence J (joined.solutions j))
         (Development.Evidence.project
-          (Development.Evidence.leaf (P := FunctionPart.reviewed)
-            (S := FunctionPart.reviewed.solution)
-            (ByProof.ofAdequate function_part_adequate)
-            ⟨function_part_consistent⟩))
+          functionEvidence)
         (Development.Evidence.project
           (Development.Evidence.leaf (P := TimingPart.timing) (S := TimingPart.timing.solution)
             (ByProof.ofAdequate timing_part_adequate)
@@ -237,7 +274,7 @@ does not change the context. -/
 theorem agrees {M : ∀ Γ : Context Temporal, Γ.Model Trace} (a : Agree M) :
     development.Agrees M :=
   fun _ => ⟨⟨a.words, a.finer⟩, Fin.both
-    ⟨⟨rfl, rfl⟩, fun _ => ⟨⟨a.functionWords, a.functionView⟩, trivial⟩⟩
+    ⟨⟨rfl, rfl⟩, fun _ => ⟨⟨a.functionWords, a.functionView⟩, fun _ => ⟨⟨rfl, rfl⟩, trivial⟩⟩⟩
     ⟨⟨rfl, rfl⟩, fun _ => ⟨⟨a.timingWords, a.timingView⟩, trivial⟩⟩⟩
 
 /-- The platform `M`: what VeriFast assumed about what the program runs on.
@@ -303,20 +340,20 @@ theorem timingImplementation_noTool (program : String) :
   show Certificate.proved sequential ⊆ Certificate.assumed sequential
   decide
 
-/-- The certificate of VeriFast for `filter.c`. The function part is in the
-contracts: the tool proved the precondition of each driver function at each
-call, and the postcondition of each entry function (`init`, `step`) at its
-return. A person wrote this value, as the reading
-of the result of the tool. No reading says what a driver function returns:
-that is a statement about the drivers (`Drivers.returns_sensor`,
-`Drivers.returns_low`), not a platform statement. -/
+/-- The certificate of VeriFast for `filter.c`. The machine statement is in
+the contracts: the tool proved the precondition of each driver function at
+each call, and the postcondition of each entry function (`init`, `step`) at
+its return. The certificate names the machine statement only. Nothing says
+what a driver function returns: that is a statement about the drivers
+(`Drivers.returns_sensor`, `Drivers.returns_low`), not a platform
+statement. -/
 def vf : Cert FunctionPart.K where
-  entry_proved := [⟨"init", [], [Function.filter_pass_complete]⟩,
-    ⟨"step", [], [Function.filter_pass_complete]⟩]
+  entry_proved := [⟨"init", [], [Function.filter_machine]⟩,
+    ⟨"step", [], [Function.filter_machine]⟩]
   extern_assumed := [
-    ⟨"below_40m", [Function.pass_short], []⟩,
-    ⟨"engine_cutoff", [Function.filter_cut_needs_reading, Function.pass_short], []⟩,
-    ⟨"read_sensor", [Function.pass_short], []⟩]
+    ⟨"below_40m", [Function.filter_machine], []⟩,
+    ⟨"engine_cutoff", [Function.filter_machine], []⟩,
+    ⟨"read_sensor", [Function.filter_machine], []⟩]
   other := []
   context := [Tool.harness, Tool.c_semantics]
   description := "VeriFast 26.10 on filter.c with gen_filter.h: 0 errors found (5 statements verified)"
@@ -330,7 +367,7 @@ theorem vf_generated : vf = Generated.filter := by
 it. `timingImplementation` is for `Timing.legal_caller`. -/
 def implementation : Implementation FunctionPart.ctx Cert where
   program := "Examples/LanderSteps/vf/filter.c"
-  specification := FunctionPart.reviewed.solution.S
+  specification := FunctionPart.reviewedMachine.solution.S
   platform := platform
   certificate := vf
   complete := rfl
@@ -349,10 +386,11 @@ theorem good_below (i : Interpretation Architecture.Sig (Trace Architecture.Sig)
   refine ⟨?_, fun _ _ => ?_, ?_⟩
   · rw [models_architecture]
     exact (software_iff _).mpr ⟨w, d, e, c, r⟩
-  · have proved : Certificate.proved vf = FunctionPart.reviewed.solution.S := by decide
+  · have proved : Certificate.proved vf = FunctionPart.reviewedMachine.solution.S := by decide
     change Holds _ FunctionPart.stmts (Certificate.proved vf)
     rw [proved, models_function]
-    exact (function_lifted ⟨i, descent.trace⟩ _).mp ((filter_iff _).mpr ⟨f, ps⟩)
+    exact (function_lifted ⟨i, descent.trace⟩ _).mp
+      ((filterMachine_iff _).mpr ((machineB_iff false _).mpr ⟨f, ps⟩))
   · rw [models_timing]
     exact (timing_lifted ⟨i, descent.trace⟩ _).mp ((timingP_iff _).mpr tm)
 
@@ -398,7 +436,7 @@ theorem completed_solution : completed.solution = design := rfl
 /-- The specifications of the open problems: the function part and the
 timing part, each in its context. -/
 theorem completed_specification : completed.specification =
-    .cons ∅ (.cons ∅ (.cons FunctionPart.reviewed.solution.S
+    .cons ∅ (.cons ∅ (.cons FunctionPart.reviewedMachine.solution.S
       (.one TimingPart.timing.solution.S))) := by
   rfl
 
@@ -694,10 +732,36 @@ in Lean: with the naive domain knowledge, the design that flew is correct. -/
 
 namespace Naive
 
+/-- The development of the function part: the rule `narrow` with no domain
+removed, and the machine problem as an open problem. The specification of
+the machine problem is the machine statement. -/
+abbrev functionDevelopment : Development (.game) FunctionPart.latch :=
+  .narrow FunctionPart.latch FunctionPart.latch.solution
+    (.leaf FunctionPart.latchMachine latchMachine_part_nonVacuous)
+
+abbrev functionSolutions : functionDevelopment.Solutions :=
+  fun _ => FunctionPart.latchMachine.solution
+
+/-- The evidence for the function part. The adequacy claim of the machine
+problem is the proof that the machine implements the specification. -/
+def functionEvidence : functionDevelopment.Evidence J functionSolutions :=
+  Development.Evidence.narrow (J := J) (G := FunctionPart.latch)
+    (D := FunctionPart.latch.solution)
+    (sub := .leaf FunctionPart.latchMachine latchMachine_part_nonVacuous)
+    (s := show (Development.leaf (N := .game) FunctionPart.latchMachine
+      latchMachine_part_nonVacuous).Solutions from FunctionPart.latchMachine.solution)
+    (ByProof.ofAdequate latch_part_adequate)
+    ⟨latchMachine_part_side⟩
+    ⟨latchMachine_goal_side⟩
+    (Development.Evidence.leaf (P := FunctionPart.latchMachine)
+      (S := FunctionPart.latchMachine.solution)
+      (ByProof.ofAdequate latchMachine_part_adequate)
+      ⟨latchMachine_part_consistent⟩)
+
 /-- The two parts, each as an open problem in its own context. -/
 def open_ : ∀ j, Development (.game) (parts j) :=
   Fin.both
-    (.project FunctionPart.refinement (.leaf FunctionPart.latch latch_part_nonVacuous))
+    (.project FunctionPart.refinement functionDevelopment)
     (.project TimingPart.refinement (.leaf TimingPart.timing timing_part_nonVacuous))
 
 /-- The development of `software`: the join of the two parts. -/
@@ -706,7 +770,7 @@ def joined : Development (.game) software :=
 
 def joined.solutions : joined.Solutions :=
   Fin.both (α := fun j => (open_ j).Solutions)
-    (fun _ => FunctionPart.latch.solution) (fun _ => TimingPart.timing.solution)
+    (fun _ => functionSolutions) (fun _ => TimingPart.timing.solution)
 
 def development : Development (.game) endToEnd :=
   .refineNarrow refinement endToEnd design joined
@@ -724,10 +788,7 @@ def evidence : development.Evidence J solutions :=
       ⟨naive_join_consistent⟩
       (Fin.both (α := fun j => (open_ j).Evidence J (joined.solutions j))
         (Development.Evidence.project
-          (Development.Evidence.leaf (P := FunctionPart.latch)
-            (S := FunctionPart.latch.solution)
-            (ByProof.ofAdequate latch_part_adequate)
-            ⟨latch_part_consistent⟩))
+          functionEvidence)
         (Development.Evidence.project
           (Development.Evidence.leaf (P := TimingPart.timing) (S := TimingPart.timing.solution)
             (ByProof.ofAdequate timing_part_adequate)
@@ -737,18 +798,18 @@ def evidence : development.Evidence J solutions :=
 theorem agrees {M : ∀ Γ : Context Temporal, Γ.Model Trace} (a : Agree M) :
     development.Agrees M :=
   fun _ => ⟨⟨a.words, a.finer⟩, Fin.both
-    ⟨⟨rfl, rfl⟩, fun _ => ⟨⟨a.functionWords, a.functionView⟩, trivial⟩⟩
+    ⟨⟨rfl, rfl⟩, fun _ => ⟨⟨a.functionWords, a.functionView⟩, fun _ => ⟨⟨rfl, rfl⟩, trivial⟩⟩⟩
     ⟨⟨rfl, rfl⟩, fun _ => ⟨⟨a.timingWords, a.timingView⟩, trivial⟩⟩⟩
 
-/-- The certificate of VeriFast for `latch.c`. A person wrote this value, as
-the reading of the result of the tool. -/
+/-- The certificate of VeriFast for `latch.c`. It names the machine statement
+only. -/
 def vf : Cert FunctionPart.K where
-  entry_proved := [⟨"init", [], [Function.latch_pass_complete]⟩,
-    ⟨"step", [], [Function.latch_pass_complete]⟩]
+  entry_proved := [⟨"init", [], [Function.latch_machine]⟩,
+    ⟨"step", [], [Function.latch_machine]⟩]
   extern_assumed := [
-    ⟨"below_40m", [Function.pass_short], []⟩,
-    ⟨"engine_cutoff", [Function.latch_cut_needs_reading, Function.pass_short], []⟩,
-    ⟨"read_sensor", [Function.pass_short], []⟩]
+    ⟨"below_40m", [Function.latch_machine], []⟩,
+    ⟨"engine_cutoff", [Function.latch_machine], []⟩,
+    ⟨"read_sensor", [Function.latch_machine], []⟩]
   other := []
   context := [Tool.harness, Tool.c_semantics]
   description := "VeriFast 26.10 on latch.c with gen_latch.h: 0 errors found (11 statements verified)"
@@ -762,7 +823,7 @@ theorem vf_generated : vf = Generated.latch := by
 the platform implements it. -/
 def implementation : Implementation FunctionPart.ctx Cert where
   program := "Examples/LanderSteps/vf/latch.c"
-  specification := FunctionPart.latch.solution.S
+  specification := FunctionPart.latchMachine.solution.S
   platform := platform
   certificate := vf
   complete := rfl
@@ -782,10 +843,11 @@ theorem good_below (i : Interpretation Architecture.Sig (Trace Architecture.Sig)
   refine ⟨?_, fun _ _ => ?_, ?_⟩
   · rw [models_architecture]
     exact (naive_software_iff _).mpr ⟨w, d, e, c, r⟩
-  · have proved : Certificate.proved vf = FunctionPart.latch.solution.S := by decide
+  · have proved : Certificate.proved vf = FunctionPart.latchMachine.solution.S := by decide
     change Holds _ FunctionPart.stmts (Certificate.proved vf)
     rw [proved, models_function]
-    exact (function_lifted ⟨i, calm.trace⟩ _).mp ((latch_iff _).mpr ⟨f, ps⟩)
+    exact (function_lifted ⟨i, calm.trace⟩ _).mp
+      ((latchMachine_iff _).mpr ((machineB_iff true _).mpr ⟨f, ps⟩))
   · rw [models_timing]
     exact (timing_lifted ⟨i, calm.trace⟩ _).mp ((timingP_iff _).mpr tm)
 
@@ -826,7 +888,7 @@ def completed : CompletedDevelopment (.game) (Claim (.game)) J Cert endToEnd whe
 theorem completed_solution : completed.solution = design := rfl
 
 theorem completed_specification : completed.specification =
-    .cons ∅ (.cons ∅ (.cons FunctionPart.latch.solution.S
+    .cons ∅ (.cons ∅ (.cons FunctionPart.latchMachine.solution.S
       (.one TimingPart.timing.solution.S))) := by
   rfl
 

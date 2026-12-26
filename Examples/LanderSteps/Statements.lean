@@ -46,6 +46,11 @@ def passRun (t : Trace Sig) : Nat → Pass
   | 0 => {}
   | n + 1 => Pass.next (passRun t n) (t n call) (t n cbit)
 
+/-- The history of the machine statement before the state `n`. -/
+def machRun (keep : Bool) (t : Trace Sig) : Nat → MHist
+  | 0 => {}
+  | n + 1 => MHist.next keep (machRun keep t n) (t n call) (t n cbit) (t n result) (t n rbit)
+
 /-- `cutoff` in the state before the state `n`. -/
 def cutRun (t : Trace Sig) : Nat → Bool
   | 0 => false
@@ -83,6 +88,20 @@ theorem ghist_filter (t : Trace Sig) : ghist filterStep (functionView t) = calls
   | succ n ih => rw [ghist_succ, ih]; rfl
 
 theorem ghist_pass (t : Trace Sig) : ghist passStep (functionView t) = passRun t := by
+  funext n
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [ghist_succ, ih]; rfl
+
+theorem ghist_latchMachine (t : Trace Sig) :
+    ghist latchMachineStep (functionView t) = machRun true t := by
+  funext n
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [ghist_succ, ih]; rfl
+
+theorem ghist_filterMachine (t : Trace Sig) :
+    ghist filterMachineStep (functionView t) = machRun false t := by
   funext n
   induction n with
   | zero => rfl
@@ -194,7 +213,7 @@ local macro "unfold_function" : tactic => `(tactic|
   unfold_ltl [holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
     FunctionPart.stmts, Table.sum, FunctionPart.functionStmt, prohibition, passComplete,
-    passShort] at *)
+    passShort, latchFollows, filterFollows] at *)
 
 /-- Unfold the statements of the timing part, in its context. -/
 local macro "unfold_timing" : tactic => `(tactic|
@@ -355,6 +374,143 @@ theorem passOnly_iff : Holds m stmts passOnly ↔ PassShort m.behavior := by
   unfold_function
   simp only [ghist_pass]
   exact passShort_parts _
+
+/-! ## The machine statement
+
+`MachineB` is the machine statement in ordinary Lean. `machineB_iff` is the
+proof that the machine implements the specification: a behavior follows the
+machine exactly when it satisfies the three statements of the function
+part. -/
+
+/-- The machine statement: each action of the software has the guard of the
+machine. -/
+def MachineB (keep : Bool) (t : Trace Sig) : Prop :=
+  ∀ n, (machRun keep t n).called (t n cbit) = true →
+    (machine keep).allows (machRun keep t n).run ((machRun keep t n).act (t n call)) = true
+
+/-- An action is allowed with the ghosts `g` and `p`: the guards of the
+machine, as a function of the ghosts of the function part. -/
+def allowed (g : St) (p : Pass) : Fn → Bool
+  | .engine_cutoff => g.seen && g.low && !p.cut
+  | .finish => g.readSensor && g.readRadar && (!(g.seen && g.low) || g.cut)
+  | .read_sensor => !p.sensor
+  | .below_40m => !p.radar
+
+theorem pass_called (keep : Bool) (t : Trace Sig) (n : Nat) (b : Bool) :
+    (passRun t n).called b = (callsRun keep t n).called b := by
+  cases n <;> rfl
+
+/-- **The function part is true exactly when each action is allowed.** -/
+theorem allowed_iff (keep : Bool) (t : Trace Sig) :
+    FunctionB keep t ∧ PassShort t ↔ ∀ n, (callsRun keep t n).called (t n cbit) = true →
+      allowed (callsRun keep t n).st (passRun t n) (t n call) = true := by
+  have ec := pass_called keep t
+  constructor
+  · intro ⟨h, ps⟩ n hn
+    have r := ps n (by rw [ec]; exact hn)
+    generalize hc : t n call = c at r ⊢
+    cases c
+    · have := h.pass n ⟨hn, hc⟩
+      simp only [allowed]
+      cases hs : (callsRun keep t n).st.seen <;> cases hl : (callsRun keep t n).st.low <;>
+        simp_all
+    · simpa [allowed, Pass.repeats] using r
+    · simpa [allowed, Pass.repeats] using r
+    · have := h.cutNeeds n ⟨hn, hc⟩
+      simp only [Pass.repeats] at r
+      simp [allowed, this.1, this.2, r]
+  · intro h
+    refine ⟨⟨fun n hc => ?_, fun n hc => ?_⟩, fun n hn => ?_⟩
+    · have := h n hc.1
+      rw [hc.2] at this
+      simp only [allowed, Bool.and_eq_true] at this
+      exact this.1
+    · have := h n hc.1
+      rw [hc.2] at this
+      simp only [allowed, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at this
+      refine ⟨this.1.1, this.1.2, fun hsl => ?_⟩
+      rcases this.2 with h' | h'
+      · rw [hsl.1, hsl.2] at h'; exact Bool.noConfusion h'
+      · exact h'
+    · have := h n (by rw [← ec]; exact hn)
+      generalize t n call = c at this ⊢
+      cases c <;> simp_all [allowed, Pass.repeats]
+
+/-- **The ghost of the machine is the ghosts of the function part**, at each
+instant: the wires and `St` of `Calls`, and the calls of `Pass`. -/
+theorem machRun_eq (keep : Bool) (t : Trace Sig) (n : Nat) :
+    (machRun keep t n).started = (callsRun keep t n).started ∧
+      (machRun keep t n).cbit = (callsRun keep t n).cbit ∧
+      (machRun keep t n).rbit = (callsRun keep t n).rbit ∧
+      (machRun keep t n).fn = (callsRun keep t n).fn ∧
+      (machRun keep t n).run.st = (callsRun keep t n).st ∧
+      (machRun keep t n).run.sensor = (passRun t n).sensor ∧
+      (machRun keep t n).run.radar = (passRun t n).radar ∧
+      (machRun keep t n).run.cut = (passRun t n).cut := by
+  induction n with
+  | zero => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | succ n ih =>
+    obtain ⟨a, b, c, d, e, f, g, h⟩ := ih
+    have pc := pass_called keep t n (t n cbit)
+    have mc : (machRun keep t n).called (t n cbit) = (callsRun keep t n).called (t n cbit) := by
+      simp only [MHist.called, Calls.called, a, b]
+    have mr : (machRun keep t n).returned (t n rbit) =
+        (callsRun keep t n).returned (t n rbit) := by
+      simp only [MHist.returned, Calls.returned, a, c]
+    refine ⟨rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_⟩
+    · simp only [machRun, callsRun, MHist.next, Calls.next, mc, d]
+    all_goals
+      simp only [machRun, callsRun, passRun, MHist.next, Calls.next, Pass.next, MHist.events,
+        mc, mr, pc, d]
+      cases (callsRun keep t n).called (t n cbit) <;>
+        cases (callsRun keep t n).returned (t n rbit) <;>
+        cases t n call <;> cases hf : (callsRun keep t n).fn <;>
+        simp [DarkCorners.ContractVerifier.Machine.steps,
+          DarkCorners.ContractVerifier.Machine.step, MHist.act, Fn.driver?, machine, Driver.fn,
+          St.call, St.ret, e, f, g, h]
+
+theorem allows_act (keep : Bool) (g : MHist) (f : Fn) :
+    (machine keep).allows g.run (g.act f) =
+      allowed g.run.st ⟨true, false, g.run.sensor, g.run.radar, g.run.cut⟩ f := by
+  cases f <;> simp [MHist.act, Fn.driver?, DarkCorners.ContractVerifier.Machine.allows, machine,
+    allowed]
+
+/-- **The machine implements the specification.** A behavior follows the
+machine exactly when it satisfies the statements of the function part. -/
+theorem machineB_iff (keep : Bool) (t : Trace Sig) :
+    MachineB keep t ↔ FunctionB keep t ∧ PassShort t := by
+  rw [allowed_iff]
+  refine forall_congr' fun n => ?_
+  obtain ⟨a, b, -, -, e, f, g, h⟩ := machRun_eq keep t n
+  have mc : (machRun keep t n).called (t n cbit) = (callsRun keep t n).called (t n cbit) := by
+    simp only [MHist.called, Calls.called, a, b]
+  rw [mc, allows_act]
+  have : allowed (machRun keep t n).run.st
+      ⟨true, false, (machRun keep t n).run.sensor, (machRun keep t n).run.radar,
+        (machRun keep t n).run.cut⟩ (t n call) =
+      allowed (callsRun keep t n).st (passRun t n) (t n call) := by
+    cases t n call <;> simp [allowed, e, f, g, h]
+  rw [this]
+
+/-- The machine statement of the filtering design at this level. -/
+abbrev filterMachineOnly : Finset K :=
+  ({↑Function.filter_machine} : Finset FunctionPart.K).map FunctionPart.refinement.key
+
+/-- The machine statement of the latching design at this level. -/
+abbrev latchMachineOnly : Finset K :=
+  ({↑Function.latch_machine} : Finset FunctionPart.K).map FunctionPart.refinement.key
+
+theorem filterMachine_iff : Holds m stmts filterMachineOnly ↔ MachineB false m.behavior := by
+  refine (function_lifted m _).trans ?_
+  unfold_function
+  simp only [ghist_filterMachine]
+  exact Iff.rfl
+
+theorem latchMachine_iff : Holds m stmts latchMachineOnly ↔ MachineB true m.behavior := by
+  refine (function_lifted m _).trans ?_
+  unfold_function
+  simp only [ghist_latchMachine]
+  exact Iff.rfl
 
 theorem latch_iff :
     Holds m stmts (FunctionPart.latch.lift FunctionPart.refinement).R ↔
