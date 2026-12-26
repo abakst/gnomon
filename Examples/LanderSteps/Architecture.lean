@@ -1,4 +1,4 @@
-import DarkCorners.ContractVerifier
+import DarkCorners.ContractVerifier.Presentation
 import Examples.LanderSteps.Model
 
 /-!
@@ -655,6 +655,57 @@ def next (keep : Bool) (g : MHist) (call : Fn) (cbit result rbit : Bool) : MHist
 
 end MHist
 
+open DarkCorners.ContractVerifier in
+/-- **The machine for the printer.** The ghost of VeriFast has the five
+fields of `St` and the three calls of the pass. Each expression has a proof
+that it has the value of the function of `machine`. The header
+`vf/gen_latch.h` or `vf/gen_filter.h` is printed from this value, and the
+certificate of VeriFast is made from it. -/
+def presentation (keep : Bool) : Presentation (machine keep) where
+  module := if keep then "latch" else "filter"
+  fields := [("seen", .bool), ("low", .bool), ("readSensor", .bool), ("readRadar", .bool),
+    ("cut", .bool), ("calledSensor", .bool), ("calledRadar", .bool), ("calledCutoff", .bool)]
+  values g := [g.st.seen, g.st.low, g.st.readSensor, g.st.readRadar, g.st.cut,
+    g.sensor, g.radar, g.cut]
+  result r := .bool r
+  entries := [()]
+  drivers := [.read_sensor, .below_40m, .engine_cutoff]
+  entry _ := "step"
+  driver
+    | .read_sensor => {
+        name := "read_sensor"
+        returns := some .bool
+        pre := .not (.var 5)
+        after := [.or (.var 0) .result, .var 1, .tt, .var 3, .var 4, .tt, .var 6, .var 7]
+        source := "this pass has no call of read_sensor before" }
+    | .below_40m => {
+        name := "below_40m"
+        returns := some .bool
+        pre := .not (.var 6)
+        after := [.var 0, .result, .var 2, .tt, .var 4, .var 5, .tt, .var 7]
+        source := "this pass has no call of below_40m before" }
+    | .engine_cutoff => {
+        name := "engine_cutoff"
+        pre := .and (.and (.var 0) (.var 1)) (.not (.var 7))
+        after := [.var 0, .var 1, .var 2, .var 3, .tt, .var 5, .var 6, .tt]
+        source := "seen and low, and this pass has no call of engine_cutoff before" }
+  done _ := .and (.var 2) (.and (.var 3) (.imp (.and (.var 0) (.var 1)) (.var 4)))
+  doneSource _ := "the pass is complete"
+  enter _ :=
+    if keep then [.var 0, .var 1, .ff, .ff, .ff, .ff, .ff, .ff]
+    else [.ff, .ff, .ff, .ff, .ff, .ff, .ff, .ff]
+  results := [true, false]
+  pre_agrees := by
+    cases keep <;> rintro (_ | _ | _) ⟨⟨_ | _, _ | _, _ | _, _ | _, _ | _⟩, _ | _, _ | _, _ | _⟩ <;>
+      rfl
+  after_agrees := by
+    cases keep <;>
+      rintro (_ | _ | _) (_ | _) ⟨⟨_ | _, _ | _, _ | _, _ | _, _ | _⟩, _ | _, _ | _, _ | _⟩ <;> rfl
+  done_agrees := by
+    cases keep <;> rintro (_ | _) ⟨⟨_ | _, _ | _, _ | _, _ | _, _ | _⟩, _ | _, _ | _, _ | _⟩ <;> rfl
+  enter_agrees := by
+    cases keep <;> rintro _ ⟨⟨_ | _, _ | _, _ | _, _ | _, _ | _⟩, _ | _, _ | _, _ | _⟩ <;> rfl
+
 /-- A statement that is a formula with no ghost. -/
 def stmt (φ : Ltl Sig) (text : String) : Stmt Sig (Temporal Sig) :=
   ⟨text, .atom (.formal (.ofLtl φ))⟩
@@ -1039,9 +1090,10 @@ def TimingPart.replyStmt : Table Reply (Stmt TimingPart.Sig (Temporal TimingPart
 
 The ghost `St` is what the software has read and done. Each statement of the
 function part says what an action of the software needs from the ghost: a
-call of a driver function, or the return of an entry function. The header
-for VeriFast has the same ghost as the predicate `st`. Each statement is a
-precondition of a driver function or a postcondition of an entry function. -/
+call of a driver function, or the return of an entry function. The machine
+of the program (`machine`) has the same ghost and the same guards
+(`machineB_iff` in `Statements.lean`), and the header for VeriFast is
+printed from the machine. -/
 
 /-- The history of the function part, for the latching design. -/
 def latchStep : GStep FunctionPart.Sig Calls :=
@@ -1210,15 +1262,18 @@ inductive Tool where
   | harness
   /-- The tool has the correct model of the language. -/
   | c_semantics
+  /-- The contracts of the generated header say the machine statement. -/
+  | contracts
   deriving DecidableEq, Repr
 
 instance : KeyName Tool := .ofRepr
-instance : Fintype Tool := ⟨{.harness, .c_semantics}, by intro k; cases k <;> decide⟩
+instance : Fintype Tool :=
+  ⟨{.harness, .c_semantics, .contracts}, by intro k; cases k <;> decide⟩
 
 /-- The platform statements, in the context of the function part. -/
 def FunctionPart.toolStmt : Table Tool (Stmt FunctionPart.Sig (Temporal FunctionPart.Sig))
   | .harness =>
-    ⟨(cited "The platform calls the function init of the generated header one time, with the global variables of the program at their first values. This call is the first state. After the return of init, the platform calls the function step again and again, each call after the return of the call before. Nothing changes the variables of the program from a return of an entry function to the next call. The return of an entry function by the program is one step that changes cbit, with finish as call. Each call of a driver function by the program is one step that changes cbit, with that function as call, in the order of the program. The value that the call returns in the program is result at the step that changes rbit. The software changes cbit in no other step. At each call of an entry function, at each call of a driver function and after each return, the ghost predicate st of the generated header has the values of the ghosts of the function part."
+    ⟨(cited "The platform calls the function init of the generated header one time, with the global variables of the program at their first values. This call is the first state. After the return of init, the platform calls the function step again and again, each call after the return of the call before. Nothing changes the variables of the program from a return of an entry function to the next call. The return of an entry function by the program is one step that changes cbit, with finish as call. Each call of a driver function by the program is one step that changes cbit, with that function as call, in the order of the program. The value that the call returns in the program is result at the step that changes rbit. The software changes cbit in no other step. At each call of an entry function, at each call of a driver function and after each return, the ghost predicate st of the generated header has the values of the ghost of the machine."
       "Not from the report: it describes the generated header of this example. The form init, then step again and again, is that of Erbsen and others (PLDI 2021), section 5.2."),
      .atom (.informal ⟨"harness", ⟨"the generated header gen_latch.h or gen_filter.h"⟩,
        {FunctionPart.call, FunctionPart.cbit, FunctionPart.result, FunctionPart.rbit}⟩)⟩
@@ -1227,6 +1282,11 @@ def FunctionPart.toolStmt : Table Tool (Stmt FunctionPart.Sig (Temporal Function
       "Not from the report: it is the trust in VeriFast."),
      .atom (.informal ⟨"c_semantics", ⟨"VeriFast 26.10, symbolic execution of C"⟩,
        {FunctionPart.call, FunctionPart.cbit}⟩)⟩
+  | .contracts =>
+    ⟨(cited "The contracts of the generated header say the machine statement: if a program has these contracts and the platform calls its entry functions as the harness statement says, then at each call of a driver function and at each return of an entry function the guard of the machine is true, for the ghost of the machine after the events before."
+      "Not from the report: it is the trust in the printer of the header (DarkCorners.ContractVerifier.Presentation.header) and in the form of the contracts. Lean proves that each printed expression has the value of the function of the machine (Architecture.presentation). No proof connects the text of the header and the machine."),
+     .atom (.informal ⟨"contracts", ⟨"the generated header gen_latch.h or gen_filter.h, and Architecture.presentation"⟩,
+       {FunctionPart.call, FunctionPart.cbit, FunctionPart.result, FunctionPart.rbit}⟩)⟩
 
 /-! # The contexts of the parts -/
 
@@ -1575,7 +1635,8 @@ def Architecture.FunctionPart.reviewed : Problem FunctionPart.ctx where
   R := {↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete,
     ↑Function.pass_short}
 
-/-- Its specification: the contracts of the driver functions. -/
+/-- Its specification: the three statements. The machine problem has them
+as its requirements. -/
 def Architecture.FunctionPart.reviewed.solution : Solution FunctionPart.K where
   name := "reviewed_function"
   S := {↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete,
@@ -1591,7 +1652,8 @@ def Architecture.FunctionPart.latch : Problem FunctionPart.ctx where
   R := {↑Function.latch_cut_needs_reading, ↑Function.latch_pass_complete,
     ↑Function.pass_short}
 
-/-- Its specification: the contracts of the driver functions. -/
+/-- Its specification: the three statements. The machine problem has them
+as its requirements. -/
 def Architecture.FunctionPart.latch.solution : Solution FunctionPart.K where
   name := "latch_function"
   S := {↑Function.latch_cut_needs_reading, ↑Function.latch_pass_complete,

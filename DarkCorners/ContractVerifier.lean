@@ -1,7 +1,6 @@
 import DarkCorners.Core
 import DarkCorners.Problems
 import DarkCorners.Evidence
-import DarkCorners.ContractVerifier.Entries
 import DarkCorners.ContractVerifier.Machine
 
 /-- The reading of the contract of one function: the statements at the call

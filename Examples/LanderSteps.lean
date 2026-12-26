@@ -280,12 +280,12 @@ theorem agrees {M : ∀ Γ : Context Temporal, Γ.Model Trace} (a : Agree M) :
 /-- The platform `M`: what VeriFast assumed about what the program runs on.
 It is in the context of the function part. -/
 abbrev platform : Finset FunctionPart.K :=
-  {↑Tool.harness, ↑Tool.c_semantics}
+  {↑Tool.harness, ↑Tool.c_semantics, ↑Tool.contracts}
 
 /-- The interpretation `i` says nothing about the platform statements: each
 one is true. -/
 abbrev SilentAboutPlatform (i : Interpretation Architecture.Sig (Trace Architecture.Sig)) : Prop :=
-  ∀ inf : _root_.Informal Architecture.Sig, inf.name ∈ ["harness", "c_semantics"] →
+  ∀ inf : _root_.Informal Architecture.Sig, inf.name ∈ ["harness", "c_semantics", "contracts"] →
     ∀ b, (i inf).val b
 
 theorem noInformal_silent : SilentAboutPlatform noInformal := fun _ _ _ => trivial
@@ -298,7 +298,7 @@ theorem platform_models {i : Interpretation Architecture.Sig (Trace Architecture
   rw [models_function]
   intro k hk
   simp only [Finset.mem_insert, Finset.mem_singleton] at hk
-  rcases hk with rfl | rfl <;> exact ⟨_, (Behavior.equiv _).refl _, silent _ (by decide) _⟩
+  rcases hk with rfl | rfl | rfl <;> exact ⟨_, (Behavior.equiv _).refl _, silent _ (by decide) _⟩
 
 /-- The result of a tool about the program of the function part. -/
 abbrev FunctionTrust : Type := ToolResult FunctionPart.ctx Cert
@@ -340,27 +340,18 @@ theorem timingImplementation_noTool (program : String) :
   show Certificate.proved sequential ⊆ Certificate.assumed sequential
   decide
 
-/-- The certificate of VeriFast for `filter.c`. The machine statement is in
-the contracts: the tool proved the precondition of each driver function at
-each call, and the postcondition of each entry function (`init`, `step`) at
-its return. The certificate names the machine statement only. Nothing says
-what a driver function returns: that is a statement about the drivers
-(`Drivers.returns_sensor`, `Drivers.returns_low`), not a platform
-statement. -/
-def vf : Cert FunctionPart.K where
-  entry_proved := [⟨"init", [], [Function.filter_machine]⟩,
-    ⟨"step", [], [Function.filter_machine]⟩]
-  extern_assumed := [
-    ⟨"below_40m", [Function.filter_machine], []⟩,
-    ⟨"engine_cutoff", [Function.filter_machine], []⟩,
-    ⟨"read_sensor", [Function.filter_machine], []⟩]
-  other := []
-  context := [Tool.harness, Tool.c_semantics]
-  description := "VeriFast 26.10 on filter.c with gen_filter.h: 0 errors found (5 statements verified)"
+/-- The certificate of VeriFast for `filter.c`: `Presentation.certificate` for
+the presentation of the machine of the filtering design, with the result
+line of VeriFast (`Examples/LanderSteps/Generated.lean`, from
+`vf/verify.sh`). No person wrote a reading. -/
+abbrev vf : Cert FunctionPart.K := Generated.filter
 
-/-- **The certificate is the one that the generator made** from the manifest
-and the result of VeriFast (`vf/verify.sh`). -/
-theorem vf_generated : vf = Generated.filter := by
+/-- **The certificate proves the machine statement only**, and it assumes
+the three platform statements only. Nothing says what a driver function
+returns: that is a statement about the drivers (`Drivers.returns_sensor`,
+`Drivers.returns_low`), not a platform statement. -/
+theorem vf_reads : Certificate.proved vf = {↑Function.filter_machine} ∧
+    Certificate.assumed vf = platform := by
   decide
 
 /-- `M, P ⊢ S` for the function part: `filter.c` on the platform implements
@@ -586,7 +577,7 @@ theorem asReadBelow_silent : SilentAboutPlatform asReadBelow := by
     have e : h.choose.name = inf.name := congrArg _root_.Informal.name h.choose_spec
     rw [e]
     simp only [List.mem_cons, List.not_mem_nil, or_false] at name
-    rcases name with h | h <;> rw [h] <;> decide
+    rcases name with h | h | h <;> rw [h] <;> decide
   · trivial
 
 /-- The evidence for a claim: a proof in Lean, or a text. -/
@@ -801,22 +792,18 @@ theorem agrees {M : ∀ Γ : Context Temporal, Γ.Model Trace} (a : Agree M) :
     ⟨⟨rfl, rfl⟩, fun _ => ⟨⟨a.functionWords, a.functionView⟩, fun _ => ⟨⟨rfl, rfl⟩, trivial⟩⟩⟩
     ⟨⟨rfl, rfl⟩, fun _ => ⟨⟨a.timingWords, a.timingView⟩, trivial⟩⟩⟩
 
-/-- The certificate of VeriFast for `latch.c`. It names the machine statement
-only. -/
-def vf : Cert FunctionPart.K where
-  entry_proved := [⟨"init", [], [Function.latch_machine]⟩,
-    ⟨"step", [], [Function.latch_machine]⟩]
-  extern_assumed := [
-    ⟨"below_40m", [Function.latch_machine], []⟩,
-    ⟨"engine_cutoff", [Function.latch_machine], []⟩,
-    ⟨"read_sensor", [Function.latch_machine], []⟩]
-  other := []
-  context := [Tool.harness, Tool.c_semantics]
-  description := "VeriFast 26.10 on latch.c with gen_latch.h: 0 errors found (11 statements verified)"
+/-- The certificate of VeriFast for `latch.c`: `Presentation.certificate` for
+the presentation of the machine of the latching design, with the result
+line of VeriFast (`Examples/LanderSteps/Generated.lean`, from
+`vf/verify.sh`). No person wrote a reading. -/
+abbrev vf : Cert FunctionPart.K := Generated.latch
 
-/-- **The certificate is the one that the generator made** from the manifest
-and the result of VeriFast (`vf/verify.sh`). -/
-theorem vf_generated : vf = Generated.latch := by
+/-- **The certificate proves the machine statement only**, and it assumes
+the three platform statements only. Nothing says what a driver function
+returns: that is a statement about the drivers (`Drivers.returns_sensor`,
+`Drivers.returns_low`), not a platform statement. -/
+theorem vf_reads : Certificate.proved vf = {↑Function.latch_machine} ∧
+    Certificate.assumed vf = platform := by
   decide
 
 /-- `M, P ⊢ S` for the function part of the latching design: `latch.c` on

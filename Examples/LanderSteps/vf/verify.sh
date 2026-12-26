@@ -1,6 +1,6 @@
 #!/bin/sh
-# Generate the headers, run VeriFast 26.10 on the eight programs, generate the
-# certificates, and test the printed ghost. Set VERIFAST to the binary.
+# Print the headers from Architecture.presentation, run VeriFast 26.10 on the
+# eight programs, generate the certificates, and test the printed expressions. Set VERIFAST to the binary.
 #
 # Expected: latch.c and filter.c accepted. Rejected: latch_wrong.c and
 # filter_wrong.c (no altitude check), latch_wrong_init.c (a wrong first value
@@ -18,9 +18,6 @@ VERIFAST=${VERIFAST:-$HOME/spec-extract/verifast/verifast-26.10/bin/verifast}
 gen() { (cd "$root" && lake env lean --run Examples/LanderSteps/Gen.lean "$@"); }
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-
-echo "== the generator refuses a statement of the timing part"
-gen refuse
 
 echo "== headers"
 for d in latch filter; do
@@ -63,7 +60,7 @@ gen certificate "$out/latch.vfmanifest" "$out/latch.json" \
 mv "$out/Generated.lean" "$root/Examples/LanderSteps/Generated.lean"
 echo "wrote Examples/LanderSteps/Generated.lean"
 
-echo "== the printed ghost against the ghost of Lean, on random traces"
+echo "== the printed expressions against the machine of Lean, on random traces"
 for d in latch filter; do
   gen checker $d > "$out/check_$d.c"
   ${CC:-cc} -o "$out/check_$d" "$out/check_$d.c"
