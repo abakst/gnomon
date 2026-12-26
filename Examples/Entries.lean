@@ -1,66 +1,122 @@
-import DarkCorners.ContractVerifier.Entries
+import DarkCorners.ContractVerifier.Presentation
 
 /-!
 # A program with two entry functions
 
-A small machine of `DarkCorners.ContractVerifier.Entries`, to show the form
-with more than one entry function after `init`. It is an assumption of the
-example, with no source.
+A small machine of `DarkCorners.ContractVerifier.Machine`, to show the form
+with more than one entry function after `init`, and a ghost with a number.
+It is an assumption of the example, with no source. It has no development.
 
 The platform calls `request` when a person asks for an action, and `service`
 at other times, in an order that the program does not know. The program has
-one driver function, `actuate`.
+one driver function, `actuate`. It keeps at most three open requests.
 
-- `actuate` needs a request that the program has not served.
-- At the return of `service`, no request is open.
-
-The ghost has one field, `requested`.
+- `actuate` needs an open request.
+- A call of `service` with an open request does one action.
 
     lake env lean --run Examples/Entries.lean header
     lake env lean --run Examples/Entries.lean checker
     lake env lean --run Examples/Entries.lean traces 7 200
 
-`Examples/Entries/vf/verify.sh` runs VeriFast on `requests.c` (accepted) and on
-three wrong programs (rejected), and the test of the printer.
+`Examples/Entries/vf/verify.sh` runs VeriFast on `requests.c` (accepted) and
+on three wrong programs (rejected), and the test of the printer.
 -/
 
 namespace Examples.Entries
 
-open DarkCorners.Entries
+open DarkCorners.ContractVerifier
 
-def machine : Machine where
+inductive Driver where
+  | actuate
+  deriving DecidableEq, Repr
+
+inductive Entry where
+  | request
+  | service
+  deriving DecidableEq, Repr
+
+/-- The ghost. `count` is the number of the open requests. `due` is true in
+a call of `service` that must do an action and has not done it. -/
+structure Ghost where
+  count : Int := 0
+  due : Bool := false
+  deriving DecidableEq, Repr
+
+def machine : Machine Driver Entry Unit Ghost where
+  first := {}
+  enter
+    | .request, g => { g with count := if g.count < 3 then g.count + 1 else g.count }
+    | .service, g => { g with due := decide (0 < g.count) }
+  ret | .actuate, _, g => { count := g.count - 1, due := false }
+  pre | .actuate, g => decide (0 < g.count)
+  done
+    | some .service, g => !g.due
+    | _, _ => true
+
+def presentation : Presentation machine where
   module := "requests"
-  fields := ["requested"]
-  first := [false]
-  init := { name := "init", enter := [], guard := .lit true }
-  entries := [
-    { name := "request", enter := [.lit true], guard := .lit true },
-    { name := "service", enter := [.var 0], guard := .not (.var 0),
-      source := "no request is open" }]
-  drivers := [
-    { name := "actuate", returns := false, guard := .var 0, update := [.lit false],
-      source := "a request is open" }]
+  fields := [("count", .int), ("due", .bool)]
+  values g := [g.count, g.due]
+  result _ := .bool false
+  entries := [.request, .service]
+  drivers := [.actuate]
+  entry
+    | .request => "request"
+    | .service => "service"
+  driver
+    | .actuate => {
+        name := "actuate"
+        pre := .lt (.lit (.int 0)) (.var 0)
+        after := [.sub (.var 0) (.lit (.int 1)), .ff]
+        source := "a request is open" }
+  done
+    | some .service => .not (.var 1)
+    | _ => .tt
+  doneSource
+    | some .service => "the call did an action, if a request was open"
+    | _ => ""
+  enter
+    | .request => [.ite (.lt (.var 0) (.lit (.int 3))) (.add (.var 0) (.lit (.int 1))) (.var 0),
+                   .var 1]
+    | .service => [.var 0, .lt (.lit (.int 0)) (.var 0)]
+  results := [()]
+  pre_agrees := by rintro ⟨⟩ g; rfl
+  after_agrees := by rintro ⟨⟩ r g; rfl
+  done_agrees := by rintro (_ | _ | _) g <;> rfl
+  enter_agrees := by
+    rintro (_ | _) g
+    · simp only [Exp.eval, machine, List.map, List.getD_cons_zero, Value.toBool, Value.toInt,
+        id, List.getD_cons_succ]
+      split <;> simp_all
+    · rfl
 
-example : machine.wellFormed = true := by decide
+example : presentation.wellFormed = true := by decide
 
 /-- `init`, a request, and a service with the action. -/
-example : machine.accepts [.leave, .enter 0, .leave, .enter 1, .call 0 false, .leave] = true := by
+example : machine.accepts machine.first
+    [.leave none, .enter .request, .leave (some .request),
+     .enter .service, .call .actuate, .ret .actuate (), .leave (some .service)] = true := by
   decide
 
-/-- Two requests and one action: the order of the entry functions is free. -/
-example : machine.accepts
-    [.leave, .enter 0, .leave, .enter 0, .leave, .enter 1, .call 0 false, .leave] = true := by
+/-- Two requests and one action in each of two services: the order of the
+entry functions is free. -/
+example : machine.accepts machine.first
+    [.leave none, .enter .request, .leave (some .request), .enter .request,
+     .leave (some .request), .enter .service, .call .actuate, .ret .actuate (),
+     .leave (some .service), .enter .service, .call .actuate, .ret .actuate (),
+     .leave (some .service)] = true := by
   decide
 
 /-- A service that does not act on the request: the program is wrong. -/
-example : machine.accepts [.leave, .enter 0, .leave, .enter 1, .leave] = false := by decide
+example : machine.accepts machine.first
+    [.leave none, .enter .request, .leave (some .request),
+     .enter .service, .leave (some .service)] = false := by
+  decide
 
 /-- An action with no request: the program is wrong. -/
-example : machine.accepts [.leave, .enter 1, .call 0 false, .leave] = false := by decide
-
-/-- A call while an entry function is open: the platform is wrong, so the
-program has no obligation. -/
-example : machine.run machine.start [.leave, .enter 0, .enter 1] = .platform := by decide
+example : machine.accepts machine.first
+    [.leave none, .enter .service, .call .actuate] = false := by
+  decide
 
 end Examples.Entries
 
@@ -71,8 +127,8 @@ def main (args : List String) : IO UInt32 := do
     | .ok text => do IO.print text; return 0
     | .error e => do IO.eprintln e; return 1
   match args with
-  | ["header"] => print (machine.header "for the example with two entry functions
+  | ["header"] => print (presentation.header "for the example with two entry functions
 // (Examples/Entries.lean)")
-  | ["checker"] => print machine.checker
-  | ["traces", seed, count] => print (.ok (machine.traces seed.toNat! count.toNat!))
+  | ["checker"] => print presentation.checker
+  | ["traces", seed, count] => print (.ok (presentation.traces seed.toNat! count.toNat!))
   | _ => do IO.eprintln "usage: header | checker | traces SEED COUNT"; return 1

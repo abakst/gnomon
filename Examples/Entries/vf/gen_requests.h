@@ -7,34 +7,34 @@
 
 #include <stdbool.h>
 
-// The ghost: the state of the automaton.
-//@ predicate st(bool requested);
+// The ghost: the state of the machine.
+//@ predicate st(int count, bool due);
 
 // The invariant of the variables of the program, for a value of the ghost.
 // The C file has its definition.
-//@ predicate inv(bool requested;);
+//@ predicate inv(int count, bool due;);
 
 // A driver function. At the call: a request is open.
 void actuate(void);
-    //@ requires st(?requested) &*& requested;
-    //@ ensures st(false);
+    //@ requires st(?count, ?due) &*& (0 < count);
+    //@ ensures st((count - 1), false);
 
 // The platform calls init one time, with the first ghost and the global
 // variables of the program.
 void init(void);
-    //@ requires st(false) &*& module(requests, true);
-    //@ ensures st(?requested) &*& inv(requested);
+    //@ requires st(0, false) &*& module(requests, true);
+    //@ ensures st(?count, ?due) &*& inv(count, due);
 
 // An entry function. The platform calls it after the return of the entry
 // function before: the caller establishes the precondition.
 void request(void);
-    //@ requires inv(?requested0) &*& st(true);
-    //@ ensures st(?requested) &*& inv(requested);
+    //@ requires inv(?count0, ?due0) &*& st(((count0 < 3) ? (count0 + 1) : count0), due0);
+    //@ ensures st(?count, ?due) &*& inv(count, due);
 
 // An entry function. The platform calls it after the return of the entry
-// function before: the caller establishes the precondition. At the return: no request is open.
+// function before: the caller establishes the precondition. At the return: the call did an action, if a request was open.
 void service(void);
-    //@ requires inv(?requested0) &*& st(requested0);
-    //@ ensures st(?requested) &*& inv(requested) &*& !requested;
+    //@ requires inv(?count0, ?due0) &*& st(count0, (0 < count0));
+    //@ ensures st(?count, ?due) &*& inv(count, due) &*& !due;
 
 #endif
