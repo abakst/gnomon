@@ -364,6 +364,18 @@ theorem holds_map {M K X ι : Type} [Models M X] (m : M) (t : Table K X)
     Holds m t (l.map f) ↔ ∀ p ∈ l, Models.satisfies m (t (f p)) := by
   simp [Holds]
 
+/-- Two lists of statements hold together, if they are the first parts and
+the second parts of a list of pairs, and the two statements of each pair
+hold together. -/
+theorem holds_readings {M K X : Type} [DecidableEq K] [Models M X] (m : M) (t : Table K X)
+    (rs : List (K × K))
+    (h : ∀ p ∈ rs, Models.satisfies m (t p.1) ↔ Models.satisfies m (t p.2))
+    {first second : List K} (hf : Keys.Same first (rs.map Prod.fst))
+    (hs : Keys.Same second (rs.map Prod.snd)) :
+    Holds m t first ↔ Holds m t second := by
+  rw [holds_same _ _ hf, holds_map, holds_same _ _ hs, holds_map]
+  exact forall_congr' fun p => forall_congr' fun hp => h p hp
+
 /-- A pair of two different statements can be a reading: the first is an
 informal statement, and the scope of the second is in the scope of the
 first. A pair of one statement with itself needs nothing. -/

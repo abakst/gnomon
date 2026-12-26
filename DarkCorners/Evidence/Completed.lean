@@ -100,6 +100,10 @@ structure CompletedDevelopment {B : Signature → Type} [∀ S, Behavior S (B S)
             (Groups.map₂ (Z := fun Γ : Context F => List Γ.K)
               (fun _ all given => Keys.sdiff all given) (development.specification solutions)
               (implementations.map fun _ => Implementation.specifications)).Holds M
+  /-- The end-to-end claim says something: `W` alone does not give `R`. An
+  open problem has the same condition (`Development.leaf`), but that does not
+  give it for `result`. -/
+  nonvacuous : result.NonVacuous (B := B Γ.signature)
 
 namespace CompletedDevelopment
 

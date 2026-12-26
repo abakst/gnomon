@@ -396,6 +396,7 @@ theorem good_known (i : Interpretation Architecture.Sig (Trace Architecture.Sig)
 object. The groups are in the order of the contexts: the system level, the
 architecture level, the function part, the timing part. -/
 def completed : CompletedDevelopment (.game) (Claim (.game)) J Cert endToEnd where
+  nonvacuous := endToEnd_nonVacuous
   development := development
   solutions := solutions
   evidence := evidence
@@ -611,9 +612,23 @@ theorem told_descent : Holds (models asReadBelow descent.trace ctx) ctx.stmts in
   rw [asReadBelow_system, holds_same _ _ informalW, holds_map]
   exact fun p hp => (asRead_reads p (known p hp) _).mpr (formal p hp)
 
+/-- The sentences of `W` alone do not give the sentences of `R`: in the same
+behavior as for the formulas, with each sentence as its formula. -/
+theorem informal_nonVacuous : informal.NonVacuous (B := Trace Sig) :=
+  ⟨⟨asRead, onSurface⟩,
+    (holds_readings _ _ readings
+      (fun p hp => asRead_reads p ((by decide : ∀ p ∈ readings, p ∈ allReadings) p hp) onSurface)
+      (by decide) (by decide)).mpr ((world_iff _).mpr ⟨⟨onSurface_surface, fun _ h => Bool.noConfusion h.2,
+      fun _ h => Bool.noConfusion h⟩, fun _ h => Bool.noConfusion h, rfl⟩),
+    fun h => onSurface_not_requirements ((mission_iff _).mp
+      ((holds_readings _ _ missionReadings
+        (fun p hp => asRead_reads p ((by decide : ∀ p ∈ missionReadings, p ∈ allReadings) p hp) onSurface)
+        (by decide) (by decide)).mp h))⟩
+
 /-- **The development from the informal statements, with its
 implementation.** -/
 def informalCompleted : CompletedDevelopment (.game) (Claim (.game)) JInformal Cert informal where
+  nonvacuous := informal_nonVacuous
   development := informalDevelopment
   solutions := informalSolutions
   evidence := informalEvidence
@@ -848,6 +863,7 @@ theorem good_known (i : Interpretation Architecture.Sig (Trace Architecture.Sig)
 
 /-- **The naive development, with its implementation.** -/
 def completed : CompletedDevelopment (.game) (Claim (.game)) J Cert endToEnd where
+  nonvacuous := endToEnd_nonVacuous
   development := development
   solutions := solutions
   evidence := evidence
@@ -949,9 +965,22 @@ theorem told_calm : Holds (models asReadBelow calm.trace ctx) ctx.stmts informal
   rw [asReadBelow_system, holds_same _ _ informalW, holds_map]
   exact fun p hp => (asRead_reads p (known p hp) _).mpr (formal p hp)
 
+/-- The sentences of `W` alone do not give the sentences of `R`: in the same
+behavior as for the formulas, with each sentence as its formula. -/
+theorem informal_nonVacuous : informal.NonVacuous (B := Trace Sig) :=
+  ⟨⟨asRead, onSurface⟩,
+    (holds_readings _ _ readings
+      (fun p hp => asRead_reads p ((by decide : ∀ p ∈ readings, p ∈ allReadings) p hp) onSurface)
+      (by decide) (by decide)).mpr ((naive_iff _).mpr ⟨onSurface_surface, fun _ _ => rfl, rfl⟩),
+    fun h => onSurface_not_requirements ((naive_mission_iff _).mp
+      ((holds_readings _ _ missionReadings
+        (fun p hp => asRead_reads p ((by decide : ∀ p ∈ missionReadings, p ∈ allReadings) p hp) onSurface)
+        (by decide) (by decide)).mp h))⟩
+
 /-- **The naive development from the informal statements, with its
 implementation.** -/
 def informalCompleted : CompletedDevelopment (.game) (Claim (.game)) JInformal Cert informal where
+  nonvacuous := informal_nonVacuous
   development := informalDevelopment
   solutions := informalSolutions
   evidence := informalEvidence

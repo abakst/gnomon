@@ -244,6 +244,7 @@ def evidence : development.Evidence J solutions :=
 /-- The development with its evidence. No program implements the
 specification: it stays a hypothesis of `sound`. -/
 def completed : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) J VerifierCertificate goal where
+  nonvacuous := goal_nonVacuous
   development := development
   solutions := solutions
   evidence := evidence

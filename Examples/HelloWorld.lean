@@ -106,6 +106,7 @@ theorem below_happy :
 /-- **The development, with its implementation.** All that a person must
 review is reachable from this object. -/
 def completed : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) J Cert endToEnd where
+  nonvacuous := endToEnd_nonVacuous
   development := development
   solutions := solutions
   evidence := evidence

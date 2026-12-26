@@ -863,7 +863,8 @@ private def specificationAndOpen (X : CompletedDevelopment N T J C P) :
 /-- The end-to-end claim, by name: the five artifacts of the reference model
 (`W, S ⊢ R` and `M, P ⊢ S`), and what is trusted. A statement of a
 specification that no program implements has the mark "(no program)".
-"Not empty" is the field `consistent`: it is always a proof in Lean.
+"Not empty" is the field `consistent`, and "Not vacuous" is the field
+`nonvacuous`: each is always a proof in Lean.
 
 If a rule moved a part of the machine to the environment, the claim has two
 more lines: what the rules say about the inside of the machine, and the
@@ -897,6 +898,8 @@ def claimDoc (X : CompletedDevelopment N T J C P) : Doc :=
       [.note (if X.many
         then "proof in Lean: one behavior for each context, which agree along each step, satisfies the result of each tool, the environment, the inside of the machine, the platform, and the part of the specification that has no program"
         else "proof in Lean: one behavior satisfies the result of each tool, the environment, the inside of the machine, the platform, and the part of the specification that has no program")],
+    .part "Not vacuous" "" "" none true
+      [.note "proof in Lean: one behavior satisfies the environment and not the requirements"],
     .part "Trusted" "" "trust" (some trusted.length) true
       (if trusted.isEmpty then [.note "(none)"] else trusted.map Doc.note)])
 

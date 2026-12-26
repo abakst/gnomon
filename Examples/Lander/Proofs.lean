@@ -240,6 +240,17 @@ theorem hover_not_requirements : ¬ Requirements hover := fun r => by
   obtain ⟨k, hk⟩ := r.after 0 rfl
   simp [hover] at hk
 
+/-- `W` alone does not give `R`: in `hover` the lander is on the surface and
+the engines run. -/
+theorem Naive.endToEnd_nonVacuous : Naive.endToEnd.NonVacuous (B := Trace Sig) :=
+  ⟨⟨noInformal, hover⟩, (naiveW_iff _).mpr naive_hover,
+    fun h => hover_not_requirements ((mission_iff _).mp h)⟩
+
+/-- The same, after the review. -/
+theorem Reviewed.endToEnd_nonVacuous : Reviewed.endToEnd.NonVacuous (B := Trace Sig) :=
+  ⟨⟨noInformal, hover⟩, (reviewedW_iff _).mpr reviewed_hover,
+    fun h => hover_not_requirements ((mission_iff _).mp h)⟩
+
 theorem hover_not_latching : ¬ LatchingIn hover := fun s => by
   have := s.after 0 rfl 0 rfl
   simp [hover] at this

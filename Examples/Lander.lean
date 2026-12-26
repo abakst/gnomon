@@ -185,6 +185,7 @@ theorem known_calm (i : Interpretation Sig (Trace Sig)) :
 /-- **The naive development, with its implementation.** All that a person
 must review is reachable from this object. -/
 def completed : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) J Cert endToEnd where
+  nonvacuous := endToEnd_nonVacuous
   development := development
   solutions := solutions
   evidence := evidence
@@ -335,6 +336,7 @@ theorem known_descent (i : Interpretation Sig (Trace Sig)) :
 /-- **The reviewed development, with its implementation.** All that a person
 must review is reachable from this object. -/
 def completed : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) J Cert endToEnd where
+  nonvacuous := endToEnd_nonVacuous
   development := development
   solutions := solutions
   evidence := evidence
@@ -524,8 +526,21 @@ theorem told_calm : Holds (models ⟨asRead, calm⟩ ctx) ctx.stmts informal.W :
   rw [models_system, holds_same _ _ informalW, holds_map]
   exact fun p hp => (asRead_reads p (known p hp) calm).mpr (formal p hp)
 
+/-- The sentences of `W` alone do not give the sentences of `R`: in the same
+behavior as for the formulas, with each sentence as its formula. -/
+theorem informal_nonVacuous : informal.NonVacuous (B := Trace Sig) :=
+  ⟨⟨asRead, hover⟩,
+    (holds_readings _ _ readings
+      (fun p hp => asRead_reads p ((by decide : ∀ p ∈ readings, p ∈ allReadings) p hp) hover)
+      (by decide) (by decide)).mpr ((naiveW_iff _).mpr naive_hover),
+    fun h => hover_not_requirements ((mission_iff _).mp
+      ((holds_readings _ _ missionReadings
+        (fun p hp => asRead_reads p ((by decide : ∀ p ∈ missionReadings, p ∈ allReadings) p hp) hover)
+        (by decide) (by decide)).mp h))⟩
+
 /-- **The naive development from the informal statements, with its implementation.** -/
 def informalCompleted : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) JInformal Cert informal where
+  nonvacuous := informal_nonVacuous
   development := informalDevelopment
   solutions := informalSolutions
   evidence := informalEvidence
@@ -631,8 +646,21 @@ theorem told_descent : Holds (models ⟨asRead, descent⟩ ctx) ctx.stmts inform
   rw [models_system, holds_same _ _ informalW, holds_map]
   exact fun p hp => (asRead_reads p (known p hp) descent).mpr (formal p hp)
 
+/-- The sentences of `W` alone do not give the sentences of `R`: in the same
+behavior as for the formulas, with each sentence as its formula. -/
+theorem informal_nonVacuous : informal.NonVacuous (B := Trace Sig) :=
+  ⟨⟨asRead, hover⟩,
+    (holds_readings _ _ readings
+      (fun p hp => asRead_reads p ((by decide : ∀ p ∈ readings, p ∈ allReadings) p hp) hover)
+      (by decide) (by decide)).mpr ((reviewedW_iff _).mpr reviewed_hover),
+    fun h => hover_not_requirements ((mission_iff _).mp
+      ((holds_readings _ _ missionReadings
+        (fun p hp => asRead_reads p ((by decide : ∀ p ∈ missionReadings, p ∈ allReadings) p hp) hover)
+        (by decide) (by decide)).mp h))⟩
+
 /-- **The reviewed development from the informal statements, with its implementation.** -/
 def informalCompleted : CompletedDevelopment (.relative Trace) (Claim (.relative Trace)) JInformal Cert informal where
+  nonvacuous := informal_nonVacuous
   development := informalDevelopment
   solutions := informalSolutions
   evidence := informalEvidence

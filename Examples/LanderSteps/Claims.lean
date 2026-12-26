@@ -596,10 +596,6 @@ theorem latch_part_consistent (i : Interpretation FunctionPart.Sig (Trace Functi
     (Interpretation.extend_along _ FunctionPart.refinement.diagram.phenomenon_inj i)
     (latch_consistent _)
 
-theorem latch_part_nonVacuous :
-    FunctionPart.latch.NonVacuous (B := Trace FunctionPart.Sig) :=
-  .of_lift FunctionPart.refinement latch_nonVacuous
-
 
 /-! The machine problem of the latching design, in its context. -/
 
@@ -652,10 +648,6 @@ theorem function_part_consistent (i : Interpretation FunctionPart.Sig (Trace Fun
   .of_lift FunctionPart.refinement
     (Interpretation.extend_along _ FunctionPart.refinement.diagram.phenomenon_inj i)
     (function_consistent _)
-
-theorem function_part_nonVacuous :
-    FunctionPart.reviewed.NonVacuous (B := Trace FunctionPart.Sig) :=
-  .of_lift FunctionPart.refinement function_nonVacuous
 
 
 /-! The machine problem, in its context. -/
