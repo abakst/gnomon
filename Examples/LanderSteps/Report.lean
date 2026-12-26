@@ -23,8 +23,8 @@ open LanderSteps
 
 def main (args : List String) : IO UInt32 := do
   -- Each report must show each assumption of its development.
-  unless completed.reportComplete &&
-      informalCompleted.reportComplete &&
+  unless Reviewed.completed.reportComplete &&
+      Reviewed.informalCompleted.reportComplete &&
       Naive.completed.reportComplete &&
       Naive.informalCompleted.reportComplete do
     IO.eprintln "a report does not show each assumption of its development"
@@ -32,8 +32,8 @@ def main (args : List String) : IO UInt32 := do
   match args with
   | "informal" :: rest =>
     let title := "lander with steps (from the informal statements)"
-    Report.output title (informalCompleted.report title)
-      (informalCompleted.reportJson title) rest
+    Report.output title (Reviewed.informalCompleted.report title)
+      (Reviewed.informalCompleted.reportJson title) rest
     return 0
   | "naive" :: rest =>
     let title := "lander with steps (naive)"
@@ -47,6 +47,6 @@ def main (args : List String) : IO UInt32 := do
     return 0
   | _ =>
     let title := "lander with steps"
-    Report.output title (completed.report title)
-      (completed.reportJson title) args
+    Report.output title (Reviewed.completed.report title)
+      (Reviewed.completed.reportJson title) args
     return 0

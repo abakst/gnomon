@@ -4,7 +4,7 @@ import Examples.LanderSteps.Programs
 # lander with steps: the obligations of the development
 
 A reviewer does not need to read this file. It has the proof of each
-obligation of the development in `Examples/LanderSteps.lean`.
+obligation of the developments in `Reviewed.lean` and `Naive.lean`.
 
 | Rule | Obligation | Theorem |
 |---|---|---|

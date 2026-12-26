@@ -8,7 +8,7 @@ reads the table of `descent` and the two theorems at the end.
 
 - `descent_spec`: the behavior satisfies the domain knowledge of the
   software, the function part of the filtering design, and the specification
-  of the timing part. `Examples/LanderSteps.lean` uses it to show that the
+  of the timing part. `Reviewed.lean` uses it to show that the
   hypotheses of the end-to-end claim can be true together.
 
 `Findings/Counterexamples.lean` has two findings about the behavior:

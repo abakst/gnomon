@@ -9,7 +9,7 @@ naive development. A reviewer reads the table of `calm` and `calm_spec`.
 - `calm_spec`: the behavior satisfies the naive domain knowledge, the
   statements about the drivers, the engines, the schedule and the clock, the
   function part of the latching design, and the specification of the timing
-  part. `Examples/LanderSteps.lean` uses it to show that the hypotheses of
+  part. `Naive.lean` uses it to show that the hypotheses of
   the end-to-end claim of the naive development can be true together.
 
 The naive domain knowledge permits no false report of the sensor. So this

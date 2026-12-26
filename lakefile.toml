@@ -55,6 +55,8 @@ roots = ["Examples.Entries", "Examples.Entries.Header", "Examples.LanderSteps.He
          "Examples.Join", "Examples.Join.Report",
          "Examples.Game",
          "Examples.LanderSteps.Proofs", "Examples.LanderSteps.Architecture", "Examples.LanderSteps.Statements", "Examples.LanderSteps.Adequacy", "Examples.LanderSteps.Programs", "Examples.LanderSteps.Claims", "Examples.LanderSteps.Lasso", "Examples.LanderSteps.Descent", "Examples.LanderSteps.Calm", "Examples.LanderSteps.Alloy", "Examples.LanderSteps.Generated", "Examples.LanderSteps.Gen",
+         "Examples.LanderSteps.Shared", "Examples.LanderSteps.Reviewed", "Examples.LanderSteps.Reviewed.Consequences",
+         "Examples.LanderSteps.Naive", "Examples.LanderSteps.Naive.Consequences",
          "Examples.LanderSteps", "Examples.LanderSteps.Report",
          "Examples.LanderSteps.Findings.Counterexamples", "Examples.LanderSteps.Findings.NaiveVsReviewed",
          "Examples.Lander", "Examples.Lander.Report", "Examples.Lander.Alloy",

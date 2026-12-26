@@ -472,7 +472,7 @@ def Observation.stmt : Table Observation (Stmt Sig (Temporal Sig))
 
 Each statement of `W` and of `R` as an informal statement: a sentence with
 no formula. It has the text of the statement, and the phenomena that the
-sentence is about. The rule `formalize` (`Examples/LanderSteps.lean`) goes
+sentence is about. The rule `formalize` (`Reviewed.lean`, `Naive.lean`) goes
 from the sentences to the formulas. -/
 
 /-- An informal statement with the text of the statement `of`. -/

@@ -33,15 +33,15 @@ theorem review_added : endToEnd.W \ Naive.endToEnd.W =
 
 /-- The two developments have the same statements about the drivers, the
 engines and the clock, the same platform, and the same timing part. -/
-theorem same_inside : Naive.completed.introduced = completed.introduced ∧
-    Naive.completed.platform = completed.platform ∧
-    Naive.completed.unimplemented = completed.unimplemented :=
-  ⟨Naive.completed_introduced.trans completed_introduced.symm,
-    Naive.completed_platform.trans completed_platform.symm,
-    Naive.completed_unimplemented.trans completed_unimplemented.symm⟩
+theorem same_inside : Naive.completed.introduced = Reviewed.completed.introduced ∧
+    Naive.completed.platform = Reviewed.completed.platform ∧
+    Naive.completed.unimplemented = Reviewed.completed.unimplemented :=
+  ⟨Naive.completed_introduced.trans Reviewed.completed_introduced.symm,
+    Naive.completed_platform.trans Reviewed.completed_platform.symm,
+    Naive.completed_unimplemented.trans Reviewed.completed_unimplemented.symm⟩
 
 /-- The two implementations trust a different result of VeriFast each. -/
-theorem tool_results_differ : Naive.implementation.result ≠ implementation.result := by
+theorem tool_results_differ : Naive.implementation.result ≠ Reviewed.implementation.result := by
   decide
 
 end LanderSteps
