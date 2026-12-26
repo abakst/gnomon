@@ -45,6 +45,11 @@ def write (title : String) (text : String) (json : Lean.Json) : List String → 
     IO.println s!"wrote {file} ({title})"
 
 def main (args : List String) : IO UInt32 := do
+  -- Each report must show each assumption of its development.
+  unless completed.reportComplete && informalCompleted.reportComplete &&
+      Naive.completed.reportComplete && Naive.informalCompleted.reportComplete do
+    IO.eprintln "a report does not show each assumption of its development"
+    return 1
   match args with
   | "informal" :: rest =>
     let title := "lander with steps (from the informal statements)"

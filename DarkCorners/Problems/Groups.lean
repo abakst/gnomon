@@ -121,6 +121,14 @@ theorem All.of_map₂ {q₁ : ∀ Γ, Z₁ Γ → Prop} {q₂ : ∀ Γ, Z₂ Γ 
   | [], _, _, _, _ => trivial
   | _ :: _, _, _, a, b => ⟨h _ _ _ a.1 b.1, All.of_map₂ h a.2 b.2⟩
 
+/-- `All` is about each group of the list of the groups. -/
+theorem all_iff_toList {q : ∀ Γ, Z Γ → Prop} : {cs : List (Context F)} → {g : Groups Z cs} →
+    g.All q ↔ ∀ z ∈ g.toList, q z.1 z.2
+  | [], _ => ⟨fun _ _ h => (nomatch h), fun _ => trivial⟩
+  | _ :: _, _ => by
+    simp only [All, toList, List.mem_cons, forall_eq_or_imp]
+    exact and_congr Iff.rfl all_iff_toList
+
 variable {B : Signature → Type} [∀ S, Behavior S (B S)] [∀ S, Models (B S) (F S)]
 
 /-- Each statement of each group is true in the model of its context. -/

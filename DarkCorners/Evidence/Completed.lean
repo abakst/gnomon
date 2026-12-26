@@ -267,6 +267,77 @@ theorem sound_of_assumptions (X : CompletedDevelopment N T J C result)
   X.sound M agree h.trusted (X.tools_of_toolResults M h.tools) h.platform h.knowledge
     h.introduced h.unimplemented
 
+/-! ## The assumptions, one by one
+
+`Assumptions` has six groups. `Assumption` is one item of one group, and
+`Assumes` says which items a completed development has. `sound_of_assumed`
+is the end-to-end claim from the items: a report that shows each item of
+`Assumes` shows each assumption of the claim. `assumptionCount` is the number
+of the items, for a report to compare with what it shows. -/
+
+/-- One assumption of the end-to-end claim of a development of a problem in
+the context `Γ`. -/
+inductive Assumption (Γ : Context F) (T : Context F → Type) (C : Type → Type) where
+  /-- An item that the evidence of an obligation trusts. -/
+  | trusted (Δ : Context F) (t : T Δ)
+  /-- The result of a tool. -/
+  | tool (Δ : Context F) (r : ToolResult Δ C)
+  /-- A platform statement. -/
+  | platform (Δ : Context F) (k : Δ.K)
+  /-- A statement of the domain knowledge of the first problem. -/
+  | knowledge (k : Γ.K)
+  /-- A statement that a rule introduced. -/
+  | introduced (Δ : Context F) (k : Δ.K)
+  /-- A statement of a specification that no program implements. -/
+  | unimplemented (Δ : Context F) (k : Δ.K)
+
+/-- The assumption is true in the models `M`. -/
+def Assumption.Holds (M : ∀ Γ : Context F, Γ.Model B) : Assumption Γ T C → Prop
+  | .trusted Δ t => Models.satisfies (M Δ).interpretation t
+  | .tool Δ r => Models.satisfies (M Δ) r
+  | .knowledge k => _root_.Holds (M Γ) Γ.stmts {k}
+  | .platform Δ k | .introduced Δ k | .unimplemented Δ k => _root_.Holds (M Δ) Δ.stmts {k}
+
+/-- The completed development has this assumption. -/
+def Assumes (X : CompletedDevelopment N T J C result) : Assumption Γ T C → Prop
+  | .trusted Δ t => ∃ ts, (⟨Δ, ts⟩ : Σ Δ, Finset (T Δ)) ∈ X.trusted.toList ∧ t ∈ ts
+  | .tool Δ r => ∃ rs, (⟨Δ, rs⟩ : Σ Δ, List (ToolResult Δ C)) ∈ X.toolResults.toList ∧ r ∈ rs
+  | .platform Δ k => ∃ ks, (⟨Δ, ks⟩ : Σ Δ : Context F, Finset Δ.K) ∈ X.platform.toList ∧ k ∈ ks
+  | .knowledge k => k ∈ result.W
+  | .introduced Δ k =>
+    ∃ ks, (⟨Δ, ks⟩ : Σ Δ : Context F, Finset Δ.K) ∈ X.introduced.toList ∧ k ∈ ks
+  | .unimplemented Δ k =>
+    ∃ ks, (⟨Δ, ks⟩ : Σ Δ : Context F, Finset Δ.K) ∈ X.unimplemented.toList ∧ k ∈ ks
+
+/-- **The end-to-end claim, from the assumptions one by one.** In models that
+agree, if each assumption of the completed development is true, the
+requirements are true. The theorem has no other hypothesis. -/
+theorem sound_of_assumed (X : CompletedDevelopment N T J C result)
+    (M : ∀ Γ : Context F, Γ.Model B) (agree : X.development.Agrees M)
+    (h : ∀ a, X.Assumes a → a.Holds M) : Holds (M Γ) Γ.stmts result.R := by
+  have one : ∀ {Δ : Context F} {ks : Finset Δ.K},
+      (∀ k ∈ ks, _root_.Holds (M Δ) Δ.stmts {k}) → _root_.Holds (M Δ) Δ.stmts ks :=
+    fun hk k hmem => hk k hmem k (Finset.mem_singleton_self k)
+  refine X.sound_of_assumptions M agree ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact Groups.all_iff_toList.mpr fun z hz t ht => h (.trusted z.1 t) ⟨z.2, hz, ht⟩
+  · exact Groups.all_iff_toList.mpr fun z hz r hr => h (.tool z.1 r) ⟨z.2, hz, hr⟩
+  · exact Groups.all_iff_toList.mpr fun z hz => one fun k hk => h (.platform z.1 k) ⟨z.2, hz, hk⟩
+  · exact one fun k hk => h (.knowledge k) hk
+  · exact Groups.all_iff_toList.mpr fun z hz =>
+      one fun k hk => h (.introduced z.1 k) ⟨z.2, hz, hk⟩
+  · exact Groups.all_iff_toList.mpr fun z hz =>
+      one fun k hk => h (.unimplemented z.1 k) ⟨z.2, hz, hk⟩
+
+/-- The number of the assumptions: the sum of the sizes of the six groups. A
+report compares it with the number of the items that it shows. -/
+def assumptionCount (X : CompletedDevelopment N T J C result) : Nat :=
+  ((X.trusted.toList.map fun z => z.2.card).sum) +
+    ((X.toolResults.toList.map fun z => z.2.length).sum) +
+    ((X.platform.toList.map fun z => z.2.card).sum) +
+    result.W.card +
+    ((X.introduced.toList.map fun z => z.2.card).sum) +
+    ((X.unimplemented.toList.map fun z => z.2.card).sum)
+
 /-! ## Developments in one context -/
 
 /-- `consistent` for a development in one context (`one`), from one model. -/
