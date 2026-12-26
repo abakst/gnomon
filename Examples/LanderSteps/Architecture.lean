@@ -922,9 +922,10 @@ def TimingPart.replyStmt : Table Reply (Stmt TimingPart.Sig (Temporal TimingPart
 /-! # The function part
 
 The ghost `St` is what the software has read and done. Each statement of the
-function part says what the step of a call needs from the ghost. The header
-for VeriFast has the same ghost as the predicate `st`, and each statement as
-a precondition. -/
+function part says what an action of the software needs from the ghost: a
+call of a driver function, or the return of an entry function. The header
+for VeriFast has the same ghost as the predicate `st`. Each statement is a
+precondition of a driver function or a postcondition of an entry function. -/
 
 /-- The history of the function part, for the latching design. -/
 def latchStep : GStep FunctionPart.Sig Calls :=
@@ -1063,7 +1064,7 @@ instance : Fintype Tool := ⟨{.harness, .c_semantics}, by intro k; cases k <;> 
 /-- The platform statements, in the context of the function part. -/
 def FunctionPart.toolStmt : Table Tool (Stmt FunctionPart.Sig (Temporal FunctionPart.Sig))
   | .harness =>
-    ⟨(cited "The platform calls the function init of the generated header one time, with the global variables of the program at their first values. This call is the first state. After the return of init, the platform calls the function step again and again, each call after the return of the call before. Nothing changes the variables of the program from a return of an entry function to the next call. The return of an entry function by the program is one step that changes cbit, with finish as call. Each call of a driver function by the program is one step that changes cbit, with that function as call, in the order of the program. The value that the call returns in the program is result at the step that changes rbit. The software changes cbit in no other step. At each call of an entry function, at each call of a driver function and after each return, the ghost predicates st and pass of the generated header have the values of the ghosts of the function part."
+    ⟨(cited "The platform calls the function init of the generated header one time, with the global variables of the program at their first values. This call is the first state. After the return of init, the platform calls the function step again and again, each call after the return of the call before. Nothing changes the variables of the program from a return of an entry function to the next call. The return of an entry function by the program is one step that changes cbit, with finish as call. Each call of a driver function by the program is one step that changes cbit, with that function as call, in the order of the program. The value that the call returns in the program is result at the step that changes rbit. The software changes cbit in no other step. At each call of an entry function, at each call of a driver function and after each return, the ghost predicate st of the generated header has the values of the ghosts of the function part."
       "Not from the report: it describes the generated header of this example. The form init, then step again and again, is that of Erbsen and others (PLDI 2021), section 5.2."),
      .atom (.informal ⟨"harness", ⟨"the generated header gen_latch.h or gen_filter.h"⟩,
        {FunctionPart.call, FunctionPart.cbit, FunctionPart.result, FunctionPart.rbit}⟩)⟩

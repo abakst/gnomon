@@ -1,4 +1,5 @@
 import Examples.LanderSteps.Adequacy
+import DarkCorners.ContractVerifier.Entries
 
 /-!
 # The Lander with steps: the generator for VeriFast
@@ -28,9 +29,12 @@ parts, with the ghost `Calls` or the ghost `Pass`. `φ` reads the field `st`
 of `Calls`, or the fields `sensor`, `radar`, `cut` of `Pass`. `f` is a driver
 function, or `finish` for the return of an entry function.
 
-- The ghost `St` is the predicate `st`, with one argument for each field.
-  The ghost `Pass` is the predicate `pass`, with one argument for each of
-  its three fields.
+The generator makes a `Machine` of `DarkCorners.ContractVerifier.Entries`
+from the statements (`machine`), and the library prints the header from it.
+That module has the general form: a list of entry functions, a list of
+driver functions, a ghost, updates and guards. This file has only what is of
+the Lander: the ghost of the machine is the five fields of `St` and then the
+three fields `sensor`, `radar`, `cut` of `Pass`, in one predicate `st`.
 
 A call of a driver function in C is two steps of a behavior: the call, and
 the return with `result`.
@@ -83,15 +87,16 @@ contracts, and it does not cover the entry functions.
 The printer is trusted: no proof connects the text of the header and the
 Lean statements. Four things make the trust smaller:
 
-- `update_correct`, `passUpdate_correct`: each printed postcondition is an
+- `update_correct`, `passUpdate_correct`: each update of the machine is an
   expression (`BExp`) that Lean proves equal to `St.after` or `Pass.after`,
-  for each ghost and each result;
-- `pre_correct`: each printed precondition is an expression that Lean proves
+  for each ghost and each result. `enter_correct` is the same for the ghost
+  at the call of `step`;
+- `pre_correct`: each guard of the machine is an expression that Lean proves
   equal to `allowed`, an ordinary Boolean function;
 - `allowed_iff`: the function part is true exactly when each call is
   allowed;
-- the test: on random traces of calls, the printed expressions, compiled as
-  C, give the ghost of `St.after` and the value of `allowed`.
+- the test: on random lists of events, the printed expressions, compiled as
+  C, give the ghost and the guards of the machine (`Machine.step`).
 
 The generator also reads the precondition from the `IR` of the statement, and
 it stops if that is not the expression of `pre_correct`.
@@ -102,66 +107,27 @@ open DarkCorners
 namespace LanderSteps.Gen
 
 open Architecture
+open DarkCorners.Entries (BExp Machine Driver Entry)
 
-/-! ## Boolean expressions -/
+/-! ## The fields of the ghost -/
 
-/-- The names of the variables: the fields of `St`, then `result` (index 5),
-then the three fields of `Pass`. -/
+/-- The names of the fields of the ghost of the machine: the fields of `St`,
+then the three fields of `Pass`. In an expression (`Entries.BExp`), the
+variable 8 is `result`. -/
 def names : List String :=
-  ["seen", "low", "readSensor", "readRadar", "cut", "result",
+  ["seen", "low", "readSensor", "readRadar", "cut",
    "calledSensor", "calledRadar", "calledCutoff"]
 
-/-- An expression over the ghost fields and `result`. -/
-inductive BExp where
-  | lit (b : Bool)
-  | var (i : Fin 9)
-  | not (a : BExp)
-  | and (a b : BExp)
-  | or (a b : BExp)
-  | imp (a b : BExp)
-  deriving DecidableEq, Repr
-
-def BExp.eval (env : Fin 9 → Bool) : BExp → Bool
-  | .lit b => b
-  | .var i => env i
-  | .not a => !a.eval env
-  | .and a b => a.eval env && b.eval env
-  | .or a b => a.eval env || b.eval env
-  | .imp a b => !a.eval env || b.eval env
-
-/-- The expression in C, which is also the form of VeriFast. -/
-def BExp.print : BExp → String
-  | .lit b => if b then "true" else "false"
-  | .var i => names.getD i "?"
-  | .not a => s!"!{a.print}"
-  | .and a b => s!"({a.print} && {b.print})"
-  | .or a b => s!"({a.print} || {b.print})"
-  | .imp a b => s!"(!{a.print} || {b.print})"
-
-/-- The expression with other names for the variables. -/
-def BExp.printWith (ns : List String) : BExp → String
-  | .lit b => if b then "true" else "false"
-  | .var i => ns.getD i "?"
-  | .not a => s!"!{a.printWith ns}"
-  | .and a b => s!"({a.printWith ns} && {b.printWith ns})"
-  | .or a b => s!"({a.printWith ns} || {b.printWith ns})"
-  | .imp a b => s!"(!{a.printWith ns} || {b.printWith ns})"
-
-def BExp.usesResult : BExp → Bool
-  | .lit _ => false
-  | .var i => i == 5
-  | .not a => a.usesResult
-  | .and a b | .or a b | .imp a b => a.usesResult || b.usesResult
-
 /-! ## The ghosts as Booleans -/
-
-def env (g : St) (result : Bool) (p : Pass) : Fin 9 → Bool
-  | 0 => g.seen | 1 => g.low | 2 => g.readSensor | 3 => g.readRadar | 4 => g.cut | 5 => result
-  | 6 => p.sensor | 7 => p.radar | 8 => p.cut
 
 def fields (g : St) : List Bool := [g.seen, g.low, g.readSensor, g.readRadar, g.cut]
 
 def passFields (p : Pass) : List Bool := [p.sensor, p.radar, p.cut]
+
+/-- The values of the variables of an expression: the ghost of the machine
+is the fields of `St` and then of `Pass`, and then the result. -/
+def env (g : St) (result : Bool) (p : Pass) : Nat → Bool :=
+  Entries.env (fields g ++ passFields p) result
 
 /-- A history `Pass` after the first state, with these three fields. -/
 def passOf (x y z : Bool) : Pass := ⟨true, false, x, y, z⟩
@@ -194,7 +160,7 @@ def inputs : List (St × Bool) := do
 `St`: a constant, a field of `St` or the result, and `or` or `and` of two of
 them. -/
 def candidates : List BExp :=
-  let vars := (List.finRange 6).map fun i => BExp.var (i.castLE (by decide))
+  let vars := [0, 1, 2, 3, 4, 8].map BExp.var
   [.lit false, .lit true] ++ vars ++
     (vars.flatMap fun a => vars.map fun b => BExp.or a b) ++
     (vars.flatMap fun a => vars.map fun b => BExp.and a b)
@@ -226,9 +192,9 @@ def Pass.after (p : Pass) (f : Fn) : Pass := Pass.next p f (!p.cbit)
 /-- The new history `Pass` after a call of `f`, as three expressions. -/
 def passUpdate : Fn → List BExp
   | .finish => [.lit false, .lit false, .lit false]
-  | .read_sensor => [.lit true, .var 7, .var 8]
-  | .below_40m => [.var 6, .lit true, .var 8]
-  | .engine_cutoff => [.var 6, .var 7, .lit true]
+  | .read_sensor => [.lit true, .var 6, .var 7]
+  | .below_40m => [.var 5, .lit true, .var 7]
+  | .engine_cutoff => [.var 5, .var 6, .lit true]
 
 /-- **The printed postconditions are the update of `Pass`.** -/
 theorem passUpdate_correct : ∀ f ∈ functions, ∀ a b c d e r x y z : Bool,
@@ -300,10 +266,10 @@ theorem allowed_iff (keep : Bool) (t : Trace Architecture.Sig) :
 
 /-- The precondition of each driver function, as an expression. -/
 def preExp : Fn → BExp
-  | .engine_cutoff => .and (.and (.var 0) (.var 1)) (.not (.var 8))
+  | .engine_cutoff => .and (.and (.var 0) (.var 1)) (.not (.var 7))
   | .finish => .and (.var 2) (.and (.var 3) (.imp (.and (.var 0) (.var 1)) (.var 4)))
-  | .read_sensor => .not (.var 6)
-  | .below_40m => .not (.var 7)
+  | .read_sensor => .not (.var 5)
+  | .below_40m => .not (.var 6)
 
 /-- **The printed preconditions are `allowed`.** -/
 theorem pre_correct (f : Fn) : ∀ a b c d e r x y z : Bool,
@@ -329,11 +295,10 @@ def Design.ofName : String → Except String Design
   | "filter" => pure filter
   | n => throw s!"no design {n}: use latch or filter"
 
-/-- The names of the ghost fields in the `IR`, in the order of `names`.
-`result` is not a field. -/
+/-- The names of the ghost fields in the `IR`, in the order of `names`. -/
 def irFields : List String :=
   ["$ghosts.st.seen", "$ghosts.st.low", "$ghosts.st.readSensor", "$ghosts.st.readRadar",
-   "$ghosts.st.cut", "", "$ghosts.sensor", "$ghosts.radar", "$ghosts.cut"]
+   "$ghosts.st.cut", "$ghosts.sensor", "$ghosts.radar", "$ghosts.cut"]
 
 /-- A condition on the ghost, from the `IR` of a statement. -/
 partial def condition : IR → Except String BExp
@@ -343,12 +308,10 @@ partial def condition : IR → Except String BExp
     let field := a.render
     match irFields.findIdx? (· == field) with
     | some i =>
-      if h : i < 9 then
-        match b.render with
-        | "true" => return .var ⟨i, h⟩
-        | "false" => return .not (.var ⟨i, h⟩)
-        | v => throw s!"cannot print {v}"
-      else throw "no such field"
+      match b.render with
+      | "true" => return .var i
+      | "false" => return .not (.var i)
+      | v => throw s!"cannot print {v}"
     | none => throw s!"{field} is not a field of the ghost"
   | e => throw s!"cannot print {e.render}"
 
@@ -433,167 +396,76 @@ def Design.inits (cs : List (Function × Contract)) : Except String (List String
     | none => throw "no statement with the ghost Pass"
   return (st, pass)
 
-/-! ## The header -/
+/-! ## The machine
 
-def stArgs : String := ", ".intercalate ((names.take 5).map ("?" ++ ·))
+The function part as a `Machine` of `DarkCorners.ContractVerifier.Entries`.
+The library prints the header from it. -/
 
-def passArgs : String := ", ".intercalate ((names.drop 6).map ("?" ++ ·))
+/-- The ghost of the machine after the return of an entry function: at the
+next call of `step`. -/
+def enter (keep : Bool) : Option (List BExp) := do
+  let u ← update keep .finish
+  pure (u ++ passUpdate .finish)
 
-/-- The names of the fields of `St` at the return of the entry function
-before: the arguments of the invariant in the precondition of `step`. -/
-def lastNames : List String := (names.take 5).map (· ++ "0") ++ names.drop 5
+/-- The machine of a design. Its parts are those of the theorems above:
 
-def header (d : Design) : Except String String := do
+- the guard of a driver function, and of the return of an entry function, is
+  `preExp` (`pre_correct`: it is `allowed`);
+- the update of a driver function is `update` and `passUpdate`
+  (`update_correct`, `passUpdate_correct`: it is `St.after` and `Pass.after`);
+- the ghost at the call of `step` is the update at `finish`: the ghost of
+  Lean after the return of the entry function before. -/
+def machine (d : Design) : Except String Machine := do
   let cs ← d.contracts
   let (init, passInit) ← Design.inits cs
-  let guard := s!"GEN_{d.name.toUpper}_H"
-  let mut out := s!"// gen_{d.name}.h: the contracts of the entry functions and of the driver
-// functions, for the {d.name} design.
-// Generated by Examples/LanderSteps/Gen.lean from the statements of the
-// function part. Do not edit.
-#ifndef {guard}
-#define {guard}
-
-#include <stdbool.h>
-
-// The ghost of the function part: St.
-//@ predicate st(bool {", bool ".intercalate (names.take 5)});
-
-// The calls of the present pass: Pass.
-//@ predicate pass(bool {", bool ".intercalate (names.drop 6)});
-
-// The invariant of the variables of the program, for a value of St. The C
-// file has its definition.
-//@ predicate inv(bool {", bool ".intercalate (names.take 5)};);
-"
-  for (f, fname, returns) in drivers do
+  let first ← (init ++ passInit).mapM fun
+    | "true" => pure true
+    | "false" => pure false
+    | v => throw s!"the first ghost has the value {v}"
+  let source (fname : String) :=
+    ", ".intercalate ((cs.filter fun (_, c) => c.pres.any (·.1 == fname)).map
+      fun (k, _) => s!"Function.{KeyName.name k}")
+  let ds ← drivers.mapM fun (f, fname, returns) => do
     let u ← match update d.keep f with
       | some u => pure u
       | none => throw s!"no expression for the ghost after {fname}"
-    if !returns && u.any BExp.usesResult then throw s!"{fname} returns no value"
-    let mine := cs.filter fun (_, c) => c.pres.any (·.1 == fname)
-    if mine.isEmpty && preExp f != .lit true then
+    if (source fname).isEmpty && preExp f != .lit true then
       throw s!"{fname} has a precondition and no statement"
-    let ghosts := s!"st({stArgs}) &*& pass({passArgs})"
-    let pre := if mine.isEmpty then ghosts else s!"{ghosts} &*& {(preExp f).print}"
-    let from_ := if mine.isEmpty then "" else
-      " Step of the call: " ++
-        ", ".intercalate (mine.map fun (k, _) => s!"Function.{KeyName.name k}") ++ "."
-    let ret := if returns then "bool" else "void"
-    out := out ++ s!"
-//{from_} Step of the return: St.call, St.ret and Pass.next at {fname}.
-{ret} {fname}(void);
-    //@ requires {pre};
-    //@ ensures st({", ".intercalate (u.map BExp.print)}) &*& pass({", ".intercalate ((passUpdate f).map BExp.print)});
-"
-  -- The entry functions. The return of an entry function is the action `finish`.
-  let u ← match update d.keep .finish with
+    pure ({ name := fname, returns, guard := preExp f, update := u ++ passUpdate f,
+            source := source fname } : Driver)
+  let en ← match enter d.keep with
     | some u => pure u
     | none => throw "no expression for the ghost after the return of an entry function"
-  if u.any BExp.usesResult then throw "the return of an entry function has no value"
-  let mine := cs.filter fun (_, c) => c.pres.any (·.1 == "finish")
-  if mine.isEmpty && preExp .finish != .lit true then
+  if (source "finish").isEmpty && preExp .finish != .lit true then
     throw "the return of an entry function has a precondition and no statement"
-  let from_ := ", ".intercalate (mine.map fun (k, _) => s!"Function.{KeyName.name k}")
-  let post := s!"st({stArgs}) &*& pass(_, _, _) &*& inv({", ".intercalate (names.take 5)}) &*& {(preExp .finish).print}"
-  let last := ", ".intercalate ((names.take 5).map ("?" ++ · ++ "0"))
-  out := out ++ s!"
-// The platform calls init one time, at the first state, with the first
-// ghosts and the global variables of the program. (Tool.harness)
-// Step of the return: {from_}.
-void init(void);
-    //@ requires st({", ".intercalate init}) &*& pass({", ".intercalate passInit}) &*& module({d.name}, true);
-    //@ ensures {post};
+  let entry (name : String) : Entry :=
+    { name, enter := en, guard := preExp .finish, source := source "finish" }
+  return { module := d.name, fields := names, first, init := entry "init",
+           entries := [entry "step"], drivers := ds }
 
-// The platform calls step again and again, each call after the return of the
-// call before. (Tool.harness) The ghosts at the call are those after the
-// return before: St.call and Pass.next at finish.
-// Step of the return: {from_}.
-void step(void);
-    //@ requires inv({last}) &*& st({", ".intercalate (u.map (BExp.printWith lastNames))}) &*& pass({", ".intercalate ((passUpdate .finish).map BExp.print)});
-    //@ ensures {post};
-"
-  return out ++ "\n#endif\n"
+/-- **The ghost at the call of `step` is the ghost of Lean after the return
+of the entry function before**: `St.after` and `Pass.after` at `finish`. -/
+theorem enter_correct : ∀ keep : Bool, ∃ u, enter keep = some u ∧
+    ∀ a b c d e r x y z : Bool,
+      u.map (·.eval (env ⟨a, b, c, d, e⟩ r (passOf x y z))) =
+        fields (St.after keep ⟨a, b, c, d, e⟩ .finish r) ++
+          passFields (Pass.after (passOf x y z) .finish) := by
+  decide
+
+def header (d : Design) : Except String String := do
+  (← machine d).header s!"for the {d.name} design, from the statements of the function part
+// (Examples/LanderSteps/Gen.lean)"
 
 /-! ## The test of the printed ghost -/
 
-/-- A C program with the printed expressions as ordinary code. It reads lines
-`call result seen low readSensor readRadar cut calledSensor calledRadar
-calledCutoff allowed`: the ghosts before the call and the value of `allowed`,
-from Lean. It calculates the two from the printed expressions and compares. A
-line `reset` starts a new trace. -/
-def checker (d : Design) : Except String String := do
-  let cs ← d.contracts
-  let (init, passInit) ← Design.inits cs
-  let fs := names.take 5 ++ names.drop 6
-  let assign (vals : List String) (pre : String) :=
-    " ".intercalate ((fs.zip vals).map fun (f, v) => s!"{pre}{f} = {v};")
-  let mut cases := ""
-  for (f, fname, _) in functions do
-    let u ← match update d.keep f with
-      | some u => pure u
-      | none => throw s!"no expression for the ghost after {fname}"
-    cases := cases ++ s!"        else if (strcmp(name, \"{fname}\") == 0) \{
-            allowed = {(preExp f).print};
-            {assign ((u ++ passUpdate f).map BExp.print) "n_"}
-        }
-"
-  return s!"// check_{d.name}.c: generated by Examples/LanderSteps/Gen.lean. Do not edit.
-// The printed contracts of gen_{d.name}.h as ordinary C, to compare with Lean.
-#include <stdbool.h>
-#include <stdio.h>
-#include <string.h>
+/-- A C program with the printed expressions as ordinary code, to compare
+with `Machine.step` on the lines of `traces`. -/
+def checker (d : Design) : Except String String := do (← machine d).checker
 
-int main(void) \{
-    bool {", ".intercalate fs};
-    {assign (init ++ passInit) ""}
-    char name[32];
-    int r, e[8], e_allowed;
-    long line = 0;
-    while (scanf(\"%31s %d %d %d %d %d %d %d %d %d %d\", name, &r, &e[0], &e[1], &e[2], &e[3], &e[4], &e[5], &e[6], &e[7], &e_allowed) == 11) \{
-        line++;
-        bool result = r != 0, allowed = true;
-        bool {", ".intercalate (fs.map ("n_" ++ ·))};
-        if (strcmp(name, \"reset\") == 0) \{ {assign (init ++ passInit) ""} continue; }
-        if ({" || ".intercalate ((fs.zipIdx).map fun (f, i) => s!"{f} != (e[{i}] != 0)")}) \{
-            printf(\"line %ld: the ghost is different\\n\", line);
-            return 1;
-        }
-        if (0) \{}
-{cases}        else \{ printf(\"line %ld: no function %s\\n\", line, name); return 1; }
-        if (allowed != (e_allowed != 0)) \{
-            printf(\"line %ld: allowed is different\\n\", line);
-            return 1;
-        }
-        {assign (fs.map ("n_" ++ ·)) ""}
-    }
-    printf(\"ok: %ld lines\\n\", line);
-    return 0;
-}
-"
-
-def bit (b : Bool) : String := if b then "1" else "0"
-
-/-- Random traces of calls, with the ghosts of Lean before each call and the
-value of `allowed`. -/
-def traces (d : Design) (seed count : Nat) : String := Id.run do
-  let mut gen := mkStdGen seed
-  let mut out := ""
-  for _ in [0:count] do
-    out := out ++ "reset 0 0 0 0 0 0 0 0 0 0\n"
-    let mut g : St := {}
-    -- The history after the first state: a call is a step, so it is not at the first state.
-    let mut p : Pass := passOf false false false
-    for _ in [0:40] do
-      let (i, gen') := randNat gen 0 3
-      let (r, gen'') := randNat gen' 0 1
-      gen := gen''
-      let (f, fname, returns) := functions.getD i (.finish, "finish", false)
-      let result := returns && r == 1
-      out := out ++ s!"{fname} {bit result} {" ".intercalate ((fields g ++ passFields p).map bit)} {bit (allowed g p f)}\n"
-      g := St.after d.keep g f result
-      p := Pass.after p f
-  return out
+/-- Random lists of events, with the ghost of the machine before each
+event and the value of its guard. -/
+def traces (d : Design) (seed count : Nat) : Except String String := do
+  return (← machine d).traces seed count
 
 /-! ## The certificate -/
 
@@ -684,7 +556,7 @@ def main (args : List String) : IO UInt32 := do
   | ["header", d] => print (do header (← Design.ofName d))
   | ["checker", d] => print (do checker (← Design.ofName d))
   | ["traces", d, seed, count] =>
-    print (do return traces (← Design.ofName d) seed.toNat! count.toNat!)
+    print (do traces (← Design.ofName d) seed.toNat! count.toNat!)
   | ["certificate", lm, lj, fm, fj] => do
     let r ← [lm, lj, fm, fj].mapM IO.FS.readFile
     match r with
