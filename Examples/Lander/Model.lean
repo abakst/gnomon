@@ -103,34 +103,25 @@ inductive Dom where
   | radar
   /-- The descent control: it shuts the descent engines down. -/
   | control
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : Fintype Dom :=
-  ⟨{.body, .legs, .radar, .control}, by intro d; cases d <;> decide⟩
-
-instance : KeyName Dom := .ofRepr
 
 inductive BodyPhen where
   | landed
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
 inductive LegsPhen where
   | deploying
   | sensor
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
 inductive RadarPhen where
   | low
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
 inductive ControlPhen where
   | cutoff
-  deriving DecidableEq, Repr
-
-instance : Fintype BodyPhen := ⟨{.landed}, by intro p; cases p; decide⟩
-instance : Fintype LegsPhen := ⟨{.deploying, .sensor}, by intro p; cases p <;> decide⟩
-instance : Fintype RadarPhen := ⟨{.low}, by intro p; cases p; decide⟩
-instance : Fintype ControlPhen := ⟨{.cutoff}, by intro p; cases p; decide⟩
+  deriving DecidableEq, Repr, Fintype
 
 /-- The phenomena that a domain controls. -/
 abbrev PhenOf : Dom → Type
@@ -311,7 +302,6 @@ inductive Landing where
   | deploys_high
   deriving DecidableEq, Repr
 
-instance : KeyName Landing := .ofRepr
 
 def Landing.stmt : Table Landing (Stmt Sig (Ltl Sig))
   | .contact_reads => Lander.stmt contactReads
@@ -342,7 +332,6 @@ inductive Mission where
   | cutoff_after_landing
   deriving DecidableEq, Repr
 
-instance : KeyName Mission := .ofRepr
 
 def Mission.stmt : Table Mission (Stmt Sig (Ltl Sig))
   | .no_early_cutoff => Lander.stmt noEarlyCutoff
@@ -359,7 +348,6 @@ inductive Latch where
   | waits_for_reading
   deriving DecidableEq, Repr
 
-instance : KeyName Latch := .ofRepr
 
 def Latch.stmt : Table Latch (Stmt Sig (Ltl Sig))
   | .cuts_after_reading => Lander.stmt cutsAfterReading
@@ -378,7 +366,6 @@ inductive Filter where
   | cuts_only_on_reading
   deriving DecidableEq, Repr
 
-instance : KeyName Filter := .ofRepr
 
 def Filter.stmt : Table Filter (Stmt Sig (Ltl Sig))
   | .cuts_on_reading => Lander.stmt cutsOnReading
@@ -394,7 +381,6 @@ inductive Observation where
   | deploy_test
   deriving DecidableEq, Repr
 
-instance : KeyName Observation := .ofRepr
 
 def Observation.stmt : Table Observation (Stmt Sig (Ltl Sig))
   | .deploy_test => Lander.stmt deployTest

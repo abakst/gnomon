@@ -13,8 +13,10 @@ structure Signature where
   designation : Phenomenon -> Designation
   [phen_fin : Fintype Phenomenon]
   [phen_deceq : DecidableEq Phenomenon]
-  /-- Each phenomenon has at least one possible value. -/
-  [denotation_nonempty : ∀ p, Nonempty (denotation p)]
+  /-- Each phenomenon has at least one possible value. Lean finds the proof:
+  from the instances, or for each phenomenon of an enumeration in turn. -/
+  denotation_nonempty : ∀ p, Nonempty (denotation p) := by
+    first | infer_instance | (intro p; cases p <;> infer_instance)
 
 attribute [instance] Signature.phen_fin Signature.phen_deceq Signature.denotation_nonempty
 

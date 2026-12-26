@@ -24,17 +24,16 @@ local macro "unfold_program" : tactic => `(tactic|
   unfold_ltl [program, Problem.refineNarrow, Problem.narrow, program.solution,
     holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
-    stmts, Table.sum, Platform.stmt, Steps.stmt, Tool.stmt, Architecture.stmt,
-    startsAtZero, Architecture.advances, statement0, statement1, noMoreCalls] at *)
+    Table.sum, Platform.stmt, Steps.stmt, Tool.stmt, Stmt.formal, Stmt.informal] at *)
 
 /-- Statements of the system level are true in a behavior of this level
 exactly when they are true in its restriction. -/
-theorem lifted_iff (m : M) (ks : List HelloWorld.K) :
-    Holds m stmts (ks.map refinement.key) ↔
+theorem lifted_iff (m : M) (ks : List HelloWorld.ctx.K) :
+    Holds m ctx.stmts (ks.map refinement.key) ↔
       Holds (⟨m.interpretation.restrict diagramRefinement.hom,
           Restrict.restrict diagramRefinement.hom m.behavior⟩ :
           Structure HelloWorld.Sig (Trace HelloWorld.Sig))
-        HelloWorld.stmts ks :=
+        HelloWorld.ctx.stmts ks :=
   refinement.holds_lift (m.interpretation.restrict_along _) ks m.behavior
 
 /-- A behavior of the system level, with the program and the platform inside
@@ -64,12 +63,12 @@ structure Exec (t : Trace Sig) : Prop where
   noMoreCalls : ∀ n, 2 ≤ t n pc → t n req = none
 
 theorem platform_iff (m : M) :
-    Holds m stmts {↑Platform.starts_at_zero, ↑Platform.advances} ↔
+    Holds m ctx.stmts {↑Platform.starts_at_zero, ↑Platform.advances} ↔
       m.behavior 0 pc = 0 ∧ ∀ n, m.behavior (n + 1) pc = m.behavior n pc + 1 := by
   unfold_program
 
 theorem exec_iff (m : M) :
-    Holds m stmts (program.W ∪ program.solution.S) ↔ Exec m.behavior := by
+    Holds m ctx.stmts (program.W ∪ program.solution.S) ↔ Exec m.behavior := by
   unfold_program
   constructor
   · rintro ⟨starts, advances, s0, s1, s2⟩
@@ -132,7 +131,7 @@ def counting (t : Trace Sig) : Trace Sig := fun n p =>
 the program counter at 0 and adds 1 at each instant. This is the obligation
 of `refineNarrow` about the part of the machine that moves to the environment. -/
 theorem platform_specFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig) :
-    (⟨"program", {↑Platform.starts_at_zero, ↑Platform.advances}⟩ : Solution K).SpecFeasibleAt
+    (⟨"program", {↑Platform.starts_at_zero, ↑Platform.advances}⟩ : Solution ctx.K).SpecFeasibleAt
       (endToEnd.lift refinement) i b := by
   refine ⟨counting b, ?_, ?_⟩
   · intro n p hp
@@ -183,7 +182,7 @@ theorem differ : HelloWorld.ctx ≠ ctx := fun h =>
 /-- With each informal statement read as true, the happy run satisfies the
 statements that connect the model to the tool. -/
 theorem tool_happy :
-    Holds (⟨noInformal, inside happy⟩ : M) stmts {↑Tool.harness, ↑Tool.c_semantics} := by
+    Holds (⟨noInformal, inside happy⟩ : M) ctx.stmts {↑Tool.harness, ↑Tool.c_semantics} := by
   unfold_program
   simp [noInformal]
 

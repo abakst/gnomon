@@ -153,9 +153,10 @@ class KeyName (K : Type) where
 instance {K₁ K₂ : Type} [KeyName K₁] [KeyName K₂] : KeyName (K₁ ⊕ K₂) where
   name := Sum.elim KeyName.name KeyName.name
 
-/-- The name of a key is the name of its constructor. Use it for an
-enumeration that derives `Repr`: `instance : KeyName K := .ofRepr`. -/
-@[reducible] def KeyName.ofRepr {K : Type} [Repr K] : KeyName K where
+/-- The name of a key is the name of its constructor. An enumeration that
+derives `Repr` has this instance. The priority is low: an instance that a
+person writes, and the instance of a sum, come first. -/
+instance (priority := low) KeyName.ofRepr {K : Type} [Repr K] : KeyName K where
   name := fun k => ((reprStr k).splitOn ".").getLast?.getD ""
 
 /-! ## Tables of a part -/

@@ -158,35 +158,26 @@ inductive Dom where
   | radar
   /-- The descent control: it shuts the descent engines down. -/
   | control
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : Fintype Dom :=
-  ⟨{.body, .legs, .radar, .control}, by intro d; cases d <;> decide⟩
-
-instance : KeyName Dom := .ofRepr
 
 inductive BodyPhen where
   | landed
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
 inductive LegsPhen where
   | deploying
   | sensor
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
 inductive RadarPhen where
   | low
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
 inductive ControlPhen where
   | cutoff
   | period
-  deriving DecidableEq, Repr
-
-instance : Fintype BodyPhen := ⟨{.landed}, by intro p; cases p; decide⟩
-instance : Fintype LegsPhen := ⟨{.deploying, .sensor}, by intro p; cases p <;> decide⟩
-instance : Fintype RadarPhen := ⟨{.low}, by intro p; cases p; decide⟩
-instance : Fintype ControlPhen := ⟨{.cutoff, .period}, by intro p; cases p <;> decide⟩
+  deriving DecidableEq, Repr, Fintype
 
 /-- The phenomena that a domain controls. -/
 abbrev PhenOf : Dom → Type
@@ -379,13 +370,8 @@ inductive Landing where
   | reads_only_on_contact
   | spurious_at_deploy
   | deploys_high
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Landing := .ofRepr
-
-instance : Fintype Landing :=
-  ⟨{.contact_reads, .landed_is_low, .stays_landed, .low_stays, .reads_only_on_contact,
-    .spurious_at_deploy, .deploys_high}, by intro k; cases k <;> decide⟩
 
 def Landing.stmt : Table Landing (Stmt Sig (Temporal Sig))
   | .contact_reads => LanderSteps.stmt contactReads
@@ -414,12 +400,8 @@ def Landing.stmt : Table Landing (Stmt Sig (Temporal Sig))
 inductive Mission where
   | no_early_cutoff
   | cutoff_after_landing
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Mission := .ofRepr
-
-instance : Fintype Mission :=
-  ⟨{.no_early_cutoff, .cutoff_after_landing}, by intro k; cases k <;> decide⟩
 
 def Mission.stmt : Table Mission (Stmt Sig (Temporal Sig))
   | .no_early_cutoff => LanderSteps.stmt noEarlyCutoff
@@ -437,13 +419,8 @@ inductive Design where
   | waits_for_reading
   | cuts_only_on_reading
   | cuts_later
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Design := .ofRepr
-
-instance : Fintype Design :=
-  ⟨{.cuts_only_low, .waits_for_reading, .cuts_only_on_reading, .cuts_later},
-    by intro k; cases k <;> decide⟩
 
 def Design.stmt : Table Design (Stmt Sig (Temporal Sig))
   | .cuts_only_low => LanderSteps.stmt cutsOnlyLow
@@ -465,10 +442,8 @@ the reviewed development only. -/
 inductive World where
   | slow_descent
   | engines_run
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName World := .ofRepr
-instance : Fintype World := ⟨{.slow_descent, .engines_run}, by intro k; cases k <;> decide⟩
 
 def World.stmt : Table World (Stmt Sig (Temporal Sig))
   | .slow_descent => LanderSteps.stmt slowDescent
@@ -484,10 +459,8 @@ this one (`deploy_test_refutes_naive`), and the reviewed `W` does
 (`Architecture.deploy_test_fits_reviewed`). -/
 inductive Observation where
   | deploy_test
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Observation := .ofRepr
-instance : Fintype Observation := ⟨{.deploy_test}, by intro k; cases k; decide⟩
 
 def Observation.stmt : Table Observation (Stmt Sig (Temporal Sig))
   | .deploy_test => LanderSteps.stmt deployTest
@@ -519,13 +492,7 @@ inductive Informal where
   | engines_run
   | no_early_cutoff
   | cutoff_after_landing
-  deriving DecidableEq, Repr
-
-instance : Fintype Informal :=
-  ⟨{.contact_reads, .landed_is_low, .stays_landed, .low_stays, .reads_only_on_contact,
-    .spurious_at_deploy,
-    .deploys_high, .slow_descent, .engines_run, .no_early_cutoff, .cutoff_after_landing},
-    by intro k; cases k <;> decide⟩
+  deriving DecidableEq, Repr, Fintype
 
 /-- The name of an informal statement is `informal_` and the name of its
 formula. -/
@@ -640,7 +607,6 @@ def endToEnd : Problem ctx where
 def design : Solution K where
   name := "reviewed"
   S := {↑Design.cuts_only_on_reading, ↑Design.cuts_later}
-
 
 /-! # The problem in informal statements -/
 

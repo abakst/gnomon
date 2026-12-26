@@ -110,13 +110,8 @@ inductive Landing where
   | reads_only_on_contact
   | spurious_at_deploy
   | deploys_high
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Landing := .ofRepr
-
-instance : Fintype Landing :=
-  ⟨{.contact_reads, .landed_is_low, .stays_landed, .low_stays, .reads_only_on_contact,
-    .spurious_at_deploy, .deploys_high}, by intro k; cases k <;> decide⟩
 
 def Landing.stmt : Table Landing (Stmt Sig (Temporal Sig))
   | .contact_reads =>
@@ -140,12 +135,8 @@ def Landing.stmt : Table Landing (Stmt Sig (Temporal Sig))
 inductive Mission where
   | no_early_cutoff
   | cutoff_after_landing
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Mission := .ofRepr
-
-instance : Fintype Mission :=
-  ⟨{.no_early_cutoff, .cutoff_after_landing}, by intro k; cases k <;> decide⟩
 
 def Mission.stmt : Table Mission (Stmt Sig (Temporal Sig))
   | .no_early_cutoff =>
@@ -162,13 +153,8 @@ inductive Design where
   | waits_for_reading
   | cuts_only_on_reading
   | cuts_later
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Design := .ofRepr
-
-instance : Fintype Design :=
-  ⟨{.cuts_only_low, .waits_for_reading, .cuts_only_on_reading, .cuts_later},
-    by intro k; cases k <;> decide⟩
 
 def Design.stmt : Table Design (Stmt Sig (Temporal Sig))
   | .cuts_only_low =>

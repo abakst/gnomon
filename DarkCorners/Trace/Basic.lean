@@ -128,6 +128,13 @@ def Ltl.or (φ ψ : Ltl Sig G) : Ltl Sig G :=
 def Ltl.implies (φ ψ : Ltl Sig G) : Ltl Sig G :=
   .not (.and φ (.not ψ))
 
+/-- `□ φ`: `φ` holds at each instant from now. -/
+prefix:40 "□ " => Ltl.always
+/-- `◇ φ`: `φ` holds at some instant from now. -/
+prefix:40 "◇ " => Ltl.eventually
+/-- `○ φ`: `φ` holds at the next instant. -/
+prefix:40 "○ " => Ltl.next
+
 /-- A formula as a term. `Ltl.or` and `Ltl.implies` are found again from
 their definitions. -/
 def Ltl.term (name : Sig.Phenomenon → String) : Ltl Sig G → DarkCorners.IR

@@ -42,10 +42,8 @@ namespace GameExample
 inductive Dom where
   | machine
   | world
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : Fintype Dom := ⟨{.machine, .world}, by intro d; cases d <;> decide⟩
-instance : KeyName Dom := .ofRepr
 
 /-- Each domain has one phenomenon, with a truth value. -/
 abbrev domain : Table Dom Signature := fun d =>
@@ -89,7 +87,6 @@ inductive K where
   | predicts
   deriving DecidableEq, Repr
 
-instance : KeyName K := .ofRepr
 
 def stmts : Table K (Stmt Sig (Ltl Sig))
   | .echoes => ⟨"The input changes only to the value of the output.", .atom (.formal echoes)⟩

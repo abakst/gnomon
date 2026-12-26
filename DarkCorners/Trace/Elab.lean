@@ -514,12 +514,16 @@ def elabRelation (t : Syntax) (sig G result : Expr) (ghost : Bool) (arity : Nat)
            fields }
 
 /-- `action%` and `atom%`. `arity` is the number of states that the user's
-function takes: 2 for `action%`, 1 for `atom%`. -/
-def elabAction (t : Syntax) (expectedType : Expr) (arity : Nat) : TermElabM Expr := do
+function takes: 2 for `action%`, 1 for `atom%`. If the expected type is a
+formula (`Ltl Sig G`), the result is the formula `.action` of the action. -/
+partial def elabAction (t : Syntax) (expectedType : Expr) (arity : Nat) : TermElabM Expr := do
   let ty ← whnfR expectedType
   let (sig, G) ← match_expr ty with
     | Action sig G => pure (sig, ← instantiateMVars G)
-    | _ => throwError "the expected type must be `Action Sig` or `Action Sig G`, not{indentExpr ty}"
+    | Ltl sig G =>
+      let a ← elabAction t (← mkAppM ``Action #[sig, G]) arity
+      return ← mkAppM ``Ltl.action #[a]
+    | _ => throwError "the expected type must be `Action Sig`, `Action Sig G` or `Ltl Sig G`, not{indentExpr ty}"
   if G.getAppFn.isMVar then tryPostpone
   let isUnit := G.isConstOf ``Unit
   let ghost ← match ← binderCount? t with
@@ -563,20 +567,21 @@ elab "gstep% " "(" &"init" " := " init:term ")" t:term : term <= expectedType =>
     (fun $name => $term))
   elabTermEnsuringType stx expectedType
 
-/-- The stored term of an action as text, with the names of the phenomena
+/-- The stored term of an action or of a formula as text, with the names of the phenomena
 from the signature. -/
 unsafe def exportActionUnsafe (action : Expr) : MetaM String := do
-  let sig ← match_expr ← whnfR (← inferType action) with
-    | Action sig _ => pure sig
-    | _ => throwError "cannot export: not an action"
-  let text ← mkAppM ``DarkCorners.IR.render
-    #[← mkAppM ``Action.term #[action, ← mkAppM ``Signature.phenomenonName #[sig]]]
+  let name (sig : Expr) := mkAppM ``Signature.phenomenonName #[sig]
+  let term ← match_expr ← whnfR (← inferType action) with
+    | Action sig _ => mkAppM ``Action.term #[action, ← name sig]
+    | Ltl sig _ => mkAppM ``Ltl.term #[← name sig, action]
+    | _ => throwError "cannot export: not an action and not a formula"
+  let text ← mkAppM ``DarkCorners.IR.render #[term]
   evalExpr String (mkConst ``String) (← instantiateMVars text)
 
 @[implemented_by exportActionUnsafe]
 opaque exportAction (action : Expr) : MetaM String
 
-/-- `#export a`: show the stored term of the action `a` as text. -/
+/-- `#export a`: show the stored term of the action or formula `a` as text. -/
 elab "#export " t:term : command =>
   liftTermElabM do
     let e ← elabTerm t none

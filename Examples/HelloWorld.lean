@@ -85,7 +85,7 @@ theorem happyModels_architecture :
   refinement.models_lower differ _
 
 /-- The happy run satisfies the domain knowledge about the terminal. -/
-theorem known_happy : Holds (happyModels ctx) stmts endToEnd.W := by
+theorem known_happy : Holds (happyModels ctx) ctx.stmts endToEnd.W := by
   unfold happyModels
   rw [refinement.models_upper, restrict_inside]
   exact ((holds_union _ _ _ _).mp ((run_iff _).mpr happy_run)).1
@@ -93,12 +93,12 @@ theorem known_happy : Holds (happyModels ctx) stmts endToEnd.W := by
 /-- The happy run satisfies the result of the verifier and the platform. -/
 theorem below_happy :
     Models.satisfies (happyModels Architecture.ctx) implementation.result ∧
-      Holds (happyModels Architecture.ctx) Architecture.stmts platformStatements := by
+      Holds (happyModels Architecture.ctx) Architecture.ctx.stmts platformStatements := by
   have run := (holds_union _ _ _ _).mp ((exec_iff ⟨noInformal, inside happy⟩).mpr exec_happy)
   rw [happyModels_architecture]
   constructor
   · intro _ _
-    change Holds _ Architecture.stmts (Certificate.proved vfHello)
+    change Holds _ Architecture.ctx.stmts (Certificate.proved vfHello)
     rw [vfHello_proved]
     exact run.2
   · exact Holds.mono (by decide) ((holds_union _ _ _ _).mpr ⟨run.1, tool_happy⟩)
@@ -157,9 +157,9 @@ theorem final (M : ∀ Γ : Context Ltl, Γ.Model Trace)
     (finer : Restrict.restrict refinement.hom (M Architecture.ctx).behavior = (M ctx).behavior)
     (tool : Models.satisfies (M Architecture.ctx)
       (⟨vfHello⟩ : ToolResult Architecture.ctx Cert))
-    (hM : Holds (M Architecture.ctx) Architecture.stmts platformStatements)
-    (hW : Holds (M ctx) stmts endToEnd.W) :
-    Holds (M ctx) stmts endToEnd.R :=
+    (hM : Holds (M Architecture.ctx) Architecture.ctx.stmts platformStatements)
+    (hW : Holds (M ctx) ctx.stmts endToEnd.W) :
+    Holds (M ctx) ctx.stmts endToEnd.R :=
   completed.sound M (fun _ => ⟨⟨words, finer⟩, trivial⟩)
     (by rw [trusted]; exact ⟨nofun, nofun, trivial⟩)
     ⟨nofun, fun I hI => by rw [List.mem_singleton.mp hI]; exact tool, trivial⟩

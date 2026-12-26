@@ -11,8 +11,9 @@ is inside it: the program, and the platform that runs the program.
 - `refinement`: which domain and which phenomenon of the system level became
   which. `computer` became `program` and `platform`, and `req` is now a
   phenomenon of the program.
-- `stmts`: the statements of the system level, about the phenomena of the
-  finer diagram, and the new statements: the platform, the program, the tool.
+- `ctx`: the finer diagram with its table: the statements of the system
+  level, about the phenomena of the finer diagram, and the new statements: the
+  platform, the program, the tool.
 - `program`: the problem of the program.
 
 The program calls `putchar('h')`, then `putchar('i')`, then stops. The rule
@@ -42,78 +43,47 @@ inductive Dom where
   | program
   /-- The platform that runs the program. -/
   | platform
-  deriving DecidableEq, Repr
-
-instance : Fintype Dom :=
-  ⟨{.console, .program, .platform}, by intro d; cases d <;> decide⟩
-
-instance : KeyName Dom := .ofRepr
+  deriving DecidableEq, Repr, Fintype
 
 inductive ProgramPhen where
   | req
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
 inductive PlatformPhen where
   | pc
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : Fintype ProgramPhen := ⟨{.req}, by intro p; cases p; decide⟩
-instance : Fintype PlatformPhen := ⟨{.pc}, by intro p; cases p; decide⟩
+/-- The phenomena that the program controls. -/
+abbrev programSig : Signature where
+  Phenomenon := ProgramPhen
+  phenomenonName := KeyName.name
+  denotation
+    | .req => Option Char
+  designation
+    | .req => ⟨"the character that the program gives to putchar at this instant, if there is a call"⟩
 
-/-- The phenomena that a domain controls. -/
-abbrev PhenOf : Dom → Type
-  | .console => ConsolePhen
-  | .program => ProgramPhen
-  | .platform => PlatformPhen
-
-instance : (d : Dom) → Fintype (PhenOf d)
-  | .console => inferInstanceAs (Fintype ConsolePhen)
-  | .program => inferInstanceAs (Fintype ProgramPhen)
-  | .platform => inferInstanceAs (Fintype PlatformPhen)
-
-instance : (d : Dom) → DecidableEq (PhenOf d)
-  | .console => inferInstanceAs (DecidableEq ConsolePhen)
-  | .program => inferInstanceAs (DecidableEq ProgramPhen)
-  | .platform => inferInstanceAs (DecidableEq PlatformPhen)
-
-abbrev Val : (d : Dom) → PhenOf d → Type
-  | .console, .terminal => List Char
-  | .console, .ok => Bool
-  | .program, .req => Option Char
-  | .platform, .pc => Nat
-
-instance : (d : Dom) → (p : PhenOf d) → Nonempty (Val d p)
-  | .console, .terminal => inferInstanceAs (Nonempty (List Char))
-  | .console, .ok => inferInstanceAs (Nonempty Bool)
-  | .program, .req => inferInstanceAs (Nonempty (Option Char))
-  | .platform, .pc => inferInstanceAs (Nonempty Nat)
-
-def phenName : (d : Dom) → PhenOf d → String
-  | .console, p => HelloWorld.phenName .console p
-  | .program, .req => "req"
-  | .platform, .pc => "pc"
-
-def phenDesignation : (d : Dom) → PhenOf d → Designation
-  | .console, p => HelloWorld.phenDesignation .console p
-  | .program, .req => ⟨"the character that the program gives to putchar at this instant, if there is a call"⟩
-  | .platform, .pc => ⟨"the program counter"⟩
-
-/-- The signature of each domain. -/
-abbrev domain : Table Dom Signature := fun d =>
-  { Phenomenon := PhenOf d
-    phenomenonName := phenName d
-    denotation := Val d
-    designation := phenDesignation d }
+/-- The phenomena that the platform controls. -/
+abbrev platformSig : Signature where
+  Phenomenon := PlatformPhen
+  phenomenonName := KeyName.name
+  denotation
+    | .pc => Nat
+  designation
+    | .pc => ⟨"the program counter"⟩
 
 /-- The context diagram. Each interface gives the domains that it connects
-and the phenomena that they share.
+and the phenomena that they share. The console has the phenomena of the
+system level.
 
     console ──req, ok── program ──pc── platform
 
 The terminal is in no interface: only the console sees it. -/
 abbrev diagram : ContextDiagram where
   Dom := Dom
-  domain := domain
+  domain
+    | .console => consoleSig
+    | .program => programSig
+    | .platform => platformSig
   interfaces := [
     { domains := {.console, .program}, phenomena := {⟨.program, .req⟩, ⟨.console, .ok⟩} },
     { domains := {.platform, .program}, phenomena := {⟨.platform, .pc⟩} }]
@@ -146,70 +116,40 @@ abbrev diagramRefinement : ContextDiagram.Refinement HelloWorld.diagram diagram 
   owner := by decide
   shared := by decide
 
-/-- A statement that is a formula. -/
-def stmt (φ : Ltl Sig) (text : String) : Stmt Sig (Ltl Sig) :=
-  ⟨text, .atom (.formal φ)⟩
-
 /-! # The program -/
 
 /-! ## W: the platform -/
 
-/-- The platform starts the program at statement 0. -/
-def startsAtZero : Action Sig := atom% fun s =>
-  s pc = 0
-
-/-- The platform executes one statement at each instant, in order. -/
-def advances : Action Sig := action% fun s s' =>
-  s' pc = s pc + 1
-
-def platform : Ltl Sig :=
-  .and (.action startsAtZero) (.always (.action advances))
-
-/-! ## S: the statements of the program -/
-
-/-- Statement 0 is `putchar('h')`. -/
-def statement0 : Ltl Sig :=
-  .always (.action (atom% fun s => s pc = 0 → s req = some 'h'))
-
-/-- Statement 1 is `putchar('i')`. -/
-def statement1 : Ltl Sig :=
-  .always (.action (atom% fun s => s pc = 1 → s req = some 'i'))
-
-/-- After statement 1, the program makes no call. -/
-def noMoreCalls : Ltl Sig :=
-  .always (.action (atom% fun s => 2 ≤ s pc → s req = none))
-
-/-! ## The statements -/
-
-/-- The platform. -/
+/-- The platform. It starts the program at statement 0, and it executes one
+statement at each instant, in order. -/
 inductive Platform where
   | starts_at_zero
   | advances
   deriving DecidableEq, Repr
 
-instance : KeyName Platform := .ofRepr
-
 def Platform.stmt : Table Platform (Stmt Sig (Ltl Sig))
-  | .starts_at_zero => Architecture.stmt (.action startsAtZero) "The program counter starts at 0."
-  | .advances => Architecture.stmt (.always (.action Architecture.advances))
-      "The program counter increases by 1 at each instant."
+  | .starts_at_zero => .formal "The program counter starts at 0."
+      (atom% fun s => s pc = 0)
+  | .advances => .formal "The program counter increases by 1 at each instant."
+      (□ action% fun s s' => s' pc = s pc + 1)
 
-/-- The statements of the program. -/
+/-! ## S: the statements of the program -/
+
+/-- The statements of the program. Statement 0 is `putchar('h')`, and
+statement 1 is `putchar('i')`. After statement 1, the program makes no call. -/
 inductive Steps where
   | statement_0
   | statement_1
   | no_more_calls
   deriving DecidableEq, Repr
 
-instance : KeyName Steps := .ofRepr
-
 def Steps.stmt : Table Steps (Stmt Sig (Ltl Sig))
-  | .statement_0 => Architecture.stmt statement0
-      "When the program counter is 0, the program calls putchar('h')."
-  | .statement_1 => Architecture.stmt statement1
-      "When the program counter is 1, the program calls putchar('i')."
-  | .no_more_calls => Architecture.stmt noMoreCalls
-      "When the program counter is 2 or more, the program makes no call."
+  | .statement_0 => .formal "When the program counter is 0, the program calls putchar('h')."
+      (□ atom% fun s => s pc = 0 → s req = some 'h')
+  | .statement_1 => .formal "When the program counter is 1, the program calls putchar('i')."
+      (□ atom% fun s => s pc = 1 → s req = some 'i')
+  | .no_more_calls => .formal "When the program counter is 2 or more, the program makes no call."
+      (□ atom% fun s => 2 ≤ s pc → s req = none)
 
 /-! # The tool -/
 
@@ -221,35 +161,20 @@ inductive Tool where
   | c_semantics
   deriving DecidableEq, Repr
 
-instance : KeyName Tool := .ofRepr
-
 def Tool.stmt : Table Tool (Stmt Sig (Ltl Sig))
-  | .harness =>
-    ⟨"One instant is one call of putchar. The ghost predicate world holds the program counter of the current instant. After hello returns, the program makes no call.",
-     .atom (.informal ⟨"harness", ⟨"harness.h and stop.gh"⟩, {pc, req}⟩)⟩
-  | .c_semantics =>
-    ⟨"The platform runs C as VeriFast models it.",
-     .atom (.informal ⟨"c_semantics", ⟨"VeriFast 26.10, symbolic execution of C"⟩, {req}⟩)⟩
+  | .harness => .informal
+      "One instant is one call of putchar. The ghost predicate world holds the program counter of the current instant. After hello returns, the program makes no call."
+      "harness" "harness.h and stop.gh" {pc, req}
+  | .c_semantics => .informal "The platform runs C as VeriFast models it."
+      "c_semantics" "VeriFast 26.10, symbolic execution of C" {req}
 
-/-! # The table of the architecture level -/
+/-! # The context of the architecture level -/
 
-/-- The keys: those of the system level, and those of the new statements. -/
-abbrev K : Type := HelloWorld.K ⊕ Platform ⊕ Steps ⊕ Tool
-
-/-- Lean can decide if two keys are the same. -/
-instance : DecidableEq K := KeyEq.dec
-
-/-- The statements of the system level after substitution, and the new
-statements. -/
-abbrev stmts : Table K (Stmt Sig (Ltl Sig)) :=
-  (Stmt.subst (F := Ltl) diagramRefinement.hom ∘ HelloWorld.stmts) ⊕ₜ Platform.stmt ⊕ₜ Steps.stmt ⊕ₜ Tool.stmt
-
-/-- The context of the architecture level: the context diagram and the
-table. -/
-abbrev ctx : Context Ltl where
-  diagram := diagram
-  K := K
-  stmts := stmts
+/-- The finer diagram, the statements of the system level after substitution,
+and the new statements. The keys are those of the system level and those of
+the new statements. -/
+abbrev ctx : Context Ltl :=
+  HelloWorld.ctx.extend diagramRefinement (Platform.stmt ⊕ₜ Steps.stmt ⊕ₜ Tool.stmt)
 
 /-- This level refines the system level. Each statement of the system level
 is in the table, after substitution. -/
@@ -268,13 +193,11 @@ theorem computerMachine_eq :
   decide
 
 /-- The classes that the context gives for the computer. -/
-def computerClass : Phen → Class
-  | terminal => .eh
-  | ok => .ev
-  | req => .sv
-  | pc => .sh
-
-theorem computerClass_eq : diagram.classOf computerMachine = computerClass := by
+example : diagram.classOf computerMachine = fun
+    | terminal => .eh
+    | ok => .ev
+    | req => .sv
+    | pc => .sh := by
   decide
 
 /-- The smaller machine: the program. The platform is in its environment: it
@@ -282,13 +205,11 @@ controls the program counter, and the program reads it. -/
 abbrev programMachine : Finset Dom := computerMachine \ {.platform}
 
 /-- The classes that the context gives for the program. -/
-def programClass : Phen → Class
-  | terminal => .eh
-  | ok => .ev
-  | req => .sv
-  | pc => .ev
-
-theorem programClass_eq : diagram.classOf programMachine = programClass := by
+example : diagram.classOf programMachine = fun
+    | terminal => .eh
+    | ok => .ev
+    | req => .sv
+    | pc => .ev := by
   decide
 
 /-! # Evidence -/
@@ -313,7 +234,7 @@ abbrev program : Problem Architecture.ctx :=
     {↑Platform.starts_at_zero, ↑Platform.advances}
 
 /-- The specification of `program`: the statements of the program. -/
-def program.solution : Solution Architecture.K where
+def program.solution : Solution Architecture.ctx.K where
   name := "program"
   S := {↑Steps.statement_0, ↑Steps.statement_1, ↑Steps.no_more_calls}
 
@@ -325,7 +246,7 @@ readings: what each contract means for a behavior.
 - `hello` is the entry point. The tool assumed its precondition.
 - `putchar` has no body. The tool proved its precondition at each call, and
   assumed its postcondition. -/
-def vfHello : Cert Architecture.K where
+def vfHello : Cert Architecture.ctx.K where
   entry_proved := [
     -- The precondition: the program counter is at the start.
     ⟨"hello", [Platform.starts_at_zero], []⟩]
@@ -339,7 +260,7 @@ def vfHello : Cert Architecture.K where
 
 /-- The platform `M`: what the verifier assumed about what the program runs
 on. Two statements are also in `W` of `program`. -/
-abbrev platformStatements : List Architecture.K :=
+abbrev platformStatements : List Architecture.ctx.K :=
   {↑Platform.starts_at_zero, ↑Platform.advances, ↑Tool.harness, ↑Tool.c_semantics}
 
 /-- What the tool assumed: the platform. -/

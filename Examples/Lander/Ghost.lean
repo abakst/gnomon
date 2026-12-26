@@ -215,7 +215,7 @@ inductive Key where
   | no_early_cutoff
   | contacts_told
   | contacts_seen
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
 def table : Table Key (Stmt Sig (Temporal Sig))
   | .recent_contact => ⟨"contact is recent", .atom (.formal recentContact)⟩
@@ -224,10 +224,6 @@ def table : Table Key (Stmt Sig (Temporal Sig))
   | .contacts_told => ⟨"contact before shutdown", .atom (.formal contactsTold)⟩
   | .contacts_seen => ⟨"contacts are counted", .atom (.formal contactsSeen)⟩
 
-instance : Fintype Key :=
-  ⟨{.recent_contact, .seen_before_cutoff, .no_early_cutoff, .contacts_told, .contacts_seen}, by intro k; cases k <;> decide⟩
-
-instance : KeyName Key := .ofRepr
 
 abbrev ctx : Context Temporal where
   diagram := diagram

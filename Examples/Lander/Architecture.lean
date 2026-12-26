@@ -55,24 +55,17 @@ inductive Dom where
   | engine
   /-- The flight software: the function `step`. -/
   | software
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : Fintype Dom :=
-  ⟨{.body, .legs, .radar, .engine, .software}, by intro d; cases d <;> decide⟩
-
-instance : KeyName Dom := .ofRepr
 
 inductive EnginePhen where
   | cutoff
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
 inductive SoftwarePhen where
   | cmd
   | indicated
-  deriving DecidableEq, Repr
-
-instance : Fintype EnginePhen := ⟨{.cutoff}, by intro p; cases p; decide⟩
-instance : Fintype SoftwarePhen := ⟨{.cmd, .indicated}, by intro p; cases p <;> decide⟩
+  deriving DecidableEq, Repr, Fintype
 
 /-- The phenomena that a domain controls. -/
 abbrev PhenOf : Dom → Type
@@ -187,7 +180,6 @@ inductive Engine where
   | valve
   deriving DecidableEq, Repr
 
-instance : KeyName Engine := .ofRepr
 
 def Engine.stmt : Table Engine (Stmt Sig (Ltl Sig))
   | .valve => Architecture.stmt Architecture.valve
@@ -210,7 +202,6 @@ inductive Tool where
   | c_semantics
   deriving DecidableEq, Repr
 
-instance : KeyName Tool := .ofRepr
 
 def Tool.stmt : Table Tool (Stmt Sig (Ltl Sig))
   | .harness =>
@@ -280,7 +271,6 @@ inductive Contract where
   | filter_cmd
   deriving DecidableEq, Repr
 
-instance : KeyName Contract := .ofRepr
 
 def Contract.stmt : Table Contract (Stmt Sig (Ltl Sig))
   | .latch_after_reading => Architecture.stmt latchAfterReading

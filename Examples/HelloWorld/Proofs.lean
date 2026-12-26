@@ -22,9 +22,8 @@ local macro "unfold_hello" : tactic => `(tactic|
   unfold_ltl [endToEnd, calls,
     holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
-    stmts, Table.sum, Terminal.stmt, Calls.stmt, Shown.stmt, stmt,
-    stdout, startsEmpty, idleKeeps, putchar, writesH, thenI, thenStops,
-    subseqOfHi, outputWorks, showsHi,
+    Table.sum, Terminal.stmt, Calls.stmt, Shown.stmt, Stmt.formal,
+    startsEmpty, idleKeeps, putchar,
     Nat.add_comm 2] at *)
 
 /-! ## The computer: `W` and `S` in ordinary Lean -/
@@ -41,7 +40,7 @@ structure Run (t : Trace Sig) : Prop where
   stops : ∀ n, t (n + 2) req = none
 
 theorem run_iff (m : Structure Sig (Trace Sig)) :
-    Holds m stmts (endToEnd.W ∪ calls.S) ↔ Run m.behavior := by
+    Holds m ctx.stmts (endToEnd.W ∪ calls.S) ↔ Run m.behavior := by
   unfold_hello
   constructor
   · rintro ⟨starts, step, h, i, stops⟩
@@ -51,7 +50,7 @@ theorem run_iff (m : Structure Sig (Trace Sig)) :
 
 /-- What the calls say about a trace, without LTL. -/
 theorem calls_iff (m : Structure Sig (Trace Sig)) :
-    Holds m stmts calls.S ↔ m.behavior 0 req = some 'h' ∧ m.behavior 1 req = some 'i' ∧
+    Holds m ctx.stmts calls.S ↔ m.behavior 0 req = some 'h' ∧ m.behavior 1 req = some 'i' ∧
       ∀ n, m.behavior (n + 2) req = none := by
   unfold_hello
 
@@ -192,7 +191,7 @@ hidden from the machine, so it is selected again: it shows what the machine
 wrote. That the computer can make the calls has no proof here: the
 development gets it from the level below. -/
 theorem calls_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
-    (_ : Holds (⟨i, b⟩ : Structure Sig (Trace Sig)) stmts endToEnd.W) :
+    (_ : Holds (⟨i, b⟩ : Structure Sig (Trace Sig)) ctx.stmts endToEnd.W) :
     calls.EnvFeasibleAt endToEnd i b := by
   intro b' _ _
   refine ⟨withTerminal b', ?_, ?_⟩

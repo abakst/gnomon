@@ -27,17 +27,13 @@ namespace JoinExample
 inductive Dom where
   | user
   | panel
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : Fintype Dom := ⟨{.user, .panel}, by intro d; cases d <;> decide⟩
-instance : KeyName Dom := .ofRepr
 
 inductive Lamp where
   | a
   | b
-  deriving DecidableEq, Repr
-
-instance : Fintype Lamp := ⟨{.a, .b}, by intro p; cases p <;> decide⟩
+  deriving DecidableEq, Repr, Fintype
 
 abbrev PhenOf : Dom → Type
   | .user => Empty
@@ -90,7 +86,6 @@ inductive K where
   | both_on
   deriving DecidableEq, Repr
 
-instance : KeyName K := .ofRepr
 
 def stmts : Table K (Stmt Sig (Ltl Sig))
   | .a_on => ⟨"Lamp a is on at each instant.", .atom (.formal aOn)⟩

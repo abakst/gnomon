@@ -93,12 +93,8 @@ inductive Dom where
   | clock
   /-- The flight software. -/
   | software
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : Fintype Dom :=
-  ⟨{.body, .legs, .radar, .engine, .drivers, .clock, .software}, by intro d; cases d <;> decide⟩
-
-instance : KeyName Dom := .ofRepr
 
 /-- What the software does in a moment. -/
 inductive Call where
@@ -116,19 +112,15 @@ inductive Call where
 
 inductive EnginePhen where
   | cutoff
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
 inductive ClockPhen where
   | tick
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
 inductive SoftwarePhen where
   | call
-  deriving DecidableEq, Repr
-
-instance : Fintype EnginePhen := ⟨{.cutoff}, by intro p; cases p; decide⟩
-instance : Fintype ClockPhen := ⟨{.tick}, by intro p; cases p; decide⟩
-instance : Fintype SoftwarePhen := ⟨{.call}, by intro p; cases p; decide⟩
+  deriving DecidableEq, Repr, Fintype
 
 /-- The phenomena that a domain controls. The drivers control none: a call
 returns in its moment. -/
@@ -281,9 +273,7 @@ namespace FunctionPart
 
 inductive LegsPhen where
   | sensor
-  deriving DecidableEq, Repr
-
-instance : Fintype LegsPhen := ⟨{.sensor}, by intro p; cases p; decide⟩
+  deriving DecidableEq, Repr, Fintype
 
 /-- The phenomena of each domain in the context of the function part. -/
 abbrev PhenOf : Dom → Type
@@ -479,11 +469,8 @@ the first example. -/
 inductive Engine where
   | cutoff_on_call
   | cutoff_only_on_call
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Engine := .ofRepr
-instance : Fintype Engine :=
-  ⟨{.cutoff_on_call, .cutoff_only_on_call}, by intro k; cases k <;> decide⟩
 
 def Engine.stmt : Table Engine (Stmt Sig (Temporal Sig))
   | .cutoff_on_call => Architecture.stmt cutoffOnCall
@@ -512,10 +499,8 @@ reviews these statements. -/
 inductive Clock where
   | ticks_recur
   | room
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Clock := .ofRepr
-instance : Fintype Clock := ⟨{.ticks_recur, .room}, by intro k; cases k <;> decide⟩
 
 /-- The statements about the clock, in the context of the timing part. -/
 def TimingPart.clockStmt : Table Clock (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
@@ -550,10 +535,8 @@ reviews this statement. It is in the reviewed development only. It is about
 the environment, not about the inside of the descent control. -/
 inductive World where
   | slow_descent
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName World := .ofRepr
-instance : Fintype World := ⟨{.slow_descent}, by intro k; cases k; decide⟩
 
 def World.stmt : Table World (Stmt Sig (Temporal Sig))
   | .slow_descent => Architecture.stmt slowDescent
@@ -631,12 +614,8 @@ inductive Function where
   | latch_pass_complete
   | filter_cut_needs_reading
   | filter_pass_complete
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Function := .ofRepr
-instance : Fintype Function :=
-  ⟨{.latch_cut_needs_reading, .latch_pass_complete, .filter_cut_needs_reading,
-    .filter_pass_complete}, by intro k; cases k <;> decide⟩
 
 /-- The statements of the function part, in its context. -/
 def FunctionPart.functionStmt :
@@ -688,11 +667,8 @@ inductive Timing where
   | waits_at_tick
   | in_period
   | passes_recur
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Timing := .ofRepr
-instance : Fintype Timing :=
-  ⟨{.waits_at_tick, .in_period, .passes_recur}, by intro k; cases k <;> decide⟩
 
 /-- The statements of the timing part, in its context. -/
 def TimingPart.timingStmt : Table Timing (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
@@ -724,10 +700,8 @@ timing part has no `sensor`, so the statement has no form there. No problem
 uses it. -/
 inductive Wrong where
   | world_waits
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Wrong := .ofRepr
-instance : Fintype Wrong := ⟨{.world_waits}, by intro k; cases k; decide⟩
 
 def Wrong.stmt : Table Wrong (Stmt Sig (Temporal Sig))
   | .world_waits => Architecture.stmt worldWaits
@@ -745,10 +719,8 @@ inductive Tool where
   | drivers
   /-- The tool has the correct model of the language. -/
   | c_semantics
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Tool := .ofRepr
-instance : Fintype Tool := ⟨{.harness, .drivers, .c_semantics}, by intro k; cases k <;> decide⟩
 
 /-- The platform statements, in the context of the function part. -/
 def FunctionPart.toolStmt : Table Tool (Stmt FunctionPart.Sig (Temporal FunctionPart.Sig))

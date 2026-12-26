@@ -141,7 +141,6 @@ open DarkCorners
 
 namespace LanderSteps.Architecture
 
-
 /-! ## Phenomena -/
 
 /-- The domains. The lander, the legs and the radar are those of the system
@@ -161,12 +160,8 @@ inductive Dom where
   | clock
   /-- The flight software. -/
   | software
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : Fintype Dom :=
-  ⟨{.body, .legs, .radar, .engine, .drivers, .clock, .software}, by intro d; cases d <;> decide⟩
-
-instance : KeyName Dom := .ofRepr
 
 /-- An action of the software on the channel: the return of the open entry
 function (`finish`), or a call of a driver function. -/
@@ -184,26 +179,21 @@ inductive Fn where
 
 inductive EnginePhen where
   | cutoff
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
 inductive DriversPhen where
   | result
   | rbit
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
 inductive ClockPhen where
   | period
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
 inductive SoftwarePhen where
   | call
   | cbit
-  deriving DecidableEq, Repr
-
-instance : Fintype EnginePhen := ⟨{.cutoff}, by intro p; cases p; decide⟩
-instance : Fintype DriversPhen := ⟨{.result, .rbit}, by intro p; cases p <;> decide⟩
-instance : Fintype ClockPhen := ⟨{.period}, by intro p; cases p; decide⟩
-instance : Fintype SoftwarePhen := ⟨{.call, .cbit}, by intro p; cases p <;> decide⟩
+  deriving DecidableEq, Repr, Fintype
 
 /-- The phenomena that a domain controls. -/
 abbrev PhenOf : Dom → Type
@@ -815,9 +805,7 @@ namespace TimingPart
 
 inductive DriversPhen where
   | rbit
-  deriving DecidableEq, Repr
-
-instance : Fintype DriversPhen := ⟨{.rbit}, by intro p; cases p; decide⟩
+  deriving DecidableEq, Repr, Fintype
 
 /-- The phenomena of each domain in the context of the timing part. -/
 abbrev PhenOf : Dom → Type
@@ -944,12 +932,8 @@ inductive Drivers where
   | returns_sensor
   | returns_low
   | returns_after_cutoff
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Drivers := .ofRepr
-instance : Fintype Drivers :=
-  ⟨{.legal_returner, .returns_sensor, .returns_low, .returns_after_cutoff},
-    by intro k; cases k <;> decide⟩
 
 def Drivers.stmt : Table Drivers (Stmt Sig (Temporal Sig))
   | .legal_returner =>
@@ -985,10 +969,8 @@ def cutoffOnlyOnCall : Ltl Sig (Hist × Bool) :=
 statement. -/
 inductive Engine where
   | cutoff_only_on_call
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Engine := .ofRepr
-instance : Fintype Engine := ⟨{.cutoff_only_on_call}, by intro k; cases k; decide⟩
 
 def Engine.stmt : Table Engine (Stmt Sig (Temporal Sig))
   | .cutoff_only_on_call =>
@@ -1041,10 +1023,8 @@ A person who knows the timing of the flight computer reviews this
 statement. -/
 inductive Schedule where
   | pass_fits
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Schedule := .ofRepr
-instance : Fintype Schedule := ⟨{.pass_fits}, by intro k; cases k; decide⟩
 
 def TimingPart.scheduleStmt : Table Schedule (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
   | .pass_fits =>
@@ -1056,10 +1036,8 @@ def TimingPart.scheduleStmt : Table Schedule (Stmt TimingPart.Sig (Temporal Timi
 reviews this statement. -/
 inductive Clock where
   | clock_runs
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Clock := .ofRepr
-instance : Fintype Clock := ⟨{.clock_runs}, by intro k; cases k; decide⟩
 
 def TimingPart.clockStmt : Table Clock (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
   | .clock_runs =>
@@ -1075,10 +1053,8 @@ def driversReturn : Ltl TimingPart.Sig Hist :=
 statement. -/
 inductive Reply where
   | drivers_return
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Reply := .ofRepr
-instance : Fintype Reply := ⟨{.drivers_return}, by intro k; cases k; decide⟩
 
 def TimingPart.replyStmt : Table Reply (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
   | .drivers_return =>
@@ -1175,13 +1151,8 @@ inductive Function where
   | pass_short
   | latch_machine
   | filter_machine
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Function := .ofRepr
-instance : Fintype Function :=
-  ⟨{.latch_cut_needs_reading, .latch_pass_complete, .filter_cut_needs_reading,
-    .filter_pass_complete, .pass_short, .latch_machine, .filter_machine},
-    by intro k; cases k <;> decide⟩
 
 /-- The statements of the function part, in its context. -/
 def FunctionPart.functionStmt :
@@ -1236,11 +1207,8 @@ from a return to the next tick. -/
 inductive Timing where
   | legal_caller
   | passes_recur
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Timing := .ofRepr
-instance : Fintype Timing :=
-  ⟨{.legal_caller, .passes_recur}, by intro k; cases k <;> decide⟩
 
 /-- The statements of the timing part, in its context. -/
 def TimingPart.timingStmt : Table Timing (Stmt TimingPart.Sig (Temporal TimingPart.Sig))
@@ -1264,11 +1232,8 @@ inductive Tool where
   | c_semantics
   /-- The contracts of the generated header say the machine statement. -/
   | contracts
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
-instance : KeyName Tool := .ofRepr
-instance : Fintype Tool :=
-  ⟨{.harness, .c_semantics, .contracts}, by intro k; cases k <;> decide⟩
 
 /-- The platform statements, in the context of the function part. -/
 def FunctionPart.toolStmt : Table Tool (Stmt FunctionPart.Sig (Temporal FunctionPart.Sig))

@@ -25,6 +25,16 @@ instance {B : Type} [Models B (Statement Sig A)] : Models B (Stmt Sig A) where
 
 end
 
+/-- A statement that is a formula: its text, then the formula. -/
+def Stmt.formal {Sig : Signature} {A : Type} [Scope Sig A] (text : String) (φ : A) : Stmt Sig A :=
+  ⟨text, .atom (.formal φ)⟩
+
+/-- A statement that has no formula: its text, its name, where a person finds
+what it means, and the phenomena that it is about. -/
+def Stmt.informal {Sig : Signature} {A : Type} [Scope Sig A] (text name designation : String)
+    (scope : PhenSet Sig) : Stmt Sig A :=
+  ⟨text, .atom (.informal ⟨name, ⟨designation⟩, scope⟩)⟩
+
 /-- Substitute phenomena in a statement: the same text, and each phenomenon
 of the formula replaced by its image. -/
 def Stmt.subst

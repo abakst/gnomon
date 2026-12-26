@@ -29,12 +29,22 @@ abbrev Context.Refinement.hom (ρ : Context.Refinement Γ₀ Γ₁) :
     Signature.Hom Γ₀.signature Γ₁.signature :=
   ρ.diagram.hom
 
--- The usual lower table: the substituted upper table, and new statements.
--- Lean finds the keys and the proof.
+/-- The usual lower context: the diagram `C`, the statements of `Γ₀` after
+substitution, and new statements. The keys are those of `Γ₀` and the new
+keys. -/
+@[reducible] def Context.extend (Γ₀ : Context F) {C : ContextDiagram}
+    (ρ : ContextDiagram.Refinement Γ₀.diagram C)
+    {K : Type} [KeyEq K] [KeyName K] (new : Table K (Stmt C.signature (F C.signature))) :
+    Context F where
+  diagram := C
+  K := Γ₀.K ⊕ K
+  stmts := (Stmt.subst ρ.hom ∘ Γ₀.stmts) ⊕ₜ new
+  deceq := @instDecidableEqSum _ _ Γ₀.deceq KeyEq.dec
+
+-- The lower context refines the upper one. Lean finds the keys and the proof.
 example {C : ContextDiagram} (ρ : ContextDiagram.Refinement Γ₀.diagram C)
-    {K : Type} [DecidableEq K] [KeyName K] (new : Table K (Stmt C.signature (F C.signature))) :
-    Context.Refinement Γ₀
-      { diagram := C, K := Γ₀.K ⊕ K, stmts := (Stmt.subst ρ.hom ∘ Γ₀.stmts) ⊕ₜ new } where
+    {K : Type} [KeyEq K] [KeyName K] (new : Table K (Stmt C.signature (F C.signature))) :
+    Context.Refinement Γ₀ (Γ₀.extend ρ new) where
   diagram := ρ
 
 /-- The scope condition of a list of keys moves along the refinement: if each
