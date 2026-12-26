@@ -1,5 +1,6 @@
 import DarkCorners.Trace.Stutter
 import DarkCorners.Trace.GameForm
+import DarkCorners.Trace.Stretch
 
 /-!
 # Properties that are closed under stuttering
@@ -49,10 +50,10 @@ that give it.
      (`Temporal.ghosted_ghostOnly_stutterClosed`.)
 
 3. The condition goes through `∧`, `¬`, `→`, substitution of phenomena, and
-   lists of statements (`holds_stutterClosed`). So the two properties of the
-   game form are closed, if each formal statement is closed and the reading
-   of each informal statement is closed (`Problem.knowledge_stutterClosed`,
-   `Solution.traces_stutterClosed`).
+   lists of statements (`holds_stutterClosed`). So a list of statements is
+   closed, if each formal statement is closed and the reading of each
+   informal statement is closed. For a list with no informal statement, no
+   condition on the reading is necessary (`holds_stutterClosed_formal`).
 
 ## Limits
 
@@ -62,162 +63,15 @@ that give it.
 - For an informal statement, the condition is about its reading
   (`Interpretation.StutterClosed`). A person must agree that the text does
   not count steps.
-- The game form does not ask for the condition. A development states it as
-  theorems about its statements.
+- The game form asks for the condition (`Solution.GameConsistentAt`). The
+  theorems of this file give it. For a list with no informal statement, the
+  condition has no hypothesis about the reading (`holds_stutterClosed_formal`).
 -/
 
 open DarkCorners
 
-/-! ## Stretches -/
-
-/-- A map of instants that repeats each instant a finite number of times, at
-least one time. -/
-structure Stretch (f : Nat → Nat) : Prop where
-  zero : f 0 = 0
-  step : ∀ n, f (n + 1) = f n ∨ f (n + 1) = f n + 1
-  unbounded : ∀ n, ∃ m, n ≤ f m
-
-namespace Stretch
-
-variable {f : Nat → Nat}
-
-theorem id : Stretch (fun n => n) :=
-  ⟨rfl, fun _ => Or.inr rfl, fun n => ⟨n, Nat.le_refl n⟩⟩
-
-theorem mono (hf : Stretch f) {m n : Nat} (h : m ≤ n) : f m ≤ f n := by
-  induction n with
-  | zero => rw [Nat.le_zero.mp h]
-  | succ n ih =>
-    rcases Nat.lt_or_ge m (n + 1) with hlt | hge
-    · have := ih (Nat.lt_succ_iff.mp hlt)
-      rcases hf.step n with e | e <;> omega
-    · rw [Nat.le_antisymm h hge]
-
-/-- Each instant has a first copy. -/
-theorem first (hf : Stretch f) (n : Nat) : ∃ m, f m = n ∧ ∀ k, k < m → f k < n := by
-  classical
-  have ex := hf.unbounded n
-  refine ⟨Nat.find ex, ?_, fun k hk => Nat.lt_of_not_ge (Nat.find_min ex hk)⟩
-  have hge := Nat.find_spec ex
-  rcases hm : Nat.find ex with _ | k
-  · rw [hm, hf.zero] at hge
-    rw [hf.zero]
-    omega
-  · rw [hm] at hge
-    have hk : ¬ n ≤ f k := Nat.find_min ex (by omega)
-    rcases hf.step k with e | e <;> omega
-
-/-- The map from an instant on is a stretch. -/
-theorem drop (hf : Stretch f) (n : Nat) : Stretch (fun i => f (n + i) - f n) where
-  zero := by simp
-  step i := by
-    have h₁ := hf.mono (Nat.le_add_right n i)
-    rcases hf.step (n + i) with e | e
-    · left; show f (n + i + 1) - f n = _; rw [e]
-    · right; show f (n + i + 1) - f n = _; rw [e]; omega
-  unbounded k := by
-    obtain ⟨m, hm⟩ := hf.unbounded (k + f n)
-    refine ⟨max m n - n, ?_⟩
-    have h₁ := hf.mono (Nat.le_max_left m n)
-    have h₂ : n + (max m n - n) = max m n := by omega
-    show k ≤ f (n + (max m n - n)) - f n
-    rw [h₂]
-    omega
-
-theorem drop_add (hf : Stretch f) (n i : Nat) : f n + (f (n + i) - f n) = f (n + i) := by
-  have := hf.mono (Nat.le_add_right n i)
-  omega
-
-/-- The map for a ghost: the ghost of a copy that is not the first one is
-the ghost of the next instant. -/
-def lag (f : Nat → Nat) : Nat → Nat
-  | 0 => 0
-  | m + 1 => f m + 1
-
-theorem lag_stretch (hf : Stretch f) : Stretch (lag f) where
-  zero := rfl
-  step m := by
-    cases m with
-    | zero => right; show f 0 + 1 = 0 + 1; rw [hf.zero]
-    | succ k =>
-      show f (k + 1) + 1 = f k + 1 ∨ f (k + 1) + 1 = f k + 1 + 1
-      rcases hf.step k with e | e <;> omega
-  unbounded n := by
-    obtain ⟨m, hm⟩ := hf.unbounded n
-    exact ⟨m + 1, Nat.le_succ_of_le hm⟩
-
-end Stretch
-
 section
 variable {Sig : Signature} {G : Type}
-
-/-- The trace with each state repeated as `f` says. -/
-def Trace.stretch (t : Trace Sig) (f : Nat → Nat) : Trace Sig :=
-  fun n => t (f n)
-
-theorem Trace.stretch_drop {f : Nat → Nat} (hf : Stretch f) (t : Trace Sig) (n : Nat) :
-    (t.stretch f).drop n = (t.drop (f n)).stretch (fun i => f (n + i) - f n) := by
-  funext i
-  show t (f (n + i)) = t (f n + (f (n + i) - f n))
-  rw [hf.drop_add]
-
-theorem hdrop_stretch {f : Nat → Nat} (hf : Stretch f) (h : Nat → G) (n : Nat) :
-    hdrop (fun m => h (f m)) n = fun i => hdrop h (f n) (f (n + i) - f n) := by
-  funext i
-  show h (f (n + i)) = h (f n + (f (n + i) - f n))
-  rw [hf.drop_add]
-
-/-- Two traces are stuttering-equivalent: they are stretches of one
-trace. -/
-def StutterEquiv (t t' : Trace Sig) : Prop :=
-  ∃ (u : Trace Sig) (f g : Nat → Nat), Stretch f ∧ Stretch g ∧ t = u.stretch f ∧ t' = u.stretch g
-
-/-- `P` is closed under stuttering: a trace and each stretch of it are
-together in `P` or together not in `P`. -/
-def StutterClosed (P : Set (Trace Sig)) : Prop :=
-  ∀ (t : Trace Sig) (f : Nat → Nat), Stretch f → (t.stretch f ∈ P ↔ t ∈ P)
-
-/-- `P` is closed under stuttering if and only if it does not separate two
-stuttering-equivalent traces. -/
-theorem stutterClosed_iff {P : Set (Trace Sig)} :
-    StutterClosed P ↔ ∀ t t', StutterEquiv t t' → (t ∈ P ↔ t' ∈ P) := by
-  constructor
-  · rintro h _ _ ⟨u, f, g, hf, hg, rfl, rfl⟩
-    exact (h u f hf).trans (h u g hg).symm
-  · intro h t f hf
-    exact h _ _ ⟨t, f, fun n => n, hf, Stretch.id, rfl, rfl⟩
-
-namespace StutterClosed
-
-variable {P Q : Set (Trace Sig)}
-
-theorem univ : StutterClosed (Set.univ : Set (Trace Sig)) :=
-  fun _ _ _ => Iff.rfl
-
-theorem compl (h : StutterClosed P) : StutterClosed Pᶜ :=
-  fun t f hf => not_congr (h t f hf)
-
-theorem inter (h : StutterClosed P) (h' : StutterClosed Q) : StutterClosed (P ∩ Q) :=
-  fun t f hf => and_congr (h t f hf) (h' t f hf)
-
-theorem union (h : StutterClosed P) (h' : StutterClosed Q) : StutterClosed (P ∪ Q) :=
-  fun t f hf => or_congr (h t f hf) (h' t f hf)
-
-/-- `P ⇒ Q`: the property of part 1 of the game form. -/
-theorem imp (h : StutterClosed P) (h' : StutterClosed Q) :
-    StutterClosed {t | t ∈ P → t ∈ Q} :=
-  fun t f hf => imp_congr (h t f hf) (h' t f hf)
-
-/-- `I ⇒ P`: the property of part 2 of the game form. A stretch does not
-change the first state. -/
-theorem fromInit (h : StutterClosed P) : StutterClosed (Game.fromInit P) := by
-  intro t f hf
-  have e : t.stretch f 0 = t 0 := by show t (f 0) = t 0; rw [hf.zero]
-  show ((∃ t' ∈ P, t' 0 = t.stretch f 0) → t.stretch f ∈ P) ↔ ((∃ t' ∈ P, t' 0 = t 0) → t ∈ P)
-  rw [e]
-  exact imp_congr Iff.rfl (h t f hf)
-
-end StutterClosed
 
 /-! ## Formulas with no `○` -/
 
@@ -515,6 +369,55 @@ theorem holds_stutterClosed {K : Type} (stmts : Table K (Stmt Sig (Temporal Sig)
     _root_.StutterClosed {t | Holds (⟨i, t⟩ : Structure Sig (Trace Sig)) stmts ks} :=
   fun t f hf => forall_congr' fun k => forall_congr' fun hk => (h k hk).satisfies hi t f hf
 
+/-- The statement has no informal part. Lean calculates this. -/
+def Formula.formalOnly {A : Type} : Formula (Statement Sig A) → Bool
+  | .atom (.formal _) => true
+  | .atom (.informal _) => false
+  | .tt => true
+  | .not p => p.formalOnly
+  | .implies p q => p.formalOnly && q.formalOnly
+  | .and p q => p.formalOnly && q.formalOnly
+  | .or p q => p.formalOnly && q.formalOnly
+
+theorem Formula.FormalAll.satisfies_formal (i : Interpretation Sig (Trace Sig))
+    (t : Trace Sig) {f : Nat → Nat} (hf : Stretch f) :
+    ∀ φ : Formula (Statement Sig (Temporal Sig)), φ.FormalAll Temporal.StutterClosed →
+      φ.formalOnly = true →
+      (satisfies_formula (⟨i, t.stretch f⟩ : Structure Sig (Trace Sig)) φ ↔
+        satisfies_formula (⟨i, t⟩ : Structure Sig (Trace Sig)) φ) := by
+  intro φ
+  induction φ with
+  | atom a =>
+    intro hs ho
+    cases a with
+    | informal x => exact absurd ho (by simp [Formula.formalOnly])
+    | formal φ => exact hs t f hf
+  | tt => exact fun _ _ => Iff.rfl
+  | not p ih => exact fun hs ho => not_congr (ih hs ho)
+  | implies p q ihp ihq =>
+    intro hs ho
+    simp only [Formula.formalOnly, Bool.and_eq_true] at ho
+    exact imp_congr (ihp hs.1 ho.1) (ihq hs.2 ho.2)
+  | and p q ihp ihq =>
+    intro hs ho
+    simp only [Formula.formalOnly, Bool.and_eq_true] at ho
+    exact and_congr (ihp hs.1 ho.1) (ihq hs.2 ho.2)
+  | or p q ihp ihq =>
+    intro hs ho
+    simp only [Formula.formalOnly, Bool.and_eq_true] at ho
+    exact or_congr (ihp hs.1 ho.1) (ihq hs.2 ho.2)
+
+/-- The traces that satisfy each statement of a list are closed under
+stuttering, for each reading of the informal statements, if no statement of
+the list has an informal part. -/
+theorem holds_stutterClosed_formal {K : Type} (stmts : Table K (Stmt Sig (Temporal Sig)))
+    (ks : List K) (h : ∀ k ∈ ks, (stmts k).StutterClosed)
+    (formal : ∀ k ∈ ks, (stmts k).statement.formalOnly = true)
+    (i : Interpretation Sig (Trace Sig)) :
+    _root_.StutterClosed {t | Holds (⟨i, t⟩ : Structure Sig (Trace Sig)) stmts ks} :=
+  fun t _ hf => forall_congr' fun k => forall_congr' fun hk =>
+    Formula.FormalAll.satisfies_formal i t hf (stmts k).statement (h k hk) (formal k hk)
+
 end
 
 theorem Formula.FormalAll.subst {S S' : Signature} (f : S.Hom S') :
@@ -537,35 +440,6 @@ theorem Formula.FormalAll.subst {S S' : Signature} (f : S.Hom S') :
 theorem Stmt.StutterClosed.subst {S S' : Signature} {s : Stmt S (Temporal S)}
     (h : s.StutterClosed) (f : S.Hom S') : (Stmt.subst (F := Temporal) f s).StutterClosed :=
   Formula.FormalAll.subst f s.statement h
-
-/-! ## The two properties of the game form -/
-
-section
-variable {Γ : Context Temporal}
-
-/-- The domain knowledge of a problem is closed under stuttering. -/
-theorem Problem.knowledge_stutterClosed (P : Problem Γ) {i : Γ.Interp Trace}
-    (h : ∀ k ∈ P.W, (Γ.stmts k).StutterClosed) (hi : Interpretation.StutterClosed i) :
-    StutterClosed (P.knowledge i) :=
-  holds_stutterClosed Γ.stmts P.W h hi
-
-/-- A specification is closed under stuttering. -/
-theorem Solution.traces_stutterClosed (Sol : Solution Γ.K) {i : Γ.Interp Trace}
-    (h : ∀ k ∈ Sol.S, (Γ.stmts k).StutterClosed) (hi : Interpretation.StutterClosed i) :
-    StutterClosed (Sol.traces (Γ := Γ) i) :=
-  holds_stutterClosed Γ.stmts Sol.S h hi
-
-/-- **The two properties of the game form are closed under stuttering**, if
-each statement of the context is. -/
-theorem Solution.game_stutterClosed (P : Problem Γ) (Sol : Solution Γ.K) {i : Γ.Interp Trace}
-    (h : ∀ k, (Γ.stmts k).StutterClosed) (hi : Interpretation.StutterClosed i) :
-    StutterClosed {t | t ∈ P.knowledge i → t ∈ Sol.traces (Γ := Γ) i} ∧
-      StutterClosed (Game.fromInit (P.knowledge i)) :=
-  ⟨(P.knowledge_stutterClosed (fun k _ => h k) hi).imp
-      (Sol.traces_stutterClosed (fun k _ => h k) hi),
-    (P.knowledge_stutterClosed (fun k _ => h k) hi).fromInit⟩
-
-end
 
 /-- Proves `Ltl.NextFree φ` or `Ltl.GhostOnly φ` for a formula with no `○`
 whose actions are made with `atom%`. -/

@@ -5,6 +5,7 @@ import DarkCorners.Trace.Elab
 import DarkCorners.Trace.Tactic
 import DarkCorners.Trace.Stutter
 import DarkCorners.Trace.Game
+import DarkCorners.Trace.Stretch
 import DarkCorners.Trace.GameForm
 import DarkCorners.Trace.StutterClosed
 import DarkCorners.Trace.GameMaps

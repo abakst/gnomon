@@ -1,4 +1,5 @@
 import DarkCorners.Trace.Game
+import DarkCorners.Trace.Stretch
 import DarkCorners.Problems.Basic
 
 /-!
@@ -25,6 +26,16 @@ A specification `S` is consistent for a problem with the domain knowledge
    reason: if no play satisfies `W`, each specification passes them.
    Example: `W` is "each step changes `inp` and `out`", where each side
    controls one of the two.
+4. `W` and `S` are closed under stuttering (`StutterClosed`,
+   `DarkCorners.Trace.Stretch`): each has the same truth value on a trace
+   and on that trace with states repeated. AL93 asks this of each property
+   (section 2). A step of one side changes nothing of the other side: for
+   the other side it is a stuttering step. A fair play gives a side a step
+   again and again, not the next step. So without the condition a
+   specification can fail condition 1 only because the other side steps two
+   times.
+   `DarkCorners.Trace.StutterClosed` has theorems that give the condition
+   for statements.
 
 ## Differences from the source
 
@@ -40,10 +51,9 @@ A specification `S` is consistent for a problem with the domain knowledge
   counterpart is the word "nonempty" (Proposition 6 is for a nonempty safety
   property). Here a step must respect control, so "`W` has a trace" does not
   give "`W` has a play". It is the price of difference 1.
-- AL93 asks that each property is closed under stuttering. The definition
-  here does not ask for it. A development proves it for its statements:
-  see `DarkCorners.Trace.StutterClosed`, and `Solution.game_stutterClosed`
-  for the two properties of this file.
+- Condition 4 is the condition of AL93 on each property (section 2). The
+  formulas of this library can have the operator "next", so the condition is
+  a part of the check, not of the type of a property.
 -/
 
 open DarkCorners
@@ -109,5 +119,9 @@ structure Solution.GameConsistentAt (P : Problem Γ) (Sol : Solution Γ.K) (i : 
   environment : P.envPlayer.Receptive (Game.fromInit (P.knowledge i))
   /-- Some play that respects control satisfies `W`. -/
   play : P.envPlayer.HasPlay (P.knowledge i)
+  /-- `W` is closed under stuttering. -/
+  knowledgeClosed : StutterClosed (P.knowledge i)
+  /-- `S` is closed under stuttering. -/
+  solutionClosed : StutterClosed (Sol.traces i)
 
 end

@@ -1210,13 +1210,6 @@ abbrev TimingPart.refinement : Context.Refinement TimingPart.ctx Architecture.ct
         (fun k => (KeyIn.lift k : Architecture.ctx.K)))), by decide⟩
   stmts := fun k => by rcases k with k | k | k | k <;> rfl
 
-/-! # The check for steps -/
-
-/-- Each new statement passes the check: it has no `○`, no action of it
-reads the next state, and the update of its ghost reads one state. -/
-theorem stutterFree : ∀ k : New, (newStmts k).stutterFree = true := by
-  decide
-
 /-! # Closed under stuttering
 
 `DarkCorners.Trace.StutterClosed` has the condition and the theorems. Each
@@ -1323,16 +1316,6 @@ theorem stutterClosed : ∀ k : ctx.K, (ctx.stmts k).StutterClosed := by
   · exact (FunctionPart.stutterClosed (.inl k)).subst _
   · exact (TimingPart.stutterClosed (.inr (.inr (.inr k)))).subst _
   · exact (FunctionPart.stutterClosed (.inr k)).subst _
-
-/-- **The two properties of the game form are closed under stuttering**, for
-each problem and each specification of this level: `W ⇒ S`, and `W` apart
-from its condition on the first state. The condition on `i` is about the
-informal statements: the reading of each one does not count steps. -/
-theorem game_stutterClosed (P : Problem ctx) (Sol : Solution ctx.K)
-    {i : Interpretation Sig (Trace Sig)} (hi : i.StutterClosed) :
-    StutterClosed {t | t ∈ P.knowledge i → t ∈ Sol.traces (Γ := ctx) i} ∧
-      StutterClosed (Game.fromInit (P.knowledge i)) :=
-  Solution.game_stutterClosed P Sol stutterClosed hi
 
 /-! # The machines -/
 

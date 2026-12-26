@@ -253,6 +253,27 @@ theorem Context.Refinement.hasPlay_lower (along : Interpretation.Along ρ.hom i�
   rw [ρ.traces_lift along] at h
   exact (ρ.envOver M).hasPlay_lower h
 
+/-- "The statements are closed under stuttering", from a context to a finer
+context. -/
+theorem Context.Refinement.closed_lift (along : Interpretation.Along ρ.hom i₀ i₁)
+    (W : List Γ₀.K)
+    (h : StutterClosed {t₀ : Trace Γ₀.signature |
+      Holds (⟨i₀, t₀⟩ : Γ₀.Model Trace) Γ₀.stmts W}) :
+    StutterClosed {t : Trace Γ₁.signature |
+      Holds (⟨i₁, t⟩ : Γ₁.Model Trace) Γ₁.stmts (W.map ρ.key)} := by
+  rw [ρ.traces_lift along]
+  exact h.restrict ρ.hom
+
+/-- The same, from the finer context. -/
+theorem Context.Refinement.closed_lower (along : Interpretation.Along ρ.hom i₀ i₁)
+    (W : List Γ₀.K)
+    (h : StutterClosed {t : Trace Γ₁.signature |
+      Holds (⟨i₁, t⟩ : Γ₁.Model Trace) Γ₁.stmts (W.map ρ.key)}) :
+    StutterClosed {t₀ : Trace Γ₀.signature |
+      Holds (⟨i₀, t₀⟩ : Γ₀.Model Trace) Γ₀.stmts W} := by
+  rw [ρ.traces_lift along] at h
+  exact h.of_restrict ρ.hom ρ.diagram.phenomenon_inj
+
 end Transport
 
 /-! ## The side claims -/
@@ -261,7 +282,8 @@ end Transport
 inductive GameSide (Γ : Context F) where
   /-- The domain knowledge of `P` is receptive for the environment of `P`,
   apart from its condition on the first state, and some play that respects
-  control satisfies it. `S` is the specification, for a report. -/
+  control satisfies it. The domain knowledge and the specification `S` are
+  closed under stuttering. -/
   | receptive (P : Problem Γ) (S : Solution Γ.K)
   /-- The domains `removed` have a strategy that wins `G.W ⇒ S`. -/
   | parts (G : Problem Γ) (removed : Finset Γ.diagram.Dom) (S : Solution Γ.K)
@@ -281,7 +303,7 @@ def solution : GameSide Γ → Solution Γ.K
 
 /-- The name of the kind of a side claim, for a report. -/
 def name : GameSide Γ → String
-  | receptive _ _ => "receptive for the environment, with a play"
+  | receptive _ _ => "receptive for the environment, with a play, and closed under stuttering"
   | parts _ _ _ => "realizable for the parts"
 
 /-- A side claim as one line of a report. -/
@@ -292,8 +314,9 @@ def text : GameSide Γ → String → String → Option String
 
 /-- The meaning of a side claim, at one interpretation. -/
 def holdsAt (i : Γ.Interp Trace) : GameSide Γ → Prop
-  | receptive P _ => P.envPlayer.Receptive (Game.fromInit (P.knowledge i)) ∧
-      P.envPlayer.HasPlay (P.knowledge i)
+  | receptive P S => P.envPlayer.Receptive (Game.fromInit (P.knowledge i)) ∧
+      P.envPlayer.HasPlay (P.knowledge i) ∧
+      StutterClosed (P.knowledge i) ∧ StutterClosed (S.traces i)
   | parts G removed S =>
     (Γ.machinePlayer removed).Realizable {t | t ∈ G.knowledge i → t ∈ S.traces i}
 
@@ -313,7 +336,9 @@ theorem Solution.GameConsistentAt.lift (ρ : Context.Refinement Γ₀ Γ₁) {i�
     (Sol.lift ρ).GameConsistentAt (P.lift ρ) i₁ :=
   ⟨ρ.realizable_lift along P.machine P.W Sol.S h.machine,
     ρ.receptive_lift along P.machine P.W h.environment,
-    ρ.hasPlay_lift along P.machine P.W h.play⟩
+    ρ.hasPlay_lift along P.machine P.W h.play,
+    ρ.closed_lift along P.W h.knowledgeClosed,
+    ρ.closed_lift along Sol.S h.solutionClosed⟩
 
 /-- Law 2, from the finer context. -/
 theorem Solution.GameConsistentAt.of_lift (ρ : Context.Refinement Γ₀ Γ₁) {i₀ : Γ₀.Interp Trace}
@@ -322,7 +347,9 @@ theorem Solution.GameConsistentAt.of_lift (ρ : Context.Refinement Γ₀ Γ₁) 
     Sol.GameConsistentAt P i₀ :=
   ⟨ρ.realizable_lower along P.machine P.W Sol.S h.machine,
     ρ.receptive_lower along P.machine P.W h.environment,
-    ρ.hasPlay_lower along P.machine P.W h.play⟩
+    ρ.hasPlay_lower along P.machine P.W h.play,
+    ρ.closed_lower along P.W h.knowledgeClosed,
+    ρ.closed_lower along Sol.S h.solutionClosed⟩
 
 omit [Subst F Trace] in
 /-- Law 1: the check reads only the machine and the traces of `W` and `S`. -/
@@ -332,7 +359,7 @@ theorem Solution.GameConsistentAt.same {H L : Problem Γ} {Sol : Solution Γ.K} 
       Holds (⟨i, t⟩ : Γ.Model Trace) Γ.stmts L.W)
     (h : Sol.GameConsistentAt L i) : Sol.GameConsistentAt H i := by
   have e : H.knowledge i = L.knowledge i := Set.ext hW
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, e ▸ h.knowledgeClosed, h.solutionClosed⟩
   · show (Γ.machinePlayer H.machine).Realizable _
     rw [machine, e]
     exact h.machine
@@ -355,9 +382,11 @@ theorem Solution.GameConsistentAt.below (G L : Problem Γ) (D S : Solution Γ.K)
     (part : (Γ.machinePlayer (G.machine \ L.machine)).Realizable
       {t | t ∈ G.knowledge i → t ∈ L.knowledge i})
     (goal : G.envPlayer.Receptive (Game.fromInit (G.knowledge i)))
-    (play : G.envPlayer.HasPlay (G.knowledge i)) :
+    (play : G.envPlayer.HasPlay (G.knowledge i))
+    (knowledgeClosed : StutterClosed (G.knowledge i))
+    (solutionClosed : StutterClosed (D.traces i)) :
     D.GameConsistentAt G i := by
-  refine ⟨?_, goal, play⟩
+  refine ⟨?_, goal, play, knowledgeClosed, solutionClosed⟩
   have controls : (Γ.machinePlayer G.machine).controls =
       (Γ.machinePlayer L.machine).controls ∪
         (Γ.machinePlayer (G.machine \ L.machine)).controls := by
@@ -411,7 +440,8 @@ def ConsistencyNotion.game : ConsistencyNotion F Trace where
   sideLift_holds := fun ρ _ _ s along h => by
     cases s with
     | receptive P S =>
-      exact ⟨ρ.receptive_lift along P.machine P.W h.1, ρ.hasPlay_lift along P.machine P.W h.2⟩
+      exact ⟨ρ.receptive_lift along P.machine P.W h.1, ρ.hasPlay_lift along P.machine P.W h.2.1,
+        ρ.closed_lift along P.W h.2.2.1, ρ.closed_lift along S.S h.2.2.2⟩
     | parts G removed S => exact ρ.realizable_lift along removed G.W S.S h
   narrowOK := fun _ _ => True
   narrowDec := fun _ _ => inferInstanceAs (Decidable True)
@@ -421,6 +451,7 @@ def ConsistencyNotion.game : ConsistencyNotion F Trace where
   assume_part := fun _ _ _ h => h
   goalSide_lift := fun _ _ _ => rfl
   below := fun G L D S i hR sub _ _ adequate consistent part goal =>
-    Solution.GameConsistentAt.below G L D S i hR sub adequate consistent part goal.1 goal.2
+    Solution.GameConsistentAt.below G L D S i hR sub adequate consistent part goal.1 goal.2.1
+      goal.2.2.1 goal.2.2.2
 
 end

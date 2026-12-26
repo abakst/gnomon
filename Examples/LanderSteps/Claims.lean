@@ -9,7 +9,7 @@ obligation of the development in `Examples/LanderSteps.lean`.
 | Rule | Obligation | Theorem |
 |---|---|---|
 | `refineNarrow` | the design is adequate | `LanderSteps.design_adequate` |
-| | the descent control cannot make the domain knowledge false, and some play satisfies it | `LanderSteps.knowledge_side` |
+| | the descent control cannot make the domain knowledge false, some play satisfies it, and the domain knowledge and the design are closed under stuttering | `LanderSteps.knowledge_side` |
 | | the drivers, the clock and the engines have a strategy for the statements about them | `inside_realizable` |
 | `join` | the two designed behaviors give the design | `join_adequate` |
 | | one software has a strategy for the two specifications, and the environment of the software can keep its domain knowledge true | `join_consistent` |
@@ -168,6 +168,16 @@ theorem rescued {t u : Trace Sig} {k : Nat} {own : Nat → Prop} (same : ∀ n, 
     · exact serve_keeps run (p := sensor) (fun _ _ => rfl) c₇ n hn
     · exact serve_keeps run (p := low) (fun _ _ => rfl) c₈ n hn
 
+/-- A list of statements of this level with no informal statement is closed
+under stuttering, for each reading: each formal statement is
+(`stutterClosed`). The game form asks this of the domain knowledge and of
+the specification. -/
+theorem closed (ks : List ctx.K)
+    (formal : ∀ k ∈ ks, (ctx.stmts k).statement.formalOnly = true)
+    (i : Interpretation Sig (Trace Sig)) :
+    StutterClosed {t : Trace Sig | Holds (⟨i, t⟩ : ctx.Model Trace) ctx.stmts ks} :=
+  holds_stutterClosed_formal ctx.stmts ks (fun k _ => stutterClosed k) formal i
+
 /-- The domain knowledge of a problem of the software is receptive for its
 environment, apart from the first state, if the rescue keeps it. -/
 theorem env_receptive {P : Problem ctx} (hm : P.machine = {.software})
@@ -314,6 +324,8 @@ theorem join_consistent (i : Interpretation Sig (Trace Sig)) :
   play := by
     obtain ⟨w, d, e, c, r, -⟩ := still_spec
     exact still_play ((software_iff ⟨i, still⟩).mpr ⟨w, d, e, c, r⟩)
+  knowledgeClosed := closed _ (by decide) i
+  solutionClosed := closed _ (by decide) i
 
 /-- The function part at this level, in the game form. Its domain knowledge
 is empty. -/
@@ -331,6 +343,8 @@ theorem function_consistent (i : Interpretation Sig (Trace Sig)) :
     show Holds ⟨i, still⟩ ctx.stmts function.W
     rw [show function.W = ∅ by decide]
     exact (holds_empty _ _).mpr trivial)
+  knowledgeClosed := closed _ (by decide) i
+  solutionClosed := closed _ (by decide) i
 
 /-- The timing part at this level, in the game form. The software wins its
 specification if each call returns. The clock and the drivers can keep the
@@ -347,6 +361,8 @@ theorem timing_consistent (i : Interpretation Sig (Trace Sig)) :
   play := by
     obtain ⟨-, -, -, c, r, -⟩ := still_spec
     exact still_play ((timingW_iff ⟨i, still⟩).mpr ⟨c, r⟩)
+  knowledgeClosed := closed _ (by decide) i
+  solutionClosed := closed _ (by decide) i
 
 /-- The timing part at this level: its specification is its designed
 behavior. -/
@@ -420,6 +436,8 @@ theorem functionMachine_consistent (i : Interpretation Sig (Trace Sig)) :
     show Holds ⟨i, still⟩ ctx.stmts functionMachine.W
     rw [show functionMachine.W = ∅ by decide]
     exact (holds_empty _ _).mpr trivial)
+  knowledgeClosed := closed _ (by decide) i
+  solutionClosed := closed _ (by decide) i
 
 /-- The machine problem is not vacuous: its requirements are those of the
 function part. -/
@@ -494,6 +512,8 @@ theorem naive_join_consistent (i : Interpretation Sig (Trace Sig)) :
     obtain ⟨w, d, e, c, r, -⟩ := still_spec
     exact still_play ((naive_software_iff ⟨i, still⟩).mpr
       ⟨⟨w.reviewed.surface, fun _ _ => rfl, w.run⟩, d, e, c, r⟩)
+  knowledgeClosed := closed _ (by decide) i
+  solutionClosed := closed _ (by decide) i
 
 /-- The function part of the latching design at this level, in the game
 form. -/
@@ -511,6 +531,8 @@ theorem latch_consistent (i : Interpretation Sig (Trace Sig)) :
     show Holds ⟨i, still⟩ ctx.stmts Naive.function.W
     rw [show Naive.function.W = ∅ by decide]
     exact (holds_empty _ _).mpr trivial)
+  knowledgeClosed := closed _ (by decide) i
+  solutionClosed := closed _ (by decide) i
 
 /-- The function part of the latching design is not vacuous: `rash` has a
 call of `engine_cutoff` before a read. -/
@@ -555,6 +577,8 @@ theorem latchMachine_consistent (i : Interpretation Sig (Trace Sig)) :
     show Holds ⟨i, still⟩ ctx.stmts Naive.functionMachine.W
     rw [show Naive.functionMachine.W = ∅ by decide]
     exact (holds_empty _ _).mpr trivial)
+  knowledgeClosed := closed _ (by decide) i
+  solutionClosed := closed _ (by decide) i
 
 /-- The machine problem is not vacuous: its requirements are those of the
 function part. -/
@@ -613,8 +637,11 @@ theorem latchMachine_part_side (i : Interpretation FunctionPart.Sig (Trace Funct
 function part is receptive for its environment, and it has a play. -/
 theorem latchMachine_goal_side (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
     FunctionPart.latch.envPlayer.Receptive (Game.fromInit (FunctionPart.latch.knowledge i)) ∧
-      FunctionPart.latch.envPlayer.HasPlay (FunctionPart.latch.knowledge i) :=
-  ⟨(latch_part_consistent i).environment, (latch_part_consistent i).play⟩
+      FunctionPart.latch.envPlayer.HasPlay (FunctionPart.latch.knowledge i) ∧
+      StutterClosed (FunctionPart.latch.knowledge i) ∧
+      StutterClosed (FunctionPart.latch.solution.traces (Γ := FunctionPart.ctx) i) :=
+  ⟨(latch_part_consistent i).environment, (latch_part_consistent i).play,
+    (latch_part_consistent i).knowledgeClosed, (latch_part_consistent i).solutionClosed⟩
 
 theorem function_part_adequate :
     FunctionPart.reviewed.solution.Adequate (B := Trace FunctionPart.Sig) FunctionPart.reviewed :=
@@ -667,8 +694,11 @@ theorem functionMachine_part_side (i : Interpretation FunctionPart.Sig (Trace Fu
 function part is receptive for its environment, and it has a play. -/
 theorem functionMachine_goal_side (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
     FunctionPart.reviewed.envPlayer.Receptive (Game.fromInit (FunctionPart.reviewed.knowledge i)) ∧
-      FunctionPart.reviewed.envPlayer.HasPlay (FunctionPart.reviewed.knowledge i) :=
-  ⟨(function_part_consistent i).environment, (function_part_consistent i).play⟩
+      FunctionPart.reviewed.envPlayer.HasPlay (FunctionPart.reviewed.knowledge i) ∧
+      StutterClosed (FunctionPart.reviewed.knowledge i) ∧
+      StutterClosed (FunctionPart.reviewed.solution.traces (Γ := FunctionPart.ctx) i) :=
+  ⟨(function_part_consistent i).environment, (function_part_consistent i).play,
+    (function_part_consistent i).knowledgeClosed, (function_part_consistent i).solutionClosed⟩
 
 theorem timing_part_adequate :
     TimingPart.timing.solution.Adequate (B := Trace TimingPart.Sig) TimingPart.timing :=

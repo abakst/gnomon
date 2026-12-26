@@ -62,11 +62,10 @@ Each formal statement is closed under stuttering (`stutterClosed`, and
 `Architecture.stutterClosed` for the architecture level): it has the same
 truth value on a behavior and on that behavior with states repeated. This is
 the condition of Abadi and Lamport on a property. Without it, a side could
-lose the game only because the other side steps two times. The theorems are
-in `DarkCorners.Trace.StutterClosed`.
-
-Each statement also passes the syntactic check `Stmt.stutterFree`
-(`stutterFree`): it has no `○`, and no action of it reads the next state.
+lose the game only because the other side steps two times. The game form of
+"consistent" asks for it: each proof of the game form in this example uses
+these two theorems. The theorems of the library are in
+`DarkCorners.Trace.StutterClosed`.
 
 ## Three points that a reviewer must know
 
@@ -533,11 +532,6 @@ abbrev ctx : Context Temporal where
   stmts := Landing.stmt ⊕ₜ Mission.stmt ⊕ₜ Design.stmt ⊕ₜ World.stmt ⊕ₜ Observation.stmt ⊕ₜ
     Informal.stmt
   deceq := KeyEq.dec
-
-/-- Each statement of the system level passes the check: it has no `○`, and
-no action of it reads the next state. -/
-theorem stutterFree : ∀ k : ctx.K, (ctx.stmts k).stutterFree = true := by
-  decide
 
 /-- **Each formal statement of the system level is closed under
 stuttering**: it has the same truth value on a behavior and on that behavior

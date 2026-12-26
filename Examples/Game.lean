@@ -193,8 +193,14 @@ theorem game (i : Interpretation Sig (Trace Sig)) : spec.GameConsistentAt proble
   let a : State Sig → State Sig → Prop := fun s s' => s' inp = s inp ∨ s' inp = s out
   have eq : problem.knowledge i = {t : Trace Sig | ∀ n, a (t n) (t (n + 1))} :=
     Set.ext fun t => knowledge_iff i t
+  have closedS : StutterClosed (spec.traces (Γ := ctx) i) := by
+    rw [show spec.traces (Γ := ctx) i =
+      {t : Trace Sig | ∀ n, (fun s s' : State Sig => s' out = s out) (t n) (t (n + 1))} from
+      Set.ext fun t => traces_iff i t]
+    exact StutterClosed.steps (fun s s' : State Sig => s' out = s out) fun _ => rfl
   refine ⟨?_, ?_, problem.envPlayer.hasPlay_const false (fun _ => false)
-    ((knowledge_iff i _).mpr fun _ => Or.inl rfl)⟩
+    ((knowledge_iff i _).mpr fun _ => Or.inl rfl),
+    eq ▸ StutterClosed.steps a fun _ => Or.inl rfl, closedS⟩
   · refine (problem.machinePlayer.realizable_iff (e := false) (by simp [Context.machinePlayer])
       _).mpr ⟨Game.Strategy.idle _, fun σ hσ _ => ?_⟩
     rw [traces_iff]

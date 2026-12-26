@@ -418,12 +418,19 @@ theorem Naive.knowledge_play (i : Interpretation Sig (Trace Sig)) :
 cannot make the domain knowledge false, and some play satisfies it. -/
 theorem knowledge_side (i : Interpretation Sig (Trace Sig)) :
     endToEnd.envPlayer.Receptive (Game.fromInit (endToEnd.knowledge i)) ∧
-      endToEnd.envPlayer.HasPlay (endToEnd.knowledge i) :=
-  ⟨knowledge_receptive i, knowledge_play i⟩
+      endToEnd.envPlayer.HasPlay (endToEnd.knowledge i) ∧
+      StutterClosed (endToEnd.knowledge i) ∧ StutterClosed (design.traces (Γ := ctx) i) :=
+  ⟨knowledge_receptive i, knowledge_play i,
+    holds_stutterClosed_formal ctx.stmts _ (fun k _ => stutterClosed k) (by decide) i,
+    holds_stutterClosed_formal ctx.stmts _ (fun k _ => stutterClosed k) (by decide) i⟩
 
 theorem Naive.knowledge_side (i : Interpretation Sig (Trace Sig)) :
     Naive.endToEnd.envPlayer.Receptive (Game.fromInit (Naive.endToEnd.knowledge i)) ∧
-      Naive.endToEnd.envPlayer.HasPlay (Naive.endToEnd.knowledge i) :=
-  ⟨Naive.knowledge_receptive i, Naive.knowledge_play i⟩
+      Naive.endToEnd.envPlayer.HasPlay (Naive.endToEnd.knowledge i) ∧
+      StutterClosed (Naive.endToEnd.knowledge i) ∧
+      StutterClosed (Naive.design.traces (Γ := ctx) i) :=
+  ⟨Naive.knowledge_receptive i, Naive.knowledge_play i,
+    holds_stutterClosed_formal ctx.stmts _ (fun k _ => stutterClosed k) (by decide) i,
+    holds_stutterClosed_formal ctx.stmts _ (fun k _ => stutterClosed k) (by decide) i⟩
 
 end LanderSteps
