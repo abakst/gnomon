@@ -1,4 +1,5 @@
-import DarkCorners.Trace.Stutter
+import DarkCorners.Trace.Temporal
+import DarkCorners.Problems.Context
 import DarkCorners.Trace.GameForm
 import DarkCorners.Trace.Stretch
 
@@ -56,9 +57,6 @@ that give it.
 
 ## Limits
 
-- The check `Stmt.stutterFree` is syntactic, and no theorem connects it to
-  this file. A statement with a ghost can pass that check and not be closed:
-  a ghost that counts instants is an example.
 - The game form asks for the condition (`Solution.GameConsistentAt`). The
   theorems of this file give it for a list with no informal statement
   (`holds_stutterClosed_formal`).

@@ -132,9 +132,8 @@ The model is smaller than the lander that the report describes.
 
 ## Other versions
 
-`Examples/Lander` and `Examples/LanderCalls` are older versions of this
-example, with the other form of "consistent". This example does not use
-them.
+`Examples/Lander` is an older version of this example, with the other form
+of "consistent". This example does not use it.
 
 This file has the definitions that a reviewer must read. It has no proofs.
 -/
