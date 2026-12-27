@@ -1,4 +1,6 @@
-import DarkCorners.Problems.Judgment
+module
+
+public import DarkCorners.Problems.Judgment
 
 /-!
 # The consistency notion
@@ -31,6 +33,8 @@ The instances are `ConsistencyNotion.relative`
 (`DarkCorners.Problems.Relative`) and `ConsistencyNotion.game`
 (`DarkCorners.Trace.GameNotion`).
 -/
+
+@[expose] public section
 
 open DarkCorners
 

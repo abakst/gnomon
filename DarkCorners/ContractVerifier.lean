@@ -1,7 +1,11 @@
-import DarkCorners.Core
-import DarkCorners.Problems
-import DarkCorners.Evidence
-import DarkCorners.ContractVerifier.Machine
+module
+
+public import DarkCorners.Core
+public import DarkCorners.Problems
+public import DarkCorners.Evidence
+public import DarkCorners.ContractVerifier.Machine
+
+@[expose] public section
 
 /-- The reading of the contract of one function: the statements at the call
 and after the call, by their keys. -/

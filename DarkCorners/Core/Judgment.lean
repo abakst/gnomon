@@ -1,5 +1,7 @@
-import DarkCorners.Core.Semantics
-import Mathlib.Data.Set.Basic
+module
+
+public import DarkCorners.Core.Semantics
+public import Mathlib.Data.Set.Basic
 
 /-!
 # Judgments: claims about sets of behaviors
@@ -46,6 +48,8 @@ fix the meaning (`Judgment.holds`).
 - A quantifier as a class of sets: A. Mostowski, "On a generalization of
   quantifiers", Fundamenta Mathematicae 44, 1957.
 -/
+
+@[expose] public section
 
 /-! ## Sets of behaviors -/
 

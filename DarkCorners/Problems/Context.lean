@@ -1,10 +1,14 @@
-import DarkCorners.Core
-import DarkCorners.Problems.ContextDiagram
+module
+
+public import DarkCorners.Core
+public import DarkCorners.Problems.ContextDiagram
 
 /-! # Contexts
 
 A context is what a problem is about: the domains with their phenomena and
 interfaces (`ContextDiagram`), and a table of statements. -/
+
+@[expose] public section
 
 open DarkCorners
 

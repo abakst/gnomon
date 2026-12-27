@@ -1,5 +1,7 @@
-import DarkCorners.Core.Judgment
-import DarkCorners.Problems.Refinement
+module
+
+public import DarkCorners.Core.Judgment
+public import DarkCorners.Problems.Refinement
 
 /-!
 # Judgments about problems
@@ -20,6 +22,8 @@ A judgment of a context lifts along a refinement of the context
 (`Context.Refinement.liftJudgment`), and the meaning stays
 (`Context.Refinement.holds_liftJudgment`).
 -/
+
+@[expose] public section
 
 open DarkCorners
 

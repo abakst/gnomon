@@ -1,4 +1,6 @@
-import DarkCorners.ContractVerifier
+module
+
+public import DarkCorners.ContractVerifier
 
 /-!
 # The contracts of a machine, for VeriFast
@@ -64,6 +66,8 @@ expressions, compiled as C, against the machine on random lists of events.
 statement. A person writes no reading: the certificate names the machine
 statement only. It is an ordinary `VerifierCertificate`.
 -/
+
+@[expose] public section
 
 namespace DarkCorners.ContractVerifier
 
@@ -288,7 +292,7 @@ def Ty.c : Ty → String
   | .bool => "bool"
   | .int => "int"
 
-private def commas (xs : List String) : String := ", ".intercalate xs
+def commas (xs : List String) : String := ", ".intercalate xs
 
 /-- The names of the fields at the return before, in the precondition of an
 entry function. -/

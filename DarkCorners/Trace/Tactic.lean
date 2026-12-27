@@ -1,4 +1,6 @@
-import DarkCorners.Trace.Temporal
+module
+
+public import DarkCorners.Trace.Temporal
 
 /-!
 # `unfold_ltl`
@@ -24,6 +26,8 @@ lemmas in the list. The location (`at h`, `at *`) is optional.
 
 After the tactic, an instant under `○ ○ □` has the form `t (2 + n)`.
 -/
+
+@[expose] public section
 
 open Lean.Parser.Tactic in
 /-- `unfold_ltl [d₁, d₂, …] at h`: see the module documentation. -/

@@ -1,4 +1,6 @@
-import DarkCorners.Problems.Narrowing
+module
+
+public import DarkCorners.Problems.Narrowing
 
 /-!
 # Relative consistency
@@ -28,6 +30,8 @@ false (the contract has an environment). See A. Benveniste et al., "Contracts
 for System Design", Foundations and Trends in Electronic Design Automation
 12(2-3), 2018.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

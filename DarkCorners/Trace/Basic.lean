@@ -1,5 +1,7 @@
-import DarkCorners.Core
-import Mathlib.Data.Fintype.Inv
+module
+
+public import DarkCorners.Core
+public import Mathlib.Data.Fintype.Inv
 
 /-!
 # Traces and LTL
@@ -21,6 +23,8 @@ is `Ltl Sig Unit`, and `Trace.satisfies` is its meaning.
 This file gives the trace instance of `Behavior`, and the instance of
 `Formalism` for LTL formulas.
 -/
+
+@[expose] public section
 
 section
 variable {Sig : Signature} {G : Type}

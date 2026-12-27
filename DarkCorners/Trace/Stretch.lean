@@ -1,4 +1,6 @@
-import DarkCorners.Trace.Game
+module
+
+public import DarkCorners.Trace.Game
 
 /-!
 # Stretches of a trace, and closure under stuttering
@@ -15,6 +17,8 @@ statements.
 - `StutterClosed P`: a trace and each stretch of it are together in `P` or
   together not in `P`.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

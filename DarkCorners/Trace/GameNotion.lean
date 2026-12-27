@@ -1,6 +1,8 @@
-import DarkCorners.Trace.GameJudgment
-import DarkCorners.Problems.Narrowing
-import DarkCorners.Evidence.Proof
+module
+
+public import DarkCorners.Trace.GameJudgment
+public import DarkCorners.Problems.Narrowing
+public import DarkCorners.Evidence.Proof
 
 /-!
 # The game form as a consistency notion
@@ -36,6 +38,8 @@ statement, no strategy of the machine wins without it. So the `Narrowing` of
 machine must have a strategy for each added statement. A statement that only
 the world can make true is domain knowledge of the first problem.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

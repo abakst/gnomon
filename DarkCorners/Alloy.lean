@@ -1,7 +1,9 @@
-import DarkCorners.Core
-import DarkCorners.Problems
-import DarkCorners.Trace
-import DarkCorners.Report
+module
+
+public import DarkCorners.Core
+public import DarkCorners.Problems
+public import DarkCorners.Trace
+public import DarkCorners.Report
 
 /-!
 # Export to Alloy 6
@@ -68,6 +70,8 @@ The export must know the type of each phenomenon: give an instance of
   at. If a ghost counts with no maximum, Alloy can find nothing, because the
   behavior has no loop back.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

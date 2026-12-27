@@ -1,7 +1,11 @@
-import Mathlib.Data.Fintype.Basic
-import Mathlib.Data.Finset.Basic
+module
+
+public import Mathlib.Data.Fintype.Basic
+public import Mathlib.Data.Finset.Basic
 
 /-! # Syntax: signatures, phenomena, scopes, statements and formulas. -/
+
+@[expose] public section
 
 structure Designation where
   description: String

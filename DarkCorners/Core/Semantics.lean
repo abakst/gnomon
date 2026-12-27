@@ -1,6 +1,10 @@
-import DarkCorners.Core.Syntax
+module
+
+public import DarkCorners.Core.Syntax
 
 /-! # Semantics: behaviors, formalisms, structures, satisfaction and entailment. -/
+
+@[expose] public section
 
 class Behavior (Sig : Signature) (Bx : Type) where
   /-- There is a behavior. If not, each claim about all behaviors is true. -/

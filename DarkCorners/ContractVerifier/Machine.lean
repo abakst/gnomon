@@ -1,3 +1,5 @@
+module
+
 /-!
 # The machine of a program with entry functions and driver functions
 
@@ -70,6 +72,8 @@ leaf.
 `DarkCorners.ContractVerifier.Presentation` prints the contracts of a
 machine for VeriFast.
 -/
+
+@[expose] public section
 
 namespace DarkCorners.ContractVerifier
 

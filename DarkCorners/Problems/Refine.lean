@@ -1,5 +1,7 @@
-import DarkCorners.Problems.Refinement
-import DarkCorners.Problems.Soundness
+module
+
+public import DarkCorners.Problems.Refinement
+public import DarkCorners.Problems.Soundness
 
 /-! # Refinement as a rule
 
@@ -8,6 +10,8 @@ A rule can replace a problem by the same problem in a finer context.
 - `Rule.refine`: the subproblem is the lifted problem.
 - `Rule.refineNarrow`: the subproblem is the lifted problem with a smaller
   machine. It is `refine` and `narrow` in one step. -/
+
+@[expose] public section
 
 open DarkCorners
 

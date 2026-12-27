@@ -1,4 +1,6 @@
-import DarkCorners.Problems.Refine
+module
+
+public import DarkCorners.Problems.Refine
 
 /-! # Project: a problem in a context that has less
 
@@ -49,6 +51,8 @@ The map of a refinement keeps the type of the values. So a part cannot have
 a coarser view of one phenomenon, for example "the call is `wait_period`, or
 it is not". It keeps a phenomenon whole, or it forgets it.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

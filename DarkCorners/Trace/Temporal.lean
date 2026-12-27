@@ -1,5 +1,7 @@
-import DarkCorners.Trace.Basic
-import DarkCorners.Problems.Context
+module
+
+public import DarkCorners.Trace.Basic
+public import DarkCorners.Problems.Context
 
 /-!
 # Statements with a ghost
@@ -25,6 +27,8 @@ and of `b`. Its scope is the two scopes, so make a `GStep` for each ghost that
 a statement can need without the others, and give each statement the product of
 those that it reads.
 -/
+
+@[expose] public section
 
 open DarkCorners (IR)
 

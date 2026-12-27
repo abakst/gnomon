@@ -1,4 +1,6 @@
-import DarkCorners.Trace.Basic
+module
+
+public import DarkCorners.Trace.Basic
 
 /-!
 # Readings of informal statements as formulas
@@ -7,6 +9,8 @@ import DarkCorners.Trace.Basic
 an informal statement with a name in `readings` means its formula. It shows
 that a set of readings can be true together: see `Ltl.interpretation_read`.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

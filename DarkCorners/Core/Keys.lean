@@ -1,6 +1,8 @@
-import Mathlib.Data.List.Basic
-import Mathlib.Data.List.Lattice
-import Mathlib.Logic.Embedding.Basic
+module
+
+public import Mathlib.Data.List.Basic
+public import Mathlib.Data.List.Lattice
+public import Mathlib.Logic.Embedding.Basic
 
 /-!
 # Lists of keys, used as sets
@@ -13,6 +15,8 @@ notation `{a, b}` and the union keep a key one time.
 This file has the lemmas about the elements, with the names that `Finset`
 uses. `Keys.Same` says that two lists have the same elements.
 -/
+
+@[expose] public section
 
 namespace Keys
 variable {α β : Type*} [DecidableEq α] {a b : α} {s t u : List α}

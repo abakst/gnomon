@@ -1,9 +1,13 @@
-import Mathlib.Data.Fintype.Basic
-import Mathlib.Data.Fintype.Pi
-import DarkCorners.Core
-import DarkCorners.Problems.Class
-import DarkCorners.Problems.Context
-import DarkCorners.Problems.Justification
+module
+
+public import Mathlib.Data.Fintype.Basic
+public import Mathlib.Data.Fintype.Pi
+public import DarkCorners.Core
+public import DarkCorners.Problems.Class
+public import DarkCorners.Problems.Context
+public import DarkCorners.Problems.Justification
+
+@[expose] public section
 
 open DarkCorners
 

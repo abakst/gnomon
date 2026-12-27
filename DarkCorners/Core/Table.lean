@@ -1,7 +1,9 @@
-import DarkCorners.Core.Keys
-import Mathlib.Logic.Embedding.Basic
-import Mathlib.Data.Finset.Image
-import Mathlib.Data.Finset.Card
+module
+
+public import DarkCorners.Core.Keys
+public import Mathlib.Logic.Embedding.Basic
+public import Mathlib.Data.Finset.Image
+public import Mathlib.Data.Finset.Card
 
 /-!
 # Tables
@@ -51,6 +53,8 @@ Mathlib has the pieces, and no bundled table of this kind:
 The class `KeyIn` is new: Mathlib has no class that finds an inclusion into a
 sum.
 -/
+
+@[expose] public section
 
 namespace DarkCorners
 

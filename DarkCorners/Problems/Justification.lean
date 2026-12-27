@@ -1,4 +1,8 @@
-import DarkCorners.Core
+module
+
+public import DarkCorners.Core
+
+@[expose] public section
 
 abbrev Justification (X : Type) := X -> Type
 

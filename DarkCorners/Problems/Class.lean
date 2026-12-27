@@ -1,5 +1,9 @@
-import Mathlib.Data.Fintype.Basic
-import Mathlib.Tactic.DeriveFintype
+module
+
+public import Mathlib.Data.Fintype.Basic
+public import Mathlib.Tactic.DeriveFintype
+
+@[expose] public section
 
 inductive Class where
   | eh   -- the environment controls it; hidden from the machine

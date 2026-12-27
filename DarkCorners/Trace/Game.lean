@@ -1,5 +1,7 @@
-import DarkCorners.Trace.Basic
-import Mathlib.Data.Set.Basic
+module
+
+public import DarkCorners.Trace.Basic
+public import Mathlib.Data.Set.Basic
 
 /-!
 # The realization game for traces
@@ -79,6 +81,8 @@ The type `A` of the agents is a parameter. For one problem, two agents are
 sufficient: the machine and the environment (AL93, section 2). The proof of
 Proposition 11 uses more.
 -/
+
+@[expose] public section
 
 open Classical
 

@@ -1,5 +1,9 @@
-import DarkCorners.Trace.Temporal
-import Lean
+module
+
+public import DarkCorners.Trace.Temporal
+public meta import DarkCorners.Trace.Temporal
+public meta import DarkCorners.Core.IR
+public meta import Lean
 
 /-!
 # `action%`, `atom%` and `gstep%`
@@ -48,6 +52,8 @@ parameter has its value.
 names of the phenomena are those of the signature, as in a report. Nothing
 proves that the text and `holds` have the same meaning.
 -/
+
+public meta section
 
 open Lean Meta Elab Term Command
 

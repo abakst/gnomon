@@ -1,6 +1,8 @@
-import DarkCorners.Core
-import DarkCorners.Problems.Rule
-import DarkCorners.Problems.Groups
+module
+
+public import DarkCorners.Core
+public import DarkCorners.Problems.Rule
+public import DarkCorners.Problems.Groups
 
 /-!
 # Developments
@@ -24,6 +26,8 @@ From a development `D`, these are definitions:
 `DarkCorners.Evidence.Completed` puts a development together with its
 solutions and its evidence.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

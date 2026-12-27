@@ -1,4 +1,6 @@
-import DarkCorners.Problems.Notion
+module
+
+public import DarkCorners.Problems.Notion
 
 /-!
 # Claims
@@ -28,6 +30,8 @@ No function of the library asks what a claim is. A report shows each claim in
 the same way: its label, its sentence, and the statements that the sentence
 names (`Claim.keys`).
 -/
+
+@[expose] public section
 
 open DarkCorners
 

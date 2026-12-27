@@ -1,4 +1,6 @@
-import DarkCorners.Trace.Game
+module
+
+public import DarkCorners.Trace.Game
 
 /-!
 # Strategies along a map
@@ -24,6 +26,8 @@ The game form of the consistency check uses them for its properties
 Source: M. Abadi and L. Lamport, "Composing Specifications", ACM TOPLAS 15(1),
 1993 (AL93).
 -/
+
+@[expose] public section
 
 open Classical
 

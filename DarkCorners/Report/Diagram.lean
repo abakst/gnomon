@@ -1,4 +1,6 @@
-import Lean.Data.Json
+module
+
+public import Lean.Data.Json
 
 /-!
 # Diagrams
@@ -16,6 +18,8 @@ them.
 The picture uses `currentColor` for lines and text, and the CSS variable
 `--diagram-bg` for the background of a label.
 -/
+
+@[expose] public section
 
 namespace Report
 

@@ -1,4 +1,6 @@
-import DarkCorners.Problems.Basic
+module
+
+public import DarkCorners.Problems.Basic
 
 /-! # Problems along a refinement
 
@@ -6,6 +8,8 @@ A refinement `ρ : Context.Refinement Γ₀ Γ₁` maps the phenomena of the coa
 context `Γ₀` to the phenomena of the fine context `Γ₁` (`ρ.hom`), and the keys
 of `Γ₀` to keys of `Γ₁` (`ρ.key`). A statement of `Γ₀` gives a statement of
 `Γ₁` by substitution (`Stmt.subst`). -/
+
+@[expose] public section
 
 open DarkCorners
 

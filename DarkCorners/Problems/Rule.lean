@@ -1,5 +1,9 @@
-import DarkCorners.Core
-import DarkCorners.Problems.Narrowing
+module
+
+public import DarkCorners.Core
+public import DarkCorners.Problems.Narrowing
+
+@[expose] public section
 
 open DarkCorners
 

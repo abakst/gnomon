@@ -1,3 +1,5 @@
+module
+
 /-!
 # Terms as data
 
@@ -10,6 +12,8 @@ program can print it. It has two printed forms:
 Nothing proves that an `IR` and the Lean term that it is made from have the
 same meaning.
 -/
+
+@[expose] public section
 
 namespace DarkCorners
 

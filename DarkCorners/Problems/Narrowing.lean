@@ -1,4 +1,6 @@
-import DarkCorners.Problems.Claim
+module
+
+public import DarkCorners.Problems.Claim
 
 /-!
 # Narrowing: the check for a goal, from a smaller machine
@@ -24,6 +26,8 @@ statements about the environment.
 A notion needs no `Narrowing`: without one, a development for the notion
 does not use these rules.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

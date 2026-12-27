@@ -1,4 +1,8 @@
-import DarkCorners.Problems.Justification
+module
+
+public import DarkCorners.Problems.Justification
+
+@[expose] public section
 
 /-- Evidence that is only a text. It trusts the claim itself. -/
 def ByText {A : Type} (_ : A) : Type := String

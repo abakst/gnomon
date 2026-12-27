@@ -1,8 +1,12 @@
-import DarkCorners.Evidence.Text
-import DarkCorners.Evidence.Proof
-import DarkCorners.Evidence.Certificate
-import DarkCorners.Evidence.Implementation
-import DarkCorners.Evidence.Completed
+module
+
+public import DarkCorners.Evidence.Text
+public import DarkCorners.Evidence.Proof
+public import DarkCorners.Evidence.Certificate
+public import DarkCorners.Evidence.Implementation
+public import DarkCorners.Evidence.Completed
+
+@[expose] public section
 
 open DarkCorners in
 /-- Evidence from a text or from a certificate. The two sources trust items of

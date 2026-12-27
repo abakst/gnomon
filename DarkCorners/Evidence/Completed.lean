@@ -1,4 +1,6 @@
-import DarkCorners.Evidence.Implementation
+module
+
+public import DarkCorners.Evidence.Implementation
 
 /-!
 # Completed developments
@@ -38,6 +40,8 @@ The theorems are the results:
 The trusted items are true or false at an interpretation. `consistent` does
 not speak about them.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

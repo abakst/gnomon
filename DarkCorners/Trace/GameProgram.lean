@@ -1,4 +1,6 @@
-import DarkCorners.Trace.GameForm
+module
+
+public import DarkCorners.Trace.GameForm
 
 /-!
 # Strategies from a program, and "receptive" with liveness
@@ -25,6 +27,8 @@ Two tools for a proof about the game of `DarkCorners.Trace.Game`.
 Source: M. Abadi and L. Lamport, "Composing Specifications", ACM TOPLAS 15(1),
 1993 (AL93).
 -/
+
+@[expose] public section
 
 open Classical
 

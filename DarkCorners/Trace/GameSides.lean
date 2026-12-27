@@ -1,6 +1,8 @@
-import DarkCorners.Trace.GameForm
-import DarkCorners.Trace.GameMaps
-import DarkCorners.Problems.Refinement
+module
+
+public import DarkCorners.Trace.GameForm
+public import DarkCorners.Trace.GameMaps
+public import DarkCorners.Problems.Refinement
 
 /-!
 # The sides of the game of a context
@@ -26,6 +28,8 @@ M. Abadi and L. Lamport, "Composing Specifications", ACM TOPLAS 15(1), 1993
   are joined. In each fair outcome `G.W` gives `L.W`, then `S`, and adequacy
   gives `D`. The machine does not need to see what the smaller machine sees.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

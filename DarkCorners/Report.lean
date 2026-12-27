@@ -1,10 +1,12 @@
-import DarkCorners.Core
-import DarkCorners.Problems
-import DarkCorners.Evidence
-import DarkCorners.Trace
-import DarkCorners.ContractVerifier
-import Lean.Data.Json
-import DarkCorners.Report.Diagram
+module
+
+public import DarkCorners.Core
+public import DarkCorners.Problems
+public import DarkCorners.Evidence
+public import DarkCorners.Trace
+public import DarkCorners.ContractVerifier
+public import Lean.Data.Json
+public import DarkCorners.Report.Diagram
 
 /-!
 # Reports
@@ -48,6 +50,8 @@ of the claim are in groups, one for each context.
 The report does not name the theorems that prove the claims. For that, a
 program must read the Lean terms.
 -/
+
+public section
 
 open DarkCorners
 

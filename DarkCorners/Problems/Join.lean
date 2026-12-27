@@ -1,5 +1,7 @@
-import Mathlib.Data.Fin.VecNotation
-import DarkCorners.Problems.Development
+module
+
+public import Mathlib.Data.Fin.VecNotation
+public import DarkCorners.Problems.Development
 
 /-!
 # Join
@@ -29,6 +31,8 @@ The requirements of a part have the scope of requirements: they can read what
 the environment of the machine reads. A statement of the domain knowledge can
 be in more than one part.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

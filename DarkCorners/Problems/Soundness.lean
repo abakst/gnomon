@@ -1,5 +1,7 @@
-import DarkCorners.Core
-import DarkCorners.Problems.Development
+module
+
+public import DarkCorners.Core
+public import DarkCorners.Problems.Development
 
 /-!
 # Soundness
@@ -16,6 +18,8 @@ agree along each link of the tree.
 - `Development.holds_of_evidence`: where the trusted items are true, each
   obligation is true.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

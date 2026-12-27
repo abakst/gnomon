@@ -1,5 +1,7 @@
-import DarkCorners.Evidence.Certificate
-import DarkCorners.Problems.Soundness
+module
+
+public import DarkCorners.Evidence.Certificate
+public import DarkCorners.Problems.Soundness
 
 /-!
 # Implementations
@@ -25,6 +27,8 @@ An implementation does not have the conditions on the program that are the
 counterpart of relative consistency: the program returns, and the program cannot
 make a platform statement false.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

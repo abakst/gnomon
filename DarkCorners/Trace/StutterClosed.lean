@@ -1,7 +1,9 @@
-import DarkCorners.Trace.Temporal
-import DarkCorners.Problems.Context
-import DarkCorners.Trace.GameForm
-import DarkCorners.Trace.Stretch
+module
+
+public import DarkCorners.Trace.Temporal
+public import DarkCorners.Problems.Context
+public import DarkCorners.Trace.GameForm
+public import DarkCorners.Trace.Stretch
 
 /-!
 # Properties that are closed under stuttering
@@ -59,6 +61,8 @@ that give it.
   must agree that the text does not count steps. This file has no theorem
   for a list with an informal statement.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

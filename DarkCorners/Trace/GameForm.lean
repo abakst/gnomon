@@ -1,6 +1,8 @@
-import DarkCorners.Trace.Game
-import DarkCorners.Trace.Stretch
-import DarkCorners.Problems.Basic
+module
+
+public import DarkCorners.Trace.Game
+public import DarkCorners.Trace.Stretch
+public import DarkCorners.Problems.Basic
 
 /-!
 # The game form of "consistent", for traces
@@ -55,6 +57,8 @@ A specification `S` is consistent for a problem with the domain knowledge
   formulas of this library can have the operator "next", so the condition is
   a part of the check, not of the type of a property.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

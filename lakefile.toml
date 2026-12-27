@@ -1,7 +1,12 @@
 name = "dark-corners"
 version = "0.1.0"
-# The files of this package are not modules (no `module` header); Mathlib is
-# designed for the module system. Do not warn about the mix.
+# The files of this package are modules. The exceptions are plain files, which
+# can import a module with each definition and its compiled code:
+# - the files with a `main` that `lean --run` runs (Report, Alloy, Gen,
+#   Entries): the interpreter needs the compiled code of the examples;
+# - the checks of a header file (Entries/Header, LanderSteps/Headers): the
+#   kernel calculates a text, and needs each definition of the library;
+# - Examples/Lander/Ghost.lean: it prints statements with `#eval`.
 allowNonModules = true
 defaultTargets = [ "DarkCorners-Core"
                  , "DarkCorners-Problems"

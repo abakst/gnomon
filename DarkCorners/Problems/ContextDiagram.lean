@@ -1,7 +1,11 @@
-import DarkCorners.Core
-import DarkCorners.Core.Syntax
-import DarkCorners.Problems.Class
-import Mathlib.Data.Fintype.Sigma
+module
+
+public import DarkCorners.Core
+public import DarkCorners.Core.Syntax
+public import DarkCorners.Problems.Class
+public import Mathlib.Data.Fintype.Sigma
+
+@[expose] public section
 
 open DarkCorners
 

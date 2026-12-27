@@ -1,4 +1,6 @@
-import DarkCorners.Problems.Basic
+module
+
+public import DarkCorners.Problems.Basic
 
 /-! # Groups
 
@@ -6,6 +8,8 @@ A development can have problems in more than one context. A key has a meaning
 only in its context, so the lists of a development are in groups: one list for
 each context (`Groups`). The groups are in the order of a list of contexts.
 Two families of groups over the same list agree by position. -/
+
+@[expose] public section
 
 open DarkCorners
 

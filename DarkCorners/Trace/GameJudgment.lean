@@ -1,5 +1,7 @@
-import DarkCorners.Trace.GameSides
-import DarkCorners.Problems.Judgment
+module
+
+public import DarkCorners.Trace.GameSides
+public import DarkCorners.Problems.Judgment
 
 /-!
 # The quantifiers and the operator of traces
@@ -26,6 +28,8 @@ domains as the environment.
 coalitional power in games", J. Logic and Computation 12(1), 2002): its
 meaning is the family of the sets that the side can enforce.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

@@ -1,5 +1,9 @@
-import DarkCorners.Core
-import DarkCorners.Problems
+module
+
+public import DarkCorners.Core
+public import DarkCorners.Problems
+
+@[expose] public section
 
 open DarkCorners
 
