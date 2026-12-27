@@ -240,179 +240,138 @@ variable (keep : Bool) (g : St) (cd rt res : Bool) (cl fn : Fn)
 theorem St.step_seen (h : (St.step false g cd cl rt fn res).seen = true) :
     (rt = true ∧ fn = Fn.read_sensor ∧ res = true) ∨
       (g.seen = true ∧ ¬(cd = true ∧ cl = Fn.finish)) := by
-  obtain ⟨seen, low, rs, rr, cut⟩ := g
-  cases cd <;> cases rt <;> cases cl <;> cases fn <;>
-    simp_all [St.step, St.call, St.ret] <;> exact h.symm
+  decide +revert +kernel
 
 theorem St.step_low (h : (St.step false g cd cl rt fn res).low = true) :
     (rt = true ∧ fn = Fn.below_40m ∧ res = true) ∨
       (g.low = true ∧ ¬(cd = true ∧ cl = Fn.finish)) := by
-  obtain ⟨seen, low, rs, rr, cut⟩ := g
-  cases cd <;> cases rt <;> cases cl <;> cases fn <;>
-    simp_all [St.step, St.call, St.ret]
+  decide +revert +kernel
 
 theorem St.step_cut (h : (St.step keep g cd cl rt fn res).cut = true) :
     (cd = true ∧ cl = Fn.engine_cutoff) ∨
       (g.cut = true ∧ ¬(cd = true ∧ cl = Fn.finish)) := by
-  obtain ⟨seen, low, rs, rr, cut⟩ := g
-  cases cd <;> cases rt <;> cases cl <;> cases fn <;>
-    simp_all [St.step, St.call, St.ret]
+  decide +revert +kernel
 
 theorem St.step_readSensor (h : (St.step keep g cd cl rt fn res).readSensor = true) :
     (rt = true ∧ fn = Fn.read_sensor) ∨
       (g.readSensor = true ∧ ¬(cd = true ∧ cl = Fn.finish)) := by
-  obtain ⟨seen, low, rs, rr, cut⟩ := g
-  cases cd <;> cases rt <;> cases cl <;> cases fn <;>
-    simp_all [St.step, St.call, St.ret]
+  decide +revert +kernel
 
 theorem St.step_readRadar (h : (St.step keep g cd cl rt fn res).readRadar = true) :
     (rt = true ∧ fn = Fn.below_40m ∧ (St.step keep g cd cl rt fn res).low = res) ∨
       (g.readRadar = true ∧ ¬(cd = true ∧ cl = Fn.finish) ∧
         (St.step keep g cd cl rt fn res).low = g.low) := by
-  obtain ⟨seen, low, rs, rr, cut⟩ := g
-  cases cd <;> cases rt <;> cases cl <;> cases fn <;>
-    simp_all [St.step, St.call, St.ret]
+  decide +revert +kernel
 
 theorem St.step_seen_of_return (h₁ : rt = true) (h₂ : fn = Fn.read_sensor) (h₃ : res = true) :
     (St.step keep g cd cl rt fn res).seen = true := by
-  obtain ⟨seen, low, rs, rr, cut⟩ := g
-  cases cd <;> cases cl <;> simp_all [St.step, St.call, St.ret]
+  decide +revert +kernel
 
 theorem St.step_seen_keeps (h₁ : g.seen = true) (h₂ : ¬(cd = true ∧ cl = Fn.finish)) :
     (St.step keep g cd cl rt fn res).seen = true := by
-  obtain ⟨seen, low, rs, rr, cut⟩ := g
-  cases cd <;> cases rt <;> cases cl <;> cases fn <;>
-    simp_all [St.step, St.call, St.ret]
+  decide +revert +kernel
 
 /-- For the latching design, `seen` is kept from one pass to the next. -/
 theorem St.step_seen_kept (h : (St.step true g cd cl rt fn res).seen = true) :
     (rt = true ∧ fn = Fn.read_sensor ∧ res = true) ∨ g.seen = true := by
-  obtain ⟨seen, low, rs, rr, cut⟩ := g
-  cases cd <;> cases rt <;> cases cl <;> cases fn <;>
-    simp_all [St.step, St.call, St.ret] <;> exact h.symm
+  decide +revert +kernel
 
 /-- For the latching design, `low` is kept from one pass to the next. -/
 theorem St.step_low_kept (h : (St.step true g cd cl rt fn res).low = true) :
     (rt = true ∧ fn = Fn.below_40m ∧ res = true) ∨ g.low = true := by
-  obtain ⟨seen, low, rs, rr, cut⟩ := g
-  cases cd <;> cases rt <;> cases cl <;> cases fn <;>
-    simp_all [St.step, St.call, St.ret]
+  decide +revert +kernel
 
 end Step
 
-/-- For the filtering design, `seen` comes from a return of `read_sensor`
-with the value true, in the same pass. -/
-theorem seen_source : ∀ n, (callsRun false t n).st.seen = true →
-    ∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).fn = Fn.read_sensor ∧ t r result = true ∧
-      ∀ j, r < j → j < n → ¬Waits t j := by
+/-- Where a flag comes from. If each step makes the flag true by an event, or
+keeps it with no wait, then a flag that is true at an instant comes from an
+event before with no wait between, or it was true at the first instant and
+no wait is before. -/
+theorem since {flag ev wait : Nat → Prop}
+    (step : ∀ n, flag (n + 1) → ev n ∨ (flag n ∧ ¬wait n)) : ∀ n, flag n →
+      (∃ r, r < n ∧ ev r ∧ ∀ j, r < j → j < n → ¬wait j) ∨ (flag 0 ∧ ∀ j, j < n → ¬wait j) := by
   intro n
   induction n with
-  | zero => intro h; exact absurd h (by simp [callsRun])
+  | zero => exact fun h => Or.inr ⟨h, fun j hj => absurd hj (Nat.not_lt_zero j)⟩
   | succ n ih =>
     intro h
-    rw [st_succ] at h
-    rcases St.step_seen _ _ _ _ _ _ h with ⟨h₁, h₂, h₃⟩ | ⟨h₁, h₂⟩
-    · exact ⟨n, Nat.lt_succ_self n, h₁, h₂, h₃, fun j a b => by omega⟩
-    · obtain ⟨r, hr, a, b, c, no⟩ := ih h₁
-      refine ⟨r, by omega, a, b, c, fun j h₃ h₄ => ?_⟩
-      rcases Nat.lt_or_ge j n with hlt | hge
-      · exact no j h₃ hlt
-      · obtain rfl : j = n := by omega
-        exact h₂
+    rcases step n h with e | ⟨f, w⟩
+    · exact Or.inl ⟨n, Nat.lt_succ_self n, e, fun j a b => by omega⟩
+    · have last : ∀ j, n ≤ j → j < n + 1 → ¬wait j := fun j a b => by
+        obtain rfl : j = n := by omega
+        exact w
+      rcases ih f with ⟨r, hr, e, no⟩ | ⟨z, no⟩
+      · exact Or.inl ⟨r, by omega, e, fun j a b =>
+          (Nat.lt_or_ge j n).elim (no j a) fun c => last j c b⟩
+      · exact Or.inr ⟨z, fun j b => (Nat.lt_or_ge j n).elim (no j) fun c => last j c b⟩
+
+/-- For the filtering design, `seen` comes from a return of `read_sensor`
+with the value true, in the same pass. -/
+theorem seen_source (n : Nat) (h : (callsRun false t n).st.seen = true) :
+    ∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).fn = Fn.read_sensor ∧ t r result = true ∧
+      ∀ j, r < j → j < n → ¬Waits t j := by
+  rcases since (flag := fun n => (callsRun false t n).st.seen = true)
+    (ev := fun r => Returned t r ∧ (histRun t (r + 1)).fn = Fn.read_sensor ∧ t r result = true)
+    (wait := Waits t) (fun n h => by rw [st_succ] at h; exact St.step_seen _ _ _ _ _ _ h) n h
+    with ⟨r, hr, ⟨a, b, c⟩, no⟩ | ⟨z, -⟩
+  · exact ⟨r, hr, a, b, c, no⟩
+  · exact absurd z (by simp [callsRun])
 
 /-- For the filtering design, `low` comes from a return of `below_40m` with
 the value true, in the same pass. -/
-theorem low_source : ∀ n, (callsRun false t n).st.low = true →
+theorem low_source (n : Nat) (h : (callsRun false t n).st.low = true) :
     ∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).fn = Fn.below_40m ∧ t r result = true ∧
       ∀ j, r < j → j < n → ¬Waits t j := by
-  intro n
-  induction n with
-  | zero => intro h; exact absurd h (by simp [callsRun])
-  | succ n ih =>
-    intro h
-    rw [st_succ] at h
-    rcases St.step_low _ _ _ _ _ _ h with ⟨h₁, h₂, h₃⟩ | ⟨h₁, h₂⟩
-    · exact ⟨n, Nat.lt_succ_self n, h₁, h₂, h₃, fun j a b => by omega⟩
-    · obtain ⟨r, hr, a, b, c, no⟩ := ih h₁
-      refine ⟨r, by omega, a, b, c, fun j h₃ h₄ => ?_⟩
-      rcases Nat.lt_or_ge j n with hlt | hge
-      · exact no j h₃ hlt
-      · obtain rfl : j = n := by omega
-        exact h₂
+  rcases since (flag := fun n => (callsRun false t n).st.low = true)
+    (ev := fun r => Returned t r ∧ (histRun t (r + 1)).fn = Fn.below_40m ∧ t r result = true)
+    (wait := Waits t) (fun n h => by rw [st_succ] at h; exact St.step_low _ _ _ _ _ _ h) n h
+    with ⟨r, hr, ⟨a, b, c⟩, no⟩ | ⟨z, -⟩
+  · exact ⟨r, hr, a, b, c, no⟩
+  · exact absurd z (by simp [callsRun])
 
 /-- For the latching design, `seen` comes from a return of `read_sensor` with
 the value true, in this pass or in an earlier one. -/
-theorem seen_ever : ∀ n, (callsRun true t n).st.seen = true →
+theorem seen_ever (n : Nat) (h : (callsRun true t n).st.seen = true) :
     ∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).fn = Fn.read_sensor ∧ t r result = true := by
-  intro n
-  induction n with
-  | zero => intro h; exact absurd h (by simp [callsRun])
-  | succ n ih =>
-    intro h
-    rw [st_succ] at h
-    rcases St.step_seen_kept _ _ _ _ _ _ h with ⟨h₁, h₂, h₃⟩ | h₁
-    · exact ⟨n, Nat.lt_succ_self n, h₁, h₂, h₃⟩
-    · obtain ⟨r, hr, a, b, c⟩ := ih h₁
-      exact ⟨r, by omega, a, b, c⟩
+  rcases since (flag := fun n => (callsRun true t n).st.seen = true)
+    (ev := fun r => Returned t r ∧ (histRun t (r + 1)).fn = Fn.read_sensor ∧ t r result = true)
+    (wait := fun _ => False)
+    (fun n h => by rw [st_succ] at h; exact (St.step_seen_kept _ _ _ _ _ _ h).imp id (⟨·, id⟩)) n h
+    with ⟨r, hr, ⟨a, b, c⟩, -⟩ | ⟨z, -⟩
+  · exact ⟨r, hr, a, b, c⟩
+  · exact absurd z (by simp [callsRun])
 
 /-- For the latching design, `low` comes from a return of `below_40m` with
 the value true, in this pass or in an earlier one. -/
-theorem low_ever : ∀ n, (callsRun true t n).st.low = true →
+theorem low_ever (n : Nat) (h : (callsRun true t n).st.low = true) :
     ∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).fn = Fn.below_40m ∧ t r result = true := by
-  intro n
-  induction n with
-  | zero => intro h; exact absurd h (by simp [callsRun])
-  | succ n ih =>
-    intro h
-    rw [st_succ] at h
-    rcases St.step_low_kept _ _ _ _ _ _ h with ⟨h₁, h₂, h₃⟩ | h₁
-    · exact ⟨n, Nat.lt_succ_self n, h₁, h₂, h₃⟩
-    · obtain ⟨r, hr, a, b, c⟩ := ih h₁
-      exact ⟨r, by omega, a, b, c⟩
+  rcases since (flag := fun n => (callsRun true t n).st.low = true)
+    (ev := fun r => Returned t r ∧ (histRun t (r + 1)).fn = Fn.below_40m ∧ t r result = true)
+    (wait := fun _ => False)
+    (fun n h => by rw [st_succ] at h; exact (St.step_low_kept _ _ _ _ _ _ h).imp id (⟨·, id⟩)) n h
+    with ⟨r, hr, ⟨a, b, c⟩, -⟩ | ⟨z, -⟩
+  · exact ⟨r, hr, a, b, c⟩
+  · exact absurd z (by simp [callsRun])
 
 /-- `cut` comes from a call of `engine_cutoff` in the same pass. -/
-theorem cut_source (keep : Bool) : ∀ n, (callsRun keep t n).st.cut = true →
+theorem cut_source (keep : Bool) (n : Nat) (h : (callsRun keep t n).st.cut = true) :
     ∃ c, c < n ∧ Called t c ∧ t c call = Fn.engine_cutoff ∧ ∀ j, c < j → j < n → ¬Waits t j := by
-  intro n
-  induction n with
-  | zero => intro h; exact absurd h (by simp [callsRun])
-  | succ n ih =>
-    intro h
-    rw [st_succ] at h
-    rcases St.step_cut _ _ _ _ _ _ _ h with ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩
-    · exact ⟨n, Nat.lt_succ_self n, h₁, h₂, fun j a b => by omega⟩
-    · obtain ⟨c, hc, a, b, no⟩ := ih h₁
-      refine ⟨c, by omega, a, b, fun j h₃ h₄ => ?_⟩
-      rcases Nat.lt_or_ge j n with hlt | hge
-      · exact no j h₃ hlt
-      · obtain rfl : j = n := by omega
-        exact h₂
+  rcases since (flag := fun n => (callsRun keep t n).st.cut = true)
+    (ev := fun c => Called t c ∧ t c call = Fn.engine_cutoff) (wait := Waits t)
+    (fun n h => by rw [st_succ] at h; exact St.step_cut _ _ _ _ _ _ _ h) n h
+    with ⟨c, hc, ⟨a, b⟩, no⟩ | ⟨z, -⟩
+  · exact ⟨c, hc, a, b, no⟩
+  · exact absurd z (by simp [callsRun])
 
 /-- `readSensor` comes from a return of `read_sensor` in the same pass, or
 no pass has started. -/
-theorem readSensor_source (keep : Bool) : ∀ n, (callsRun keep t n).st.readSensor = true →
+theorem readSensor_source (keep : Bool) (n : Nat) (h : (callsRun keep t n).st.readSensor = true) :
     (∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).fn = Fn.read_sensor ∧
-      ∀ j, r < j → j < n → ¬Waits t j) ∨ ∀ j, j < n → ¬Waits t j := by
-  intro n
-  induction n with
-  | zero => intro _; exact Or.inr fun j hj => by omega
-  | succ n ih =>
-    intro h
-    rw [st_succ] at h
-    rcases St.step_readSensor _ _ _ _ _ _ _ h with ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩
-    · exact Or.inl ⟨n, Nat.lt_succ_self n, h₁, h₂, fun j a b => by omega⟩
-    · have last : ∀ j, n ≤ j → j < n + 1 → ¬Waits t j := fun j a b => by
-        obtain rfl : j = n := by omega
-        exact h₂
-      rcases ih h₁ with ⟨r, hr, a, b, no⟩ | no
-      · refine Or.inl ⟨r, by omega, a, b, fun j h₃ h₄ => ?_⟩
-        rcases Nat.lt_or_ge j n with hlt | hge
-        · exact no j h₃ hlt
-        · exact last j hge h₄
-      · refine Or.inr fun j hj => ?_
-        rcases Nat.lt_or_ge j n with hlt | hge
-        · exact no j hlt
-        · exact last j hge hj
+      ∀ j, r < j → j < n → ¬Waits t j) ∨ ∀ j, j < n → ¬Waits t j :=
+  (since (flag := fun n => (callsRun keep t n).st.readSensor = true)
+    (ev := fun r => Returned t r ∧ (histRun t (r + 1)).fn = Fn.read_sensor) (wait := Waits t)
+    (fun n h => by rw [st_succ] at h; exact St.step_readSensor _ _ _ _ _ _ _ h) n h).imp
+    (fun ⟨r, hr, ⟨a, b⟩, no⟩ => ⟨r, hr, a, b, no⟩) (·.2)
 
 /-- `readRadar` comes from a return of `below_40m` in the same pass, and
 `low` is the value of the last one. Or no pass has started. -/

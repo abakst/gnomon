@@ -69,27 +69,19 @@ latching design it keeps the two values from one pass to the next. -/
   else .finish
 
 theorem nextCall_sensor {st : St} (h : nextCall st = Fn.read_sensor) : st.readSensor = false := by
-  obtain ⟨a, b, c, d, e⟩ := st
-  revert h
-  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> decide
+  decide +revert +kernel
 
 theorem nextCall_radar {st : St} (h : nextCall st = Fn.below_40m) : st.readRadar = false := by
-  obtain ⟨a, b, c, d, e⟩ := st
-  revert h
-  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> decide
+  decide +revert +kernel
 
 theorem nextCall_cutoff {st : St} (h : nextCall st = Fn.engine_cutoff) :
     st.seen = true ∧ st.low = true ∧ st.cut = false := by
-  obtain ⟨a, b, c, d, e⟩ := st
-  revert h
-  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> decide
+  decide +revert +kernel
 
 theorem nextCall_wait {st : St} (h : nextCall st = Fn.finish) :
     st.readSensor = true ∧ st.readRadar = true ∧
       (st.seen = true ∧ st.low = true → st.cut = true) := by
-  obtain ⟨a, b, c, d, e⟩ := st
-  revert h
-  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> decide
+  decide +revert +kernel
 
 /-- What a fair run of the software satisfies, with no word about a game.
 Each call is the next call of the pass, and no call is pending then. When no
@@ -129,24 +121,19 @@ theorem St.step_flags (h : ¬(cd = true ∧ cl = Fn.finish)) :
     (g.readSensor = true → (St.step keep g cd cl rt fn res).readSensor = true) ∧
       (g.readRadar = true → (St.step keep g cd cl rt fn res).readRadar = true) ∧
         (g.cut = true → (St.step keep g cd cl rt fn res).cut = true) := by
-  obtain ⟨seen, low, rs, rr, cut⟩ := g
-  cases cd <;> cases rt <;> cases cl <;> cases fn <;>
-    simp_all [St.step, St.call, St.ret]
+  decide +revert +kernel
 
 theorem St.step_ret_sensor (h₁ : rt = true) (h₂ : fn = Fn.read_sensor) :
     (St.step keep g cd cl rt fn res).readSensor = true := by
-  obtain ⟨seen, low, rs, rr, cut⟩ := g
-  cases cd <;> cases cl <;> simp_all [St.step, St.call, St.ret]
+  decide +revert +kernel
 
 theorem St.step_ret_radar (h₁ : rt = true) (h₂ : fn = Fn.below_40m) :
     (St.step keep g cd cl rt fn res).readRadar = true := by
-  obtain ⟨seen, low, rs, rr, cut⟩ := g
-  cases cd <;> cases cl <;> simp_all [St.step, St.call, St.ret]
+  decide +revert +kernel
 
 theorem St.step_call_cut (h₁ : cd = true) (h₂ : cl = Fn.engine_cutoff) :
     (St.step keep g cd cl rt fn res).cut = true := by
-  obtain ⟨seen, low, rs, rr, cut⟩ := g
-  cases rt <;> cases fn <;> simp_all [St.step, St.call, St.ret]
+  decide +revert +kernel
 
 end Step
 

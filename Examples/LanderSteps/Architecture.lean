@@ -178,7 +178,7 @@ inductive Fn where
   | below_40m
   /-- `engine_cutoff()`: the command to shut the engines down. -/
   | engine_cutoff
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
 inductive EnginePhen where
   | cutoff
@@ -329,7 +329,7 @@ structure St where
   readSensor : Bool := true
   readRadar : Bool := true
   cut : Bool := false
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
 /-- The ghost after the step of a call. `keep` is true for the latching
 design: it keeps `seen` and `low` from one pass to the next. -/
