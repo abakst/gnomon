@@ -123,6 +123,11 @@ of `R`. -/
 def Solution.Adequate (P : Problem Γ) (Sol : Solution Γ.K): Prop :=
   ∀ i, Solution.AdequateAt P Sol i
 
+/-- A specification that has each requirement is adequate. -/
+theorem Solution.Adequate.of_subset {P : Problem Γ} {Sol : Solution Γ.K} (h : P.R ⊆ Sol.S) :
+    Sol.Adequate (B := B) P :=
+  fun _ r hr _ hm => ((holds_union _ _ _ _).mp hm).2 r (h hr)
+
 /-- W alone does not give R: the machine has something to do. -/
 def Problem.NonVacuous (P : Problem Γ) : Prop :=
   ∃ m : Structure Γ.signature B, Holds m Γ.stmts P.W ∧ ¬ Holds m Γ.stmts P.R

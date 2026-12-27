@@ -30,7 +30,7 @@ removed, and the machine problem as an open problem. The specification of
 the machine problem is the machine statement. -/
 abbrev functionDevelopment : Development (.game) FunctionPart.reviewed :=
   .narrow FunctionPart.reviewed FunctionPart.reviewed.solution
-    (.leaf FunctionPart.reviewedMachine functionMachine_part_nonVacuous)
+    (.leaf FunctionPart.reviewedMachine (.of_lift FunctionPart.refinement functionMachine_nonVacuous))
 
 abbrev functionSolutions : functionDevelopment.Solutions :=
   fun _ => FunctionPart.reviewedMachine.solution
@@ -40,23 +40,24 @@ problem is the proof that the machine implements the specification. -/
 def functionEvidence : functionDevelopment.Evidence J functionSolutions :=
   Development.Evidence.narrow (J := J) (G := FunctionPart.reviewed)
     (D := FunctionPart.reviewed.solution)
-    (sub := .leaf FunctionPart.reviewedMachine functionMachine_part_nonVacuous)
+    (sub := .leaf FunctionPart.reviewedMachine (.of_lift FunctionPart.refinement functionMachine_nonVacuous))
     (s := show (Development.leaf (N := .game) FunctionPart.reviewedMachine
-      functionMachine_part_nonVacuous).Solutions from FunctionPart.reviewedMachine.solution)
-    (ByProof.ofAdequate function_part_adequate)
-    ⟨functionMachine_part_side⟩
-    ⟨functionMachine_goal_side⟩
+      (.of_lift FunctionPart.refinement functionMachine_nonVacuous)).Solutions from FunctionPart.reviewedMachine.solution)
+    (ByProof.ofAdequate (.of_subset fun _ h => h))
+    ⟨fun _ => Context.machinePlayer_realizable_of_forall _ _ fun _ _ => (holds_empty _ _).mpr trivial⟩
+    ⟨fun i => (Solution.GameConsistentAt.of_lift_each FunctionPart.refinement
+      function_consistent i).environmentSide⟩
     (Development.Evidence.leaf (P := FunctionPart.reviewedMachine)
       (S := FunctionPart.reviewedMachine.solution)
-      (ByProof.ofAdequate functionMachine_part_adequate)
-      (.ofGameConsistent functionMachine_part_consistent))
+      (ByProof.ofAdequate (.of_lift FunctionPart.refinement functionMachine_adequate))
+      (.ofGameConsistent (.of_lift_each FunctionPart.refinement functionMachine_consistent)))
 
 /-- The two parts, each as an open problem in its own context. The rule
 `project` goes from the part at the architecture level to it. -/
 def open_ : ∀ j, Development (.game) (parts j) :=
   Fin.both
     (.project FunctionPart.refinement functionDevelopment)
-    (.project TimingPart.refinement (.leaf TimingPart.timing timing_part_nonVacuous))
+    (.project TimingPart.refinement (.leaf TimingPart.timing (.of_lift TimingPart.refinement timing_nonVacuous)))
 
 /-- The development of `software`: the join of the two parts. -/
 def joined : Development (.game) software :=
@@ -85,8 +86,8 @@ def evidence : development.Evidence J solutions :=
           functionEvidence)
         (Development.Evidence.project
           (Development.Evidence.leaf (P := TimingPart.timing) (S := TimingPart.timing.solution)
-            (ByProof.ofAdequate timing_part_adequate)
-            (.ofGameConsistent timing_part_consistent)))))
+            (ByProof.ofAdequate (.of_lift TimingPart.refinement timing_adequate))
+            (.ofGameConsistent (.of_lift_each TimingPart.refinement timing_consistent))))))
 
 /-- Models that agree, agree along each link of the development. The join
 does not change the context. -/

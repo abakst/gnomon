@@ -249,6 +249,14 @@ theorem Solution.AdequateAt.of_lift (along : Interpretation.Along ρ.hom i₀ i�
       rwa [Keys.map_union] at this)
   rwa [ρ.satisfies_lift along, Extend.restrict_extend] at this
 
+/-- If the lifted solution is adequate for the lifted problem, the solution is
+adequate for the problem. Use it for a problem of a part, whose proof is in
+the context of the whole. -/
+theorem Solution.Adequate.of_lift
+    (h : (Sol.lift ρ).Adequate (B := B Γ₁.signature) (P.lift ρ)) :
+    Sol.Adequate (B := B Γ₀.signature) P :=
+  fun i => .of_lift ρ (Interpretation.extend_along _ ρ.diagram.phenomenon_inj i) (h _)
+
 theorem Solution.RelativelyConsistentAt.of_lift (along : Interpretation.Along ρ.hom i₀ i₁)
     (h : (Sol.lift ρ).RelativelyConsistentAt (P.lift ρ) i₁) : Sol.RelativelyConsistentAt P i₀ := by
   intro b hW

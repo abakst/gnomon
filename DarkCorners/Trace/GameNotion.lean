@@ -109,6 +109,25 @@ theorem Solution.GameConsistentAt.of_lift {Γ₀ Γ₁ : Context F} (ρ : Contex
       along).mp
       ((ConsistencyNotion.game_checkAt (P.lift ρ) (Sol.lift ρ) i₁).mpr h))
 
+/-- The game form of a problem at each interpretation, from the game form of
+the problem in a finer context at each interpretation. Use it for a problem
+of a part, whose proof is in the context of the whole. -/
+theorem Solution.GameConsistentAt.of_lift_each {Γ₀ Γ₁ : Context F} (ρ : Context.Refinement Γ₀ Γ₁)
+    {P : Problem Γ₀} {Sol : Solution Γ₀.K}
+    (h : ∀ i₁ : Γ₁.Interp Trace, (Sol.lift ρ).GameConsistentAt (P.lift ρ) i₁)
+    (i₀ : Γ₀.Interp Trace) : Sol.GameConsistentAt P i₀ :=
+  .of_lift ρ (Interpretation.extend_along _ ρ.diagram.phenomenon_inj i₀) (h _)
+
+omit [Subst F Trace] in
+/-- The conditions of the game form on the environment: the claim of `narrow`
+about the goal (`Claim.gameEnvironment`). -/
+theorem Solution.GameConsistentAt.environmentSide {P : Problem Γ} {S : Solution Γ.K}
+    {i : Γ.Interp Trace} (h : S.GameConsistentAt P i) :
+    P.envPlayer.Receptive (Game.fromInit (P.knowledge i)) ∧
+      P.envPlayer.HasPlay (P.knowledge i) ∧
+      StutterClosed (P.knowledge i) ∧ StutterClosed (S.traces i) :=
+  ⟨h.environment, h.play, h.knowledgeClosed, h.solutionClosed⟩
+
 /-! ## Narrowing -/
 
 /-- The `Narrowing` of the game form.

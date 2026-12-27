@@ -376,4 +376,12 @@ theorem Problem.knowledge_viewClosed (P : Problem Γ) (i : Γ.Interp Trace) :
   refine (Formula.depends i (Γ.stmts k).statement t t' fun n p hp => ?_).mp (ht k hk)
   exact h n p (P.W_scope k hk p hp)
 
+omit [∀ S, Models (Trace S) (F S)] [∀ S, DependsOnScope S (Trace S) (F S)] in
+/-- A property that has each trace is realizable for the parts of a machine:
+the program that does not move wins. -/
+theorem Context.machinePlayer_realizable_of_forall (Γ : Context F) (M : Finset Γ.diagram.Dom)
+    {Q : Set (Trace Γ.signature)} (h : ∀ t, t ∈ Q) : (Γ.machinePlayer M).Realizable Q :=
+  (Game.Program.idle _ true (Set.mem_singleton _)).realizable (e := false)
+    (by simp [Context.machinePlayer]) fun t _ _ => h t
+
 end

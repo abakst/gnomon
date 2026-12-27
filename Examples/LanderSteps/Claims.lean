@@ -15,8 +15,13 @@ obligation of the developments in `Reviewed.lean` and `Naive.lean`.
 | | the drivers, the clock and the engines have a strategy for the statements about them | `inside_realizable` |
 | `join` | the two designed behaviors give the design | `join_adequate` |
 | | one software has a strategy for the two specifications, and the environment of the software can keep its domain knowledge true | `join_consistent` |
-| leaf, function part | adequate, consistent, not vacuous | `function_part_adequate`, `function_part_consistent`, `function_part_nonVacuous` |
-| leaf, timing part | adequate, consistent, not vacuous | `timing_part_adequate`, `timing_part_consistent`, `timing_part_nonVacuous` |
+| leaf, machine problem of the function part | adequate, consistent, not vacuous | `functionMachine_adequate`, `functionMachine_consistent`, `functionMachine_nonVacuous` |
+| leaf, timing part | adequate, consistent, not vacuous | `timing_adequate`, `timing_consistent`, `timing_nonVacuous` |
+
+The theorems of a leaf are about the problem of the part in the context of
+this level. The developments move them into the context of the part
+(`Solution.Adequate.of_lift`, `Solution.GameConsistentAt.of_lift_each`,
+`Problem.NonVacuous.of_lift`).
 
 `Descent.lean` has a behavior that satisfies each hypothesis of the
 end-to-end claim.
@@ -331,7 +336,7 @@ public theorem join_consistent (i : Interpretation Sig (Trace Sig)) :
 
 /-- The function part at this level, in the game form. Its domain knowledge
 is empty. -/
-theorem function_consistent (i : Interpretation Sig (Trace Sig)) :
+public theorem function_consistent (i : Interpretation Sig (Trace Sig)) :
     function.solution.GameConsistentAt function i where
   machine := by
     show (ctx.machinePlayer function.machine).Realizable _
@@ -351,7 +356,7 @@ theorem function_consistent (i : Interpretation Sig (Trace Sig)) :
 /-- The timing part at this level, in the game form. The software wins its
 specification if each call returns. The clock and the drivers can keep the
 statements about them true. -/
-theorem timing_consistent (i : Interpretation Sig (Trace Sig)) :
+public theorem timing_consistent (i : Interpretation Sig (Trace Sig)) :
     timing.solution.GameConsistentAt timing i where
   machine := by
     show (ctx.machinePlayer timing.machine).Realizable _
@@ -368,14 +373,14 @@ theorem timing_consistent (i : Interpretation Sig (Trace Sig)) :
 
 /-- The timing part at this level: its specification is its designed
 behavior. -/
-theorem timing_adequate : timing.solution.Adequate (B := Trace Sig) timing :=
+public theorem timing_adequate : timing.solution.Adequate (B := Trace Sig) timing :=
   adequate_of_holds fun _ h => ((holds_union _ _ _ _).mp h).2
 
 /-! ### Behaviors -/
 
 /-- The timing part is not vacuous: in `still` the clock statements are true,
 and an entry function is always open. -/
-theorem timing_nonVacuous : timing.NonVacuous (B := Trace Sig) := by
+public theorem timing_nonVacuous : timing.NonVacuous (B := Trace Sig) := by
   refine ⟨⟨noInformal, still⟩, (timingW_iff _).mpr ⟨⟨fun n h => ?_, fun n => ?_⟩, fun n => ?_⟩,
     fun h => ?_⟩
   · cases n with
@@ -416,14 +421,14 @@ specification (`machineB_iff`). -/
 
 /-- **The machine implements the specification**, at this level: the
 machine statement gives the statements of the function part. -/
-theorem functionMachine_adequate : functionMachine.solution.Adequate (B := Trace Sig) functionMachine :=
+public theorem functionMachine_adequate : functionMachine.solution.Adequate (B := Trace Sig) functionMachine :=
   adequate_of_holds fun m h =>
     (filter_iff m).mpr ((machineB_iff false _).mp ((filterMachine_iff m).mp ((holds_union _ _ _ _).mp h).2))
 
 /-- The software has a strategy for the machine statement: the program
 `softProgram`. Each of its runs satisfies the function part, so it follows
 the machine. -/
-theorem functionMachine_consistent (i : Interpretation Sig (Trace Sig)) :
+public theorem functionMachine_consistent (i : Interpretation Sig (Trace Sig)) :
     functionMachine.solution.GameConsistentAt functionMachine i where
   machine := by
     show (ctx.machinePlayer functionMachine.machine).Realizable _
@@ -443,7 +448,7 @@ theorem functionMachine_consistent (i : Interpretation Sig (Trace Sig)) :
 
 /-- The machine problem is not vacuous: its requirements are those of the
 function part. -/
-theorem functionMachine_nonVacuous : functionMachine.NonVacuous (B := Trace Sig) := function_nonVacuous
+public theorem functionMachine_nonVacuous : functionMachine.NonVacuous (B := Trace Sig) := function_nonVacuous
 
 /-! ### The naive development
 
@@ -519,7 +524,7 @@ public theorem naive_join_consistent (i : Interpretation Sig (Trace Sig)) :
 
 /-- The function part of the latching design at this level, in the game
 form. -/
-theorem latch_consistent (i : Interpretation Sig (Trace Sig)) :
+public theorem latch_consistent (i : Interpretation Sig (Trace Sig)) :
     Naive.function.solution.GameConsistentAt Naive.function i where
   machine := by
     show (ctx.machinePlayer Naive.function.machine).Realizable _
@@ -557,14 +562,14 @@ specification (`machineB_iff`). -/
 
 /-- **The machine implements the specification**, at this level: the
 machine statement gives the statements of the function part. -/
-theorem latchMachine_adequate : Naive.functionMachine.solution.Adequate (B := Trace Sig) Naive.functionMachine :=
+public theorem latchMachine_adequate : Naive.functionMachine.solution.Adequate (B := Trace Sig) Naive.functionMachine :=
   adequate_of_holds fun m h =>
     (latch_iff m).mpr ((machineB_iff true _).mp ((latchMachine_iff m).mp ((holds_union _ _ _ _).mp h).2))
 
 /-- The software has a strategy for the machine statement: the program
 `softProgram`. Each of its runs satisfies the function part, so it follows
 the machine. -/
-theorem latchMachine_consistent (i : Interpretation Sig (Trace Sig)) :
+public theorem latchMachine_consistent (i : Interpretation Sig (Trace Sig)) :
     Naive.functionMachine.solution.GameConsistentAt Naive.functionMachine i where
   machine := by
     show (ctx.machinePlayer Naive.functionMachine.machine).Realizable _
@@ -584,129 +589,6 @@ theorem latchMachine_consistent (i : Interpretation Sig (Trace Sig)) :
 
 /-- The machine problem is not vacuous: its requirements are those of the
 function part. -/
-theorem latchMachine_nonVacuous : Naive.functionMachine.NonVacuous (B := Trace Sig) := latch_nonVacuous
-
-/-! ### The leaves, each in its context -/
-
-public theorem latch_part_adequate :
-    FunctionPart.latch.solution.Adequate (B := Trace FunctionPart.Sig) FunctionPart.latch :=
-  fun _ r hr _ hm => ((holds_union _ _ _ _).mp hm).2 r hr
-
-theorem latch_part_consistent (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
-    FunctionPart.latch.solution.GameConsistentAt FunctionPart.latch i :=
-  .of_lift FunctionPart.refinement
-    (Interpretation.extend_along _ FunctionPart.refinement.diagram.phenomenon_inj i)
-    (latch_consistent _)
-
-
-/-! The machine problem of the latching design, in its context. -/
-
-public theorem latchMachine_part_adequate :
-    FunctionPart.latchMachine.solution.Adequate (B := Trace FunctionPart.Sig)
-      FunctionPart.latchMachine :=
-  fun i => .of_lift FunctionPart.refinement
-    (Interpretation.extend_along _ FunctionPart.refinement.diagram.phenomenon_inj i)
-    (latchMachine_adequate _)
-
-public theorem latchMachine_part_consistent (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
-    FunctionPart.latchMachine.solution.GameConsistentAt FunctionPart.latchMachine i :=
-  .of_lift FunctionPart.refinement
-    (Interpretation.extend_along _ FunctionPart.refinement.diagram.phenomenon_inj i)
-    (latchMachine_consistent _)
-
-public theorem latchMachine_part_nonVacuous :
-    FunctionPart.latchMachine.NonVacuous (B := Trace FunctionPart.Sig) :=
-  .of_lift FunctionPart.refinement latchMachine_nonVacuous
-
-/-- The claim of `narrow` about the part that moved. No domain moved,
-and the machine problem has no domain knowledge: each strategy wins. -/
-public theorem latchMachine_part_side (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
-    (FunctionPart.ctx.machinePlayer
-        (FunctionPart.latch.machine \ FunctionPart.latchMachine.machine)).Realizable
-      {t | t ∈ FunctionPart.latch.knowledge i →
-        t ∈ (⟨FunctionPart.latchMachine.name, FunctionPart.latchMachine.W⟩ :
-          Solution FunctionPart.ctx.K).traces i} :=
-  (Game.Program.idle _ true (Set.mem_singleton _)).realizable (e := false)
-    (by simp [Context.machinePlayer]) fun t _ _ _ => by
-      show Holds ⟨i, t⟩ FunctionPart.ctx.stmts ∅
-      exact (holds_empty _ _).mpr trivial
-
-/-- The claim of `narrow` about the goal: the domain knowledge of the
-function part is receptive for its environment, and it has a play. -/
-public theorem latchMachine_goal_side (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
-    FunctionPart.latch.envPlayer.Receptive (Game.fromInit (FunctionPart.latch.knowledge i)) ∧
-      FunctionPart.latch.envPlayer.HasPlay (FunctionPart.latch.knowledge i) ∧
-      StutterClosed (FunctionPart.latch.knowledge i) ∧
-      StutterClosed (FunctionPart.latch.solution.traces (Γ := FunctionPart.ctx) i) :=
-  ⟨(latch_part_consistent i).environment, (latch_part_consistent i).play,
-    (latch_part_consistent i).knowledgeClosed, (latch_part_consistent i).solutionClosed⟩
-
-public theorem function_part_adequate :
-    FunctionPart.reviewed.solution.Adequate (B := Trace FunctionPart.Sig) FunctionPart.reviewed :=
-  fun _ r hr _ hm => ((holds_union _ _ _ _).mp hm).2 r hr
-
-theorem function_part_consistent (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
-    FunctionPart.reviewed.solution.GameConsistentAt FunctionPart.reviewed i :=
-  .of_lift FunctionPart.refinement
-    (Interpretation.extend_along _ FunctionPart.refinement.diagram.phenomenon_inj i)
-    (function_consistent _)
-
-
-/-! The machine problem, in its context. -/
-
-public theorem functionMachine_part_adequate :
-    FunctionPart.reviewedMachine.solution.Adequate (B := Trace FunctionPart.Sig)
-      FunctionPart.reviewedMachine :=
-  fun i => .of_lift FunctionPart.refinement
-    (Interpretation.extend_along _ FunctionPart.refinement.diagram.phenomenon_inj i)
-    (functionMachine_adequate _)
-
-public theorem functionMachine_part_consistent (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
-    FunctionPart.reviewedMachine.solution.GameConsistentAt FunctionPart.reviewedMachine i :=
-  .of_lift FunctionPart.refinement
-    (Interpretation.extend_along _ FunctionPart.refinement.diagram.phenomenon_inj i)
-    (functionMachine_consistent _)
-
-public theorem functionMachine_part_nonVacuous :
-    FunctionPart.reviewedMachine.NonVacuous (B := Trace FunctionPart.Sig) :=
-  .of_lift FunctionPart.refinement functionMachine_nonVacuous
-
-/-- The claim of `narrow` about the part that moved. No domain moved,
-and the machine problem has no domain knowledge: each strategy wins. -/
-public theorem functionMachine_part_side (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
-    (FunctionPart.ctx.machinePlayer
-        (FunctionPart.reviewed.machine \ FunctionPart.reviewedMachine.machine)).Realizable
-      {t | t ∈ FunctionPart.reviewed.knowledge i →
-        t ∈ (⟨FunctionPart.reviewedMachine.name, FunctionPart.reviewedMachine.W⟩ :
-          Solution FunctionPart.ctx.K).traces i} :=
-  (Game.Program.idle _ true (Set.mem_singleton _)).realizable (e := false)
-    (by simp [Context.machinePlayer]) fun t _ _ _ => by
-      show Holds ⟨i, t⟩ FunctionPart.ctx.stmts ∅
-      exact (holds_empty _ _).mpr trivial
-
-/-- The claim of `narrow` about the goal: the domain knowledge of the
-function part is receptive for its environment, and it has a play. -/
-public theorem functionMachine_goal_side (i : Interpretation FunctionPart.Sig (Trace FunctionPart.Sig)) :
-    FunctionPart.reviewed.envPlayer.Receptive (Game.fromInit (FunctionPart.reviewed.knowledge i)) ∧
-      FunctionPart.reviewed.envPlayer.HasPlay (FunctionPart.reviewed.knowledge i) ∧
-      StutterClosed (FunctionPart.reviewed.knowledge i) ∧
-      StutterClosed (FunctionPart.reviewed.solution.traces (Γ := FunctionPart.ctx) i) :=
-  ⟨(function_part_consistent i).environment, (function_part_consistent i).play,
-    (function_part_consistent i).knowledgeClosed, (function_part_consistent i).solutionClosed⟩
-
-public theorem timing_part_adequate :
-    TimingPart.timing.solution.Adequate (B := Trace TimingPart.Sig) TimingPart.timing :=
-  fun i => .of_lift TimingPart.refinement
-    (Interpretation.extend_along _ TimingPart.refinement.diagram.phenomenon_inj i)
-    (timing_adequate _)
-
-public theorem timing_part_consistent (i : Interpretation TimingPart.Sig (Trace TimingPart.Sig)) :
-    TimingPart.timing.solution.GameConsistentAt TimingPart.timing i :=
-  .of_lift TimingPart.refinement
-    (Interpretation.extend_along _ TimingPart.refinement.diagram.phenomenon_inj i)
-    (timing_consistent _)
-
-public theorem timing_part_nonVacuous : TimingPart.timing.NonVacuous (B := Trace TimingPart.Sig) :=
-  .of_lift TimingPart.refinement timing_nonVacuous
+public theorem latchMachine_nonVacuous : Naive.functionMachine.NonVacuous (B := Trace Sig) := latch_nonVacuous
 
 end LanderSteps.Architecture

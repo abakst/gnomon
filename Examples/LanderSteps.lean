@@ -60,7 +60,7 @@ the software problem.
    context.
 
 **The machine implements the specification.** The adequacy claim of the
-machine problem is `functionMachine_part_adequate`: a behavior that follows
+machine problem is `functionMachine_adequate`: a behavior that follows
 the machine satisfies the statements of the function part
 (`Architecture.machineB_iff`). It is evidence of the development: `final`
 needs it.
@@ -72,8 +72,8 @@ needs it.
 | `refineNarrow` | `knowledge_side` | the lander, the legs and the radar: for the domain knowledge of the system level. Also: some play satisfies it (`knowledge_play`) |
 | `refineNarrow` | `inside_realizable` | the drivers, the clock and the engines: for the statements about them |
 | `join` | `join_consistent` | the software: for the two specifications. Its environment: for the domain knowledge of the software |
-| `narrow` | `functionMachine_part_side`, `functionMachine_goal_side` | no domain moved: each strategy wins. The environment of the function part: for its domain knowledge |
-| leaf | `functionMachine_part_consistent`, `timing_part_consistent` | the software: for the machine statement, and for the specification of the timing part. Its environment: for the domain knowledge of the part |
+| `narrow` | in `Reviewed.functionEvidence`, from `function_consistent` | no domain moved: each strategy wins. The environment of the function part: for its domain knowledge |
+| leaf | `functionMachine_consistent`, `timing_consistent` | the software: for the machine statement, and for the specification of the timing part. Its environment: for the domain knowledge of the part |
 
 Each strategy is a program: `softProgram` and `serveProgram` in
 `Examples/LanderSteps/Programs.lean`.
