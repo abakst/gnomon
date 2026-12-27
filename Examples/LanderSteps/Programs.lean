@@ -27,7 +27,7 @@ machine, and as the strategy with which the environment of the software
 keeps its domain knowledge true.
 -/
 
-open DarkCorners
+open DarkCorners Instant
 
 namespace LanderSteps.Architecture
 
@@ -51,11 +51,6 @@ theorem not_pending_of_ticked {n : Nat} (ht : Ticked t n)
   rw [pending_succ, Bool.not_eq_true] at *
   rw [hc, ht]
   simp [hf]
-
-public theorem at_ {P : Nat → Prop} {n x : Nat} (h : n ≤ x) (hx : P x) : ∃ j, P (n + j) := by
-  refine ⟨x - n, ?_⟩
-  rw [show n + (x - n) = x by omega]
-  exact hx
 
 /-! ## The software -/
 
@@ -329,66 +324,62 @@ theorem SoftRun.settle {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) {a : N
   · exact absurd h fx
 
 /-- From an instant with no pending call, the software comes to the return
-of the entry function, if each call returns. The induction is on the number of the
+of the entry function, if each call returns. The measure is the number of the
 driver functions that the pass has not used. -/
-theorem SoftRun.reach {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : ∀ d m,
-    (histRun t m).pending = false → mu (callsRun keep t m).st ≤ d →
-      ∃ k, (histRun t (m + k)).waiting = true := by
-  intro d
-  induction d using Nat.strong_induction_on with
-  | _ d ih =>
-    intro m hp hd
-    obtain ⟨c', hc', hcalled'⟩ := r.progress m hp
-    obtain ⟨c, hmc, -, hcalled, hfirst⟩ :=
-      first_true (fun j => (histRun t j).called (t j cbit)) m (c' - m)
-        (by rw [show m + (c' - m) = c' by omega]; exact hcalled')
-    have hcalled : Called t c := hcalled
-    have no : ∀ j, m ≤ j → j < c → ¬Waits t j := fun j h₁ h₂ h => by
-      have h₃ : (histRun t j).called (t j cbit) = false := hfirst j h₁ h₂
-      have h₄ : (histRun t j).called (t j cbit) = true := h.1
-      rw [h₃] at h₄
-      exact Bool.noConfusion h₄
-    obtain ⟨f₁, f₂, f₃⟩ := flags_stay keep hmc no
-    obtain ⟨-, hcall, -⟩ := r.issue c hcalled
-    obtain ⟨hp₁, hf₁⟩ := pending_of_called hcalled
-    by_cases hw : nextCall (callsRun keep t c).st = Fn.finish
-    · exact at_ (P := fun j => (histRun t j).waiting = true) (show m ≤ c + 1 by omega)
-        ((Hist.waiting_iff _).mpr ⟨hp₁, by rw [hf₁, hcall, hw]⟩)
-    · have hne : t c call ≠ Fn.finish := by rw [hcall]; exact hw
-      have busy : (histRun t (c + 1)).busy = true :=
-        (Hist.busy_iff _).mpr ⟨hp₁, by rw [hf₁]; exact hne⟩
-      obtain ⟨x, hx, nocall, ret, fnx, np⟩ := r.settle rp busy
-      have fn_x : (histRun t (x + 1)).fn = nextCall (callsRun keep t c).st := by
-        rw [fn_of_not_called (nocall x hx (le_refl x)), fnx, hf₁, hcall]
-      -- From the call to the return, the pass keeps what it has used.
-      have no' : ∀ j, c ≤ j → j < x + 1 → ¬Waits t j := fun j h₁ h₂ h => by
-        rcases Nat.eq_or_lt_of_le h₁ with rfl | h₃
-        · exact hne h.2
-        · exact nocall j h₃ (by omega) h.1
-      obtain ⟨g₁, g₂, g₃⟩ := flags_stay keep (show c ≤ x + 1 by omega) no'
-      have stx := st_succ keep t x
-      have strict : mu (callsRun keep t (x + 1)).st < mu (callsRun keep t c).st := by
-        refine mu_lt g₁ g₂ g₃ ?_
-        cases hn : nextCall (callsRun keep t c).st with
-        | finish => exact absurd hn hw
-        | read_sensor =>
-          refine Or.inl ⟨nextCall_sensor hn, ?_⟩
-          rw [stx]
-          exact St.step_ret_sensor _ _ _ _ _ _ _ ret (by rw [fn_x, hn])
-        | below_40m =>
-          refine Or.inr (Or.inl ⟨nextCall_radar hn, ?_⟩)
-          rw [stx]
-          exact St.step_ret_radar _ _ _ _ _ _ _ ret (by rw [fn_x, hn])
-        | engine_cutoff =>
-          refine Or.inr (Or.inr ⟨(nextCall_cutoff hn).2.2, ?_⟩)
-          have h₁ : (callsRun keep t (c + 1)).st.cut = true := by
-            rw [st_succ]
-            exact St.step_call_cut _ _ _ _ _ _ _ hcalled (by rw [hcall, hn])
-          exact (flags_stay keep (show c + 1 ≤ x + 1 by omega)
-            fun j a b h => nocall j a (by omega) h.1).2.2 h₁
-      have le : mu (callsRun keep t c).st ≤ mu (callsRun keep t m).st := mu_le f₁ f₂ f₃
-      obtain ⟨k, hk⟩ := ih _ (by omega) (x + 1) np (le_refl _)
-      exact at_ (P := fun j => (histRun t j).waiting = true) (show m ≤ x + 1 + k by omega) hk
+theorem SoftRun.reach {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : ∀ m,
+    (histRun t m).pending = false → ∃ k, (histRun t (m + k)).waiting = true := by
+  refine Instant.reach (ready := fun m => (histRun t m).pending = false)
+    (good := fun m => (histRun t m).waiting = true) (fun m => mu (callsRun keep t m).st)
+    fun m hp => ?_
+  obtain ⟨c', hc', hcalled'⟩ := r.progress m hp
+  obtain ⟨c, hmc, -, hcalled, hfirst⟩ :=
+    first_true (fun j => (histRun t j).called (t j cbit)) m (c' - m)
+      (by rw [show m + (c' - m) = c' by omega]; exact hcalled')
+  have hcalled : Called t c := hcalled
+  have no : ∀ j, m ≤ j → j < c → ¬Waits t j := fun j h₁ h₂ h => by
+    have h₃ : (histRun t j).called (t j cbit) = false := hfirst j h₁ h₂
+    have h₄ : (histRun t j).called (t j cbit) = true := h.1
+    rw [h₃] at h₄
+    exact Bool.noConfusion h₄
+  obtain ⟨f₁, f₂, f₃⟩ := flags_stay keep hmc no
+  obtain ⟨-, hcall, -⟩ := r.issue c hcalled
+  obtain ⟨hp₁, hf₁⟩ := pending_of_called hcalled
+  by_cases hw : nextCall (callsRun keep t c).st = Fn.finish
+  · exact Or.inl ⟨c + 1, by omega, (Hist.waiting_iff _).mpr ⟨hp₁, by rw [hf₁, hcall, hw]⟩⟩
+  · have hne : t c call ≠ Fn.finish := by rw [hcall]; exact hw
+    have busy : (histRun t (c + 1)).busy = true :=
+      (Hist.busy_iff _).mpr ⟨hp₁, by rw [hf₁]; exact hne⟩
+    obtain ⟨x, hx, nocall, ret, fnx, np⟩ := r.settle rp busy
+    have fn_x : (histRun t (x + 1)).fn = nextCall (callsRun keep t c).st := by
+      rw [fn_of_not_called (nocall x hx (le_refl x)), fnx, hf₁, hcall]
+    -- From the call to the return, the pass keeps what it has used.
+    have no' : ∀ j, c ≤ j → j < x + 1 → ¬Waits t j := fun j h₁ h₂ h => by
+      rcases Nat.eq_or_lt_of_le h₁ with rfl | h₃
+      · exact hne h.2
+      · exact nocall j h₃ (by omega) h.1
+    obtain ⟨g₁, g₂, g₃⟩ := flags_stay keep (show c ≤ x + 1 by omega) no'
+    have stx := st_succ keep t x
+    have strict : mu (callsRun keep t (x + 1)).st < mu (callsRun keep t c).st := by
+      refine mu_lt g₁ g₂ g₃ ?_
+      cases hn : nextCall (callsRun keep t c).st with
+      | finish => exact absurd hn hw
+      | read_sensor =>
+        refine Or.inl ⟨nextCall_sensor hn, ?_⟩
+        rw [stx]
+        exact St.step_ret_sensor _ _ _ _ _ _ _ ret (by rw [fn_x, hn])
+      | below_40m =>
+        refine Or.inr (Or.inl ⟨nextCall_radar hn, ?_⟩)
+        rw [stx]
+        exact St.step_ret_radar _ _ _ _ _ _ _ ret (by rw [fn_x, hn])
+      | engine_cutoff =>
+        refine Or.inr (Or.inr ⟨(nextCall_cutoff hn).2.2, ?_⟩)
+        have h₁ : (callsRun keep t (c + 1)).st.cut = true := by
+          rw [st_succ]
+          exact St.step_call_cut _ _ _ _ _ _ _ hcalled (by rw [hcall, hn])
+        exact (flags_stay keep (show c + 1 ≤ x + 1 by omega)
+          fun j a b h => nocall j a (by omega) h.1).2.2 h₁
+    have le : mu (callsRun keep t c).st ≤ mu (callsRun keep t m).st := mu_le f₁ f₂ f₃
+    exact Or.inr ⟨x + 1, by omega, np, by omega⟩
 
 /-- A fair run satisfies the specification of the timing part and
 `Function.pass_short`, if each call returns. -/
@@ -400,12 +391,12 @@ theorem SoftRun.timing {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : Timi
     exact short_of_inv (r.inv n) hp
   recur n := by
     cases hp : (histRun t n).pending
-    · exact r.reach rp _ n hp (le_refl _)
+    · exact r.reach rp n hp
     · by_cases hf : (histRun t n).fn = Fn.finish
       · exact ⟨0, (Hist.waiting_iff _).mpr ⟨hp, hf⟩⟩
       · obtain ⟨x, hx, -, -, -, np⟩ := r.settle rp ((Hist.busy_iff _).mpr ⟨hp, hf⟩)
-        obtain ⟨k, hk⟩ := r.reach rp _ (x + 1) np (le_refl _)
-        exact at_ (P := fun j => (histRun t j).waiting = true) (show n ≤ x + 1 + k by omega) hk
+        obtain ⟨k, hk⟩ := r.reach rp (x + 1) np
+        exact later (P := fun j => (histRun t j).waiting = true) (show n ≤ x + 1 + k by omega) hk
 
 /-- A fair run has at most one call of each driver function in a pass. -/
 public theorem SoftRun.short {keep : Bool} (r : SoftRun keep t) : PassShort t :=
@@ -677,25 +668,15 @@ theorem inPassAt {m : Nat} (hm : k ≤ m) : InPassAt u (m + 1) := by
 
 /-- The statements about the drivers, if they are true to the instant `k`. -/
 public theorem drivers (pre : ∀ n, n ≤ k → DriversAt u n) : DriversW u :=
-  driversW_iff.mpr fun n => by
-    by_cases h : n ≤ k
-    · exact pre n h
-    · obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-      exact sv.driversAt (by omega)
+  driversW_iff.mpr (of_prefix pre fun _ hm => sv.driversAt hm)
 
 /-- The statement about the engines, if it is true to the instant `k`. -/
-public theorem engine (pre : ∀ n, n ≤ k → EngineAt u n) : EngineW u := fun n => by
-  by_cases h : n ≤ k
-  · exact pre n h
-  · obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-    exact sv.engineAt (by omega)
+public theorem engine (pre : ∀ n, n ≤ k → EngineAt u n) : EngineW u :=
+  of_prefix pre fun _ hm => sv.engineAt hm
 
 /-- `Schedule.pass_fits`, if it is true to the instant `k`. -/
-public theorem inPass (pre : ∀ n, n ≤ k → InPassAt u n) : ∀ n, InPassAt u n := fun n => by
-  by_cases h : n ≤ k
-  · exact pre n h
-  · obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-    exact sv.inPassAt (by omega)
+public theorem inPass (pre : ∀ n, n ≤ k → InPassAt u n) : ∀ n, InPassAt u n :=
+  of_prefix pre fun _ hm => sv.inPassAt hm
 
 /-- `Clock.clock_runs`: the clock answers the time with no open entry function. -/
 public theorem runs (n : Nat) : ∃ j, (histRun u (n + j)).waiting = false := by
@@ -704,15 +685,15 @@ public theorem runs (n : Nat) : ∃ j, (histRun u (n + j)).waiting = false := by
   have hkm : k ≤ m := le_trans (le_max_right n k) hm
   rcases h with ho | hp
   · cases hw : (histRun u (m + 1)).waiting
-    · exact at_ (P := fun j => (histRun u j).waiting = false) (show n ≤ m + 1 by omega) hw
+    · exact later (P := fun j => (histRun u j).waiting = false) (show n ≤ m + 1 by omega) hw
     · obtain ⟨o, he, -, -, -, e₄, e₅, -⟩ := sv.step m hkm ho
       have tick : Ticked u (m + 1) :=
         (ticked_iff u m).mpr (by rw [e₄]; exact (serveOut_waiting hw he).1)
       have nc : ¬Called u (m + 1) := fun hc => (called_iff u m).mp hc e₅
       have np := not_pending_of_ticked tick ((Hist.waiting_iff _).mp hw).2 nc
-      exact at_ (P := fun j => (histRun u j).waiting = false) (show n ≤ m + 2 by omega)
+      exact later (P := fun j => (histRun u j).waiting = false) (show n ≤ m + 2 by omega)
         (by simp [Hist.waiting, np])
-  · exact at_ (P := fun j => (histRun u j).waiting = false) (show n ≤ m + 1 by omega)
+  · exact later (P := fun j => (histRun u j).waiting = false) (show n ≤ m + 1 by omega)
       (by simp [Hist.waiting, hp])
 
 theorem cutoff_stays {m : Nat} (hm : k ≤ m) (h : u m cutoff = true) :
@@ -750,21 +731,21 @@ public theorem reply (n : Nat) : ∃ j, (histRun u (n + j)).busy = false := by
     fun h => by simp [Hist.busy, h]
   rcases f₁ with ho | hp
   · cases hb : (histRun u (m₁ + 1)).busy
-    · exact at_ (P := fun j => (histRun u j).busy = false) (show n ≤ m₁ + 1 by omega) hb
+    · exact later (P := fun j => (histRun u j).busy = false) (show n ≤ m₁ + 1 by omega) hb
     · rcases sv.step_reply hkm ho hb with h | ⟨-, hc⟩
-      · exact at_ (P := fun j => (histRun u j).busy = false) (show n ≤ m₁ + 2 by omega) h
+      · exact later (P := fun j => (histRun u j).busy = false) (show n ≤ m₁ + 2 by omega) h
       · obtain ⟨m₂, hm₂, f₂⟩ := sv.fair (m₁ + 1)
         have ct : u m₂ cutoff = true := sv.cutoff_stays (show k ≤ m₁ + 1 by omega) hc m₂ hm₂
         rcases f₂ with ho₂ | hp₂
         · cases hb₂ : (histRun u (m₂ + 1)).busy
-          · exact at_ (P := fun j => (histRun u j).busy = false) (show n ≤ m₂ + 1 by omega) hb₂
+          · exact later (P := fun j => (histRun u j).busy = false) (show n ≤ m₂ + 1 by omega) hb₂
           · rcases sv.step_reply (by omega) ho₂ hb₂ with h | ⟨hf, -⟩
-            · exact at_ (P := fun j => (histRun u j).busy = false) (show n ≤ m₂ + 2 by omega) h
+            · exact later (P := fun j => (histRun u j).busy = false) (show n ≤ m₂ + 2 by omega) h
             · rw [ct] at hf
               exact Bool.noConfusion hf
-        · exact at_ (P := fun j => (histRun u j).busy = false) (show n ≤ m₂ + 1 by omega)
+        · exact later (P := fun j => (histRun u j).busy = false) (show n ≤ m₂ + 1 by omega)
             (not_busy hp₂)
-  · exact at_ (P := fun j => (histRun u j).busy = false) (show n ≤ m₁ + 1 by omega)
+  · exact later (P := fun j => (histRun u j).busy = false) (show n ≤ m₁ + 1 by omega)
       (not_busy hp)
 
 end Served

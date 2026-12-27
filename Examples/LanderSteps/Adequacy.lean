@@ -15,7 +15,7 @@ A reviewer does not need to read this file.
   two designed behaviors give the filtering design.
 -/
 
-open DarkCorners
+open DarkCorners Instant
 
 namespace LanderSteps.Architecture
 
@@ -283,28 +283,6 @@ theorem St.step_low_kept (h : (St.step true g cd cl rt fn res).low = true) :
 
 end Step
 
-/-- Where a flag comes from. If each step makes the flag true by an event, or
-keeps it with no wait, then a flag that is true at an instant comes from an
-event before with no wait between, or it was true at the first instant and
-no wait is before. -/
-theorem since {flag ev wait : Nat → Prop}
-    (step : ∀ n, flag (n + 1) → ev n ∨ (flag n ∧ ¬wait n)) : ∀ n, flag n →
-      (∃ r, r < n ∧ ev r ∧ ∀ j, r < j → j < n → ¬wait j) ∨ (flag 0 ∧ ∀ j, j < n → ¬wait j) := by
-  intro n
-  induction n with
-  | zero => exact fun h => Or.inr ⟨h, fun j hj => absurd hj (Nat.not_lt_zero j)⟩
-  | succ n ih =>
-    intro h
-    rcases step n h with e | ⟨f, w⟩
-    · exact Or.inl ⟨n, Nat.lt_succ_self n, e, fun j a b => by omega⟩
-    · have last : ∀ j, n ≤ j → j < n + 1 → ¬wait j := fun j a b => by
-        obtain rfl : j = n := by omega
-        exact w
-      rcases ih f with ⟨r, hr, e, no⟩ | ⟨z, no⟩
-      · exact Or.inl ⟨r, by omega, e, fun j a b =>
-          (Nat.lt_or_ge j n).elim (no j a) fun c => last j c b⟩
-      · exact Or.inr ⟨z, fun j b => (Nat.lt_or_ge j n).elim (no j) fun c => last j c b⟩
-
 /-- For the filtering design, `seen` comes from a return of `read_sensor`
 with the value true, in the same pass. -/
 theorem seen_source (n : Nat) (h : (callsRun false t n).st.seen = true) :
@@ -426,36 +404,6 @@ public theorem Hist.busy_iff (g : Hist) :
 public theorem Hist.waiting_iff (g : Hist) :
     g.waiting = true ↔ g.pending = true ∧ g.fn = Fn.finish := by
   simp [Hist.waiting]
-
-/-- The first instant from `a` where `f` is true. -/
-public theorem first_true (f : Nat → Bool) (a k : Nat) (h : f (a + k) = true) :
-    ∃ e, a ≤ e ∧ e ≤ a + k ∧ f e = true ∧ ∀ j, a ≤ j → j < e → f j = false := by
-  have ex : ∃ k, f (a + k) = true := ⟨k, h⟩
-  refine ⟨a + Nat.find ex, Nat.le_add_right _ _, ?_, Nat.find_spec ex, fun j h₁ h₂ => ?_⟩
-  · have := Nat.find_min' ex h
-    omega
-  · have := Nat.find_min ex (m := j - a) (by omega)
-    rw [show a + (j - a) = j by omega] at this
-    simpa using this
-
-/-- The first step from `a` where `f` becomes true. -/
-public theorem rise_after (f : Nat → Bool) (a k : Nat) (h₀ : f a = false) (h : f (a + k) = true) :
-    ∃ e, a ≤ e ∧ e < a + k ∧ f e = false ∧ f (e + 1) = true ∧
-      ∀ j, a ≤ j → j ≤ e → f j = false := by
-  obtain ⟨e, h₁, h₂, h₃, h₄⟩ := first_true f a k h
-  have lt : a < e := by
-    rcases Nat.eq_or_lt_of_le h₁ with rfl | h
-    · rw [h₀] at h₃
-      exact absurd h₃ (by simp)
-    · exact h
-  obtain ⟨e, rfl⟩ : ∃ e', e = e' + 1 := ⟨e - 1, by omega⟩
-  exact ⟨e, by omega, by omega, h₄ e (by omega) (by omega), h₃, fun j a b => h₄ j a (by omega)⟩
-
-theorem stays {f : Nat → Bool} (h : ∀ n, f n = true → f (n + 1) = true) {a b : Nat}
-    (hab : a ≤ b) (ha : f a = true) : f b = true := by
-  induction b, hab using Nat.le_induction with
-  | base => exact ha
-  | succ b _ ih => exact h b ih
 
 /-- No step is a call and a return of the drivers. -/
 theorem not_both (d : DriversW t) (b : TimingB t) {n : Nat} (hc : Called t n)

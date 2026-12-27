@@ -143,7 +143,7 @@ theorem often (Q : Gh → Prop) (j : Nat) (hj : Q (l.gh (l.pre.length + j))) :
         l.gh_period hP per, ← Nat.add_assoc, ih]
   intro n
   have le : n ≤ n * l.loop.length := Nat.le_mul_of_pos_right n hP
-  exact at_ (P := fun x => Q (l.gh x)) (show n ≤ l.pre.length + j + n * l.loop.length by omega)
+  exact Instant.later (P := fun x => Q (l.gh x)) (show n ≤ l.pre.length + j + n * l.loop.length by omega)
     (by rw [rep]; exact hj)
 
 end Lasso
