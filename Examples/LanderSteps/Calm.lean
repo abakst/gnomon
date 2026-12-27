@@ -1,4 +1,6 @@
-import Examples.LanderSteps.Lasso
+module
+
+public import Examples.LanderSteps.Lasso
 
 /-!
 # lander with steps: a descent with no false report
@@ -38,7 +40,7 @@ design.**
 
 Then two passes with no end: the software calls `engine_cutoff` in each
 pass. -/
-def calm : Lasso where
+@[expose] public def calm : Lasso where
   pre := [
     --  landed deploying sensor low cutoff result rbit period cbit call
     ⟨F, F, F, F, F, F, F, F, F, .finish⟩,
@@ -141,7 +143,7 @@ software level of the naive development.** The naive domain knowledge, the
 statements about the drivers, the engines, the schedule and the clock, the
 returns, the function part of the latching design with `Function.pass_short`,
 and the specification of the timing part. -/
-theorem calm_spec : NaiveW (system calm.trace) ∧ DriversW calm.trace ∧
+public theorem calm_spec : NaiveW (system calm.trace) ∧ DriversW calm.trace ∧
     EngineW calm.trace ∧ ClockW calm.trace ∧ ReplyW calm.trace ∧
     FunctionB true calm.trace ∧ PassShort calm.trace ∧ TimingP calm.trace :=
   have g := calm_good

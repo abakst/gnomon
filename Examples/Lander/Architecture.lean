@@ -1,5 +1,7 @@
-import DarkCorners.ContractVerifier
-import Examples.Lander.Model
+module
+
+public import DarkCorners.ContractVerifier
+public import Examples.Lander.Model
 
 /-!
 # lander: the architecture level
@@ -36,6 +38,8 @@ assumption of the example.
 
 This file has the definitions that a reviewer must read. It has no proofs.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

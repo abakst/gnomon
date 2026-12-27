@@ -1,4 +1,6 @@
-import Examples.LanderSteps.Naive
+module
+
+public import Examples.LanderSteps.Naive
 
 /-!
 # lander with steps: what follows from the naive development
@@ -7,6 +9,8 @@ Each theorem of this file is a consequence of `Naive.completed` or of
 `Naive.informalCompleted`: what a person must accept, and the end-to-end
 claim (`final`, `informal_final`).
 -/
+
+@[expose] public section
 
 open DarkCorners
 

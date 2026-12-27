@@ -1,4 +1,6 @@
-import Examples.LanderSteps.Programs
+module
+
+public import Examples.LanderSteps.Programs
 
 /-!
 # lander with steps: a behavior as a list of states
@@ -11,6 +13,8 @@ list and of one turn of the loop (`Lasso.all`). Lean decides that.
 part from checks that Lean decides. `Findings/Counterexamples.lean` and `Descent.lean`
 use it.
 -/
+
+@[expose] public section
 
 open DarkCorners
 
@@ -78,12 +82,12 @@ def Gh.next (g : Gh) (s : Snap) : Gh :=
   ⟨g.h.next s.call s.cbit s.rbit s.period, g.latch.next true s.call s.cbit s.result s.rbit,
     g.filter.next false s.call s.cbit s.result s.rbit⟩
 
-theorem gh_succ (n : Nat) : l.gh (n + 1) = (l.gh n).next (l.snap n) := rfl
+private theorem gh_succ (n : Nat) : l.gh (n + 1) = (l.gh n).next (l.snap n) := rfl
 
 variable (hP : 0 < l.loop.length)
 include hP
 
-theorem snap_period {n : Nat} (hn : l.pre.length ≤ n) :
+private theorem snap_period {n : Nat} (hn : l.pre.length ≤ n) :
     l.snap (n + l.loop.length) = l.snap n := by
   unfold snap
   rw [ite_eq_right (by omega), ite_eq_right (by omega),
@@ -99,7 +103,7 @@ theorem snap_mem {n : Nat} (hn : l.pre.length ≤ n) : l.snap n ∈ l.loop := by
 variable (per : l.gh (l.pre.length + l.loop.length) = l.gh l.pre.length)
 include per
 
-theorem gh_period (j : Nat) :
+private theorem gh_period (j : Nat) :
     l.gh (l.pre.length + j + l.loop.length) = l.gh (l.pre.length + j) := by
   induction j with
   | zero => exact per

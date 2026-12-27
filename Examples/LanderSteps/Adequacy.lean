@@ -1,4 +1,6 @@
-import Examples.LanderSteps.Statements
+module
+
+public import Examples.LanderSteps.Statements
 
 /-!
 # lander with steps: the two parts give the design
@@ -21,20 +23,20 @@ variable {t : Trace Sig}
 
 /-- The step to the state `n` is an action of the software: a call of a
 driver function, or the return of an entry function. -/
-def Called (t : Trace Sig) (n : Nat) : Prop := (histRun t n).called (t n cbit) = true
+@[expose] public def Called (t : Trace Sig) (n : Nat) : Prop := (histRun t n).called (t n cbit) = true
 
 /-- The step to the state `n` is a return of the drivers. -/
-def Returned (t : Trace Sig) (n : Nat) : Prop := (histRun t n).returned (t n rbit) = true
+@[expose] public def Returned (t : Trace Sig) (n : Nat) : Prop := (histRun t n).returned (t n rbit) = true
 
 /-- The step to the state `n` is a tick. -/
-def Ticked (t : Trace Sig) (n : Nat) : Prop := (histRun t n).ticked (t n period) = true
+@[expose] public def Ticked (t : Trace Sig) (n : Nat) : Prop := (histRun t n).ticked (t n period) = true
 
 /-- The step to the state `n` is the return of an entry function. -/
-def Waits (t : Trace Sig) (n : Nat) : Prop := Called t n ∧ t n call = Fn.finish
+@[expose] public def Waits (t : Trace Sig) (n : Nat) : Prop := Called t n ∧ t n call = Fn.finish
 
 /-! ## The history of the calls -/
 
-theorem pending_succ (t : Trace Sig) (n : Nat) : (histRun t (n + 1)).pending =
+public theorem pending_succ (t : Trace Sig) (n : Nat) : (histRun t (n + 1)).pending =
     if (histRun t n).called (t n cbit) then true
     else if ((histRun t n).returned (t n rbit) && !decide ((histRun t n).fn = Fn.finish)) ||
         ((histRun t n).ticked (t n period) && decide ((histRun t n).fn = Fn.finish))
@@ -46,29 +48,29 @@ theorem fn_succ (t : Trace Sig) (n : Nat) : (histRun t (n + 1)).fn =
     if (histRun t n).called (t n cbit) then t n call else (histRun t n).fn :=
   rfl
 
-theorem not_called_zero (t : Trace Sig) : ¬Called t 0 := by
+public theorem not_called_zero (t : Trace Sig) : ¬Called t 0 := by
   simp [Called, histRun, Hist.called]
 
-theorem ticked_iff (t : Trace Sig) (n : Nat) :
+public theorem ticked_iff (t : Trace Sig) (n : Nat) :
     Ticked t (n + 1) ↔ t (n + 1) period ≠ t n period := by
   simp [Ticked, histRun, Hist.ticked, Hist.next]
 
 /-- After a call, the call is pending. -/
-theorem pending_of_called {n : Nat} (h : Called t n) :
+public theorem pending_of_called {n : Nat} (h : Called t n) :
     (histRun t (n + 1)).pending = true ∧ (histRun t (n + 1)).fn = t n call := by
   unfold Called at h
   rw [pending_succ, fn_succ, h]
   exact ⟨rfl, rfl⟩
 
 /-- With no call, the function of the last call is the same. -/
-theorem fn_of_not_called {n : Nat} (h : ¬Called t n) :
+public theorem fn_of_not_called {n : Nat} (h : ¬Called t n) :
     (histRun t (n + 1)).fn = (histRun t n).fn := by
   unfold Called at h
   rw [fn_succ, Bool.not_eq_true] at *
   rw [h]
   rfl
 
-theorem fn_stable {a b : Nat} (hab : a ≤ b) (h : ∀ j, a ≤ j → j < b → ¬Called t j) :
+public theorem fn_stable {a b : Nat} (hab : a ≤ b) (h : ∀ j, a ≤ j → j < b → ¬Called t j) :
     (histRun t b).fn = (histRun t a).fn := by
   induction b, hab using Nat.le_induction with
   | base => rfl
@@ -78,7 +80,7 @@ theorem fn_stable {a b : Nat} (hab : a ≤ b) (h : ∀ j, a ≤ j → j < b → 
 
 /-- A pending call comes from a call: the last call before, with its
 function. -/
-theorem called_of_pending : ∀ n, (histRun t n).pending = true →
+public theorem called_of_pending : ∀ n, (histRun t n).pending = true →
     ∃ c, c < n ∧ Called t c ∧ (histRun t n).fn = t c call ∧
       ∀ j, c < j → j < n → ¬Called t j := by
   intro n
@@ -104,7 +106,7 @@ theorem called_of_pending : ∀ n, (histRun t n).pending = true →
         exact hc
 
 /-- A call becomes pending only by a call. -/
-theorem called_between {a b : Nat} (hab : a ≤ b) (ha : (histRun t a).pending = false)
+public theorem called_between {a b : Nat} (hab : a ≤ b) (ha : (histRun t a).pending = false)
     (hb : (histRun t b).pending = true) : ∃ c, a ≤ c ∧ c < b ∧ Called t c := by
   induction b, hab using Nat.le_induction with
   | base => rw [ha] at hb; exact absurd hb (by simp)
@@ -122,7 +124,7 @@ theorem called_between {a b : Nat} (hab : a ≤ b) (ha : (histRun t a).pending =
 
 /-- A pending call ends only by a return of the drivers. The time with no
 open entry function ends only by a tick. -/
-theorem ended_of_pending {n : Nat} (hp : (histRun t n).pending = true)
+public theorem ended_of_pending {n : Nat} (hp : (histRun t n).pending = true)
     (hn : (histRun t (n + 1)).pending = false) :
     ¬Called t n ∧ ((Returned t n ∧ (histRun t n).fn ≠ Fn.finish) ∨
       (Ticked t n ∧ (histRun t n).fn = Fn.finish)) := by
@@ -152,7 +154,7 @@ theorem ended_of_pending {n : Nat} (hp : (histRun t n).pending = true)
 
 /-- After a return of a pending call that the drivers answer, with no call
 in the same step, no call is pending. -/
-theorem not_pending_of_returned {n : Nat} (hr : Returned t n)
+public theorem not_pending_of_returned {n : Nat} (hr : Returned t n)
     (hf : (histRun t n).fn ≠ Fn.finish) (hc : ¬Called t n) :
     (histRun t (n + 1)).pending = false := by
   unfold Called at hc
@@ -185,7 +187,7 @@ theorem not_long (h : ∀ n, Called t n → (histRun t n).repeats (t n call) = f
 /-- **No entry function is open at each tick.** `Schedule.pass_fits`
 says that a pass with at most one call of each driver function is inside one
 period. `Function.pass_short` says that each pass has this form. -/
-theorem timing_design (c : ClockW t) (s : TimingS t) : TimingB t where
+public theorem timing_design (c : ClockW t) (s : TimingS t) : TimingB t where
   legal := s.legal
   waits n h := by
     rcases c.inPass n h with hw | hl
@@ -196,7 +198,7 @@ theorem timing_design (c : ClockW t) (s : TimingS t) : TimingB t where
 
 /-! ## The history of the function part -/
 
-theorem called_eq (keep : Bool) (t : Trace Sig) (n : Nat) (b : Bool) :
+public theorem called_eq (keep : Bool) (t : Trace Sig) (n : Nat) (b : Bool) :
     (callsRun keep t n).called b = (histRun t n).called b := by
   cases n <;> rfl
 
@@ -214,12 +216,12 @@ theorem calls_fn (keep : Bool) (t : Trace Sig) : ∀ n, (callsRun keep t n).fn =
     rfl
 
 /-- One step of the ghost `St`: a call, then a return. -/
-def St.step (keep : Bool) (g : St) (called : Bool) (call : Fn) (returned : Bool) (fn : Fn)
+@[expose] public def St.step (keep : Bool) (g : St) (called : Bool) (call : Fn) (returned : Bool) (fn : Fn)
     (result : Bool) : St :=
   let st := if called then g.call keep call else g
   if returned then st.ret fn result else st
 
-theorem st_succ (keep : Bool) (t : Trace Sig) (n : Nat) : (callsRun keep t (n + 1)).st =
+public theorem st_succ (keep : Bool) (t : Trace Sig) (n : Nat) : (callsRun keep t (n + 1)).st =
     St.step keep (callsRun keep t n).st ((histRun t n).called (t n cbit)) (t n call)
       ((histRun t n).returned (t n rbit)) (histRun t (n + 1)).fn (t n result) := by
   show (if (callsRun keep t n).returned (t n rbit) then
@@ -458,16 +460,16 @@ theorem seen_of_return (keep : Bool) {r : Nat} (hr : Returned t r)
 
 /-! ## Obligation 1 of the join -/
 
-theorem Hist.busy_iff (g : Hist) :
+public theorem Hist.busy_iff (g : Hist) :
     g.busy = true ↔ g.pending = true ∧ g.fn ≠ Fn.finish := by
   simp [Hist.busy]
 
-theorem Hist.waiting_iff (g : Hist) :
+public theorem Hist.waiting_iff (g : Hist) :
     g.waiting = true ↔ g.pending = true ∧ g.fn = Fn.finish := by
   simp [Hist.waiting]
 
 /-- The first instant from `a` where `f` is true. -/
-theorem first_true (f : Nat → Bool) (a k : Nat) (h : f (a + k) = true) :
+public theorem first_true (f : Nat → Bool) (a k : Nat) (h : f (a + k) = true) :
     ∃ e, a ≤ e ∧ e ≤ a + k ∧ f e = true ∧ ∀ j, a ≤ j → j < e → f j = false := by
   have ex : ∃ k, f (a + k) = true := ⟨k, h⟩
   refine ⟨a + Nat.find ex, Nat.le_add_right _ _, ?_, Nat.find_spec ex, fun j h₁ h₂ => ?_⟩
@@ -478,7 +480,7 @@ theorem first_true (f : Nat → Bool) (a k : Nat) (h : f (a + k) = true) :
     simpa using this
 
 /-- The first step from `a` where `f` becomes true. -/
-theorem rise_after (f : Nat → Bool) (a k : Nat) (h₀ : f a = false) (h : f (a + k) = true) :
+public theorem rise_after (f : Nat → Bool) (a k : Nat) (h₀ : f a = false) (h : f (a + k) = true) :
     ∃ e, a ≤ e ∧ e < a + k ∧ f e = false ∧ f (e + 1) = true ∧
       ∀ j, a ≤ j → j ≤ e → f j = false := by
   obtain ⟨e, h₁, h₂, h₃, h₄⟩ := first_true f a k h
@@ -632,7 +634,7 @@ theorem cuts_after_landing (keep : Bool) (w : Surface (system t)) (d : DriversW 
 /-- **Obligation 1 of the join, for the filtering design.** The domain
 knowledge of the software, the designed behavior of the function part and the
 designed behavior of the timing part give the filtering design. -/
-theorem filter_design (w : WorldW (system t)) (d : DriversW t) (e : EngineW t) (c : ClockW t)
+public theorem filter_design (w : WorldW (system t)) (d : DriversW t) (e : EngineW t) (c : ClockW t)
     (r : ReplyW t) (f : FunctionB false t) (b : TimingB t) :
     FilterDesign (system t) := by
   have landed_stays : ∀ a n, a ≤ n → t a landed = true → t n landed = true := fun a n h ha =>
@@ -693,7 +695,7 @@ theorem filter_design (w : WorldW (system t)) (d : DriversW t) (e : EngineW t) (
 domain knowledge, the designed behavior of the function part of the latching
 design and the designed behavior of the timing part give the latching
 design. -/
-theorem latch_design (w : NaiveW (system t)) (d : DriversW t) (e : EngineW t) (c : ClockW t)
+public theorem latch_design (w : NaiveW (system t)) (d : DriversW t) (e : EngineW t) (c : ClockW t)
     (r : ReplyW t) (f : FunctionB true t) (b : TimingB t) :
     LatchDesign (system t) := by
   have fn_at : ∀ {x : Nat} {g : Fn}, Returned t x → (histRun t (x + 1)).fn = g →

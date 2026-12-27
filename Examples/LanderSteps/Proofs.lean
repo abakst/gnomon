@@ -1,4 +1,6 @@
-import Examples.LanderSteps.Model
+module
+
+public import Examples.LanderSteps.Model
 
 /-!
 # lander with steps: the proofs of the system level
@@ -18,11 +20,11 @@ open DarkCorners
 
 namespace LanderSteps
 
-abbrev M := Structure Sig (Trace Sig)
+public abbrev M := Structure Sig (Trace Sig)
 
 /-- The interpretation of the informal statements in which each one is
 true. -/
-def noInformal {S : Signature} : Interpretation S (Trace S) :=
+@[expose] public def noInformal {S : Signature} : Interpretation S (Trace S) :=
   fun _ => ⟨fun _ => True, fun _ _ _ => Iff.rfl⟩
 
 local macro "unfold_system" : tactic => `(tactic|
@@ -38,7 +40,7 @@ local macro "unfold_system" : tactic => `(tactic|
 /-! ## The statements in ordinary Lean -/
 
 /-- The statements about the lander on the surface and about the radar. -/
-structure Surface (t : Trace Sig) : Prop where
+public structure Surface (t : Trace Sig) : Prop where
   contact : ∀ n, t n landed = true → t n sensor = true
   low : ∀ n, t n landed = true → t n LanderSteps.low = true
   stays : ∀ n, t n landed = true → t (n + 1) landed = true
@@ -46,34 +48,34 @@ structure Surface (t : Trace Sig) : Prop where
 
 /-- The domain knowledge about the lander, its legs and its radar, after the
 review. -/
-structure ReviewedWorld (t : Trace Sig) : Prop where
+public structure ReviewedWorld (t : Trace Sig) : Prop where
   surface : Surface t
   spurious : ∀ n, t n sensor = true ∧ t n landed = false → t n deploying = true
   high : ∀ n, t n deploying = true → t n low = false
 
 /-- The domain knowledge of the naive development: the sensor reports
 contact only at contact. -/
-structure NaiveW (t : Trace Sig) : Prop where
+public structure NaiveW (t : Trace Sig) : Prop where
   surface : Surface t
   onlyContact : ∀ n, t n sensor = true → t n landed = true
   run : t 0 cutoff = false
 
 /-- `World.slow_descent`. -/
-def SlowDescent (t : Trace Sig) : Prop :=
+@[expose] public def SlowDescent (t : Trace Sig) : Prop :=
   ∀ n, t n deploying = true →
     ∀ k, (∀ j ≤ k, t (n + j) period = t n period) → t (n + k) low = false
 
 /-- `World.slow_descent` gives `Landing.deploys_high`: the moment of the
 deployment is in its period. The reviewed `W` has the two statements: the
 report gives `deploys_high` directly. -/
-theorem SlowDescent.high {t : Trace Sig} (h : SlowDescent t) :
+public theorem SlowDescent.high {t : Trace Sig} (h : SlowDescent t) :
     ∀ n, t n deploying = true → t n low = false := fun n hd =>
   h n hd 0 fun j hj => by
     obtain rfl : j = 0 := by omega
     rfl
 
 /-- The domain knowledge of the system level. -/
-structure WorldW (t : Trace Sig) : Prop where
+public structure WorldW (t : Trace Sig) : Prop where
   reviewed : ReviewedWorld t
   slow : SlowDescent t
   run : t 0 cutoff = false
@@ -81,20 +83,20 @@ structure WorldW (t : Trace Sig) : Prop where
 /-- The filtering design: the engines are shut down only below 40 m and with
 a report of the sensor, and a report below 40 m gives a shutdown at that
 moment or later. -/
-structure FilterDesign (t : Trace Sig) : Prop where
+public structure FilterDesign (t : Trace Sig) : Prop where
   only : ∀ n, t n cutoff = true → t n low = true ∧ t n sensor = true
   later : ∀ n, t n sensor = true ∧ t n low = true → ∃ k, t (n + k) cutoff = true
 
 /-- The latching design: the engines are shut down only below 40 m and not
 before a report of the sensor, and a report below 40 m gives a shutdown at
 that moment or later. -/
-structure LatchDesign (t : Trace Sig) : Prop where
+public structure LatchDesign (t : Trace Sig) : Prop where
   onlyLow : ∀ n, t n cutoff = true → t n low = true
   waits : ∀ n, (∀ k ≤ n, ¬t k sensor = true) → t n cutoff = false
   later : ∀ n, t n sensor = true ∧ t n low = true → ∃ k, t (n + k) cutoff = true
 
 /-- The requirements of the mission. -/
-structure Requirements (t : Trace Sig) : Prop where
+public structure Requirements (t : Trace Sig) : Prop where
   noEarly : ∀ n, t n cutoff = true → t n landed = true
   after : ∀ n, t n landed = true → ∃ k, t (n + k) cutoff = true
 
@@ -139,22 +141,22 @@ theorem reviewed_iff :
 theorem run_iff : Holds m ctx.stmts {↑World.engines_run} ↔ m.behavior 0 cutoff = false := by
   unfold_system
 
-theorem world_iff : Holds m ctx.stmts endToEnd.W ↔ WorldW m.behavior := by
+public theorem world_iff : Holds m ctx.stmts endToEnd.W ↔ WorldW m.behavior := by
   have e : endToEnd.W = {↑Landing.contact_reads, ↑Landing.landed_is_low, ↑Landing.stays_landed,
       ↑Landing.low_stays, ↑Landing.spurious_at_deploy, ↑Landing.deploys_high} ∪
       ({↑World.slow_descent} ∪ {↑World.engines_run}) := by decide
   rw [e, holds_union, holds_union, reviewed_iff, slow_iff, run_iff]
   exact ⟨fun ⟨a, b, c⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c⟩⟩
 
-theorem design_iff : Holds m ctx.stmts design.S ↔ FilterDesign m.behavior := by
+public theorem design_iff : Holds m ctx.stmts design.S ↔ FilterDesign m.behavior := by
   unfold_system
   exact ⟨fun ⟨a, o⟩ => ⟨a, o⟩, fun ⟨a, o⟩ => ⟨a, o⟩⟩
 
-theorem mission_iff : Holds m ctx.stmts endToEnd.R ↔ Requirements m.behavior := by
+public theorem mission_iff : Holds m ctx.stmts endToEnd.R ↔ Requirements m.behavior := by
   unfold_system
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
-theorem naive_iff : Holds m ctx.stmts Naive.endToEnd.W ↔ NaiveW m.behavior := by
+public theorem naive_iff : Holds m ctx.stmts Naive.endToEnd.W ↔ NaiveW m.behavior := by
   unfold_system
   exact ⟨fun ⟨c, l, s, ls, o, r⟩ =>
       ⟨⟨c, l, (stays_iff (m.behavior · landed)).mpr s, (stays_iff (m.behavior · low)).mpr ls⟩,
@@ -162,15 +164,15 @@ theorem naive_iff : Holds m ctx.stmts Naive.endToEnd.W ↔ NaiveW m.behavior := 
     fun ⟨⟨c, l, s, ls⟩, o, r⟩ =>
       ⟨c, l, (stays_iff (m.behavior · landed)).mp s, (stays_iff (m.behavior · low)).mp ls, o, r⟩⟩
 
-theorem latchDesign_iff : Holds m ctx.stmts Naive.design.S ↔ LatchDesign m.behavior := by
+public theorem latchDesign_iff : Holds m ctx.stmts Naive.design.S ↔ LatchDesign m.behavior := by
   unfold_system
   exact ⟨fun ⟨a, o, w⟩ => ⟨a, o, w⟩, fun ⟨a, o, w⟩ => ⟨a, o, w⟩⟩
 
-theorem naive_mission_iff : Holds m ctx.stmts Naive.endToEnd.R ↔ Requirements m.behavior := by
+public theorem naive_mission_iff : Holds m ctx.stmts Naive.endToEnd.R ↔ Requirements m.behavior := by
   unfold_system
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
-theorem test_iff : Holds m ctx.stmts {↑Observation.deploy_test} ↔
+public theorem test_iff : Holds m ctx.stmts {↑Observation.deploy_test} ↔
     ∃ n, m.behavior n deploying = true ∧ m.behavior n sensor = true ∧
       m.behavior n landed = false := by
   unfold_system
@@ -215,14 +217,14 @@ theorem adequate_of_holds {P : Problem ctx} {S : Solution ctx.K}
   fun i r hr b hm => h ⟨i, b⟩ hm r hr
 
 /-- The filtering design is adequate. -/
-theorem design_adequate : design.Adequate (B := Trace Sig) endToEnd :=
+public theorem design_adequate : design.Adequate (B := Trace Sig) endToEnd :=
   adequate_of_holds fun m h => by
     rw [holds_union] at h
     exact (mission_iff m).mpr
       (filterDesign_reviewed ((world_iff m).mp h.1).reviewed ((design_iff m).mp h.2))
 
 /-- The latching design is adequate with the naive domain knowledge. -/
-theorem Naive.design_adequate : Naive.design.Adequate (B := Trace Sig) Naive.endToEnd :=
+public theorem Naive.design_adequate : Naive.design.Adequate (B := Trace Sig) Naive.endToEnd :=
   adequate_of_holds fun m h => by
     rw [holds_union] at h
     exact (naive_mission_iff m).mpr
@@ -286,7 +288,7 @@ theorem surface_frozen {t u : Trace Sig} {k : Nat} (w : Surface t)
       exact h'
 
 /-- The naive domain knowledge stays true when the world stops. -/
-theorem NaiveW.frozen {t u : Trace Sig} {k : Nat} (w : NaiveW t) (same : ∀ n, n ≤ k → u n = t n)
+public theorem NaiveW.frozen {t u : Trace Sig} {k : Nat} (w : NaiveW t) (same : ∀ n, n ≤ k → u n = t n)
     (stop : ∀ n, k ≤ n → u (n + 1) landed = u n landed ∧ u (n + 1) deploying = u n deploying ∧
       u (n + 1) sensor = u n sensor ∧ u (n + 1) low = u n low) : NaiveW u := by
   have world := frozen_world same stop
@@ -298,7 +300,7 @@ theorem NaiveW.frozen {t u : Trace Sig} {k : Nat} (w : NaiveW t) (same : ∀ n, 
 /-- The domain knowledge stays true when the world stops: `u` is `t` to the
 instant `k`, and from `k` the lander, the legs and the radar do not change in
 `u`. -/
-theorem WorldW.frozen {t u : Trace Sig} {k : Nat} (w : WorldW t) (same : ∀ n, n ≤ k → u n = t n)
+public theorem WorldW.frozen {t u : Trace Sig} {k : Nat} (w : WorldW t) (same : ∀ n, n ≤ k → u n = t n)
     (stop : ∀ n, k ≤ n → u (n + 1) landed = u n landed ∧ u (n + 1) deploying = u n deploying ∧
       u (n + 1) sensor = u n sensor ∧ u (n + 1) low = u n low) : WorldW u := by
   have world := frozen_world same stop
@@ -378,7 +380,7 @@ knowledge. In `quiet` the lander is high, the legs are stowed, and nothing
 changes. A trace in which nothing changes is a play for each machine. -/
 
 /-- The state before the descent: each phenomenon is false. -/
-def quietState : State Sig := fun p =>
+@[expose] public def quietState : State Sig := fun p =>
   match p with
   | ⟨.body, _⟩ => false
   | ⟨.legs, _⟩ => false
@@ -386,7 +388,7 @@ def quietState : State Sig := fun p =>
   | ⟨.control, _⟩ => false
 
 /-- The behavior in which nothing changes. -/
-def quiet : Trace Sig := fun _ => quietState
+@[expose] public def quiet : Trace Sig := fun _ => quietState
 
 theorem quiet_surface : Surface quiet :=
   ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun _ h => h⟩
@@ -407,7 +409,7 @@ theorem Naive.knowledge_play (i : Interpretation Sig (Trace Sig)) :
 /-! ## The end-to-end problem is not vacuous -/
 
 /-- The lander is on the surface, and the engines run. -/
-def landedState : State Sig := fun p =>
+@[expose] public def landedState : State Sig := fun p =>
   match p with
   | landed => true
   | low => true
@@ -417,31 +419,31 @@ def landedState : State Sig := fun p =>
 
 /-- The behavior in which the lander is on the surface and the engines run at
 each moment. -/
-def onSurface : Trace Sig := fun _ => landedState
+@[expose] public def onSurface : Trace Sig := fun _ => landedState
 
-theorem onSurface_surface : Surface onSurface :=
+public theorem onSurface_surface : Surface onSurface :=
   ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
 
-theorem onSurface_not_requirements : ¬ Requirements onSurface := fun r => by
+public theorem onSurface_not_requirements : ¬ Requirements onSurface := fun r => by
   obtain ⟨k, hk⟩ := r.after 0 rfl
   exact Bool.noConfusion hk
 
 /-- `W` alone does not give `R`: in `onSurface` the lander is on the surface
 and the engines run. -/
-theorem endToEnd_nonVacuous : endToEnd.NonVacuous (B := Trace Sig) :=
+public theorem endToEnd_nonVacuous : endToEnd.NonVacuous (B := Trace Sig) :=
   ⟨⟨noInformal, onSurface⟩,
     (world_iff _).mpr ⟨⟨onSurface_surface, fun _ h => Bool.noConfusion h.2,
       fun _ h => Bool.noConfusion h⟩, fun _ h => Bool.noConfusion h, rfl⟩,
     fun h => onSurface_not_requirements ((mission_iff _).mp h)⟩
 
 /-- The same, for the naive problem. -/
-theorem Naive.endToEnd_nonVacuous : Naive.endToEnd.NonVacuous (B := Trace Sig) :=
+public theorem Naive.endToEnd_nonVacuous : Naive.endToEnd.NonVacuous (B := Trace Sig) :=
   ⟨⟨noInformal, onSurface⟩, (naive_iff _).mpr ⟨onSurface_surface, fun _ _ => rfl, rfl⟩,
     fun h => onSurface_not_requirements ((naive_mission_iff _).mp h)⟩
 
 /-- **The claim of `refineNarrow` about the goal**: the descent control
 cannot make the domain knowledge false, and some play satisfies it. -/
-theorem knowledge_side (i : Interpretation Sig (Trace Sig)) :
+public theorem knowledge_side (i : Interpretation Sig (Trace Sig)) :
     endToEnd.envPlayer.Receptive (Game.fromInit (endToEnd.knowledge i)) ∧
       endToEnd.envPlayer.HasPlay (endToEnd.knowledge i) ∧
       StutterClosed (endToEnd.knowledge i) ∧ StutterClosed (design.traces (Γ := ctx) i) :=
@@ -449,7 +451,7 @@ theorem knowledge_side (i : Interpretation Sig (Trace Sig)) :
     holds_stutterClosed_formal ctx.stmts _ (fun k _ => stutterClosed k) (by decide) i,
     holds_stutterClosed_formal ctx.stmts _ (fun k _ => stutterClosed k) (by decide) i⟩
 
-theorem Naive.knowledge_side (i : Interpretation Sig (Trace Sig)) :
+public theorem Naive.knowledge_side (i : Interpretation Sig (Trace Sig)) :
     Naive.endToEnd.envPlayer.Receptive (Game.fromInit (Naive.endToEnd.knowledge i)) ∧
       Naive.endToEnd.envPlayer.HasPlay (Naive.endToEnd.knowledge i) ∧
       StutterClosed (Naive.endToEnd.knowledge i) ∧

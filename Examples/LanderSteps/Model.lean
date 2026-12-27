@@ -1,7 +1,9 @@
-import Mathlib.Data.Fintype.Sum
-import DarkCorners.Problems
-import DarkCorners.Trace
-import DarkCorners.Report
+module
+
+public import Mathlib.Data.Fintype.Sum
+public import DarkCorners.Problems
+public import DarkCorners.Trace
+public import DarkCorners.Report
 
 /-!
 # lander with steps: the system level
@@ -137,6 +139,8 @@ of "consistent". This example does not use it.
 
 This file has the definitions that a reviewer must read. It has no proofs.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

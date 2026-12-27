@@ -1,6 +1,8 @@
-import DarkCorners.Trace
-import DarkCorners.Trace.GameNotion
-import DarkCorners.Problems
+module
+
+public import DarkCorners.Trace
+public import DarkCorners.Trace.GameNotion
+public import DarkCorners.Problems
 
 /-!
 # Two notions of "consistent": where they differ
@@ -34,6 +36,8 @@ two answers.
      the next value of `inp`: after each move of the machine, the
      environment can select the other value.
 -/
+
+@[expose] public section
 
 open DarkCorners
 
@@ -125,16 +129,16 @@ def problem : Problem ctx where
 
 def spec : Solution K := ⟨"steady", {K.steady}⟩
 
-theorem spec_scope : spec.ScopeOK problem := by decide
+private theorem spec_scope : spec.ScopeOK problem := by decide
 
 /-- The meaning of the domain knowledge. -/
-theorem knowledge_iff (i : Interpretation Sig (Trace Sig)) (t : Trace Sig) :
+private theorem knowledge_iff (i : Interpretation Sig (Trace Sig)) (t : Trace Sig) :
     t ∈ problem.knowledge i ↔ ∀ n, t (n + 1) inp = t n inp ∨ t (n + 1) inp = t n out := by
   show Holds (⟨i, t⟩ : M) stmts {K.echoes} ↔ _
   unfold_game
 
 /-- The meaning of the specification. -/
-theorem traces_iff (i : Interpretation Sig (Trace Sig)) (t : Trace Sig) :
+private theorem traces_iff (i : Interpretation Sig (Trace Sig)) (t : Trace Sig) :
     t ∈ spec.traces (Γ := ctx) i ↔ ∀ n, t (n + 1) out = t n out := by
   show Holds (⟨i, t⟩ : M) stmts {K.steady} ↔ _
   unfold_game
@@ -150,7 +154,7 @@ def noChange : Trace Sig :=
 
 /-- Relative consistency is false. The environment can echo two values. No
 machine with the specification gives two values. -/
-theorem not_relative (i : Interpretation Sig (Trace Sig)) :
+private theorem not_relative (i : Interpretation Sig (Trace Sig)) :
     ¬ spec.RelativelyConsistentAt problem i := by
   intro h
   have hW : twoEchoes ∈ problem.knowledge i := by
@@ -243,17 +247,17 @@ def problem : Problem ctx where
 
 def spec : Solution K := ⟨"predicts", {K.predicts}⟩
 
-theorem spec_scope : spec.ScopeOK problem := by decide
+private theorem spec_scope : spec.ScopeOK problem := by decide
 
 /-- The meaning of the specification. -/
-theorem traces_iff (i : Interpretation Sig (Trace Sig)) (t : Trace Sig) :
+private theorem traces_iff (i : Interpretation Sig (Trace Sig)) (t : Trace Sig) :
     t ∈ spec.traces (Γ := ctx) i ↔ ∀ n, t n out = t (n + 1) inp := by
   show Holds (⟨i, t⟩ : M) stmts {K.predicts} ↔ _
   unfold_game
 
 /-- Relative consistency is true. For each behavior of `inp`, the behavior of
 `out` that is one instant early satisfies the specification. -/
-theorem relative (i : Interpretation Sig (Trace Sig)) :
+private theorem relative (i : Interpretation Sig (Trace Sig)) :
     spec.RelativelyConsistentAt problem i := by
   intro b _
   refine ⟨⟨trace (fun n => b (n + 1) inp) (fun n => b n inp), ?_, ?_⟩,

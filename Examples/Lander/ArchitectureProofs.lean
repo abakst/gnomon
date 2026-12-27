@@ -1,5 +1,7 @@
-import Examples.Lander.Architecture
-import Examples.Lander.Proofs
+module
+
+public import Examples.Lander.Architecture
+public import Examples.Lander.Proofs
 
 /-!
 # lander: the proofs of the architecture level
@@ -17,7 +19,7 @@ open DarkCorners
 
 namespace Lander.Architecture
 
-abbrev M := Structure Sig (Trace Sig)
+public abbrev M := Structure Sig (Trace Sig)
 
 local macro "unfold_architecture" : tactic => `(tactic|
   unfold_ltl [holds_insert, holds_singleton,
@@ -25,20 +27,20 @@ local macro "unfold_architecture" : tactic => `(tactic|
     Table.sum, Engine.stmt, Contract.stmt])
 
 /-- The behavior of the system level that a behavior of this level gives. -/
-abbrev system (t : Trace Sig) : Trace Lander.Sig :=
+public abbrev system (t : Trace Sig) : Trace Lander.Sig :=
   Restrict.restrict diagramRefinement.hom t
 
 /-! ## The statements in ordinary Lean -/
 
-def Valve (t : Trace Sig) : Prop :=
+@[expose] public def Valve (t : Trace Sig) : Prop :=
   ∀ n, t n cutoff = true ↔ t n cmd = true
 
 /-- The contract of `latch.c`: the latching design, for the command. -/
-abbrev LatchContract (t : Trace Sig) : Prop :=
+public abbrev LatchContract (t : Trace Sig) : Prop :=
   Latching (t · sensor) (t · low) (t · cmd)
 
 /-- The contract of `filter.c`. -/
-def FilterContract (t : Trace Sig) : Prop :=
+@[expose] public def FilterContract (t : Trace Sig) : Prop :=
   ∀ n, t n cmd = true ↔ (t n low = true ∧ t n sensor = true)
 
 section
@@ -52,18 +54,18 @@ theorem lifted_iff (ks : List Lander.ctx.K) :
         Lander.ctx.stmts ks :=
   refinement.holds_lift (m.interpretation.restrict_along _) ks m.behavior
 
-theorem valve_iff : Holds m ctx.stmts {↑Engine.valve} ↔ Valve m.behavior := by
+public theorem valve_iff : Holds m ctx.stmts {↑Engine.valve} ↔ Valve m.behavior := by
   unfold_architecture
   exact Iff.rfl
 
-theorem latchContract_iff :
+public theorem latchContract_iff :
     Holds m ctx.stmts {↑Contract.latch_after_reading, ↑Contract.latch_only_low,
         ↑Contract.latch_waits_for_reading} ↔
       LatchContract m.behavior := by
   unfold_architecture
   exact ⟨fun ⟨a, o, w⟩ => ⟨a, o, w⟩, fun ⟨a, o, w⟩ => ⟨a, o, w⟩⟩
 
-theorem filterContract_iff :
+public theorem filterContract_iff :
     Holds m ctx.stmts {↑Contract.filter_cmd} ↔ FilterContract m.behavior := by
   unfold_architecture
   exact Iff.rfl
@@ -97,7 +99,7 @@ theorem FilterContract.design {t : Trace Sig} (v : Valve t) (c : FilterContract 
 
 /-- A behavior of the system level, with the software and the engines inside
 the descent control: the software commands each shutdown in its cycle. -/
-def inside (t : Trace Lander.Sig) : Trace Sig := fun n p =>
+@[expose] public def inside (t : Trace Lander.Sig) : Trace Sig := fun n p =>
   match p with
   | landed => t n Lander.landed
   | deploying => t n Lander.deploying
@@ -113,11 +115,11 @@ theorem system_inside (t : Trace Lander.Sig) : system (inside t) = t := by
   obtain ⟨d, q⟩ := p
   cases d <;> cases q <;> rfl
 
-theorem valve_inside (t : Trace Lander.Sig) : Valve (inside t) := fun _ => Iff.rfl
+public theorem valve_inside (t : Trace Lander.Sig) : Valve (inside t) := fun _ => Iff.rfl
 
-theorem latchContract_calm : LatchContract (inside calm) := latching_calm
+public theorem latchContract_calm : LatchContract (inside calm) := latching_calm
 
-theorem filterContract_descent : FilterContract (inside descent) := fun n =>
+public theorem filterContract_descent : FilterContract (inside descent) := fun n =>
   ⟨filtering_descent.only n, filtering_descent.on n⟩
 
 /-! ## What the contracts compute
@@ -129,7 +131,7 @@ contract of `latch.c` and its line of `spec.gh` say the same. -/
 
 /-- The sensor has reported contact at instant `n` or before. In
 `spec.gh` it is `seen_upto(n)`. -/
-def seenBy (sensor : Nat → Bool) (n : Nat) : Bool :=
+@[expose] public def seenBy (sensor : Nat → Bool) (n : Nat) : Bool :=
   (List.range (n + 1)).any sensor
 
 theorem seenBy_iff (sensor : Nat → Bool) (n : Nat) :
@@ -137,10 +139,10 @@ theorem seenBy_iff (sensor : Nat → Bool) (n : Nat) :
   simp [seenBy, List.any_eq_true, List.mem_range, Nat.lt_succ_iff]
 
 /-- What `latch.c` outputs at instant `n`: `latch_cmd(n)`. -/
-def latchOut (t : Trace Sig) (n : Nat) : Bool := t n low && seenBy (t · sensor) n
+@[expose] public def latchOut (t : Trace Sig) (n : Nat) : Bool := t n low && seenBy (t · sensor) n
 
 /-- What `filter.c` outputs at instant `n`: `filter_cmd(n)`. -/
-def filterOut (t : Trace Sig) (n : Nat) : Bool := t n low && t n sensor
+@[expose] public def filterOut (t : Trace Sig) (n : Nat) : Bool := t n low && t n sensor
 
 /-- The postcondition of `step` in `latch.c` gives the latching design. -/
 theorem latching_of_eq {sensor low out : Nat → Bool}
@@ -163,7 +165,7 @@ theorem latching_of_eq {sensor low out : Nat → Bool}
 /-- The latching design gives the line of `spec.gh`: the output at instant
 `n` is `low_at(n) && seen_upto(n)`. `latching_of_eq` is the other
 direction. -/
-theorem _root_.Lander.Latching.eq {sensor low out : Nat → Bool} (c : Latching sensor low out)
+public theorem _root_.Lander.Latching.eq {sensor low out : Nat → Bool} (c : Latching sensor low out)
     (n : Nat) : out n = (low n && seenBy sensor n) := by
   rw [Bool.eq_iff_iff, Bool.and_eq_true, seenBy_iff]
   constructor
@@ -176,7 +178,7 @@ theorem _root_.Lander.Latching.eq {sensor low out : Nat → Bool} (c : Latching 
 /-! ## Relative consistency -/
 
 /-- `t` with the values of the phenomenon `p` replaced by `f`. -/
-def setPhen (t : Trace Sig) (p : Phen) (f : Nat → Sig.denotation p) : Trace Sig :=
+@[expose] public def setPhen (t : Trace Sig) (p : Phen) (f : Nat → Sig.denotation p) : Trace Sig :=
   fun n => Function.update (t n) p (f n)
 
 @[simp] theorem setPhen_same (t : Trace Sig) (p : Phen) (f : Nat → Sig.denotation p) (n : Nat) :
@@ -215,7 +217,7 @@ theorem software_envFeasible (P : Problem ctx) {S : Solution ctx.K} (hW : P.W = 
 /-- A machine that controls the engines can make the valve statement true:
 the engines follow each command. This is the obligation of `refineNarrow`
 about the part of the machine that moves to the environment. -/
-theorem valve_specFeasible (P : Problem ctx) (name : String)
+public theorem valve_specFeasible (P : Problem ctx) (name : String)
     (hc : P.phenomenonClass cutoff ≠ .ev) (i : Interpretation Sig (Trace Sig)) (b : Trace Sig) :
     (⟨name, {↑Engine.valve}⟩ : Solution ctx.K).SpecFeasibleAt P i b :=
   ⟨setPhen b cutoff (fun n => b n cmd), agree_setPhen P b cutoff _ hc,
@@ -244,35 +246,35 @@ theorem adequate_of_holds {P : Problem ctx} {S : Solution ctx.K}
     S.Adequate (B := Trace Sig) P :=
   fun i r hr b hm => h ⟨i, b⟩ hm r hr
 
-theorem naive_software_adequate :
+public theorem naive_software_adequate :
     Naive.software.solution.Adequate (B := Trace Sig) Naive.software :=
   adequate_of_holds fun m h => by
     rw [holds_union] at h
     exact (lifted_iff m _).mpr ((latch_iff _).mpr
       (((latchContract_iff m).mp h.2).design ((valve_iff m).mp h.1)))
 
-theorem reviewed_software_adequate :
+public theorem reviewed_software_adequate :
     Reviewed.software.solution.Adequate (B := Trace Sig) Reviewed.software :=
   adequate_of_holds fun m h => by
     rw [holds_union] at h
     exact (lifted_iff m _).mpr ((filter_iff _).mpr
       (((filterContract_iff m).mp h.2).design ((valve_iff m).mp h.1)))
 
-theorem naive_software_nonVacuous : Naive.software.NonVacuous (B := Trace Sig) :=
+public theorem naive_software_nonVacuous : Naive.software.NonVacuous (B := Trace Sig) :=
   ⟨⟨noInformal, inside hover⟩, (valve_iff _).mpr (valve_inside _), fun h =>
     hover_not_latching (system_inside hover ▸ (latch_iff _).mp ((lifted_iff _ _).mp h))⟩
 
-theorem reviewed_software_nonVacuous : Reviewed.software.NonVacuous (B := Trace Sig) :=
+public theorem reviewed_software_nonVacuous : Reviewed.software.NonVacuous (B := Trace Sig) :=
   ⟨⟨noInformal, inside hover⟩, (valve_iff _).mpr (valve_inside _), fun h =>
     hover_not_filtering (system_inside hover ▸ (filter_iff _).mp ((lifted_iff _ _).mp h))⟩
 
-theorem naive_software_relativelyConsistent (i : Interpretation Sig (Trace Sig)) :
+public theorem naive_software_relativelyConsistent (i : Interpretation Sig (Trace Sig)) :
     Naive.software.solution.RelativelyConsistentAt Naive.software i := fun b _ =>
   ⟨⟨_, agree_setPhen _ b cmd _ (by decide),
       (latchContract_iff _).mpr (latchContract_setPhen b)⟩,
     software_envFeasible _ rfl rfl i b⟩
 
-theorem reviewed_software_relativelyConsistent (i : Interpretation Sig (Trace Sig)) :
+public theorem reviewed_software_relativelyConsistent (i : Interpretation Sig (Trace Sig)) :
     Reviewed.software.solution.RelativelyConsistentAt Reviewed.software i := fun b _ =>
   ⟨⟨_, agree_setPhen _ b cmd _ (by decide),
       (filterContract_iff _).mpr (filterContract_setPhen b)⟩,
@@ -286,21 +288,21 @@ theorem differ : Lander.ctx ≠ ctx := fun h =>
 
 /-- A model for each context, from a model of the system level: this level
 has the software and the engines inside the descent control. -/
-noncomputable def models (m : Lander.M) : ∀ Γ : Context Ltl, Γ.Model Trace :=
+@[expose] public noncomputable def models (m : Lander.M) : ∀ Γ : Context Ltl, Γ.Model Trace :=
   refinement.models ⟨m.interpretation.extend diagramRefinement.hom, inside m.behavior⟩
 
-theorem models_system (m : Lander.M) : models m Lander.ctx = m := by
+public theorem models_system (m : Lander.M) : models m Lander.ctx = m := by
   unfold models
   rw [refinement.models_upper]
   exact congrArg₂ Structure.mk
     (m.interpretation.restrict_extend _ diagramRefinement.phenomenon_inj) (system_inside _)
 
-theorem models_architecture (m : Lander.M) :
+public theorem models_architecture (m : Lander.M) :
     models m ctx = ⟨m.interpretation.extend diagramRefinement.hom, inside m.behavior⟩ :=
   refinement.models_lower differ _
 
 /-- The models of the two contexts agree. -/
-theorem models_agree (m : Lander.M) :
+public theorem models_agree (m : Lander.M) :
     Interpretation.Along diagramRefinement.hom (models m Lander.ctx).interpretation
         (models m ctx).interpretation ∧
       Restrict.restrict diagramRefinement.hom (models m ctx).behavior =
@@ -309,7 +311,7 @@ theorem models_agree (m : Lander.M) :
 
 /-- The platform statements are true in these models, if the interpretation
 of the system level says nothing about them. -/
-theorem platform_models (m : Lander.M)
+public theorem platform_models (m : Lander.M)
     (silent : ∀ inf : _root_.Informal Lander.Sig,
       inf.name ∈ ["harness", "drivers", "latch_init", "c_semantics"] →
         ∀ b, (m.interpretation inf).val b) :

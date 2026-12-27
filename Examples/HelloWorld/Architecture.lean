@@ -1,5 +1,7 @@
-import DarkCorners.ContractVerifier
-import Examples.HelloWorld.Model
+module
+
+public import DarkCorners.ContractVerifier
+public import Examples.HelloWorld.Model
 
 /-!
 # hello_world: the architecture level
@@ -28,6 +30,8 @@ from statements about the platform (`vfHello`).
 
 This file has the definitions that a reviewer must read. It has no proofs.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

@@ -1,4 +1,6 @@
-import Examples.LanderSteps.Lasso
+module
+
+public import Examples.LanderSteps.Lasso
 
 /-!
 # lander with steps: a descent with a landing
@@ -40,7 +42,7 @@ local notation "F" => false
 
 Then two passes with no end: the lander is on the surface, the two reads
 return true, and the software calls `engine_cutoff` in each pass. -/
-def descent : Lasso where
+@[expose] public def descent : Lasso where
   pre := [
     --  landed deploying sensor low cutoff result rbit period cbit call
     ⟨F, F, F, F, F, F, F, F, F, .finish⟩,
@@ -96,7 +98,7 @@ def descent : Lasso where
     ⟨T, F, T, T, T, T, T, T, F, .finish⟩]
 
 set_option maxRecDepth 100000 in
-theorem descent_period :
+public theorem descent_period :
     descent.gh (descent.pre.length + descent.loop.length) = descent.gh descent.pre.length := by
   decide
 
@@ -150,7 +152,7 @@ theorem descent_timing : TimingS descent.trace := by
 domain knowledge of the software: the lander, the drivers, the engines, the
 schedule and the clock, the returns. The function part of the filtering
 design, with `Function.pass_short`. The specification of the timing part. -/
-theorem descent_spec : WorldW (system descent.trace) ∧ DriversW descent.trace ∧
+public theorem descent_spec : WorldW (system descent.trace) ∧ DriversW descent.trace ∧
     EngineW descent.trace ∧ ClockW descent.trace ∧ ReplyW descent.trace ∧
     FunctionB false descent.trace ∧ PassShort descent.trace ∧ TimingP descent.trace :=
   have g := descent_good

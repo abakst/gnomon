@@ -1,6 +1,8 @@
-import DarkCorners.Evidence
-import DarkCorners.Trace
-import DarkCorners.ContractVerifier
+module
+
+public import DarkCorners.Evidence
+public import DarkCorners.Trace
+public import DarkCorners.ContractVerifier
 
 /-!
 # join: a test of the rule
@@ -19,6 +21,8 @@ The file has two uses of `Rule.join`.
    (`Clash.not_consistent`). Without obligation 2, the rule gives a solution
    that no machine can satisfy.
 -/
+
+@[expose] public section
 
 open DarkCorners
 
@@ -203,7 +207,7 @@ def solutions : development.Solutions :=
 abbrev specification : Solution K :=
   Solution.union "panel" fun j => (open_ j).solution (solutions j)
 
-theorem specification_S : specification.S = {K.a_on, K.b_on} := by decide
+private theorem specification_S : specification.S = {K.a_on, K.b_on} := by decide
 
 /-- Obligation 1: the designed behaviors of the two parts give the
 requirement. -/
@@ -316,7 +320,7 @@ theorem designed_adequate : (Problem.designed "clash" parts).Adequate (B := Trac
 
 /-- Obligation 2 is false: the machine cannot satisfy the union of the
 specifications. -/
-theorem not_consistent (i : Interpretation Sig (Trace Sig)) :
+private theorem not_consistent (i : Interpretation Sig (Trace Sig)) :
     ¬ (Solution.union "clash" S).RelativelyConsistentAt goal i := by
   intro h
   obtain ⟨⟨t, _, ht⟩, _⟩ := h (lamps true true) ((holds_empty _ _).mpr trivial)

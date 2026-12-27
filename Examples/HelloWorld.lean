@@ -1,8 +1,10 @@
-import DarkCorners.Evidence
-import Examples.HelloWorld.Model
-import Examples.HelloWorld.Proofs
-import Examples.HelloWorld.Architecture
-import Examples.HelloWorld.ArchitectureProofs
+module
+
+public import DarkCorners.Evidence
+public import Examples.HelloWorld.Model
+public import Examples.HelloWorld.Proofs
+public import Examples.HelloWorld.Architecture
+public import Examples.HelloWorld.ArchitectureProofs
 
 /-!
 # hello_world
@@ -26,6 +28,8 @@ Read in this order:
 
 `Proofs.lean` and `ArchitectureProofs.lean` have the proofs only.
 -/
+
+@[expose] public section
 
 open DarkCorners
 
@@ -80,18 +84,18 @@ inside the computer. -/
 noncomputable def happyModels : ∀ Γ : Context Ltl, Γ.Model Trace :=
   refinement.models ⟨noInformal, inside happy⟩
 
-theorem happyModels_architecture :
+private theorem happyModels_architecture :
     happyModels Architecture.ctx = ⟨noInformal, inside happy⟩ :=
   refinement.models_lower differ _
 
 /-- The happy run satisfies the domain knowledge about the terminal. -/
-theorem known_happy : Holds (happyModels ctx) ctx.stmts endToEnd.W := by
+private theorem known_happy : Holds (happyModels ctx) ctx.stmts endToEnd.W := by
   unfold happyModels
   rw [refinement.models_upper, restrict_inside]
   exact ((holds_union _ _ _ _).mp ((run_iff _).mpr happy_run)).1
 
 /-- The happy run satisfies the result of the verifier and the platform. -/
-theorem below_happy :
+private theorem below_happy :
     Models.satisfies (happyModels Architecture.ctx) implementation.result ∧
       Holds (happyModels Architecture.ctx) Architecture.ctx.stmts platformStatements := by
   have run := (holds_union _ _ _ _).mp ((exec_iff ⟨noInformal, inside happy⟩).mpr exec_happy)
@@ -128,21 +132,21 @@ can want to see in Lean. The report shows the same lists. -/
 runs the program. The rule `refineNarrow` introduced these statements, at the
 architecture level. They are also platform statements of the
 implementation. -/
-theorem completed_introduced : completed.introduced =
+private theorem completed_introduced : completed.introduced =
     .cons ∅ (.one {↑Platform.starts_at_zero, ↑Platform.advances}) :=
   rfl
 
 /-- The evidence trusts no claim: each obligation has a proof in Lean. -/
-theorem trusted : completed.trusted = .cons ∅ (.one ∅) :=
+private theorem trusted : completed.trusted = .cons ∅ (.one ∅) :=
   rfl
 
 /-- The platform of the completed development is `platformStatements`. -/
-theorem completed_platform : completed.platform = .cons ∅ (.one platformStatements) :=
+private theorem completed_platform : completed.platform = .cons ∅ (.one platformStatements) :=
   rfl
 
 /-- Each statement of the program has an implementation: no statement of a
 specification stays a hypothesis. -/
-theorem completed_unimplemented : completed.unimplemented = .cons ∅ (.one ∅) :=
+private theorem completed_unimplemented : completed.unimplemented = .cons ∅ (.one ∅) :=
   rfl
 
 /-- **The end-to-end claim.** `M` has an interpretation and a behavior for

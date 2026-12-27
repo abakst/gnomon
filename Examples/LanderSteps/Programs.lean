@@ -1,4 +1,6 @@
-import Examples.LanderSteps.Adequacy
+module
+
+public import Examples.LanderSteps.Adequacy
 
 /-!
 # lander with steps: the two programs
@@ -31,7 +33,7 @@ namespace LanderSteps.Architecture
 
 variable {t u : Trace Sig} {k : Nat} {own : Nat → Prop}
 
-theorem called_iff (t : Trace Sig) (n : Nat) :
+public theorem called_iff (t : Trace Sig) (n : Nat) :
     Called t (n + 1) ↔ t (n + 1) cbit ≠ t n cbit := by
   simp [Called, histRun, Hist.called, Hist.next]
 
@@ -50,7 +52,7 @@ theorem not_pending_of_ticked {n : Nat} (ht : Ticked t n)
   rw [hc, ht]
   simp [hf]
 
-theorem at_ {P : Nat → Prop} {n x : Nat} (h : n ≤ x) (hx : P x) : ∃ j, P (n + j) := by
+public theorem at_ {P : Nat → Prop} {n x : Nat} (h : n ≤ x) (hx : P x) : ∃ j, P (n + j) := by
   refine ⟨x - n, ?_⟩
   rw [show n + (x - n) = x by omega]
   exact hx
@@ -60,7 +62,7 @@ theorem at_ {P : Nat → Prop} {n x : Nat} (h : n ≤ x) (hx : P x) : ∃ j, P (
 /-- The next call of a pass: the two reads, the command if the two values of
 the ghost are true, then the return (`finish`). The ghost has the design: for the
 latching design it keeps the two values from one pass to the next. -/
-def nextCall (st : St) : Fn :=
+@[expose] public def nextCall (st : St) : Fn :=
   if st.readSensor = false then .read_sensor
   else if st.readRadar = false then .below_40m
   else if st.seen = true ∧ st.low = true ∧ st.cut = false then .engine_cutoff
@@ -92,13 +94,13 @@ theorem nextCall_wait {st : St} (h : nextCall st = Fn.finish) :
 /-- What a fair run of the software satisfies, with no word about a game.
 Each call is the next call of the pass, and no call is pending then. When no
 call is pending, a call comes. -/
-structure SoftRun (keep : Bool) (t : Trace Sig) : Prop where
+public structure SoftRun (keep : Bool) (t : Trace Sig) : Prop where
   issue : ∀ n, Called t n → (histRun t n).pending = false ∧
     t n call = nextCall (callsRun keep t n).st ∧ ¬Returned t n
   progress : ∀ m, (histRun t m).pending = false → ∃ c, m ≤ c ∧ Called t c
 
 /-- A fair run satisfies the function part. -/
-theorem SoftRun.function {keep : Bool} (r : SoftRun keep t) : FunctionB keep t where
+public theorem SoftRun.function {keep : Bool} (r : SoftRun keep t) : FunctionB keep t where
   cutNeeds n h := by
     rw [called_eq] at h
     obtain ⟨-, hc, -⟩ := r.issue n h.1
@@ -113,7 +115,7 @@ theorem SoftRun.function {keep : Bool} (r : SoftRun keep t) : FunctionB keep t w
 
 /-- The history of the timing part against the ghost of the function part:
 a call of this pass has returned, or it is the pending call. -/
-structure Inv (h : Hist) (st : St) : Prop where
+public structure Inv (h : Hist) (st : St) : Prop where
   sensor : h.sensorRead = true →
     st.readSensor = true ∨ (h.pending = true ∧ h.fn = Fn.read_sensor)
   radar : h.radarRead = true →
@@ -272,7 +274,7 @@ theorem short_of_inv {h : Hist} {st : St} (I : Inv h st) (hp : h.pending = false
 /-! ### Each pass ends -/
 
 /-- The number of the driver functions that the pass has not used. -/
-def mu (st : St) : Nat :=
+@[expose] public def mu (st : St) : Nat :=
   (if st.readSensor then 0 else 1) + (if st.readRadar then 0 else 1) + (if st.cut then 0 else 1)
 
 theorem mu_le {a b : St} (h₁ : a.readSensor = true → b.readSensor = true)
@@ -419,7 +421,7 @@ theorem SoftRun.timing {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : Timi
         exact at_ (P := fun j => (histRun t j).waiting = true) (show n ≤ x + 1 + k by omega) hk
 
 /-- A fair run has at most one call of each driver function in a pass. -/
-theorem SoftRun.short {keep : Bool} (r : SoftRun keep t) : PassShort t :=
+public theorem SoftRun.short {keep : Bool} (r : SoftRun keep t) : PassShort t :=
   (passShort_iff t).mpr fun n h => by
     obtain ⟨hp, hc, -⟩ := r.issue n h
     rw [hc]
@@ -427,13 +429,13 @@ theorem SoftRun.short {keep : Bool} (r : SoftRun keep t) : PassShort t :=
 
 /-- A fair run satisfies the specification of the timing part, if each call
 returns. -/
-theorem SoftRun.timingP {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : TimingP t :=
+public theorem SoftRun.timingP {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : TimingP t :=
   ((timingS_iff_parts t).mp (r.timing rp)).1
 
 /-! ### The program -/
 
 /-- The state after a call of the function `f`. -/
-def softMove (f : Fn) (s : State Sig) : State Sig := fun p =>
+@[expose] public def softMove (f : Fn) (s : State Sig) : State Sig := fun p =>
   match p with
   | call => f
   | cbit => !(s cbit)
@@ -448,11 +450,11 @@ theorem softMove_congr {f : Fn} {s s' : State Sig} (hb : s cbit = s' cbit) {p : 
   · exact hp
 
 /-- What the software reads. -/
-def softSees : List Phen := [call, cbit, result, rbit, period]
+@[expose] public def softSees : List Phen := [call, cbit, result, rbit, period]
 
 /-- The flight software, as a program of a player that sees the channel and
 the period. When no call is pending, it issues the next call of the pass. -/
-noncomputable def softProgram (keep : Bool) (X : Game.Player Sig Bool) (ha : true ∈ X.agents)
+@[expose] public noncomputable def softProgram (keep : Bool) (X : Game.Player Sig Bool) (ha : true ∈ X.agents)
     (sees : ∀ p ∈ softSees, p ∈ X.sees) : Game.Program X (Hist × Calls) where
   agent := true
   agent_mem := ha
@@ -499,7 +501,7 @@ theorem soft_move (t : Trace Sig) (n : Nat) :
   rfl
 
 /-- A fair run of the program is a fair run of the software. -/
-theorem softRun_of_run (hc : call ∈ X.controls) (hb : cbit ∈ X.controls)
+public theorem softRun_of_run (hc : call ∈ X.controls) (hb : cbit ∈ X.controls)
     (hr : rbit ∉ X.controls) (run : (softProgram keep X ha sees).RunFrom 0 t own) :
     SoftRun keep t where
   issue n h := by
@@ -551,7 +553,7 @@ end
 /-! ## The drivers, the clock and the engines -/
 
 /-- The values that the drivers, the clock and the engines control. -/
-structure Out where
+public structure Out where
   cutoff : Bool
   result : Bool
   rbit : Bool
@@ -566,7 +568,7 @@ state. The other arguments are the present values of `sensor`, `low`,
 - `read_sensor`, `below_40m`: the call returns the value.
 - `engine_cutoff`: the engines shut down. In a later step, the call
   returns. -/
-def serveOut (h : Hist) (sn lw ct rs rb pd : Bool) : Option Out :=
+@[expose] public def serveOut (h : Hist) (sn lw ct rs rb pd : Bool) : Option Out :=
   if h.pending = true then
     match h.fn with
     | .finish => some ⟨ct, rs, rb, !pd⟩
@@ -612,7 +614,7 @@ end
 the instant `k`, with no word about a game. At each own step they answer the
 pending call, and the software does not move. At each other step, their
 phenomena do not change. -/
-structure Served (k : Nat) (u : Trace Sig) (own : Nat → Prop) : Prop where
+public structure Served (k : Nat) (u : Trace Sig) (own : Nat → Prop) : Prop where
   step : ∀ m, k ≤ m → own m →
     ∃ o, serveOut (histRun u (m + 1)) (u m sensor) (u m low) (u m cutoff) (u m result)
         (u m rbit) (u m period) = some o ∧
@@ -624,34 +626,34 @@ structure Served (k : Nat) (u : Trace Sig) (own : Nat → Prop) : Prop where
   fair : ∀ n, ∃ m, n ≤ m ∧ (own m ∨ (histRun u (m + 1)).pending = false)
 
 /-- `Drivers`, at one instant. -/
-def DriversAt (u : Trace Sig) (n : Nat) : Prop :=
+@[expose] public def DriversAt (u : Trace Sig) (n : Nat) : Prop :=
   Returned u n → (histRun u n).busy = true ∧
     ((histRun u n).fn = Fn.read_sensor → u n result = u n sensor) ∧
     ((histRun u n).fn = Fn.below_40m → u n result = u n low) ∧
     ((histRun u n).fn = Fn.engine_cutoff → u n cutoff = true)
 
 /-- `Engine`, at one instant. -/
-def EngineAt (u : Trace Sig) (n : Nat) : Prop :=
+@[expose] public def EngineAt (u : Trace Sig) (n : Nat) : Prop :=
   (histRun u n).started = true ∧ cutRun u n = false ∧ u n cutoff = true →
     (histRun u n).pending = true ∧ (histRun u n).fn = Fn.engine_cutoff
 
 /-- `Schedule.pass_fits`, at one instant. -/
-def InPassAt (u : Trace Sig) (n : Nat) : Prop :=
+@[expose] public def InPassAt (u : Trace Sig) (n : Nat) : Prop :=
   Ticked u n → (histRun u n).waiting = true ∨ (histRun u n).long = true
 
-theorem driversW_iff : DriversW u ↔ ∀ n, DriversAt u n :=
+public theorem driversW_iff : DriversW u ↔ ∀ n, DriversAt u n :=
   ⟨fun d n hr => ⟨d.legal n hr, fun hf => d.sensor n ⟨hr, hf⟩, fun hf => d.low n ⟨hr, hf⟩,
       fun hf => d.cutoff n ⟨hr, hf⟩⟩,
     fun h => ⟨fun n hr => (h n hr).1, fun n hr => (h n hr.1).2.1 hr.2,
       fun n hr => (h n hr.1).2.2.1 hr.2, fun n hr => (h n hr.1).2.2.2 hr.2⟩⟩
 
-theorem driversAt_zero (u : Trace Sig) : DriversAt u 0 :=
+public theorem driversAt_zero (u : Trace Sig) : DriversAt u 0 :=
   fun h => absurd h (by simp [Returned, histRun, Hist.returned])
 
-theorem engineAt_zero (u : Trace Sig) : EngineAt u 0 :=
+public theorem engineAt_zero (u : Trace Sig) : EngineAt u 0 :=
   fun h => absurd h.1 (by simp [histRun])
 
-theorem inPassAt_zero (u : Trace Sig) : InPassAt u 0 :=
+public theorem inPassAt_zero (u : Trace Sig) : InPassAt u 0 :=
   fun h => absurd h (by simp [Ticked, histRun, Hist.ticked])
 
 namespace Served
@@ -687,7 +689,7 @@ theorem inPassAt {m : Nat} (hm : k ≤ m) : InPassAt u (m + 1) := by
   · exact absurd (sv.other m hm ho).2.2 hpd
 
 /-- The statements about the drivers, if they are true to the instant `k`. -/
-theorem drivers (pre : ∀ n, n ≤ k → DriversAt u n) : DriversW u :=
+public theorem drivers (pre : ∀ n, n ≤ k → DriversAt u n) : DriversW u :=
   driversW_iff.mpr fun n => by
     by_cases h : n ≤ k
     · exact pre n h
@@ -695,21 +697,21 @@ theorem drivers (pre : ∀ n, n ≤ k → DriversAt u n) : DriversW u :=
       exact sv.driversAt (by omega)
 
 /-- The statement about the engines, if it is true to the instant `k`. -/
-theorem engine (pre : ∀ n, n ≤ k → EngineAt u n) : EngineW u := fun n => by
+public theorem engine (pre : ∀ n, n ≤ k → EngineAt u n) : EngineW u := fun n => by
   by_cases h : n ≤ k
   · exact pre n h
   · obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
     exact sv.engineAt (by omega)
 
 /-- `Schedule.pass_fits`, if it is true to the instant `k`. -/
-theorem inPass (pre : ∀ n, n ≤ k → InPassAt u n) : ∀ n, InPassAt u n := fun n => by
+public theorem inPass (pre : ∀ n, n ≤ k → InPassAt u n) : ∀ n, InPassAt u n := fun n => by
   by_cases h : n ≤ k
   · exact pre n h
   · obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
     exact sv.inPassAt (by omega)
 
 /-- `Clock.clock_runs`: the clock answers the time with no open entry function. -/
-theorem runs (n : Nat) : ∃ j, (histRun u (n + j)).waiting = false := by
+public theorem runs (n : Nat) : ∃ j, (histRun u (n + j)).waiting = false := by
   obtain ⟨m, hm, h⟩ := sv.fair (max n k)
   have hnm : n ≤ m := le_trans (le_max_left n k) hm
   have hkm : k ≤ m := le_trans (le_max_right n k) hm
@@ -753,7 +755,7 @@ theorem step_reply {m : Nat} (hm : k ≤ m) (ho : own m) (hb : (histRun u (m + 1
 
 /-- `Reply.drivers_return`: the drivers answer a pending call. For
 `engine_cutoff` they need two own steps. -/
-theorem reply (n : Nat) : ∃ j, (histRun u (n + j)).busy = false := by
+public theorem reply (n : Nat) : ∃ j, (histRun u (n + j)).busy = false := by
   obtain ⟨m₁, hm₁, f₁⟩ := sv.fair (max n k)
   have hnm : n ≤ m₁ := le_trans (le_max_left n k) hm₁
   have hkm : k ≤ m₁ := le_trans (le_max_right n k) hm₁
@@ -783,7 +785,7 @@ end Served
 /-! ### The program -/
 
 /-- The state after an answer. -/
-def serveMove (o : Out) (s : State Sig) : State Sig := fun p =>
+@[expose] public def serveMove (o : Out) (s : State Sig) : State Sig := fun p =>
   match p with
   | cutoff => o.cutoff
   | result => o.result
@@ -797,11 +799,11 @@ theorem serveMove_congr {o : Out} {s s' : State Sig} {p : Phen} (hp : s p = s' p
   split <;> first | rfl | exact hp
 
 /-- What the drivers, the clock and the engines read. -/
-def serveSees : List Phen := [call, cbit, rbit, period, sensor, low, cutoff, result]
+@[expose] public def serveSees : List Phen := [call, cbit, rbit, period, sensor, low, cutoff, result]
 
 /-- The drivers, the clock and the engines, as a program of a player that
 sees the channel, the period, `sensor`, `low` and `cutoff`. -/
-noncomputable def serveProgram (X : Game.Player Sig Bool) (a : Bool) (ha : a ∈ X.agents)
+@[expose] public noncomputable def serveProgram (X : Game.Player Sig Bool) (a : Bool) (ha : a ∈ X.agents)
     (sees : ∀ p ∈ serveSees, p ∈ X.sees) : Game.Program X Hist where
   agent := a
   agent_mem := ha
@@ -855,7 +857,7 @@ theorem serve_move (u : Trace Sig) (n : Nat) :
 
 /-- A phenomenon that an answer does not change, and that the player
 controls, does not change from the instant `k`. -/
-theorem serve_keeps (run : (serveProgram X a ha sees).RunFrom k u own) {p : Phen}
+public theorem serve_keeps (run : (serveProgram X a ha sees).RunFrom k u own) {p : Phen}
     (keeps : ∀ (o : Out) (s : State Sig), serveMove o s p = s p) (hp : p ∈ X.controls) :
     ∀ n, k ≤ n → u (n + 1) p = u n p := by
   intro n hn
@@ -874,7 +876,7 @@ theorem serve_keeps (run : (serveProgram X a ha sees).RunFrom k u own) {p : Phen
 
 /-- A fair run of the program is a fair run of the drivers, the clock and the
 engines. -/
-theorem served_of_run (hc : cutoff ∈ X.controls) (hres : result ∈ X.controls)
+public theorem served_of_run (hc : cutoff ∈ X.controls) (hres : result ∈ X.controls)
     (hrb : rbit ∈ X.controls) (hpd : period ∈ X.controls)
     (run : (serveProgram X a ha sees).RunFrom k u own) : Served k u own where
   step m hm ho := by

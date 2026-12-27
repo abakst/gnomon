@@ -1,5 +1,7 @@
-import DarkCorners.Problems
-import DarkCorners.Trace
+module
+
+public import DarkCorners.Problems
+public import DarkCorners.Trace
 
 /-!
 # hello_world: the system level
@@ -21,6 +23,8 @@ calls, what the terminal shows. The key of a statement is its identity and
 its name. The table of the system level is the join of these tables
 (`ctx.stmts`). A problem holds keys.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

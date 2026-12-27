@@ -1,5 +1,7 @@
-import Examples.LanderSteps.Architecture
-import Examples.LanderSteps.Proofs
+module
+
+public import Examples.LanderSteps.Architecture
+public import Examples.LanderSteps.Proofs
 
 /-!
 # lander with steps: the statements of the architecture level in ordinary Lean
@@ -15,44 +17,44 @@ open DarkCorners
 
 namespace LanderSteps.Architecture
 
-abbrev M := Structure Sig (Trace Sig)
+public abbrev M := Structure Sig (Trace Sig)
 
 /-- The behavior of the system level that a behavior of this level gives. -/
-abbrev system (t : Trace Sig) : Trace LanderSteps.Sig :=
+public abbrev system (t : Trace Sig) : Trace LanderSteps.Sig :=
   Restrict.restrict diagramRefinement.hom t
 
 /-- What the function part sees of a behavior of this level. -/
-abbrev functionView (t : Trace Sig) : Trace FunctionPart.Sig :=
+public abbrev functionView (t : Trace Sig) : Trace FunctionPart.Sig :=
   Restrict.restrict FunctionPart.diagramRefinement.hom t
 
 /-- What the timing part sees of a behavior of this level. -/
-abbrev timingView (t : Trace Sig) : Trace TimingPart.Sig :=
+public abbrev timingView (t : Trace Sig) : Trace TimingPart.Sig :=
   Restrict.restrict TimingPart.diagramRefinement.hom t
 
 /-! ## The ghosts as functions of a behavior -/
 
 /-- The history of the calls before the state `n`. -/
-def histRun (t : Trace Sig) : Nat → Hist
+@[expose] public def histRun (t : Trace Sig) : Nat → Hist
   | 0 => {}
   | n + 1 => Hist.next (histRun t n) (t n call) (t n cbit) (t n rbit) (t n period)
 
 /-- The history of the function part before the state `n`. -/
-def callsRun (keep : Bool) (t : Trace Sig) : Nat → Calls
+@[expose] public def callsRun (keep : Bool) (t : Trace Sig) : Nat → Calls
   | 0 => {}
   | n + 1 => Calls.next keep (callsRun keep t n) (t n call) (t n cbit) (t n result) (t n rbit)
 
 /-- The calls of the present pass before the state `n`. -/
-def passRun (t : Trace Sig) : Nat → Pass
+@[expose] public def passRun (t : Trace Sig) : Nat → Pass
   | 0 => {}
   | n + 1 => Pass.next (passRun t n) (t n call) (t n cbit)
 
 /-- The history of the machine statement before the state `n`. -/
-def machRun (keep : Bool) (t : Trace Sig) : Nat → MHist
+@[expose] public def machRun (keep : Bool) (t : Trace Sig) : Nat → MHist
   | 0 => {}
   | n + 1 => MHist.next keep (machRun keep t n) (t n call) (t n cbit) (t n result) (t n rbit)
 
 /-- `cutoff` in the state before the state `n`. -/
-def cutRun (t : Trace Sig) : Nat → Bool
+@[expose] public def cutRun (t : Trace Sig) : Nat → Bool
   | 0 => false
   | n + 1 => t n cutoff
 
@@ -123,7 +125,7 @@ theorem passRun_eq (t : Trace Sig) (n : Nat) :
 /-! ## The statements in ordinary Lean -/
 
 /-- The drivers: `Drivers`. -/
-structure DriversW (t : Trace Sig) : Prop where
+public structure DriversW (t : Trace Sig) : Prop where
   legal : ∀ n, (histRun t n).returned (t n rbit) = true → (histRun t n).busy = true
   sensor : ∀ n, (histRun t n).returned (t n rbit) = true ∧ (histRun t n).fn = Fn.read_sensor →
     t n result = t n sensor
@@ -133,22 +135,22 @@ structure DriversW (t : Trace Sig) : Prop where
     t n cutoff = true
 
 /-- The engines: `Engine`. -/
-def EngineW (t : Trace Sig) : Prop :=
+@[expose] public def EngineW (t : Trace Sig) : Prop :=
   ∀ n, (histRun t n).started = true ∧ cutRun t n = false ∧ t n cutoff = true →
     (histRun t n).pending = true ∧ (histRun t n).fn = Fn.engine_cutoff
 
 /-- The clock: `Clock`. -/
-structure ClockW (t : Trace Sig) : Prop where
+public structure ClockW (t : Trace Sig) : Prop where
   inPass : ∀ n, (histRun t n).ticked (t n period) = true →
     (histRun t n).waiting = true ∨ (histRun t n).long = true
   runs : ∀ n, ∃ k, (histRun t (n + k)).waiting = false
 
 /-- Each call returns: `Reply`. -/
-def ReplyW (t : Trace Sig) : Prop :=
+@[expose] public def ReplyW (t : Trace Sig) : Prop :=
   ∀ n, ∃ k, (histRun t (n + k)).busy = false
 
 /-- The function part, for a design: what a call needs from the ghost. -/
-structure FunctionB (keep : Bool) (t : Trace Sig) : Prop where
+public structure FunctionB (keep : Bool) (t : Trace Sig) : Prop where
   cutNeeds : ∀ n, (callsRun keep t n).called (t n cbit) = true ∧ t n call = Fn.engine_cutoff →
     (callsRun keep t n).st.seen = true ∧ (callsRun keep t n).st.low = true
   pass : ∀ n, (callsRun keep t n).called (t n cbit) = true ∧ t n call = Fn.finish →
@@ -158,30 +160,30 @@ structure FunctionB (keep : Bool) (t : Trace Sig) : Prop where
 
 /-- `Function.pass_short`: a pass has at most one call of each driver
 function. -/
-def PassShort (t : Trace Sig) : Prop :=
+@[expose] public def PassShort (t : Trace Sig) : Prop :=
   ∀ n, (passRun t n).called (t n cbit) = true → (passRun t n).repeats (t n call) = false
 
 /-- The specification of the timing part. -/
-structure TimingP (t : Trace Sig) : Prop where
+public structure TimingP (t : Trace Sig) : Prop where
   legal : ∀ n, (histRun t n).called (t n cbit) = true → (histRun t n).pending = false
   recur : ∀ n, ∃ k, (histRun t (n + k)).waiting = true
 
 /-- The specification of the timing part, and `Function.pass_short` in the
 words of the history `Hist`. -/
-structure TimingS (t : Trace Sig) : Prop where
+public structure TimingS (t : Trace Sig) : Prop where
   legal : ∀ n, (histRun t n).called (t n cbit) = true → (histRun t n).pending = false
   short : ∀ n, (histRun t n).called (t n cbit) = true → (histRun t n).repeats (t n call) = false
   recur : ∀ n, ∃ k, (histRun t (n + k)).waiting = true
 
 /-- What the schedule and `TimingS` give: no entry function is open
 at each tick. -/
-structure TimingB (t : Trace Sig) : Prop where
+public structure TimingB (t : Trace Sig) : Prop where
   legal : ∀ n, (histRun t n).called (t n cbit) = true → (histRun t n).pending = false
   waits : ∀ n, (histRun t n).ticked (t n period) = true → (histRun t n).waiting = true
   recur : ∀ n, ∃ k, (histRun t (n + k)).waiting = true
 
 /-- `Function.pass_short` says the same in the words of the two histories. -/
-theorem passShort_iff (t : Trace Sig) : PassShort t ↔
+public theorem passShort_iff (t : Trace Sig) : PassShort t ↔
     ∀ n, (histRun t n).called (t n cbit) = true → (histRun t n).repeats (t n call) = false := by
   have ec : ∀ n b, (passRun t n).called b = (histRun t n).called b := fun n b => by
     obtain ⟨h₁, h₂, -⟩ := passRun_eq t n
@@ -198,7 +200,7 @@ theorem passShort_iff (t : Trace Sig) : PassShort t ↔
     exact h n (by rw [← ec]; exact hc)
 
 /-- The two specifications give `TimingS`, and `TimingS` gives the two. -/
-theorem timingS_iff_parts (t : Trace Sig) : TimingS t ↔ TimingP t ∧ PassShort t :=
+public theorem timingS_iff_parts (t : Trace Sig) : TimingS t ↔ TimingP t ∧ PassShort t :=
   ⟨fun s => ⟨⟨s.legal, s.recur⟩, (passShort_iff t).mpr s.short⟩,
     fun ⟨p, s⟩ => ⟨p.legal, (passShort_iff t).mp s, p.recur⟩⟩
 
@@ -228,7 +230,7 @@ variable (m : M)
 
 /-- Statements of the system level are true in a behavior of this level
 exactly when they are true in its restriction. -/
-theorem lifted_iff (ks : List LanderSteps.ctx.K) :
+public theorem lifted_iff (ks : List LanderSteps.ctx.K) :
     Holds m ctx.stmts (ks.map refinement.key) ↔
       Holds (⟨m.interpretation.restrict diagramRefinement.hom, system m.behavior⟩ : LanderSteps.M)
         LanderSteps.ctx.stmts ks :=
@@ -236,7 +238,7 @@ theorem lifted_iff (ks : List LanderSteps.ctx.K) :
 
 /-- Statements of the function part are true in a behavior of this level
 exactly when they are true in what the part sees of it. -/
-theorem function_lifted (ks : List FunctionPart.ctx.K) :
+public theorem function_lifted (ks : List FunctionPart.ctx.K) :
     Holds m ctx.stmts (ks.map FunctionPart.refinement.key) ↔
       Holds (⟨m.interpretation.restrict FunctionPart.diagramRefinement.hom,
           functionView m.behavior⟩ : Structure FunctionPart.Sig (Trace FunctionPart.Sig))
@@ -244,26 +246,26 @@ theorem function_lifted (ks : List FunctionPart.ctx.K) :
   FunctionPart.refinement.holds_lift (m.interpretation.restrict_along _) ks m.behavior
 
 /-- The same for the timing part. -/
-theorem timing_lifted (ks : List TimingPart.ctx.K) :
+public theorem timing_lifted (ks : List TimingPart.ctx.K) :
     Holds m ctx.stmts (ks.map TimingPart.refinement.key) ↔
       Holds (⟨m.interpretation.restrict TimingPart.diagramRefinement.hom,
           timingView m.behavior⟩ : Structure TimingPart.Sig (Trace TimingPart.Sig))
         TimingPart.ctx.stmts ks :=
   TimingPart.refinement.holds_lift (m.interpretation.restrict_along _) ks m.behavior
 
-theorem world_iff : Holds m ctx.stmts (endToEnd.W.map refinement.key) ↔ WorldW (system m.behavior) :=
+public theorem world_iff : Holds m ctx.stmts (endToEnd.W.map refinement.key) ↔ WorldW (system m.behavior) :=
   (lifted_iff m _).trans (LanderSteps.world_iff _)
 
-theorem design_iff :
+public theorem design_iff :
     Holds m ctx.stmts (design.S.map refinement.key) ↔
       FilterDesign (system m.behavior) :=
   (lifted_iff m _).trans (LanderSteps.design_iff _)
 
-theorem naive_iff :
+public theorem naive_iff :
     Holds m ctx.stmts (Naive.endToEnd.W.map refinement.key) ↔ NaiveW (system m.behavior) :=
   (lifted_iff m _).trans (LanderSteps.naive_iff _)
 
-theorem latchDesign_iff :
+public theorem latchDesign_iff :
     Holds m ctx.stmts (Naive.design.S.map refinement.key) ↔ LatchDesign (system m.behavior) :=
   (lifted_iff m _).trans (LanderSteps.latchDesign_iff _)
 
@@ -299,7 +301,7 @@ theorem reply_iff : Holds m ctx.stmts {↑Reply.drivers_return} ↔ ReplyW m.beh
   simp only [ghist_timing]
   exact Iff.rfl
 
-theorem inside_iff : Holds m ctx.stmts insideControl ↔
+public theorem inside_iff : Holds m ctx.stmts insideControl ↔
     DriversW m.behavior ∧ EngineW m.behavior ∧ ClockW m.behavior ∧ ReplyW m.behavior := by
   have e : insideControl = ({↑Drivers.legal_returner, ↑Drivers.returns_sensor,
       ↑Drivers.returns_low, ↑Drivers.returns_after_cutoff} : List ctx.K) ∪
@@ -308,13 +310,13 @@ theorem inside_iff : Holds m ctx.stmts insideControl ↔
     decide
   rw [e, holds_union, holds_union, holds_union, drivers_iff, engine_iff, clock_iff, reply_iff]
 
-theorem timingW_iff : Holds m ctx.stmts timing.W ↔ ClockW m.behavior ∧ ReplyW m.behavior := by
+public theorem timingW_iff : Holds m ctx.stmts timing.W ↔ ClockW m.behavior ∧ ReplyW m.behavior := by
   have e : timing.W = ({↑Schedule.pass_fits, ↑Clock.clock_runs} : List ctx.K) ∪
       {↑Reply.drivers_return} := by
     decide
   rw [e, holds_union, clock_iff, reply_iff]
 
-theorem timingP_iff : Holds m ctx.stmts timing.solution.S ↔ TimingP m.behavior := by
+public theorem timingP_iff : Holds m ctx.stmts timing.solution.S ↔ TimingP m.behavior := by
   refine (timing_lifted m TimingPart.timing.solution.S).trans ?_
   unfold TimingPart.timing.solution
   unfold_timing
@@ -344,7 +346,7 @@ theorem passShort_parts (t : Trace Sig) :
         rw [hf] at this
         exact this
 
-theorem filter_iff : Holds m ctx.stmts function.R ↔
+public theorem filter_iff : Holds m ctx.stmts function.R ↔
     FunctionB false m.behavior ∧ PassShort m.behavior := by
   refine (function_lifted m FunctionPart.reviewed.R).trans ?_
   unfold FunctionPart.reviewed
@@ -355,21 +357,21 @@ theorem filter_iff : Holds m ctx.stmts function.R ↔
 
 /-- The two statements of the filtering design, without
 `Function.pass_short`. -/
-abbrev filterOnly : List ctx.K :=
+public abbrev filterOnly : List ctx.K :=
   ({↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete} :
     List FunctionPart.ctx.K).map FunctionPart.refinement.key
 
 /-- `Function.pass_short` at this level. -/
-abbrev passOnly : List ctx.K :=
+public abbrev passOnly : List ctx.K :=
   ({↑Function.pass_short} : List FunctionPart.ctx.K).map FunctionPart.refinement.key
 
-theorem filterOnly_iff : Holds m ctx.stmts filterOnly ↔ FunctionB false m.behavior := by
+public theorem filterOnly_iff : Holds m ctx.stmts filterOnly ↔ FunctionB false m.behavior := by
   refine (function_lifted m _).trans ?_
   unfold_function
   simp only [ghist_filter]
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
-theorem passOnly_iff : Holds m ctx.stmts passOnly ↔ PassShort m.behavior := by
+public theorem passOnly_iff : Holds m ctx.stmts passOnly ↔ PassShort m.behavior := by
   refine (function_lifted m _).trans ?_
   unfold_function
   simp only [ghist_pass]
@@ -384,13 +386,13 @@ part. -/
 
 /-- The machine statement: each action of the software has the guard of the
 machine. -/
-def MachineB (keep : Bool) (t : Trace Sig) : Prop :=
+@[expose] public def MachineB (keep : Bool) (t : Trace Sig) : Prop :=
   ∀ n, (machRun keep t n).called (t n cbit) = true →
     (machine keep).allows (machRun keep t n).run ((machRun keep t n).act (t n call)) = true
 
 /-- An action is allowed with the ghosts `g` and `p`: the guards of the
 machine, as a function of the ghosts of the function part. -/
-def allowed (g : St) (p : Pass) : Fn → Bool
+@[expose] public def allowed (g : St) (p : Pass) : Fn → Bool
   | .engine_cutoff => g.seen && g.low && !p.cut
   | .finish => g.readSensor && g.readRadar && (!(g.seen && g.low) || g.cut)
   | .read_sensor => !p.sensor
@@ -477,7 +479,7 @@ theorem allows_act (keep : Bool) (g : MHist) (f : Fn) :
 
 /-- **The machine implements the specification.** A behavior follows the
 machine exactly when it satisfies the statements of the function part. -/
-theorem machineB_iff (keep : Bool) (t : Trace Sig) :
+public theorem machineB_iff (keep : Bool) (t : Trace Sig) :
     MachineB keep t ↔ FunctionB keep t ∧ PassShort t := by
   rw [allowed_iff]
   refine forall_congr' fun n => ?_
@@ -493,26 +495,26 @@ theorem machineB_iff (keep : Bool) (t : Trace Sig) :
   rw [this]
 
 /-- The machine statement of the filtering design at this level. -/
-abbrev filterMachineOnly : List ctx.K :=
+public abbrev filterMachineOnly : List ctx.K :=
   ({↑Function.filter_machine} : List FunctionPart.ctx.K).map FunctionPart.refinement.key
 
 /-- The machine statement of the latching design at this level. -/
-abbrev latchMachineOnly : List ctx.K :=
+public abbrev latchMachineOnly : List ctx.K :=
   ({↑Function.latch_machine} : List FunctionPart.ctx.K).map FunctionPart.refinement.key
 
-theorem filterMachine_iff : Holds m ctx.stmts filterMachineOnly ↔ MachineB false m.behavior := by
+public theorem filterMachine_iff : Holds m ctx.stmts filterMachineOnly ↔ MachineB false m.behavior := by
   refine (function_lifted m _).trans ?_
   unfold_function
   simp only [ghist_filterMachine]
   exact Iff.rfl
 
-theorem latchMachine_iff : Holds m ctx.stmts latchMachineOnly ↔ MachineB true m.behavior := by
+public theorem latchMachine_iff : Holds m ctx.stmts latchMachineOnly ↔ MachineB true m.behavior := by
   refine (function_lifted m _).trans ?_
   unfold_function
   simp only [ghist_latchMachine]
   exact Iff.rfl
 
-theorem latch_iff :
+public theorem latch_iff :
     Holds m ctx.stmts (FunctionPart.latch.lift FunctionPart.refinement).R ↔
       FunctionB true m.behavior ∧ PassShort m.behavior := by
   refine (function_lifted m FunctionPart.latch.R).trans ?_
@@ -525,7 +527,7 @@ theorem latch_iff :
 end
 
 /-- A problem is adequate if, in each behavior, `W` and `S` give all of `R`. -/
-theorem adequate_of_holds {P : Problem ctx} {S : Solution ctx.K}
+public theorem adequate_of_holds {P : Problem ctx} {S : Solution ctx.K}
     (h : ∀ m : M, Holds m ctx.stmts (P.W ∪ S.S) → Holds m ctx.stmts P.R) :
     S.Adequate (B := Trace Sig) P :=
   fun i r hr b hm => h ⟨i, b⟩ hm r hr

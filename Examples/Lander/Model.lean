@@ -1,5 +1,7 @@
-import DarkCorners.Problems
-import DarkCorners.Trace
+module
+
+public import DarkCorners.Problems
+public import DarkCorners.Trace
 
 /-!
 # lander: the system level
@@ -83,6 +85,8 @@ must know these differences.
 
 This file has the definitions that a reviewer must read. It has no proofs.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

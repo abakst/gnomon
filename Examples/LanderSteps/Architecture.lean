@@ -1,5 +1,7 @@
-import DarkCorners.ContractVerifier.Presentation
-import Examples.LanderSteps.Model
+module
+
+public import DarkCorners.ContractVerifier.Presentation
+public import Examples.LanderSteps.Model
 
 /-!
 # lander with steps: the architecture level
@@ -136,6 +138,8 @@ with at most one call of each driver function is shorter than one period
 
 This file has the definitions that a reviewer must read. It has no proofs.
 -/
+
+@[expose] public section
 
 open DarkCorners
 
@@ -1223,46 +1227,46 @@ statement with a ghost has one of two forms:
 For each ghost: the update reads one state, and a second update with the
 same state changes nothing. -/
 
-theorem Hist.next_settles (g : Hist) (call : Fn) (cbit rbit period : Bool) :
+private theorem Hist.next_settles (g : Hist) (call : Fn) (cbit rbit period : Bool) :
     (g.next call cbit rbit period).next call cbit rbit period = g.next call cbit rbit period := by
   simp [Hist.next, Hist.called, Hist.returned, Hist.ticked]
 
-theorem Calls.next_settles (keep : Bool) (g : Calls) (call : Fn) (cbit result rbit : Bool) :
+private theorem Calls.next_settles (keep : Bool) (g : Calls) (call : Fn) (cbit result rbit : Bool) :
     Calls.next keep (Calls.next keep g call cbit result rbit) call cbit result rbit =
       Calls.next keep g call cbit result rbit := by
   simp [Calls.next, Calls.called, Calls.returned]
 
-theorem Pass.next_settles (g : Pass) (call : Fn) (cbit : Bool) :
+private theorem Pass.next_settles (g : Pass) (call : Fn) (cbit : Bool) :
     (g.next call cbit).next call cbit = g.next call cbit := by
   simp [Pass.next, Pass.called]
 
-theorem hist_settles : hist.OneState ∧ hist.Settles :=
+private theorem hist_settles : hist.OneState ∧ hist.Settles :=
   ⟨fun _ _ _ _ => rfl, fun g _ => Hist.next_settles g _ _ _ _⟩
 
-theorem engineHist_settles : engineHist.OneState ∧ engineHist.Settles :=
+private theorem engineHist_settles : engineHist.OneState ∧ engineHist.Settles :=
   ⟨fun _ _ _ _ => rfl, fun g _ => Prod.ext (Hist.next_settles g.1 _ _ _ _) rfl⟩
 
-theorem TimingPart.hist_settles : TimingPart.hist.OneState ∧ TimingPart.hist.Settles :=
+private theorem TimingPart.hist_settles : TimingPart.hist.OneState ∧ TimingPart.hist.Settles :=
   ⟨fun _ _ _ _ => rfl, fun g _ => Hist.next_settles g _ _ _ _⟩
 
-theorem latchStep_settles : latchStep.OneState ∧ latchStep.Settles :=
+private theorem latchStep_settles : latchStep.OneState ∧ latchStep.Settles :=
   ⟨fun _ _ _ _ => rfl, fun g _ => Calls.next_settles true g _ _ _ _⟩
 
-theorem filterStep_settles : filterStep.OneState ∧ filterStep.Settles :=
+private theorem filterStep_settles : filterStep.OneState ∧ filterStep.Settles :=
   ⟨fun _ _ _ _ => rfl, fun g _ => Calls.next_settles false g _ _ _ _⟩
 
-theorem MHist.next_settles (keep : Bool) (g : MHist) (call : Fn) (cbit result rbit : Bool) :
+private theorem MHist.next_settles (keep : Bool) (g : MHist) (call : Fn) (cbit result rbit : Bool) :
     MHist.next keep (MHist.next keep g call cbit result rbit) call cbit result rbit =
       MHist.next keep g call cbit result rbit := by
   simp [MHist.next, MHist.called, MHist.returned, MHist.events]
 
-theorem latchMachineStep_settles : latchMachineStep.OneState ∧ latchMachineStep.Settles :=
+private theorem latchMachineStep_settles : latchMachineStep.OneState ∧ latchMachineStep.Settles :=
   ⟨fun _ _ _ _ => rfl, fun g _ => MHist.next_settles true g _ _ _ _⟩
 
-theorem filterMachineStep_settles : filterMachineStep.OneState ∧ filterMachineStep.Settles :=
+private theorem filterMachineStep_settles : filterMachineStep.OneState ∧ filterMachineStep.Settles :=
   ⟨fun _ _ _ _ => rfl, fun g _ => MHist.next_settles false g _ _ _ _⟩
 
-theorem passStep_settles : passStep.OneState ∧ passStep.Settles :=
+private theorem passStep_settles : passStep.OneState ∧ passStep.Settles :=
   ⟨fun _ _ _ _ => rfl, fun g _ => Pass.next_settles g _ _⟩
 
 /-- Proves `Action.Quiet st a`: after the update with the same state, the
@@ -1284,7 +1288,7 @@ macro "stutter_closed" h:term : tactic =>
 
 /-- **Each formal statement of the function part is closed under
 stuttering.** The two platform statements are informal. -/
-theorem FunctionPart.stutterClosed : ∀ k : FunctionPart.ctx.K, (FunctionPart.ctx.stmts k).StutterClosed := by
+private theorem FunctionPart.stutterClosed : ∀ k : FunctionPart.ctx.K, (FunctionPart.ctx.stmts k).StutterClosed := by
   intro k
   rcases k with k | k <;> cases k
   · stutter_closed latchStep_settles
@@ -1297,7 +1301,7 @@ theorem FunctionPart.stutterClosed : ∀ k : FunctionPart.ctx.K, (FunctionPart.c
   all_goals exact trivial
 
 /-- **Each statement of the timing part is closed under stuttering.** -/
-theorem TimingPart.stutterClosed : ∀ k : TimingPart.ctx.K, (TimingPart.ctx.stmts k).StutterClosed := by
+private theorem TimingPart.stutterClosed : ∀ k : TimingPart.ctx.K, (TimingPart.ctx.stmts k).StutterClosed := by
   intro k
   rcases k with k | k | k | k <;> cases k <;> stutter_closed TimingPart.hist_settles
 

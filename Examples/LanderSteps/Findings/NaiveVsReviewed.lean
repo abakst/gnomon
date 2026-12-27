@@ -1,4 +1,6 @@
-import Examples.LanderSteps
+module
+
+public import Examples.LanderSteps
 
 /-!
 # lander with steps: the naive development and the reviewed one
@@ -12,6 +14,8 @@ theorem of this file.
   descent control, the same platform, and the same timing part.
 - `tool_results_differ`: each one trusts a different result of VeriFast.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

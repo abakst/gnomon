@@ -1,4 +1,6 @@
-import Examples.Lander
+module
+
+public import Examples.Lander
 
 /-!
 # lander: the naive development and the reviewed one
@@ -13,6 +15,8 @@ development uses a theorem of this file.
 - `filter_naive_adequate`: the filtering design is adequate also with the
   naive domain knowledge.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

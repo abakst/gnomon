@@ -1,4 +1,6 @@
-import Examples.HelloWorld.Model
+module
+
+public import Examples.HelloWorld.Model
 
 /-!
 # hello_world: the proofs of the system level
@@ -29,7 +31,7 @@ local macro "unfold_hello" : tactic => `(tactic|
 /-! ## The computer: `W` and `S` in ordinary Lean -/
 
 /-- What `W` and `S` of `endToEnd` say about a trace, without LTL. -/
-structure Run (t : Trace Sig) : Prop where
+public structure Run (t : Trace Sig) : Prop where
   starts : t 0 terminal = []
   idle : ∀ n, t n req = none → t (n + 1) terminal = t n terminal
   put : ∀ n c, t n req = some c →
@@ -39,7 +41,7 @@ structure Run (t : Trace Sig) : Prop where
   i : t 1 req = some 'i'
   stops : ∀ n, t (n + 2) req = none
 
-theorem run_iff (m : Structure Sig (Trace Sig)) :
+public theorem run_iff (m : Structure Sig (Trace Sig)) :
     Holds m ctx.stmts (endToEnd.W ∪ calls.S) ↔ Run m.behavior := by
   unfold_hello
   constructor
@@ -49,7 +51,7 @@ theorem run_iff (m : Structure Sig (Trace Sig)) :
     exact ⟨starts, fun n => ⟨idle n, put n⟩, h, i, stops⟩
 
 /-- What the calls say about a trace, without LTL. -/
-theorem calls_iff (m : Structure Sig (Trace Sig)) :
+public theorem calls_iff (m : Structure Sig (Trace Sig)) :
     Holds m ctx.stmts calls.S ↔ m.behavior 0 req = some 'h' ∧ m.behavior 1 req = some 'i' ∧
       ∀ n, m.behavior (n + 2) req = none := by
   unfold_hello
@@ -111,17 +113,17 @@ end Run
 /-! ## Two traces for the hygiene checks -/
 
 /-- The interpretation of informal statements. The example has none. -/
-def noInformal {S : Signature} : Interpretation S (Trace S) :=
+@[expose] public def noInformal {S : Signature} : Interpretation S (Trace S) :=
   fun _ => ⟨fun _ => True, fun _ _ _ => Iff.rfl⟩
 
 /-- The run in which each call succeeds. -/
-def happy : Trace Sig := fun n p =>
+@[expose] public def happy : Trace Sig := fun n p =>
   match p with
   | terminal => if n = 0 then [] else if n = 1 then ['h'] else ['h', 'i']
   | ok => true
   | req => if n = 0 then some 'h' else if n = 1 then some 'i' else none
 
-theorem happy_run : Run happy where
+public theorem happy_run : Run happy where
   starts := rfl
   idle := by
     intro n
@@ -136,7 +138,7 @@ theorem happy_run : Run happy where
     simp [happy]
 
 /-- A trace in which the computer makes no call. -/
-def silent : Trace Sig := fun _ p =>
+@[expose] public def silent : Trace Sig := fun _ p =>
   match p with
   | terminal => []
   | ok => true
@@ -146,14 +148,14 @@ def silent : Trace Sig := fun _ p =>
 
 /-- `W` alone does not give `R`: in `silent` the output works, but the
 terminal does not show "hi". -/
-theorem endToEnd_nonVacuous : endToEnd.NonVacuous (B := Trace Sig) := by
+public theorem endToEnd_nonVacuous : endToEnd.NonVacuous (B := Trace Sig) := by
   refine ⟨⟨noInformal, silent⟩, ?_, ?_⟩
   · unfold_hello
     simp [silent]
   · unfold_hello
     simp [silent]
 
-theorem calls_adequate : calls.Adequate (B := Trace Sig) endToEnd := by
+public theorem calls_adequate : calls.Adequate (B := Trace Sig) endToEnd := by
   intro i q hq b hm
   have r := (run_iff ⟨i, b⟩).mp hm
   simp only [endToEnd, Keys.mem_insert, Keys.mem_singleton] at hq
@@ -168,7 +170,7 @@ theorem calls_adequate : calls.Adequate (B := Trace Sig) endToEnd := by
 
 /-- What the terminal shows at each instant, if it obeys `stdout` for the
 calls and the results in `t`. -/
-def shown (t : Trace Sig) : Nat → List Char
+@[expose] public def shown (t : Trace Sig) : Nat → List Char
   | 0 => []
   | n + 1 =>
     match t n req with
@@ -176,7 +178,7 @@ def shown (t : Trace Sig) : Nat → List Char
     | some c => if t (n + 1) ok = true then shown t n ++ [c] else shown t n
 
 /-- `t`, in which the terminal reacts to the calls of the machine. -/
-def withTerminal (t : Trace Sig) : Trace Sig := fun n p =>
+@[expose] public def withTerminal (t : Trace Sig) : Trace Sig := fun n p =>
   match p with
   | terminal => shown t n
   | ok => t n ok
@@ -186,7 +188,7 @@ def withTerminal (t : Trace Sig) : Trace Sig := fun n p =>
 hidden from the machine, so it is selected again: it shows what the machine
 wrote. That the computer can make the calls has no proof here: the
 development gets it from the level below. -/
-theorem calls_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
+public theorem calls_envFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig)
     (_ : Holds (⟨i, b⟩ : Structure Sig (Trace Sig)) ctx.stmts endToEnd.W) :
     calls.EnvFeasibleAt endToEnd i b := by
   intro b' _ _

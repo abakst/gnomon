@@ -1,11 +1,13 @@
-import DarkCorners.Evidence
-import Examples.LanderSteps.Model
-import Examples.LanderSteps.Proofs
-import Examples.LanderSteps.Architecture
-import Examples.LanderSteps.Claims
-import Examples.LanderSteps.Descent
-import Examples.LanderSteps.Calm
-import Examples.LanderSteps.Generated
+module
+
+public import DarkCorners.Evidence
+public import Examples.LanderSteps.Model
+public import Examples.LanderSteps.Proofs
+public import Examples.LanderSteps.Architecture
+public import Examples.LanderSteps.Claims
+public import Examples.LanderSteps.Descent
+public import Examples.LanderSteps.Calm
+public import Examples.LanderSteps.Generated
 
 /-!
 # lander with steps: what the two developments share
@@ -19,6 +21,8 @@ import Examples.LanderSteps.Generated
 `Reviewed.lean` and `Naive.lean` have the two developments.
 -/
 
+@[expose] public section
+
 open DarkCorners
 
 namespace LanderSteps
@@ -28,18 +32,18 @@ open Architecture
 /-! # The four contexts -/
 
 /-- Two contexts with a different number of phenomena are different. -/
-theorem ne_of_card {Γ Γ' : Context Temporal}
+private theorem ne_of_card {Γ Γ' : Context Temporal}
     (h : Fintype.card Γ.signature.Phenomenon ≠ Fintype.card Γ'.signature.Phenomenon) : Γ ≠ Γ' :=
   fun e => h (congrArg (fun Γ : Context Temporal => Fintype.card Γ.signature.Phenomenon) e)
 
 /-- Two contexts with interfaces of different sizes are different. -/
-theorem ne_of_interfaces {Γ Γ' : Context Temporal}
+private theorem ne_of_interfaces {Γ Γ' : Context Temporal}
     (h : (Γ.diagram.interfaces.map fun I => I.domains.card) ≠
       Γ'.diagram.interfaces.map fun I => I.domains.card) : Γ ≠ Γ' :=
   fun e => h (congrArg
     (fun Γ : Context Temporal => Γ.diagram.interfaces.map fun I => I.domains.card) e)
 
-theorem differ : LanderSteps.ctx ≠ Architecture.ctx := ne_of_card (by decide)
+private theorem differ : LanderSteps.ctx ≠ Architecture.ctx := ne_of_card (by decide)
 
 /-- The models of the four contexts agree: an informal statement means the
 same, and each context sees the behavior of the architecture level. -/

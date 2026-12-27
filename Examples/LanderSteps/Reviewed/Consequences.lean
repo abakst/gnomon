@@ -1,4 +1,6 @@
-import Examples.LanderSteps.Reviewed
+module
+
+public import Examples.LanderSteps.Reviewed
 
 /-!
 # lander with steps: what follows from the reviewed development
@@ -7,6 +9,8 @@ Each theorem of this file is a consequence of `Reviewed.completed` or of
 `Reviewed.informalCompleted`: what a person must accept, and the end-to-end
 claim (`final`, `informal_final`, `final_of_items`).
 -/
+
+@[expose] public section
 
 open DarkCorners
 

@@ -1,4 +1,6 @@
-import Examples.LanderSteps.Shared
+module
+
+public import Examples.LanderSteps.Shared
 
 /-!
 # lander with steps: the naive development
@@ -11,6 +13,8 @@ in Lean: with the naive domain knowledge, the design that flew is correct.
 
 `Naive/Consequences.lean` has what follows from the development.
 -/
+
+@[expose] public section
 
 open DarkCorners
 
@@ -110,7 +114,7 @@ def implementation : Implementation FunctionPart.ctx Cert where
 false report of `Calm.lean`. It satisfies the domain knowledge of the
 software, the result of VeriFast, and the specification of the timing
 part. -/
-theorem good_below (i : Interpretation Architecture.Sig (Trace Architecture.Sig)) :
+private theorem good_below (i : Interpretation Architecture.Sig (Trace Architecture.Sig)) :
     Holds (models i calm.trace Architecture.ctx) Architecture.ctx.stmts software.W ∧
       Models.satisfies (models i calm.trace FunctionPart.ctx) implementation.result ∧
       Holds (models i calm.trace TimingPart.ctx) TimingPart.ctx.stmts
@@ -129,7 +133,7 @@ theorem good_below (i : Interpretation Architecture.Sig (Trace Architecture.Sig)
 
 /-- The same model satisfies the naive domain knowledge of the system
 level. -/
-theorem good_known (i : Interpretation Architecture.Sig (Trace Architecture.Sig)) :
+private theorem good_known (i : Interpretation Architecture.Sig (Trace Architecture.Sig)) :
     Holds (models i calm.trace ctx) ctx.stmts endToEnd.W := by
   have h := (good_below i).1
   rw [models_architecture] at h
@@ -175,7 +179,7 @@ def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions 
 
 /-- The descent with no false report, with each sentence as its formula,
 satisfies the sentences of the naive `W`. -/
-theorem told_calm : Holds (models asReadBelow calm.trace ctx) ctx.stmts informal.W := by
+private theorem told_calm : Holds (models asReadBelow calm.trace ctx) ctx.stmts informal.W := by
   have formal := good_known asReadBelow
   rw [asReadBelow_system] at formal ⊢
   exact (asRead_holds readings _).mpr formal

@@ -1,4 +1,6 @@
-import Examples.LanderSteps.Shared
+module
+
+public import Examples.LanderSteps.Shared
 
 /-!
 # lander with steps: the reviewed development
@@ -10,6 +12,8 @@ statements: one more rule above it, `formalize`.
 
 `Reviewed/Consequences.lean` has what follows from the two objects.
 -/
+
+@[expose] public section
 
 open DarkCorners
 
@@ -130,7 +134,7 @@ theorem good_below (i : Interpretation Architecture.Sig (Trace Architecture.Sig)
     exact (timing_lifted ⟨i, descent.trace⟩ _).mp ((timingP_iff _).mpr tm)
 
 /-- The same model satisfies the domain knowledge of the system level. -/
-theorem good_known (i : Interpretation Architecture.Sig (Trace Architecture.Sig)) :
+private theorem good_known (i : Interpretation Architecture.Sig (Trace Architecture.Sig)) :
     Holds (models i descent.trace ctx) ctx.stmts endToEnd.W := by
   have h := (good_below i).1
   rw [models_architecture] at h

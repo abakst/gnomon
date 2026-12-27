@@ -1,8 +1,10 @@
-import DarkCorners.Evidence
-import Examples.Lander.Model
-import Examples.Lander.Proofs
-import Examples.Lander.Architecture
-import Examples.Lander.ArchitectureProofs
+module
+
+public import DarkCorners.Evidence
+public import Examples.Lander.Model
+public import Examples.Lander.Proofs
+public import Examples.Lander.Architecture
+public import Examples.Lander.ArchitectureProofs
 
 /-!
 # lander
@@ -56,6 +58,8 @@ architecture level.
 | result of the tool | `completed.toolResults` | VeriFast | architecture |
 | specification with no implementation | `completed.unimplemented` | nothing | |
 -/
+
+@[expose] public section
 
 open DarkCorners
 
@@ -111,7 +115,7 @@ def implementation : Implementation Architecture.ctx Cert where
 
 /-- The calm, with the software inside the descent control, satisfies the
 result of VeriFast, the valve, and the platform. -/
-theorem below_calm (i : Interpretation Sig (Trace Sig)) (silent : SilentAboutPlatform i) :
+private theorem below_calm (i : Interpretation Sig (Trace Sig)) (silent : SilentAboutPlatform i) :
     Models.satisfies (models ⟨i, calm⟩ Architecture.ctx) implementation.result ∧
       Holds (models ⟨i, calm⟩ Architecture.ctx) Architecture.ctx.stmts {↑Engine.valve} ∧
         Holds (models ⟨i, calm⟩ Architecture.ctx) Architecture.ctx.stmts platform := by
@@ -125,7 +129,7 @@ theorem below_calm (i : Interpretation Sig (Trace Sig)) (silent : SilentAboutPla
     exact (valve_iff _).mpr (valve_inside _)
 
 /-- The calm satisfies the domain knowledge. -/
-theorem known_calm (i : Interpretation Sig (Trace Sig)) :
+private theorem known_calm (i : Interpretation Sig (Trace Sig)) :
     Holds (models ⟨i, calm⟩ ctx) ctx.stmts endToEnd.W := by
   rw [models_system]
   exact (naiveW_iff _).mpr naive_calm
@@ -161,20 +165,20 @@ theorem completed_specification : completed.specification = .cons ∅ (.one soft
 /-- What a person must accept about the inside of the machine: the valve of
 the engines. The rule `refineNarrow` introduced it, at the architecture
 level. -/
-theorem completed_introduced : completed.introduced = .cons ∅ (.one {↑Engine.valve}) :=
+private theorem completed_introduced : completed.introduced = .cons ∅ (.one {↑Engine.valve}) :=
   rfl
 
 /-- The evidence trusts no claim: each obligation has a proof in Lean. -/
-theorem trusted : completed.trusted = .cons ∅ (.one ∅) :=
+private theorem trusted : completed.trusted = .cons ∅ (.one ∅) :=
   rfl
 
 /-- The platform of the completed development is `platform`. -/
-theorem completed_platform : completed.platform = .cons ∅ (.one platform) :=
+private theorem completed_platform : completed.platform = .cons ∅ (.one platform) :=
   rfl
 
 /-- Each statement of the contract has an implementation: no statement of a
 specification stays a hypothesis. -/
-theorem completed_unimplemented : completed.unimplemented = .cons ∅ (.one ∅) :=
+private theorem completed_unimplemented : completed.unimplemented = .cons ∅ (.one ∅) :=
   rfl
 
 /-- **The end-to-end claim.** `M` has an interpretation and a behavior for
@@ -262,7 +266,7 @@ def implementation : Implementation Architecture.ctx Cert where
 
 /-- The descent, with the software inside the descent control, satisfies the
 result of VeriFast, the valve, and the platform. -/
-theorem below_descent (i : Interpretation Sig (Trace Sig)) (silent : SilentAboutPlatform i) :
+private theorem below_descent (i : Interpretation Sig (Trace Sig)) (silent : SilentAboutPlatform i) :
     Models.satisfies (models ⟨i, descent⟩ Architecture.ctx) implementation.result ∧
       Holds (models ⟨i, descent⟩ Architecture.ctx) Architecture.ctx.stmts {↑Engine.valve} ∧
         Holds (models ⟨i, descent⟩ Architecture.ctx) Architecture.ctx.stmts platform := by
@@ -276,7 +280,7 @@ theorem below_descent (i : Interpretation Sig (Trace Sig)) (silent : SilentAbout
     exact (valve_iff _).mpr (valve_inside _)
 
 /-- The descent satisfies the domain knowledge. -/
-theorem known_descent (i : Interpretation Sig (Trace Sig)) :
+private theorem known_descent (i : Interpretation Sig (Trace Sig)) :
     Holds (models ⟨i, descent⟩ ctx) ctx.stmts endToEnd.W := by
   rw [models_system]
   exact (reviewedW_iff _).mpr reviewed_descent
@@ -312,20 +316,20 @@ theorem completed_specification : completed.specification = .cons ∅ (.one soft
 /-- What a person must accept about the inside of the machine: the valve of
 the engines. The rule `refineNarrow` introduced it, at the architecture
 level. -/
-theorem completed_introduced : completed.introduced = .cons ∅ (.one {↑Engine.valve}) :=
+private theorem completed_introduced : completed.introduced = .cons ∅ (.one {↑Engine.valve}) :=
   rfl
 
 /-- The evidence trusts no claim: each obligation has a proof in Lean. -/
-theorem trusted : completed.trusted = .cons ∅ (.one ∅) :=
+private theorem trusted : completed.trusted = .cons ∅ (.one ∅) :=
   rfl
 
 /-- The platform of the completed development is `platform`. -/
-theorem completed_platform : completed.platform = .cons ∅ (.one platform) :=
+private theorem completed_platform : completed.platform = .cons ∅ (.one platform) :=
   rfl
 
 /-- Each statement of the contract has an implementation: no statement of a
 specification stays a hypothesis. -/
-theorem completed_unimplemented : completed.unimplemented = .cons ∅ (.one ∅) :=
+private theorem completed_unimplemented : completed.unimplemented = .cons ∅ (.one ∅) :=
   rfl
 
 /-- **The end-to-end claim.** `M` has an interpretation and a behavior for
@@ -397,7 +401,7 @@ def asRead : Interpretation Sig (Trace Sig) :=
 /-- The readings can be true together: in `asRead`, each one is true. Lean
 calculates the meaning of each sentence in `asRead`: it is the meaning of the
 formula. -/
-theorem asRead_reads : ∀ p ∈ allReadings, ∀ b : Trace Sig,
+private theorem asRead_reads : ∀ p ∈ allReadings, ∀ b : Trace Sig,
     Models.satisfies (⟨asRead, b⟩ : M) (ctx.stmts p.1) ↔
       Models.satisfies (⟨asRead, b⟩ : M) (ctx.stmts p.2) := by
   intro p hp
@@ -407,7 +411,7 @@ theorem asRead_reads : ∀ p ∈ allReadings, ∀ b : Trace Sig,
 
 /-- In `asRead`, the sentences of a list hold exactly when their formulas
 hold: the two lists are the two sides of a list of readings. -/
-theorem asRead_holds (rs : List (ctx.K × ctx.K)) (b : Trace Sig) {told read : List ctx.K}
+private theorem asRead_holds (rs : List (ctx.K × ctx.K)) (b : Trace Sig) {told read : List ctx.K}
     (known : ∀ p ∈ rs, p ∈ allReadings := by decide)
     (hf : Keys.Same told (rs.map Prod.fst) := by decide)
     (hs : Keys.Same read (rs.map Prod.snd) := by decide) :
@@ -416,7 +420,7 @@ theorem asRead_holds (rs : List (ctx.K × ctx.K)) (b : Trace Sig) {told read : L
 
 /-- The sentences are about the system level: `asRead` says nothing about the
 platform statements. -/
-theorem asRead_silent : SilentAboutPlatform asRead := by
+private theorem asRead_silent : SilentAboutPlatform asRead := by
   intro inf name b
   refine Ltl.interpretation_none ?_ b
   simp only [List.mem_cons, List.not_mem_nil, or_false] at name
@@ -443,7 +447,7 @@ def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions 
 
 /-- The calm, with each sentence as its formula, satisfies the sentences of
 `W`: each sentence is true, because its formula is true. -/
-theorem told_calm : Holds (models ⟨asRead, calm⟩ ctx) ctx.stmts informal.W := by
+private theorem told_calm : Holds (models ⟨asRead, calm⟩ ctx) ctx.stmts informal.W := by
   have formal := known_calm asRead
   rw [models_system] at formal ⊢
   exact (asRead_holds readings _).mpr formal
@@ -475,7 +479,7 @@ def informalCompleted : CompletedDevelopment (.relative Trace) (Claim Trace) JIn
 
 /-- The evidence trusts the readings, and no other claim: one reading for
 each sentence of `W` and of `R`. They are all at the system level. -/
-theorem informal_trusted : informalCompleted.trusted =
+private theorem informal_trusted : informalCompleted.trusted =
     .cons (Rule.readings informal (readings ++ missionReadings)) (.one ∅) :=
   rfl
 
@@ -484,7 +488,7 @@ theorem informal_trusted_card : informalCompleted.trusted.head.length = 7 := by
   decide
 
 /-- The readings can be true together. -/
-theorem informal_readings_hold : ∀ t ∈ informalCompleted.trusted.head, Models.satisfies asRead t := by
+private theorem informal_readings_hold : ∀ t ∈ informalCompleted.trusted.head, Models.satisfies asRead t := by
   rw [show informalCompleted.trusted.head =
       (Rule.readings informal (readings ++ missionReadings)) from
     congrArg Groups.head informal_trusted]
@@ -555,7 +559,7 @@ def informalEvidence : informalDevelopment.Evidence JInformal informalSolutions 
 
 /-- The descent, with each sentence as its formula, satisfies the sentences of
 `W`: each sentence is true, because its formula is true. -/
-theorem told_descent : Holds (models ⟨asRead, descent⟩ ctx) ctx.stmts informal.W := by
+private theorem told_descent : Holds (models ⟨asRead, descent⟩ ctx) ctx.stmts informal.W := by
   have formal := known_descent asRead
   rw [models_system] at formal ⊢
   exact (asRead_holds readings _).mpr formal
@@ -587,7 +591,7 @@ def informalCompleted : CompletedDevelopment (.relative Trace) (Claim Trace) JIn
 
 /-- The evidence trusts the readings, and no other claim: one reading for
 each sentence of `W` and of `R`. They are all at the system level. -/
-theorem informal_trusted : informalCompleted.trusted =
+private theorem informal_trusted : informalCompleted.trusted =
     .cons (Rule.readings informal (readings ++ missionReadings)) (.one ∅) :=
   rfl
 
@@ -596,7 +600,7 @@ theorem informal_trusted_card : informalCompleted.trusted.head.length = 8 := by
   decide
 
 /-- The readings can be true together. -/
-theorem informal_readings_hold : ∀ t ∈ informalCompleted.trusted.head, Models.satisfies asRead t := by
+private theorem informal_readings_hold : ∀ t ∈ informalCompleted.trusted.head, Models.satisfies asRead t := by
   rw [show informalCompleted.trusted.head =
       (Rule.readings informal (readings ++ missionReadings)) from
     congrArg Groups.head informal_trusted]

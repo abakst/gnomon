@@ -1,4 +1,6 @@
-import Examples.Lander
+module
+
+public import Examples.Lander
 
 /-!
 # lander: counterexamples
@@ -16,6 +18,8 @@ Findings about the model. No development uses a theorem of this file.
   statement that the scope check refuses as a specification, or as domain
   knowledge.
 -/
+
+@[expose] public section
 
 open DarkCorners
 

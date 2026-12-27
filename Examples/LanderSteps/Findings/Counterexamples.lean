@@ -1,6 +1,8 @@
-import Examples.LanderSteps.Claims
-import Examples.LanderSteps.Lasso
-import Examples.LanderSteps.Descent
+module
+
+public import Examples.LanderSteps.Claims
+public import Examples.LanderSteps.Lasso
+public import Examples.LanderSteps.Descent
 
 /-!
 # lander with steps: counterexamples
@@ -28,6 +30,8 @@ The test of the legs:
 A behavior is a lasso (`Lasso.lean`): a list of states, then a loop of
 states with no end.
 -/
+
+@[expose] public section
 
 open DarkCorners
 
@@ -94,10 +98,10 @@ def loss : Lasso where
     ⟨F, F, F, T, T, T, T, T, F, .finish⟩]
 
 set_option maxRecDepth 100000 in
-theorem loss_period : loss.gh (loss.pre.length + loss.loop.length) = loss.gh loss.pre.length := by
+private theorem loss_period : loss.gh (loss.pre.length + loss.loop.length) = loss.gh loss.pre.length := by
   decide
 
-theorem loss_slow : SlowDescent (system loss.trace) := by
+private theorem loss_slow : SlowDescent (system loss.trace) := by
   intro n hd k hk
   have hd : (loss.snap n).deploying = true := hd
   show (loss.snap (n + k)).low = false
@@ -118,14 +122,14 @@ theorem loss_slow : SlowDescent (system loss.trace) := by
     exact Bool.noConfusion hd
 
 set_option maxRecDepth 100000 in
-theorem loss_good : loss.Good true :=
+private theorem loss_good : loss.Good true :=
   Lasso.good loss true (by decide) loss_period (by decide) rfl ⟨0, by decide⟩ ⟨0, by decide⟩
     loss_slow
 
 set_option maxRecDepth 100000 in
 /-- `loss` satisfies the specification of the timing part and
 `Function.pass_short`: each pass is inside one period. -/
-theorem loss_timing : TimingS loss.trace := by
+private theorem loss_timing : TimingS loss.trace := by
   have tm := loss.all (by decide) loss_period (fun g s s' => TimingOK (g.next s).h s')
     (by decide)
   refine ⟨fun n h => ?_, fun n h => ?_, ?_⟩
@@ -212,10 +216,10 @@ def late : Lasso where
     ⟨F, F, F, T, T, T, F, T, F, .finish⟩]
 
 set_option maxRecDepth 100000 in
-theorem late_period : late.gh (late.pre.length + late.loop.length) = late.gh late.pre.length := by
+private theorem late_period : late.gh (late.pre.length + late.loop.length) = late.gh late.pre.length := by
   decide
 
-theorem late_slow : SlowDescent (system late.trace) := by
+private theorem late_slow : SlowDescent (system late.trace) := by
   intro n hd k hk
   have hd : (late.snap n).deploying = true := hd
   show (late.snap (n + k)).low = false
@@ -236,13 +240,13 @@ theorem late_slow : SlowDescent (system late.trace) := by
     exact Bool.noConfusion hd
 
 set_option maxRecDepth 100000 in
-theorem late_good : late.Good false :=
+private theorem late_good : late.Good false :=
   Lasso.good late false (by decide) late_period (by decide) rfl ⟨0, by decide⟩ ⟨0, by decide⟩
     late_slow
 
 set_option maxRecDepth 100000 in
 /-- `late` satisfies the specification of the timing part. -/
-theorem late_timing : TimingP late.trace := by
+private theorem late_timing : TimingP late.trace := by
   have tm := late.all (by decide) late_period
     (fun g s s' => (g.next s).h.called s'.cbit = true → (g.next s).h.pending = false)
     (by decide)

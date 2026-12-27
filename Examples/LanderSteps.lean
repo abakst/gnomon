@@ -1,8 +1,10 @@
-import Examples.LanderSteps.Shared
-import Examples.LanderSteps.Reviewed
-import Examples.LanderSteps.Reviewed.Consequences
-import Examples.LanderSteps.Naive
-import Examples.LanderSteps.Naive.Consequences
+module
+
+public import Examples.LanderSteps.Shared
+public import Examples.LanderSteps.Reviewed
+public import Examples.LanderSteps.Reviewed.Consequences
+public import Examples.LanderSteps.Naive
+public import Examples.LanderSteps.Naive.Consequences
 
 
 /-!
@@ -125,5 +127,15 @@ Theorems about the model. The first four are in
 | `Architecture.filter_needs_pass_short` | without `Function.pass_short` the filtering design is not adequate: a pass with two calls of `read_sensor` has its reads in different periods. |
 | `Architecture.filter_needs_timing` | the function part of the filtering design alone is not adequate: a software that issues no call satisfies it. |
 | `stutterClosed`, `Architecture.stutterClosed` | each formal statement is closed under stuttering. The game form asks this of each `W` and each `S`: the proofs of the game form use these theorems (`Architecture.closed`, `knowledge_side`). |
+
+## Public and private theorems
+
+The files are Lean modules. In a file of proofs (`Proofs`, `Statements`,
+`Adequacy`, `Programs`, `Claims`, `Calm`, `Descent`) a theorem is private
+unless it says `public theorem`: another file uses it. In the other files a
+theorem is public unless it says `private theorem`: a public theorem there
+is used by another file, by the development, or it is a result.
 -/
+
+@[expose] public section
 

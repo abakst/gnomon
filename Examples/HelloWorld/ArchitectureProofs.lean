@@ -1,5 +1,7 @@
-import Examples.HelloWorld.Architecture
-import Examples.HelloWorld.Proofs
+module
+
+public import Examples.HelloWorld.Architecture
+public import Examples.HelloWorld.Proofs
 
 /-!
 # hello_world: the proofs of the architecture level
@@ -17,7 +19,7 @@ open DarkCorners
 
 namespace HelloWorld.Architecture
 
-abbrev M := Structure Sig (Trace Sig)
+public abbrev M := Structure Sig (Trace Sig)
 
 /-- Unfold the formulas of this level. -/
 local macro "unfold_program" : tactic => `(tactic|
@@ -38,7 +40,7 @@ theorem lifted_iff (m : M) (ks : List HelloWorld.ctx.K) :
 
 /-- A behavior of the system level, with the program and the platform inside
 the computer: the program counter counts the instants. -/
-def inside (t : Trace HelloWorld.Sig) : Trace Sig := fun n p =>
+@[expose] public def inside (t : Trace HelloWorld.Sig) : Trace Sig := fun n p =>
   match p with
   | terminal => t n HelloWorld.terminal
   | ok => t n HelloWorld.ok
@@ -46,7 +48,7 @@ def inside (t : Trace HelloWorld.Sig) : Trace Sig := fun n p =>
   | pc => n
 
 /-- The system level sees the same behavior again. -/
-theorem restrict_inside (t : Trace HelloWorld.Sig) :
+public theorem restrict_inside (t : Trace HelloWorld.Sig) :
     Restrict.restrict diagramRefinement.hom (inside t) = t := by
   funext n p
   obtain ⟨d, q⟩ := p
@@ -55,7 +57,7 @@ theorem restrict_inside (t : Trace HelloWorld.Sig) :
 /-! ## The program: `W` and `S` in ordinary Lean -/
 
 /-- What `W` and `S` of `program` say about a trace, without LTL. -/
-structure Exec (t : Trace Sig) : Prop where
+public structure Exec (t : Trace Sig) : Prop where
   starts : t 0 pc = 0
   advances : ∀ n, t (n + 1) pc = t n pc + 1
   statement0 : ∀ n, t n pc = 0 → t n req = some 'h'
@@ -67,7 +69,7 @@ theorem platform_iff (m : M) :
       m.behavior 0 pc = 0 ∧ ∀ n, m.behavior (n + 1) pc = m.behavior n pc + 1 := by
   unfold_program
 
-theorem exec_iff (m : M) :
+public theorem exec_iff (m : M) :
     Holds m ctx.stmts (program.W ∪ program.solution.S) ↔ Exec m.behavior := by
   unfold_program
   constructor
@@ -82,7 +84,7 @@ theorem Exec.pc_eq {t : Trace Sig} (e : Exec t) (n : Nat) : t n pc = n := by
   | zero => exact e.starts
   | succ n ih => rw [e.advances n, ih]
 
-theorem exec_happy : Exec (inside happy) where
+public theorem exec_happy : Exec (inside happy) where
   starts := rfl
   advances := fun _ => rfl
   statement0 := by
@@ -102,12 +104,12 @@ theorem exec_happy : Exec (inside happy) where
 
 /-- `W` alone does not give `R`: in `silent` the platform runs, but the
 program makes no call. -/
-theorem program_nonVacuous : program.NonVacuous (B := Trace Sig) := by
+public theorem program_nonVacuous : program.NonVacuous (B := Trace Sig) := by
   refine ⟨⟨noInformal, inside silent⟩, ?_, fun h => ?_⟩
   · exact (platform_iff _).mpr ⟨rfl, fun _ => rfl⟩
   · exact absurd ((calls_iff _).mp ((lifted_iff _ _).mp h)).1 nofun
 
-theorem program_adequate : program.solution.Adequate (B := Trace Sig) program := by
+public theorem program_adequate : program.solution.Adequate (B := Trace Sig) program := by
   intro i q hq b hm
   have e := (exec_iff ⟨i, b⟩).mp hm
   refine (lifted_iff ⟨i, b⟩ calls.S).mpr ((calls_iff _).mpr ⟨?_, ?_, fun n => ?_⟩) q hq
@@ -116,7 +118,7 @@ theorem program_adequate : program.solution.Adequate (B := Trace Sig) program :=
   · exact e.noMoreCalls (n + 2) (by rw [e.pc_eq]; exact Nat.le_add_left 2 n)
 
 /-- `t`, in which the program counter counts the instants. -/
-def counting (t : Trace Sig) : Trace Sig := fun n p =>
+@[expose] public def counting (t : Trace Sig) : Trace Sig := fun n p =>
   match p with
   | terminal => t n terminal
   | ok => t n ok
@@ -126,7 +128,7 @@ def counting (t : Trace Sig) : Trace Sig := fun n p =>
 /-- The computer can make the platform statements true: the platform starts
 the program counter at 0 and adds 1 at each instant. This is the obligation
 of `refineNarrow` about the part of the machine that moves to the environment. -/
-theorem platform_specFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig) :
+public theorem platform_specFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Sig) :
     (⟨"program", {↑Platform.starts_at_zero, ↑Platform.advances}⟩ : Solution ctx.K).SpecFeasibleAt
       (endToEnd.lift refinement) i b := by
   refine ⟨counting b, ?_, ?_⟩
@@ -136,7 +138,7 @@ theorem platform_specFeasible (i : Interpretation Sig (Trace Sig)) (b : Trace Si
     simp [counting]
 
 /-- `t`, in which the machine executes the statements of the program. -/
-def obey (t : Trace Sig) : Trace Sig := fun n p =>
+@[expose] public def obey (t : Trace Sig) : Trace Sig := fun n p =>
   match p with
   | terminal => t n terminal
   | ok => t n ok
@@ -145,7 +147,7 @@ def obey (t : Trace Sig) : Trace Sig := fun n p =>
 
 /-- `program` is relatively consistent at each interpretation. `W` is about the program
 counter only, and the machine sees the program counter, so `W` stays true. -/
-theorem program_relativelyConsistent (i : Interpretation Sig (Trace Sig)) :
+public theorem program_relativelyConsistent (i : Interpretation Sig (Trace Sig)) :
     program.solution.RelativelyConsistentAt program i := by
   intro b hW
   constructor
@@ -172,12 +174,12 @@ theorem program_relativelyConsistent (i : Interpretation Sig (Trace Sig)) :
 /-! ## The models of the two levels -/
 
 /-- The two contexts are different: this level has more domains. -/
-theorem differ : HelloWorld.ctx ≠ ctx := fun h =>
+public theorem differ : HelloWorld.ctx ≠ ctx := fun h =>
   absurd (congrArg (fun Γ : Context Ltl => Fintype.card Γ.diagram.Dom) h) (by decide)
 
 /-- With each informal statement read as true, the happy run satisfies the
 statements that connect the model to the tool. -/
-theorem tool_happy :
+public theorem tool_happy :
     Holds (⟨noInformal, inside happy⟩ : M) ctx.stmts {↑Tool.harness, ↑Tool.c_semantics} := by
   unfold_program
   simp [noInformal]
