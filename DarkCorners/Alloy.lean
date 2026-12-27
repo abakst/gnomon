@@ -207,6 +207,7 @@ the form of the term for tools. `parts` has the name of each part of the ghost,
 with the name of its signature. -/
 partial def rename (parts : List (String × String)) : IR → Except String IR
   | .app "as" [_, full] => rename parts full
+  | .app "with" (t :: _) => rename parts t
   | .app op args => .app op <$> args.mapM (rename parts)
   | .lit t => pure (.lit t)
   | .primed x => pure (.primed x)
@@ -257,6 +258,7 @@ partial def separate (statement : String) : IR → StateT (Array Ghost) (Except 
   | .app "ghosted" [.app "ghost" [_, _, source], body] => do
     rename (← signatures statement ghostName source) body
   | .app "as" [_, full] => separate statement full
+  | .app "with" (t :: _) => separate statement t
   | .app op args => return .app op (← args.mapM (separate statement))
   | t => return t
 

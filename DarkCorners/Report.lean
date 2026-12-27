@@ -30,6 +30,11 @@ behavior there: the two views of the tree, for example.
 A formula is printed with the usual symbols (`DarkCorners.IR.pretty`). The
 JSON also has each formula in the form for tools, in the field `sexpr`.
 
+A formula can name definitions of Lean, such as the update of a ghost. The
+report shows the content of each one below the formula ("with the
+definitions"), and JSON has them in the field `definitions`. The content is
+text for a reader: nothing proves that it has the meaning of the definition.
+
 A statement has the name of its key (`DarkCorners.KeyName`). A list of keys
 is printed in its order: the order in which a person wrote it. A set of
 domains or of phenomena is printed in the order in which the set was made;
@@ -66,6 +71,18 @@ def width : Nat := 90
 def pretty {A : Type} [Render A] (a : A) : String :=
   (Render.ir a).pretty width
 
+/-- The definitions that a formula names, each one with its content as
+text. Nothing proves that the text and the definition of Lean have the same
+meaning. -/
+def definitionTexts {A : Type} [Render A] (a : A) : List String :=
+  (Render.ir a).definitions.map (·.definitionText width)
+
+/-- The lines of a report for the definitions of a formula, below the
+formula. -/
+def definitionBlock (defs : List String) : List String :=
+  if defs.isEmpty then []
+  else "with the definitions" :: (defs.flatMap (·.splitOn "\n")).map ("  " ++ ·)
+
 instance {Sig : Signature} : Render (Ltl Sig) where
   ir := fun φ => φ.term Sig.phenomenonName
 
@@ -98,7 +115,7 @@ inductive Doc where
   the title, and it opens the part at the start if `opened` is true. -/
   | part (title subtitle tag : String) (count : Option Nat) (opened : Bool) (body : List Doc)
   | note (text : String)
-  | statement (tag name text formula : String)
+  | statement (tag name text formula : String) (definitions : List String)
   /-- Rows of a name and a text. -/
   | table (rows : List (String × String))
   /-- What became of each item of one context in a second context: the item
@@ -122,9 +139,9 @@ partial def Doc.lines (depth : Nat) : Doc → List String
       if l.isEmpty then l else "  " ++ l
     (if depth ≤ 2 then [""] else []) ++ head :: below
   | .note text => [text]
-  | .statement _ name text formula =>
+  | .statement _ name text formula definitions =>
     (if text.isEmpty then name else s!"{name}: {text}") ::
-      (formula.splitOn "\n").map ("    " ++ ·)
+      (formula.splitOn "\n" ++ definitionBlock definitions).map ("    " ++ ·)
   | .table rows => rows.map fun (a, b) => s!"{a}: {b}"
   | .mapping rows new =>
     (rows.map fun (a, images) =>
@@ -144,8 +161,9 @@ partial def Doc.json : Doc → Json
         | none => Json.null),
       ("open", opened), ("body", Json.arr (body.map Doc.json).toArray)]
   | .note text => Json.mkObj [("t", "note"), ("text", text)]
-  | .statement tag name text formula => Json.mkObj [
-      ("t", "statement"), ("tag", tag), ("name", name), ("text", text), ("formula", formula)]
+  | .statement tag name text formula definitions => Json.mkObj [
+      ("t", "statement"), ("tag", tag), ("name", name), ("text", text), ("formula", formula),
+      ("definitions", Json.arr (definitions.map Json.str).toArray)]
   | .table rows => Json.mkObj [
       ("t", "table"),
       ("rows", Json.arr (rows.map fun (a, b) => Json.arr #[(a : Json), (b : Json)]).toArray)]
@@ -282,11 +300,18 @@ def stmtBody (k : Γ.K) : String :=
   | .atom (.informal _) => (Γ.stmts k).text
   | _ => pretty (Γ.stmts k).statement
 
+/-- The definitions that the formula of a statement names, each one with its
+content. -/
+def stmtDefinitions (k : Γ.K) : List String :=
+  match (Γ.stmts k).statement with
+  | .atom (.informal _) => []
+  | _ => definitionTexts (Γ.stmts k).statement
+
 /-- A statement: its name and text, then its body. -/
 def stmtLines (k : Γ.K) : List String :=
   let head := stmtHead Γ k
   (if head.isEmpty then KeyName.name k else s!"{KeyName.name k}: {head}") ::
-    ((stmtBody Γ k).splitOn "\n").map ("    " ++ ·)
+    ((stmtBody Γ k).splitOn "\n" ++ definitionBlock (stmtDefinitions Γ k)).map ("    " ++ ·)
 
 /-- A list of statements with a title. -/
 def stmtSection (title : String) (ks : List Γ.K) : List String :=
@@ -393,7 +418,7 @@ def classesLine (P : Problem Γ) : String :=
 variable (Γ) in
 /-- A statement, with a label for the viewer. -/
 def stmtDoc (tag : String) (k : Γ.K) : Doc :=
-  .statement tag (KeyName.name k) (stmtHead Γ k) (stmtBody Γ k)
+  .statement tag (KeyName.name k) (stmtHead Γ k) (stmtBody Γ k) (stmtDefinitions Γ k)
 
 variable (Γ) in
 /-- A list of statements with a title. `empty` is the text for an empty
@@ -417,6 +442,7 @@ def stmtJson (k : Γ.K) : Json :=
     ("name", KeyName.name k),
     ("text", stmtHead Γ k),
     ("formula", stmtBody Γ k),
+    ("definitions", Json.arr ((stmtDefinitions Γ k).map Json.str).toArray),
     ("sexpr", (Render.ir (Γ.stmts k).statement).render)]
 
 variable (Γ) in

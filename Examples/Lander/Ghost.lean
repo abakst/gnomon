@@ -239,10 +239,19 @@ info: where $ghosts starts 4, then if legs.sensor then 1 else min ($ghosts + 1) 
 #guard_msgs in #eval IO.println (Report.pretty recentContact)
 
 /--
-info: where $ghosts starts ⟨0, false⟩, then Lander.Ghost.Watch.next limit $ghosts legs.sensor
+info: where $ghosts starts ⟨0, false⟩, then Watch.next limit $ghosts legs.sensor
 □ (control.cutoff → $ghosts.seen ∧ $ghosts.idle ≤ limit)
 -/
 #guard_msgs in #eval IO.println (Report.pretty (seenBeforeCutoff 3))
+
+-- The report shows the content of each definition that the formula names.
+/--
+info: with the definitions
+  Watch.next limit w contact :=
+    { idle := if contact then 0 else min (w.idle + 1) limit, seen := w.seen ∨ contact }
+-/
+#guard_msgs in #eval IO.println ("\n".intercalate
+  (Report.definitionBlock (Report.definitionTexts (seenBeforeCutoff 3))))
 
 /--
 info: where $ghosts starts ⟨0, false⟩,

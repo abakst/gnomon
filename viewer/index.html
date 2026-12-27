@@ -129,6 +129,12 @@ function statement(s, tag) {
   head.push(span("name", s.name), span("text", s.text));
   const f = fold(head, false);
   f.body.append(el("pre", "formula", s.formula));
+  // the content of each definition that the formula names
+  if (s.definitions && s.definitions.length > 0) {
+    const d = fold([span("text", "definitions (" + s.definitions.length + ")")], false);
+    d.body.append(el("pre", "formula", s.definitions.join("\n")));
+    f.body.append(d.details);
+  }
   return f.details;
 }
 

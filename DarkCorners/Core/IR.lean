@@ -22,8 +22,10 @@ inductive IR where
   | lit (text : String)
   | app (op : String) (args : List IR)
 
-/-- The form for tools: `(op arg₁ … argₙ)`. -/
+/-- The form for tools: `(op arg₁ … argₙ)`. A tool does not read the
+definitions of a term (`IR.definitions`): the form does not have them. -/
 partial def IR.render : IR → String
+  | .app "with" (t :: _) => t.render
   | .var n => n
   | .primed n => n ++ "'"
   | .lit t => t
@@ -64,6 +66,17 @@ The operators that it knows, from low to high precedence:
 `(as short full)` is one term in two forms: `IR.pretty` prints `short`, and a tool
 reads `full`.
 
+`(with t d₁ … dₙ)` is the term `t` with the definitions that `t` names
+(`IR.definitions`). `IR.pretty` prints `t`. `IR.definitionLines` prints the
+definitions. A definition can have these forms, which a tool does not read:
+
+- a structure with the names of its fields, `{ x := a, y := b }`, and a
+  structure with new values for some fields, `{ g with x := a }`;
+- `let x := a` above a term;
+- `match a with` and one line `| c x => b` for each constructor;
+- a function, `fun x y => a`;
+- `a == b` and `a != b`, for a type whose test is not known to be equality.
+
 `b = true` is printed `b`, and `b = false` is printed `¬b`: a phenomenon
 with Boolean values reads as a proposition.
 
@@ -83,6 +96,17 @@ partial def IR.fmt (prec : Nat) (e : IR) : Format :=
       Format.group (a.fmt lp ++ " " ++ sym ++ Format.nest 2 (Format.line ++ b.fmt rp))
   let prefixOp (sym : String) (a : IR) : Format :=
     paren (prec > 75) (sym ++ Format.nest sym.length (a.fmt 75))
+  -- a field of a structure with its value
+  let field (f : IR) : Format :=
+    match f with
+    | .app ":=" [.lit name, v] =>
+      Format.group (Format.nest 2 (name ++ " :=" ++ Format.line ++ v.fmt 0))
+    | f => f.fmt 0
+  -- a value of `if`: a `match` has more than one line, and it gets parentheses
+  let branch (a : IR) : Format :=
+    match a with
+    | .app "match" _ => a.fmt 1
+    | a => a.fmt 0
   let chain (p : Nat) (sym : String) (op : String) : Format :=
     paren (prec > p) <| Format.group <|
       Format.joinSep ((e.operands op).map (IR.fmt (p + 1))) (" " ++ sym ++ Format.line)
@@ -116,9 +140,33 @@ partial def IR.fmt (prec : Nat) (e : IR) : Format :=
   | .app "<" [a, b] => infixOp 50 51 51 "<" a b
   | .app "++" [a, b] => infixOp 65 65 66 "++" a b
   | .app "+" [a, b] => infixOp 65 65 66 "+" a b
+  | .app "with" (t :: _) => t.fmt prec
+  -- a Boolean value that is a proposition
+  | .app "ite" [p, .app "true" [], .app "false" []] => p.fmt prec
+  | .app "==" [a, b] => infixOp 50 51 51 "==" a b
+  | .app "!=" [a, b] => infixOp 50 51 51 "!=" a b
+  | .app "struct" fields =>
+    Format.group ("{ " ++ Format.nest 2 (Format.joinSep (fields.map field) ("," ++ Format.line)) ++ " }")
+  | .app "update" (base :: fields) =>
+    Format.group ("{ " ++ Format.nest 2 (base.fmt 0 ++ " with" ++ Format.line ++
+      Format.joinSep (fields.map field) ("," ++ Format.line)) ++ " }")
+  | .app "let" [.var x, v, body] =>
+    paren (prec > 0) <|
+      Format.group (Format.nest 2 ("let " ++ x ++ " :=" ++ Format.line ++ v.fmt 0)) ++ "\n" ++
+        body.fmt 0
+  | .app "fun" args@(_ :: _ :: _) =>
+    paren (prec > 0) <| Format.group <| Format.nest 2 <|
+      "fun " ++ " ".intercalate (args.dropLast.map IR.render) ++ " =>" ++ Format.line ++
+        (args.getLast?.map (IR.fmt 0)).getD ""
+  | .app "match" (d :: cases) =>
+    paren (prec > 0) <|
+      cases.foldl (fun acc c => acc ++ "\n" ++ (match c with
+        | .app "case" [pat, v] =>
+          Format.group (Format.nest 4 ("| " ++ pat.fmt 0 ++ " =>" ++ Format.line ++ v.fmt 0))
+        | c => c.fmt 0)) ("match " ++ d.fmt 0 ++ " with")
   | .app "ite" [c, a, b] =>
     paren (prec > 0) <| Format.group <| Format.nest 2 <|
-      "if " ++ c.fmt 0 ++ " then" ++ Format.line ++ a.fmt 0 ++ Format.line ++ "else " ++ b.fmt 0
+      "if " ++ c.fmt 0 ++ " then" ++ Format.line ++ branch a ++ Format.line ++ "else " ++ branch b
   | .app "mk" args@(_ :: _) =>
     Format.group ("⟨" ++ Format.nest 1 (Format.joinSep (args.map (IR.fmt 0)) ("," ++ Format.line)) ++ "⟩")
   | .app "Bool.or" [a, b] => infixOp 30 30 31 "||" a b
@@ -143,5 +191,27 @@ partial def IR.fmt (prec : Nat) (e : IR) : Format :=
 if the term permits it. -/
 def IR.pretty (e : IR) (width : Nat := 100) : String :=
   (e.fmt 0).pretty width
+
+/-- The definitions that a term names, each one time: the parts `define` of
+each `(with t d₁ … dₙ)` of the term. -/
+partial def IR.definitions (e : IR) : List IR :=
+  let rec go : IR → List IR
+    | .app "with" (t :: ds) => ds ++ ds.flatMap go ++ go t
+    | .app _ args => args.flatMap go
+    | _ => []
+  (go e).foldl (fun acc d =>
+    if acc.any (fun d' => (d' : IR).render == d.render) then acc else acc ++ [d]) []
+
+/-- A definition as text for a reviewer: `name x y := body`. -/
+def IR.definitionText (d : IR) (width : Nat := 100) : String :=
+  match d with
+  | .app "define" [.lit name, .app "params" params, body] =>
+    let head := " ".intercalate (name :: params.map IR.render)
+    (Format.group (Format.nest 2 (head ++ " :=" ++ Format.line ++ body.fmt 0))).pretty width
+  | d => d.pretty width
+
+/-- The definitions that a term names, as lines of text for a reviewer. -/
+def IR.definitionLines (e : IR) (width : Nat := 100) : List String :=
+  e.definitions.flatMap fun d => (d.definitionText width).splitOn "\n"
 
 end DarkCorners

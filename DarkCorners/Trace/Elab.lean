@@ -27,7 +27,11 @@ The elaborator calculates three fields:
   literal: the Lean term as Lean prints it, on one line. In a term, the ghost
   has the name `$ghosts`, and its field `x` has the name `$ghosts.x`. The
   application of a definition is the name of the definition with its explicit
-  arguments.
+  arguments. The term has the content of each definition that it names, for a
+  reader: `(with term (define name (params x y) content) …)`. A report shows
+  them below the statement. A definition of Lean or of Mathlib has no content
+  there. For a tool, a `match` on a type whose constructors have no arguments
+  is one value for each constructor.
 
 A statement has one ghost. To have more than one value, make the ghost a
 structure: each field is then a ghost with its own name. Or make a `GStep` for
@@ -107,11 +111,66 @@ def reservedOps : List String :=
   ["forall", "iff", "=>", "unless", "or", "and", "not", "always", "eventually", "next",
    "=", "<=", "<", "++", "+", "ite", "min", "max", "mk", "cons", "nil", "some", "none",
    "true", "false", "Char", "Nat", "Bool", "List", "Option", "informal", "ghost", "ghosted",
-   "-", "as", "the", "fields", "field", "unknown", "prod", readMark]
+   "-", "as", "the", "fields", "field", "unknown", "prod", "with", "define", "params",
+   "struct", "update", ":=", "let", "match", "case", "==", "!=", "fun", readMark]
 
 /-- The operator that marks a value of a parameter in the result of `toIR`. Its
 argument is an index in `Mode.values`. -/
 def valueMark : String := "%value"
+
+/-- The operator that marks the name of a definition in the result of `toIR`,
+before `nameDefinitions` gives the name for a reader. The full name of the
+definition follows it. -/
+def definitionMark : String := "%def:"
+
+/-- The name of the definition `c` for a reader, in a term that names the
+constants `seen`: its last part. If the last part has a meaning in a term, or
+if a different constant of the term has the same last part, the name has the
+part before also, as in `Hist.next`. -/
+def displayName (seen : Array Name) (c : Name) : String :=
+  let last : Name → Option String
+    | .str _ x => some x
+    | _ => none
+  match c with
+  | .str parent short =>
+    if !reservedOps.contains short && !seen.any (fun d => d != c && last d == some short) then short
+    else match last parent with
+      | some p => s!"{p}.{short}"
+      | none => c.toString
+  | _ => c.toString
+
+/-- Give each definition of a term its name for a reader. -/
+partial def nameDefinitions (seen : Array Name) : IR → IR
+  | .lit t =>
+    if t.startsWith definitionMark then
+      .lit (displayName seen (t.drop definitionMark.length).toString.toName)
+    else .lit t
+  | .app op args =>
+    let op := if op.startsWith definitionMark then
+        displayName seen (op.drop definitionMark.length).toString.toName
+      else op
+    .app op (args.map (nameDefinitions seen))
+  | t => t
+
+/-- Run `k` with a different name for each of the variables `xs`: a variable
+with no name, or with the name of a variable before it, gets a number. -/
+def withDistinctNames {α : Type} (xs : Array Expr) (k : MetaM α) : MetaM α := do
+  let mut lctx ← getLCtx
+  let ids := xs.map (·.fvarId!)
+  let mut used : Array String := #[]
+  for d in lctx do
+    unless ids.contains d.fvarId do
+      used := used.push (d.userName.eraseMacroScopes.toString (escape := false))
+  for x in xs do
+    let base := (lctx.get! x.fvarId!).userName.eraseMacroScopes.toString (escape := false)
+    let mut name := base
+    let mut i := 1
+    while used.contains name do
+      name := s!"{base}_{i}"
+      i := i + 1
+    used := used.push name
+    lctx := lctx.setUserName x.fvarId! (.mkSimple name)
+  withLCtx lctx (← getLocalInstances) k
 
 /-- How `toIR` translates definitions. -/
 structure Mode where
@@ -122,6 +181,13 @@ structure Mode where
   outer : LocalContext := {}
   /-- The values of the parameters that the term has. -/
   values : IO.Ref (Array Expr)
+  /-- Translate the content of a definition, for a reader: a Boolean value is
+  a proposition, a structure has the names of its fields, and `let` and
+  `match` have their own forms. -/
+  logic : Bool := false
+  /-- The definitions and the constructors that the term names: `toIR` adds
+  each one, and the name of a definition has `definitionMark`. -/
+  helpers : Option (IO.Ref (Array Name)) := none
 
 /-- `e` is a number, a Boolean or a character that only the parameters
 determine, and Lean can calculate it. -/
@@ -169,8 +235,17 @@ A read of a phenomenon is `readMark` with the constant: its name is given
 later. -/
 partial def toIR (m : Mode) (s s' : FVarId) (e : Expr) : MetaM IR := do
   let e := e.consumeMData.headBeta
-  if m.unfold then
+  if m.unfold || m.logic then
     if let some t ← boolIR? e then return t
+  if m.logic then
+    if let .letE x ty v body _ := e then
+      let value ← toIR m s s' v
+      return ← withLocalDeclD x ty fun y => withDistinctNames #[y] do
+        return .app "let" [← toIR m s s' y, value, ← toIR m s s' (body.instantiate1 y)]
+    if e.isLambda then
+      return ← lambdaTelescope e fun xs body => withDistinctNames xs do
+        let names ← xs.toList.mapM (toIR m s s')
+        return .app "fun" (names ++ [← toIR m s s' body])
   match_expr e with
   | And a b => return .app "and" [← toIR m s s' a, ← toIR m s s' b]
   | Or a b => return .app "or" [← toIR m s s' a, ← toIR m s s' b]
@@ -206,7 +281,7 @@ partial def toIR (m : Mode) (s s' : FVarId) (e : Expr) : MetaM IR := do
         return .app "forall" [.var (toString e.bindingName!), ← typeIR e.bindingDomain!, body]
     if e.isFVar then
       if m.unfold && (← isParameterValue m e) then return ← value e
-      return .var ((← e.fvarId!.getUserName).toString (escape := false))
+      return .var ((← e.fvarId!.getUserName).eraseMacroScopes.toString (escape := false))
     if let some k := e.nat? <|> e.rawNatLit? then
       return .lit (toString k)
     if let .lit (.strVal str) := e then
@@ -219,8 +294,14 @@ partial def toIR (m : Mode) (s s' : FVarId) (e : Expr) : MetaM IR := do
       if let some (.ctorInfo cv) := (← getEnv).find? c then
         let args := e.getAppArgs
         let fields := args.extract cv.numParams args.size
-        return .app c.getString! (← fields.toList.mapM (toIR m s s'))
+        let values ← fields.toList.mapM (toIR m s s')
+        if let some helpers := m.helpers then helpers.modify (·.push c)
+        if m.logic && args.size == cv.numParams + cv.numFields then
+          if let some t ← record? cv.induct values then return t
+        return .app c.getString! values
     if m.unfold then return ← unfolded e
+    if m.logic then
+      if let some t ← branch? e (toIR m s s') then return t
     -- the names of a pattern, as in `fun ⟨a, b⟩ s => …`: `a` is a field
     if (← matchMatcherApp? e).isSome then
       let e' ← whnfCore e
@@ -233,8 +314,19 @@ partial def toIR (m : Mode) (s s' : FVarId) (e : Expr) : MetaM IR := do
       if let some proj ← getProjectionFnInfo? c then
         if !proj.fromClass && e.getAppNumArgs == proj.numParams + 1 then
           if let .var x ← toIR m s s' e.appArg! then return .var s!"{x}.{c.getString!}"
+        -- a field that is a function, with its arguments
+        if m.logic && !proj.fromClass && e.getAppNumArgs > proj.numParams + 1 then
+          let args := e.getAppArgs
+          let n := proj.numParams + 1
+          if let .var f ← toIR m s s' (mkAppN e.getAppFn (args.extract 0 n)) then
+            return .app f (← (args.extract n args.size).toList.mapM (toIR m s s'))
       -- the application of a definition, with its explicit arguments
       if let some name ← definitionName? c then
+        let mut name := name
+        if let some helpers := m.helpers then
+          if (← getProjectionFnInfo? c).isNone then
+            helpers.modify (·.push c)
+            name := definitionMark ++ c.toString
         let args := e.getAppArgs
         let info ← getFunInfoNArgs e.getAppFn args.size
         let mut out := #[]
@@ -260,12 +352,19 @@ where
       -- for these types, `==` is equality
       let ty ← whnfR ty
       unless ty.isConstOf ``Nat || ty.isConstOf ``Bool || ty.isConstOf ``Char do
+        if m.logic then return some (ofTruth (.app "==" [← sub a, ← sub b]))
         throwError "cannot export {e}"
       return some (ofTruth (.app "=" [← sub a, ← sub b]))
+    | bne ty _ a b =>
+      let ty ← whnfR ty
+      unless ty.isConstOf ``Nat || ty.isConstOf ``Bool || ty.isConstOf ``Char do
+        if m.logic then return some (ofTruth (.app "!=" [← sub a, ← sub b]))
+        return none
+      return some (ofTruth (.app "not" [.app "=" [← sub a, ← sub b]]))
     | Eq ty a b =>
       let ty ← whnfR ty
       if ty.isProp then return some (.app "iff" [← sub a, ← sub b])
-      if isStructure (← getEnv) (ty.getAppFn.constName?.getD .anonymous) then
+      if !m.logic && isStructure (← getEnv) (ty.getAppFn.constName?.getD .anonymous) then
         throwError "cannot export an equality of structures: {e}"
       if b.isConstOf ``Bool.true then return some (truth (← sub a))
       return none
@@ -286,6 +385,23 @@ where
         let e := { app with discrs := app.discrs.set! i v }.toExpr
         whnfCore e
       let ty ← whnfR (← inferType d)
+      -- for a reader: one value for each constructor, with names for its arguments
+      if m.logic && !ty.isConstOf ``Bool && (← constructor? d').isNone then
+        let .const T us := ty.getAppFn | throwError "cannot export the match {e}"
+        let some (.inductInfo info) := (← getEnv).find? T
+          | throwError "cannot export the match {e}"
+        unless info.numIndices == 0 do throwError "cannot export the match {e}"
+        let params := ty.getAppArgs
+        let value ← toIR m s s' d'
+        let cases ← info.ctors.mapM fun c => do
+          let cty ← instantiateForall (← inferType (mkConst c us)) params
+          forallTelescope cty fun xs _ => withDistinctNames xs do
+            let e ← with' (mkAppN (mkConst c us) (params ++ xs))
+            let t ← match ← branch? e k with
+              | some t => pure t
+              | none => k e
+            return IR.app "case" [.app c.getString! (← xs.toList.mapM (toIR m s s')), t]
+        return some (.app "match" (value :: cases))
       match_expr ty with
       | Bool =>
         return some (.app "ite" [truth (← toIR m s s' d'),
@@ -299,11 +415,58 @@ where
         return some (.app "ite" [.app "=" [d, .app "none" []],
           ← k (← with' (mkApp (mkConst ``Option.none us) a)), substVar x (.app "the" [d]) some'])
       | _ =>
-        let some v ← constructor? d' | throwError "cannot export the match {e}"
-        let e ← with' v
-        if let some t ← branch? e k then return some t
-        return some (← k e)
+        if let some v ← constructor? d' then
+          let e ← with' v
+          if let some t ← branch? e k then return some t
+          return some (← k e)
+        -- a type with constructors that have no arguments: one value for each
+        let some ctors ← enumeration? ty | throwError "cannot export the match {e}"
+        let value ← toIR m s s' d'
+        let cases ← ctors.mapM fun c => do
+          let e ← with' (mkConst c)
+          let t ← match ← branch? e k with
+            | some t => pure t
+            | none => k e
+          return (IR.app c.getString! [], t)
+        -- for a tool: a chain of `if`
+        match cases.reverse with
+        | [] => throwError "cannot export the match {e}"
+        | (_, last) :: before =>
+          return some (before.foldl (fun rest (c, t) => .app "ite" [.app "=" [value, c], t, rest])
+            last)
     return none
+  /-- The constructors of the type, if each one has no argument. -/
+  enumeration? (ty : Expr) : MetaM (Option (List Name)) := do
+    let .const T _ := ty | return none
+    let some (.inductInfo info) := (← getEnv).find? T | return none
+    unless info.numParams == 0 && info.numIndices == 0 && !info.ctors.isEmpty do return none
+    for c in info.ctors do
+      let some (.ctorInfo cv) := (← getEnv).find? c | return none
+      unless cv.numFields == 0 do return none
+    return some info.ctors
+  /-- A structure with the names of its fields. If some fields keep the value
+  that they have in a variable, the term has the other fields only. A pair
+  has no names. -/
+  record? (S : Name) (values : List IR) : MetaM (Option IR) := do
+    let env ← getEnv
+    unless isStructure env S do return none
+    if S == ``Prod || S == ``PProd || S == ``MProd || S == ``Sigma || S == ``PSigma then
+      return none
+    let names := (getStructureFields env S).toList.map (·.toString)
+    unless names.length == values.length do return none
+    let fields := names.zip values
+    -- the variable that gives the value of a field that does not change
+    let base? := fields.findSome? fun (f, v) =>
+      match v with
+      | .var x => if x.endsWith ("." ++ f) then some (x.dropEnd (f.length + 1)).toString else none
+      | _ => none
+    let mk (f : String) (v : IR) : IR := .app ":=" [.lit f, v]
+    match base? with
+    | some base =>
+      let changed := fields.filter fun (f, v) => v.render != s!"{base}.{f}"
+      if changed.isEmpty then return some (.var base)
+      return some (.app "update" (.var base :: changed.map fun (f, v) => mk f v))
+    | none => return some (.app "struct" (fields.map fun (f, v) => mk f v))
   /-- `e` as the application of a constructor, if its definitions give one. -/
   constructor? (e : Expr) : MetaM (Option Expr) := do
     let e ← whnfCore e
@@ -439,6 +602,49 @@ def irOrText (m : Mode) (s s' : FVarId) (e : Expr) : MetaM IR := do
     let text := oneLine (toString (← ppExpr e))
     return .lit (text.replace s!"«{ghostName}»" ghostName)
 
+/-- The definitions that a term names, and the definitions that their contents
+name: each one as `(define name (params x y) body)`. `body` is the content
+for a reader. If the translation does not know the content, `body` is the
+Lean term as Lean prints it, on one line. -/
+partial def definitionsOf (values : IO.Ref (Array Expr)) (start : Array Name) :
+    MetaM (List IR × Array Name) := do
+  let none := (⟨.anonymous⟩ : FVarId)
+  let mut todo := start.toList
+  let mut done : Array Name := #[]
+  let mut out : Array IR := #[]
+  while !todo.isEmpty do
+    let c := todo.head!
+    todo := todo.tail!
+    if done.contains c then continue
+    done := done.push c
+    let some _ ← definitionName? c | continue
+    let some value := (← getConstInfo c).value? | continue
+    -- a definition of Lean or of Mathlib has no content in a report
+    let env ← getEnv
+    if let some i := env.getModuleIdxFor? c then
+      if [`Init, `Lean, `Std, `Mathlib, `Batteries].contains env.header.moduleNames[i.toNat]!.getRoot then
+        continue
+    let helpers ← IO.mkRef #[]
+    let mode : Mode := { values, logic := true, helpers := some helpers }
+    -- the variables of the place of the statement are not variables of the definition
+    let d ← withLCtx {} {} <| lambdaTelescope value fun xs body => withDistinctNames xs do
+      let mut params := #[]
+      for x in xs do
+        if (← x.fvarId!.getBinderInfo).isExplicit && !(← isType x) && !(← isProof x) then
+          params := params.push (← toIR mode none none x)
+      let body ← try
+          toIR mode none none body
+        catch _ =>
+          pure (.lit (oneLine (toString (← ppExpr body))))
+      return IR.app "define" [.lit (definitionMark ++ c.toString), .app "params" params.toList, body]
+    out := out.push d
+    todo := todo ++ (← helpers.get).toList
+  return (out.toList, done)
+
+/-- A term with the definitions that it names. -/
+def withDefinitions (t : IR) (defs : List IR) : IR :=
+  if defs.isEmpty then t else .app "with" (t :: defs)
+
 /-- The common part of `action%`, `atom%` and `gstep%`. `t` is a function of the
 ghost, if `ghost` is true, and of `arity` states. Its result has the type
 `result`. `init` is the first value, for the update of a ghost. -/
@@ -471,8 +677,13 @@ def elabRelation (t : Syntax) (sig G result : Expr) (ghost : Bool) (arity : Nat)
       let body ← expandHelpers s s' (rel.beta args)
       let reads ← collectReads s s' body
       -- In the term, the ghost has the same name in each part of a statement.
+      let helpers ← IO.mkRef #[]
       let short ← withLCtx ((← getLCtx).setUserName g.fvarId! (.mkSimple ghostName))
-        (← getLocalInstances) do irOrText mode s s' body
+        (← getLocalInstances) do irOrText { mode with helpers := some helpers } s s' body
+      -- The definitions that the term names, for a reader.
+      let (defs, seen) ← definitionsOf values (← helpers.get)
+      let short := nameDefinitions seen short
+      let defs := defs.map (nameDefinitions seen)
       -- The term for a tool: a variable for each field of the ghost.
       let full := { mode with unfold := true }
       let (term, fields) ← withLeaves ghostName G pure fun ghost leaves => (do
@@ -483,7 +694,7 @@ def elabRelation (t : Syntax) (sig G result : Expr) (ghost : Bool) (arity : Nat)
               let t ← toIR full s s' body
               pure (if t.render == short.render then short else .app "as" [short, t])
             catch _ => pure short
-          return (term, .app "fields" [])
+          return (withDefinitions term defs, .app "fields" [])
         | some init =>
           let fields ← try
               let fields ← leaves.toList.mapM fun l => do
@@ -492,7 +703,7 @@ def elabRelation (t : Syntax) (sig G result : Expr) (ghost : Bool) (arity : Nat)
               pure (.app "fields" fields)
             catch err =>
               pure (.app "unknown" [.lit (oneLine (← err.toMessageData.toString))])
-          return (short, fields) : MetaM (IR × IR))
+          return (withDefinitions short defs, fields) : MetaM (IR × IR))
       return (← mkLambdaFVars #[g, state, next] body, reads, term, fields)
   let mut scopeStx ← `((∅ : PhenSet _))
   for c in reads.reverse do
