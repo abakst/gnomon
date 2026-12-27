@@ -1,6 +1,6 @@
 module
 
-public import DarkCorners.Problems.Notion
+public import DarkCorners.Problems.Consistency
 
 /-!
 # Claims

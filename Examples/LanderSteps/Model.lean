@@ -56,7 +56,7 @@ control. The architecture level (`Architecture.lean`) does.
 
 A trace is a sequence of moments. One step of a trace is one move of one
 side: the machine or its environment. No statement counts moments. The
-example uses the game form of "consistent" (`DarkCorners.Trace.GameNotion`),
+example uses the game form of "consistent" (`DarkCorners.Trace.GameConsistency`),
 so the architecture level can have the value that a call returns as a
 phenomenon that the drivers control.
 

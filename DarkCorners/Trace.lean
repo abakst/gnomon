@@ -12,7 +12,7 @@ public import DarkCorners.Trace.StutterClosed
 public import DarkCorners.Trace.GameMaps
 public import DarkCorners.Trace.GameSides
 public import DarkCorners.Trace.GameJudgment
-public import DarkCorners.Trace.GameNotion
+public import DarkCorners.Trace.GameConsistency
 public import DarkCorners.Trace.GameProgram
 public import DarkCorners.Trace.Stop
 public import DarkCorners.Trace.Instants

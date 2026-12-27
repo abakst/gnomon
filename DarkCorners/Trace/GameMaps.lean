@@ -7,7 +7,7 @@ public import DarkCorners.Trace.Game
 
 A strategy of one game gives a strategy of a second game, in three cases.
 The game form of the consistency check uses them for its properties
-(`DarkCorners.Trace.GameNotion`).
+(`DarkCorners.Trace.GameConsistency`).
 
 1. **The same game for a player that sees more** (`Strategy.cast`).
 2. **Other names for the agents.** A map `h` of the agents gives the player

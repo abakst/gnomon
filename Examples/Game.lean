@@ -1,7 +1,7 @@
 module
 
 public import DarkCorners.Trace
-public import DarkCorners.Trace.GameNotion
+public import DarkCorners.Trace.GameConsistency
 public import DarkCorners.Problems
 
 /-!

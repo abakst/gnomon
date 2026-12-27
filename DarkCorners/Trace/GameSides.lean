@@ -8,7 +8,7 @@ public import DarkCorners.Problems.Refinement
 # The sides of the game of a context
 
 Facts about the game form (`DarkCorners.Trace.GameForm`) that the consistency
-notion of the game form uses (`DarkCorners.Trace.GameNotion`). Source:
+notion of the game form uses (`DarkCorners.Trace.GameConsistency`). Source:
 M. Abadi and L. Lamport, "Composing Specifications", ACM TOPLAS 15(1), 1993
 (AL93).
 

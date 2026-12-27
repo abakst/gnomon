@@ -30,8 +30,8 @@ The rule `join` and an open problem use the check only as an obligation.
 One development uses one notion.
 
 The instances are `ConsistencyNotion.relative`
-(`DarkCorners.Problems.Relative`) and `ConsistencyNotion.game`
-(`DarkCorners.Trace.GameNotion`).
+(`DarkCorners.Problems.RelativeConsistency`) and `ConsistencyNotion.game`
+(`DarkCorners.Trace.GameConsistency`).
 -/
 
 @[expose] public section
