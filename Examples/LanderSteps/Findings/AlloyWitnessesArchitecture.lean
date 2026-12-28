@@ -26,10 +26,46 @@ true. -/
 def allTrue : Interpretation Architecture.Sig (Trace Architecture.Sig) :=
   fun _ => ⟨fun _ => True, fun _ _ _ => Iff.rfl⟩
 
-/-- `function.als`, `possible`: 2 state(s), and the loop goes back to state 1. -/
+/-- A state, from the value of each phenomenon:
+body_landed, legs_deploying, legs_sensor, radar_low, engine_cutoff, drivers_result, drivers_rbit, clock_period, software_call, software_cbit. -/
+@[reducible] def st
+    (body_landed : Signature.denotation Architecture.Sig ⟨.body, .landed⟩)
+    (legs_deploying : Signature.denotation Architecture.Sig ⟨.legs, .deploying⟩)
+    (legs_sensor : Signature.denotation Architecture.Sig ⟨.legs, .sensor⟩)
+    (radar_low : Signature.denotation Architecture.Sig ⟨.radar, .low⟩)
+    (engine_cutoff : Signature.denotation Architecture.Sig ⟨.engine, .cutoff⟩)
+    (drivers_result : Signature.denotation Architecture.Sig ⟨.drivers, .result⟩)
+    (drivers_rbit : Signature.denotation Architecture.Sig ⟨.drivers, .rbit⟩)
+    (clock_period : Signature.denotation Architecture.Sig ⟨.clock, .period⟩)
+    (software_call : Signature.denotation Architecture.Sig ⟨.software, .call⟩)
+    (software_cbit : Signature.denotation Architecture.Sig ⟨.software, .cbit⟩) :
+    State Architecture.Sig :=
+  fun p => match p with
+    | ⟨.body, .landed⟩ => body_landed
+    | ⟨.legs, .deploying⟩ => legs_deploying
+    | ⟨.legs, .sensor⟩ => legs_sensor
+    | ⟨.radar, .low⟩ => radar_low
+    | ⟨.engine, .cutoff⟩ => engine_cutoff
+    | ⟨.drivers, .result⟩ => drivers_result
+    | ⟨.drivers, .rbit⟩ => drivers_rbit
+    | ⟨.clock, .period⟩ => clock_period
+    | ⟨.software, .call⟩ => software_call
+    | ⟨.software, .cbit⟩ => software_cbit
+
+/-- `function.als`, `possible`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | drivers_result | drivers_rbit | clock_period | software_call | software_cbit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | false | true | true | true | false | false | false | true | .finish | true |
+| 1 (loop) | true | false | false | false | true | true | false | true | .finish | true |
+
+After the last state, the behavior goes back to state 1. -/
 def function_possible : Lasso Architecture.Sig where
-  pre := [(fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => true | ⟨.engine, .cutoff⟩ => false | ⟨.drivers, .result⟩ => false | ⟨.drivers, .rbit⟩ => false | ⟨.clock, .period⟩ => true | ⟨.software, .call⟩ => .finish | ⟨.software, .cbit⟩ => true)]
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.engine, .cutoff⟩ => true | ⟨.drivers, .result⟩ => true | ⟨.drivers, .rbit⟩ => false | ⟨.clock, .period⟩ => true | ⟨.software, .call⟩ => .finish | ⟨.software, .cbit⟩ => true)
+  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call software_cbit
+  pre := [
+    st false       true           true        true      false         false          false        true         .finish       true]
+  first :=
+    st true        false          false       false     true          true           false        true         .finish       true
   rest := []
 
 theorem function_possible_found :
@@ -38,11 +74,26 @@ theorem function_possible_found :
       (⟨allTrue, function_possible.trace⟩ : Structure Architecture.Sig (Trace Architecture.Sig)) := by
   alloy_check
 
-/-- `function.als`, `nonvacuous`: 3 state(s), and the loop goes back to state 2. -/
+/-- `function.als`, `nonvacuous`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | drivers_result | drivers_rbit | clock_period | software_call | software_cbit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | true | true | false | false | true | true | true | true | .engine_cutoff | false |
+| 1 | true | false | false | true | false | false | false | true | .engine_cutoff | true |
+| 2 (loop) | true | true | false | true | false | false | false | true | .read_sensor | true |
+
+After the last state, the behavior goes back to state 2.
+
+False in this behavior:
+
+- `filter_cut_needs_reading`: The software calls engine_cutoff only if a call of read_sensor returned true in this pass, and the last call of below_40m in this pass returned true. -/
 def function_nonvacuous : Lasso Architecture.Sig where
-  pre := [(fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => false | ⟨.engine, .cutoff⟩ => true | ⟨.drivers, .result⟩ => false | ⟨.drivers, .rbit⟩ => true | ⟨.clock, .period⟩ => true | ⟨.software, .call⟩ => .finish | ⟨.software, .cbit⟩ => false),
-     (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => true | ⟨.engine, .cutoff⟩ => false | ⟨.drivers, .result⟩ => false | ⟨.drivers, .rbit⟩ => true | ⟨.clock, .period⟩ => true | ⟨.software, .call⟩ => .engine_cutoff | ⟨.software, .cbit⟩ => true)]
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => true | ⟨.engine, .cutoff⟩ => true | ⟨.drivers, .result⟩ => false | ⟨.drivers, .rbit⟩ => true | ⟨.clock, .period⟩ => true | ⟨.software, .call⟩ => .below_40m | ⟨.software, .cbit⟩ => true)
+  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call  software_cbit
+  pre := [
+    st true        true           false       false     true          true           true         true         .engine_cutoff false,
+    st true        false          false       true      false         false          false        true         .engine_cutoff true]
+  first :=
+    st true        true           false       true      false         false          false        true         .read_sensor   true
   rest := []
 
 theorem function_nonvacuous_found :
@@ -51,13 +102,33 @@ theorem function_nonvacuous_found :
       (⟨allTrue, function_nonvacuous.trace⟩ : Structure Architecture.Sig (Trace Architecture.Sig)) := by
   alloy_check
 
-/-- `timing.als`, `possible`: 5 state(s), and the loop goes back to state 1. -/
+/-- `filter_cut_needs_reading` is false in `function_nonvacuous`. -/
+theorem function_nonvacuous_not_filter_cut_needs_reading :
+    ¬ Holds (⟨allTrue, function_nonvacuous.trace⟩ : Structure Architecture.Sig (Trace Architecture.Sig))
+      Architecture.ctx.stmts [Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inl (LanderSteps.Architecture.Function.filter_cut_needs_reading)))))))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `timing.als`, `possible`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | drivers_result | drivers_rbit | clock_period | software_call | software_cbit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | false | false | true | true | true | true | false | true | .engine_cutoff | false |
+| 1 (loop) | true | true | false | true | true | true | false | true | .finish | true |
+| 2 | false | true | true | true | true | true | false | false | .engine_cutoff | true |
+| 3 | true | true | false | true | true | false | false | false | .finish | false |
+| 4 | true | true | false | true | false | false | false | true | .below_40m | false |
+
+After the last state, the behavior goes back to state 1. -/
 def timing_possible : Lasso Architecture.Sig where
-  pre := [(fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => false | ⟨.engine, .cutoff⟩ => true | ⟨.drivers, .result⟩ => true | ⟨.drivers, .rbit⟩ => true | ⟨.clock, .period⟩ => true | ⟨.software, .call⟩ => .engine_cutoff | ⟨.software, .cbit⟩ => false)]
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => true | ⟨.engine, .cutoff⟩ => true | ⟨.drivers, .result⟩ => true | ⟨.drivers, .rbit⟩ => true | ⟨.clock, .period⟩ => true | ⟨.software, .call⟩ => .finish | ⟨.software, .cbit⟩ => true)
-  rest := [(fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.engine, .cutoff⟩ => true | ⟨.drivers, .result⟩ => true | ⟨.drivers, .rbit⟩ => true | ⟨.clock, .period⟩ => false | ⟨.software, .call⟩ => .below_40m | ⟨.software, .cbit⟩ => true),
-     (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => true | ⟨.engine, .cutoff⟩ => false | ⟨.drivers, .result⟩ => true | ⟨.drivers, .rbit⟩ => true | ⟨.clock, .period⟩ => false | ⟨.software, .call⟩ => .finish | ⟨.software, .cbit⟩ => false),
-     (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.engine, .cutoff⟩ => false | ⟨.drivers, .result⟩ => true | ⟨.drivers, .rbit⟩ => true | ⟨.clock, .period⟩ => true | ⟨.software, .call⟩ => .finish | ⟨.software, .cbit⟩ => false)]
+  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call  software_cbit
+  pre := [
+    st false       false          true        true      true          true           false        true         .engine_cutoff false]
+  first :=
+    st true        true           false       true      true          true           false        true         .finish        true
+  rest := [
+    st false       true           true        true      true          true           false        false        .engine_cutoff true,
+    st true        true           false       true      true          false          false        false        .finish        false,
+    st true        true           false       true      false         false          false        true         .below_40m     false]
 
 theorem timing_possible_found :
     (((Alloy.Module.problem LanderSteps.timing
@@ -65,10 +136,24 @@ theorem timing_possible_found :
       (⟨allTrue, timing_possible.trace⟩ : Structure Architecture.Sig (Trace Architecture.Sig)) := by
   alloy_check
 
-/-- `timing.als`, `nonvacuous`: 2 state(s), and the loop goes back to state 1. -/
+/-- `timing.als`, `nonvacuous`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | drivers_result | drivers_rbit | clock_period | software_call | software_cbit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | true | true | false | true | false | false | true | true | .engine_cutoff | true |
+| 1 (loop) | false | true | true | true | false | true | true | true | .engine_cutoff | true |
+
+After the last state, the behavior goes back to state 1.
+
+False in this behavior:
+
+- `passes_recur`: After each moment, no entry function is open again: each call of an entry function returns. -/
 def timing_nonvacuous : Lasso Architecture.Sig where
-  pre := [(fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => true | ⟨.engine, .cutoff⟩ => false | ⟨.drivers, .result⟩ => true | ⟨.drivers, .rbit⟩ => true | ⟨.clock, .period⟩ => true | ⟨.software, .call⟩ => .engine_cutoff | ⟨.software, .cbit⟩ => true)]
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => true | ⟨.engine, .cutoff⟩ => false | ⟨.drivers, .result⟩ => true | ⟨.drivers, .rbit⟩ => true | ⟨.clock, .period⟩ => true | ⟨.software, .call⟩ => .below_40m | ⟨.software, .cbit⟩ => true)
+  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call  software_cbit
+  pre := [
+    st true        true           false       true      false         false          true         true         .engine_cutoff true]
+  first :=
+    st false       true           true        true      false         true           true         true         .engine_cutoff true
   rest := []
 
 theorem timing_nonvacuous_found :
@@ -76,5 +161,11 @@ theorem timing_nonvacuous_found :
       LanderSteps.timing.solution)).query 1).FoundAt Architecture.ctx.stmts
       (⟨allTrue, timing_nonvacuous.trace⟩ : Structure Architecture.Sig (Trace Architecture.Sig)) := by
   alloy_check
+
+/-- `passes_recur` is false in `timing_nonvacuous`. -/
+theorem timing_nonvacuous_not_passes_recur :
+    ¬ Holds (⟨allTrue, timing_nonvacuous.trace⟩ : Structure Architecture.Sig (Trace Architecture.Sig))
+      Architecture.ctx.stmts [Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inl (LanderSteps.Architecture.Timing.passes_recur))))))))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
 
 end LanderSteps.AlloyWitnessesArchitecture

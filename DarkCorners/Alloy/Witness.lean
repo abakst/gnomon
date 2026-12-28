@@ -23,7 +23,11 @@ the bounds only.
 ## The parts
 
 - `Alloy.witnessText`: the Lean text of a lasso and its theorem, from an
-  instance.
+  instance. For a person, the comment of the lasso has a table of the states
+  and the statements that are false in the behavior, and each state of the
+  lasso is one row (`st`). Each statement that is false has its own theorem
+  `name_not_k`. Alloy says which statements are false (the signature
+  `Verdict` of a module), and Lean checks each one.
 - `alloy_check`: the tactic. It calculates the lists of statements of the
   query, and then uses `lasso_check`.
 - `alloy_module% e`: the module `e` with its Lean text, for a generator.
@@ -99,32 +103,93 @@ def domainPattern {Sig : Signature} (p : Sig.Phenomenon) : String :=
 
 variable {Sig : Signature} [Typed Sig]
 
-/-- The Lean term of a state. -/
-def stateTerm (names : Names Sig) (s : InstanceState) : Except String String := do
-  let cases ← (Report.phenomena Sig).mapM fun p => do
-    let field := s!"World.{sanitize (Sig.phenomenonName p)}"
-    let some v := s.field field | throw s!"the instance has no field {field}"
-    let term ← (valueTerm (Typed.hasTy p).ty v).mapError fun e => s!"{field}: {e}"
-    return s!"| {names.pattern p} => {term}"
-  return s!"(fun p => match p with {" ".intercalate cases})"
+/-- The name of the column of a phenomenon. -/
+def column (p : Sig.Phenomenon) : String := sanitize (Sig.phenomenonName p)
 
-/-- The Lean term of the lasso of an instance. -/
-def lassoTerm (names : Names Sig) (i : Instance) : Except String String := do
-  let states ← i.states.mapM (stateTerm names)
+/-- The Lean term of the value of each phenomenon in a state. -/
+def stateValues (s : InstanceState) : Except String (List String) :=
+  (Report.phenomena Sig).mapM fun p => do
+    let field := s!"World.{column p}"
+    let some v := s.field field | throw s!"the instance has no field {field}"
+    (valueTerm (Typed.hasTy p).ty v).mapError fun e => s!"{field}: {e}"
+
+/-- The Lean text of the function `st` of a file of instances: a state from
+the value of each phenomenon, in the order of the signature. With it, a state
+of a lasso is one row. -/
+def stText (names : Names Sig) : String :=
+  let ps := Report.phenomena Sig
+  let args := ps.map fun p =>
+    s!"\n    ({column p} : Signature.denotation {names.sig} {names.pattern p})"
+  let cases := ps.map fun p => s!"\n    | {names.pattern p} => {column p}"
+  s!"/-- A state, from the value of each phenomenon:\n{", ".intercalate (ps.map column)}. -/\n" ++
+    s!"@[reducible] def st{"".intercalate args} :\n    State {names.sig} :=\n" ++
+    s!"  fun p => match p with{"".intercalate cases}\n"
+
+private def pad (width : Nat) (s : String) : String :=
+  s ++ String.ofList (List.replicate (width - s.length) ' ')
+
+/-- The Lean term of the lasso of an instance: one row for each state, below
+a line with the names of the phenomena. -/
+def lassoTerm (i : Instance) : Except String String := do
+  let cols := (Report.phenomena Sig).map column
+  let rows ← i.states.mapM (stateValues (Sig := Sig))
+  let widths := cols.zipIdx.map fun (c, n) =>
+    (rows.map fun r => (r.getD n "").length).foldl max c.length
+  let line (cells : List String) :=
+    (" ".intercalate ((cells.zip widths).map fun (c, w) => pad w c)).trimAsciiEnd.toString
+  let states := rows.map fun r => s!"st {line r}"
   let pre := states.take i.loop
   let first :: rest := states.drop i.loop | throw "the loop has no state"
-  let list (l : List String) := "[" ++ ",\n     ".intercalate l ++ "]"
-  return s!"  pre := {list pre}\n  first := {first}\n  rest := {list rest}"
+  let list (l : List String) :=
+    if l.isEmpty then "[]" else "[\n    " ++ ",\n    ".intercalate l ++ "]"
+  return s!"  --   {line cols}\n  pre := {list pre}\n  first :=\n    {first}\n  rest := {list rest}"
 
-/-- The Lean text for one instance: the lasso `name`, and the theorem
-`name_found`. `module` is the Lean term of the module, and `place` is the
-place of the query in it. -/
-def witnessText (names : Names Sig) (name comment module : String) (place : Nat) (i : Instance) :
-    Except String String := do
-  return s!"/-- {comment} -/\ndef {name} : Lasso {names.sig} where\n{← lassoTerm names i}\n\n" ++
+/-- The table of the states of an instance, for a person: one row for each
+state, one column for each phenomenon. -/
+def tableText (i : Instance) : Except String String := do
+  let cols := (Report.phenomena Sig).map column
+  let rows ← i.states.mapM (stateValues (Sig := Sig))
+  let row (cells : List String) := "| " ++ " | ".intercalate cells ++ " |"
+  let body := rows.zipIdx.map fun (r, n) =>
+    row ((if n == i.loop then s!"{n} (loop)" else toString n) :: r)
+  return "\n".intercalate
+    (row ("State" :: cols) :: row (("State" :: cols).map fun _ => "---") :: body)
+
+variable {A : Type} [Scope Sig A] {K : Type} [DecidableEq K] [KeyName K] [Repr K]
+
+/-- The statements of a query that are false in an instance: the statements
+of the parts of `fails` for which the signature `Verdict` has `False`. -/
+def falseKeys (q : Query K) (i : Instance) : List K :=
+  (q.fails.flatMap (·.keys)).eraseDups.filter fun k =>
+    (i.states.head?.bind (·.field s!"Verdict.{verdictField k}")) == some [["False"]]
+
+/-- The text of a statement without its source. -/
+private def shortText (t : String) : String :=
+  ((t.splitOn " [Source:").headD t).trimAscii.toString
+
+/-- The Lean text for one instance: the lasso `name`, the theorem
+`name_found`, and one theorem `name_not_k` for each statement `k` that is
+false in the instance. `module` is the Lean term of the module, and `place`
+is the place of the query in it. The comment of the lasso has the table of
+the states and the statements that are false. -/
+def witnessText (names : Names Sig) (stmts : Table K (Stmt Sig A)) (name comment module : String)
+    (q : Query K) (place : Nat) (i : Instance) : Except String String := do
+  let false_ := falseKeys q i
+  let model := s!"(⟨{names.interpretation}, {name}.trace⟩ : Structure {names.sig} (Trace {names.sig}))"
+  let falseLines := false_.map fun k => s!"- `{KeyName.name k}`: {shortText (stmts k).text}"
+  let doc := s!"{comment}\n\n{← tableText (Sig := Sig) i}\n\n" ++
+    s!"After the last state, the behavior goes back to state {i.loop}." ++
+    (if false_.isEmpty then "" else
+      "\n\nFalse in this behavior:\n\n" ++ "\n".intercalate falseLines)
+  let notTheorems := false_.map fun k =>
+    s!"\n/-- `{KeyName.name k}` is false in `{name}`. -/\n" ++
+    s!"theorem {name}_not_{sanitize (KeyName.name k)} :\n" ++
+    s!"    ¬ Holds {model}\n      {names.stmts} [{reprStr k}] := by\n" ++
+    "  lasso_check [Alloy.holds_cons, Alloy.holds_nil]\n"
+  return s!"/-- {doc} -/\ndef {name} : Lasso {names.sig} where\n{← lassoTerm (Sig := Sig) i}\n\n" ++
     s!"theorem {name}_found :\n    (({module}).query {place}).FoundAt {names.stmts}\n" ++
-    s!"      (⟨{names.interpretation}, {name}.trace⟩ : Structure {names.sig} (Trace {names.sig})) := by\n" ++
-    "  alloy_check\n"
+    s!"      {model} := by\n" ++
+    "  alloy_check\n" ++ "".intercalate notTheorems
 
 /-! ## A generator for an example -/
 
@@ -147,7 +212,7 @@ structure Example (Sig : Signature) (K : Type) where
   /-- The bounds of each command. -/
   bounds : Bounds := {}
 
-variable {A : Type} [Scope Sig A] [Report.Render A] {K : Type} [DecidableEq K] [KeyName K]
+variable [Report.Render A]
 
 /-- Write each module as Alloy text to the directory `dir`. -/
 def Example.export (e : Example Sig K) (stmts : Table K (Stmt Sig A)) (dir : System.FilePath) :
@@ -198,15 +263,15 @@ true. -/
 def allTrue : Interpretation {e.names.sig} (Trace {e.names.sig}) :=
   fun _ => ⟨fun _ => True, fun _ _ _ => Iff.rfl⟩
 
+{stText e.names}
 "
   for (name, m, lean) in e.modules do
     let alloy ← IO.ofExcept ((m.text stmts e.bounds).mapError fun err => IO.userError s!"{name}: {err}")
     let results ← Alloy.run jar dir name alloy (m.queries.map (·.name))
     for (r, place) in results.zipIdx do
       let some i := r.instance? | continue
-      let comment := s!"`{name}.als`, `{r.command}`: {i.states.length} state(s), " ++
-        s!"and the loop goes back to state {i.loop}."
-      match witnessText e.names s!"{name}_{r.command}" comment lean place i with
+      let comment := s!"`{name}.als`, `{r.command}`."
+      match witnessText e.names stmts s!"{name}_{r.command}" comment lean (m.query place) place i with
       | .ok t => text := text ++ t ++ "\n"
       | .error err => throw <| IO.userError s!"{name}, {r.command}: {err}"
   return text ++ s!"end {e.namespace}\n"

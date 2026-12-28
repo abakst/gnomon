@@ -26,11 +26,34 @@ true. -/
 def allTrue : Interpretation Sig (Trace Sig) :=
   fun _ => ⟨fun _ => True, fun _ _ _ => Iff.rfl⟩
 
-/-- `hello_world.als`, `possible`: 3 state(s), and the loop goes back to state 2. -/
+/-- A state, from the value of each phenomenon:
+console_terminal, console_ok, computer_req. -/
+@[reducible] def st
+    (console_terminal : Signature.denotation Sig ⟨.console, .terminal⟩)
+    (console_ok : Signature.denotation Sig ⟨.console, .ok⟩)
+    (computer_req : Signature.denotation Sig ⟨.computer, .req⟩) :
+    State Sig :=
+  fun p => match p with
+    | ⟨.console, .terminal⟩ => console_terminal
+    | ⟨.console, .ok⟩ => console_ok
+    | ⟨.computer, .req⟩ => computer_req
+
+/-- `hello_world.als`, `possible`.
+
+| State | console_terminal | console_ok | computer_req |
+| --- | --- | --- | --- |
+| 0 | [] | true | (some 'h') |
+| 1 | [] | false | (some 'i') |
+| 2 (loop) | ['i'] | true | none |
+
+After the last state, the behavior goes back to state 2. -/
 def hello_world_possible : Lasso Sig where
-  pre := [(fun p => match p with | ⟨.console, .terminal⟩ => [] | ⟨.console, .ok⟩ => true | ⟨.computer, .req⟩ => (some 'h')),
-     (fun p => match p with | ⟨.console, .terminal⟩ => ['h'] | ⟨.console, .ok⟩ => true | ⟨.computer, .req⟩ => (some 'i'))]
-  first := (fun p => match p with | ⟨.console, .terminal⟩ => ['h'] | ⟨.console, .ok⟩ => false | ⟨.computer, .req⟩ => none)
+  --   console_terminal console_ok computer_req
+  pre := [
+    st []               true       (some 'h'),
+    st []               false      (some 'i')]
+  first :=
+    st ['i']            true       none
   rest := []
 
 theorem hello_world_possible_found :
@@ -38,15 +61,33 @@ theorem hello_world_possible_found :
       (⟨allTrue, hello_world_possible.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `hello_world.als`, `nonvacuous`: 1 state(s), and the loop goes back to state 0. -/
+/-- `hello_world.als`, `nonvacuous`.
+
+| State | console_terminal | console_ok | computer_req |
+| --- | --- | --- | --- |
+| 0 (loop) | [] | false | none |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `shows_hi`: If each call of putchar succeeds, then from some instant the terminal shows "hi". -/
 def hello_world_nonvacuous : Lasso Sig where
+  --   console_terminal console_ok computer_req
   pre := []
-  first := (fun p => match p with | ⟨.console, .terminal⟩ => [] | ⟨.console, .ok⟩ => true | ⟨.computer, .req⟩ => none)
+  first :=
+    st []               false      none
   rest := []
 
 theorem hello_world_nonvacuous_found :
     (((Alloy.Module.problem endToEnd calls)).query 1).FoundAt ctx.stmts
       (⟨allTrue, hello_world_nonvacuous.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
+
+/-- `shows_hi` is false in `hello_world_nonvacuous`. -/
+theorem hello_world_nonvacuous_not_shows_hi :
+    ¬ Holds (⟨allTrue, hello_world_nonvacuous.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inr (HelloWorld.Shown.shows_hi))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
 
 end HelloWorld.AlloyWitnesses

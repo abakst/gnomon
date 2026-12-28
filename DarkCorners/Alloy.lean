@@ -531,10 +531,15 @@ structure Command where
   name : String
   body : String
 
+/-- The field of the signature `Verdict` for a statement. -/
+def verdictField (k : K) : String := s!"is_{sanitize (KeyName.name k)}"
+
 /-- The text of a module: the signatures for the phenomena, one predicate for
-each statement of `ks`, the lines `extra`, and the commands. -/
+each statement of `ks`, the lines `extra`, and the commands. `verdicts` has
+the statements whose value an instance shows (the signature `Verdict`). -/
 def moduleText (stmts : Table K (Stmt Sig A)) (title : String) (ks : List K)
-    (extra : List String) (commands : List Command) (bounds : Bounds) : Except String String := do
+    (extra : List String) (commands : List Command) (bounds : Bounds) (verdicts : List K := []) :
+    Except String String := do
   let phenomena := Report.phenomena Sig
   let enums := (phenomena.flatMap fun p => (Typed.hasTy p).ty.enums).foldl
     (fun acc e => if acc.any (·.1 == e.1) then acc else acc ++ [e]) []
@@ -581,7 +586,15 @@ def moduleText (stmts : Table K (Stmt Sig A)) (title : String) (ks : List K)
      "one sig World {", ",\n".intercalate fields, "}"] ++
     (if natFacts.isEmpty then [] else "" :: "// Natural numbers are not negative." :: natFacts) ++
     infSig ++ ghostText ++ [""] ++
-    preds.intersperse "" ++ [""] ++ extra ++ [""] ++
+    preds.intersperse "" ++ [""] ++
+    (if verdicts.isEmpty then [] else
+      ["// The value of each statement that a query makes false. An instance shows",
+       "// which statements are false in it.",
+       "one sig Verdict {",
+       ",\n".intercalate (verdicts.map fun k => s!"  {verdictField k} : one Bool"), "}"] ++
+      verdicts.map (fun k =>
+        s!"fact \{ (Verdict.{verdictField k} = True) iff st_{sanitize (KeyName.name k)} }") ++ [""]) ++
+    extra ++ [""] ++
     commands.map fun c => s!"{c.kind} {c.name} \{ {c.body} } {bounds.text}"
   return "\n".intercalate lines ++ "\n"
 
@@ -663,7 +676,9 @@ def Query.command (q : Query K) : Command :=
     ⟨"run", q.name, join " and " (q.holds.map Part.text ++ q.fails.map fun p => s!"not {p.text}")⟩
 
 /-- The text of a module: one predicate for each statement, one for each part
-with a name, and one command for each query. -/
+with a name, and one command for each query. The signature `Verdict` has the
+value of each statement of a part of `fails`: a reader of an instance sees
+there which statements are false. -/
 def Module.text (stmts : Table K (Stmt Sig A)) (m : Module K) (bounds : Bounds := {}) :
     Except String String :=
   let parts := m.queries.flatMap fun q => q.holds ++ q.fails
@@ -672,6 +687,7 @@ def Module.text (stmts : Table K (Stmt Sig A)) (m : Module K) (bounds : Bounds :
   moduleText stmts m.title (parts.flatMap (·.keys)).eraseDups
     (named.map fun p => s!"pred {p.name} \{ {conj p.keys} }")
     (m.queries.map Query.command) bounds
+    (m.queries.flatMap fun q => q.fails.flatMap (·.keys)).eraseDups
 
 /-! ## The modules -/
 

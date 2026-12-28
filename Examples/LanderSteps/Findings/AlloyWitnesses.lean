@@ -26,10 +26,36 @@ true. -/
 def allTrue : Interpretation Sig (Trace Sig) :=
   fun _ => ⟨fun _ => True, fun _ _ _ => Iff.rfl⟩
 
-/-- `naive.als`, `possible`: 1 state(s), and the loop goes back to state 0. -/
+/-- A state, from the value of each phenomenon:
+body_landed, legs_deploying, legs_sensor, radar_low, control_cutoff, control_period. -/
+@[reducible] def st
+    (body_landed : Signature.denotation Sig ⟨.body, .landed⟩)
+    (legs_deploying : Signature.denotation Sig ⟨.legs, .deploying⟩)
+    (legs_sensor : Signature.denotation Sig ⟨.legs, .sensor⟩)
+    (radar_low : Signature.denotation Sig ⟨.radar, .low⟩)
+    (control_cutoff : Signature.denotation Sig ⟨.control, .cutoff⟩)
+    (control_period : Signature.denotation Sig ⟨.control, .period⟩) :
+    State Sig :=
+  fun p => match p with
+    | ⟨.body, .landed⟩ => body_landed
+    | ⟨.legs, .deploying⟩ => legs_deploying
+    | ⟨.legs, .sensor⟩ => legs_sensor
+    | ⟨.radar, .low⟩ => radar_low
+    | ⟨.control, .cutoff⟩ => control_cutoff
+    | ⟨.control, .period⟩ => control_period
+
+/-- `naive.als`, `possible`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | false | true | false | false | false | true |
+
+After the last state, the behavior goes back to state 0. -/
 def naive_possible : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st false       true           false       false     false          true
   rest := []
 
 theorem naive_possible_found :
@@ -37,10 +63,22 @@ theorem naive_possible_found :
       (⟨allTrue, naive_possible.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `naive.als`, `nonvacuous`: 1 state(s), and the loop goes back to state 0. -/
+/-- `naive.als`, `nonvacuous`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | false | true | true | false | true |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `cutoff_after_landing`: When the lander is on the surface, the descent engines are shut down at that moment or later. -/
 def naive_nonvacuous : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st true        false          true        true      false          true
   rest := []
 
 theorem naive_nonvacuous_found :
@@ -48,10 +86,24 @@ theorem naive_nonvacuous_found :
       (⟨allTrue, naive_nonvacuous.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `reviewed.als`, `possible`: 1 state(s), and the loop goes back to state 0. -/
+/-- `cutoff_after_landing` is false in `naive_nonvacuous`. -/
+theorem naive_nonvacuous_not_cutoff_after_landing :
+    ¬ Holds (⟨allTrue, naive_nonvacuous.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.cutoff_after_landing))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `reviewed.als`, `possible`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | false | false | false | false | false | true |
+
+After the last state, the behavior goes back to state 0. -/
 def reviewed_possible : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st false       false          false       false     false          true
   rest := []
 
 theorem reviewed_possible_found :
@@ -59,10 +111,22 @@ theorem reviewed_possible_found :
       (⟨allTrue, reviewed_possible.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `reviewed.als`, `nonvacuous`: 1 state(s), and the loop goes back to state 0. -/
+/-- `reviewed.als`, `nonvacuous`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | false | true | true | false | true |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `cutoff_after_landing`: When the lander is on the surface, the descent engines are shut down at that moment or later. -/
 def reviewed_nonvacuous : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st true        false          true        true      false          true
   rest := []
 
 theorem reviewed_nonvacuous_found :
@@ -70,10 +134,24 @@ theorem reviewed_nonvacuous_found :
       (⟨allTrue, reviewed_nonvacuous.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `latch_reviewed.als`, `possible`: 1 state(s), and the loop goes back to state 0. -/
+/-- `cutoff_after_landing` is false in `reviewed_nonvacuous`. -/
+theorem reviewed_nonvacuous_not_cutoff_after_landing :
+    ¬ Holds (⟨allTrue, reviewed_nonvacuous.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.cutoff_after_landing))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `latch_reviewed.als`, `possible`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | false | false | false | false | false | true |
+
+After the last state, the behavior goes back to state 0. -/
 def latch_reviewed_possible : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st false       false          false       false     false          true
   rest := []
 
 theorem latch_reviewed_possible_found :
@@ -81,10 +159,22 @@ theorem latch_reviewed_possible_found :
       (⟨allTrue, latch_reviewed_possible.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `latch_reviewed.als`, `nonvacuous`: 1 state(s), and the loop goes back to state 0. -/
+/-- `latch_reviewed.als`, `nonvacuous`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | false | true | true | false | true |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `cutoff_after_landing`: When the lander is on the surface, the descent engines are shut down at that moment or later. -/
 def latch_reviewed_nonvacuous : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st true        false          true        true      false          true
   rest := []
 
 theorem latch_reviewed_nonvacuous_found :
@@ -92,10 +182,30 @@ theorem latch_reviewed_nonvacuous_found :
       (⟨allTrue, latch_reviewed_nonvacuous.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `latch_reviewed.als`, `adequate`: 2 state(s), and the loop goes back to state 1. -/
+/-- `cutoff_after_landing` is false in `latch_reviewed_nonvacuous`. -/
+theorem latch_reviewed_nonvacuous_not_cutoff_after_landing :
+    ¬ Holds (⟨allTrue, latch_reviewed_nonvacuous.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.cutoff_after_landing))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `latch_reviewed.als`, `adequate`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | false | true | true | false | false | false |
+| 1 (loop) | false | false | false | true | true | true |
+
+After the last state, the behavior goes back to state 1.
+
+False in this behavior:
+
+- `no_early_cutoff`: The descent engines are not shut down before the lander is on the surface. -/
 def latch_reviewed_adequate : Lasso Sig where
-  pre := [(fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)]
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => true | ⟨.control, .period⟩ => false)
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
+  pre := [
+    st false       true           true        false     false          false]
+  first :=
+    st false       false          false       true      true           true
   rest := []
 
 theorem latch_reviewed_adequate_found :
@@ -103,10 +213,24 @@ theorem latch_reviewed_adequate_found :
       (⟨allTrue, latch_reviewed_adequate.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `filter_naive.als`, `possible`: 1 state(s), and the loop goes back to state 0. -/
+/-- `no_early_cutoff` is false in `latch_reviewed_adequate`. -/
+theorem latch_reviewed_adequate_not_no_early_cutoff :
+    ¬ Holds (⟨allTrue, latch_reviewed_adequate.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.no_early_cutoff))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `filter_naive.als`, `possible`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | false | true | false | false | false | true |
+
+After the last state, the behavior goes back to state 0. -/
 def filter_naive_possible : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st false       true           false       false     false          true
   rest := []
 
 theorem filter_naive_possible_found :
@@ -114,10 +238,22 @@ theorem filter_naive_possible_found :
       (⟨allTrue, filter_naive_possible.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `filter_naive.als`, `nonvacuous`: 1 state(s), and the loop goes back to state 0. -/
+/-- `filter_naive.als`, `nonvacuous`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | false | true | true | false | true |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `cutoff_after_landing`: When the lander is on the surface, the descent engines are shut down at that moment or later. -/
 def filter_naive_nonvacuous : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st true        false          true        true      false          true
   rest := []
 
 theorem filter_naive_nonvacuous_found :
@@ -125,10 +261,24 @@ theorem filter_naive_nonvacuous_found :
       (⟨allTrue, filter_naive_nonvacuous.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `test_reviewed.als`, `all_true`: 1 state(s), and the loop goes back to state 0. -/
+/-- `cutoff_after_landing` is false in `filter_naive_nonvacuous`. -/
+theorem filter_naive_nonvacuous_not_cutoff_after_landing :
+    ¬ Holds (⟨allTrue, filter_naive_nonvacuous.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.cutoff_after_landing))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `test_reviewed.als`, `all_true`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | false | true | true | false | false | true |
+
+After the last state, the behavior goes back to state 0. -/
 def test_reviewed_all_true : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st false       true           true        false     false          true
   rest := []
 
 theorem test_reviewed_all_true_found :
@@ -137,10 +287,23 @@ theorem test_reviewed_all_true_found :
       (⟨allTrue, test_reviewed_all_true.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `naive_vs_reviewed.als`, `only_naive`: 1 state(s), and the loop goes back to state 0. -/
+/-- `naive_vs_reviewed.als`, `only_naive`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | true | true | true | false | true |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `deploys_high`: While the legs deploy, the radar has not sensed 40 m.
+- `slow_descent`: From a moment in which the landing legs deploy, the radar does not sense 40 m before the next tick. -/
 def naive_vs_reviewed_only_naive : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => false)
+  first :=
+    st true        true           true        true      false          true
   rest := []
 
 theorem naive_vs_reviewed_only_naive_found :
@@ -149,10 +312,34 @@ theorem naive_vs_reviewed_only_naive_found :
       (⟨allTrue, naive_vs_reviewed_only_naive.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `naive_vs_reviewed.als`, `only_reviewed`: 1 state(s), and the loop goes back to state 0. -/
+/-- `deploys_high` is false in `naive_vs_reviewed_only_naive`. -/
+theorem naive_vs_reviewed_only_naive_not_deploys_high :
+    ¬ Holds (⟨allTrue, naive_vs_reviewed_only_naive.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inl (LanderSteps.Landing.deploys_high)] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `slow_descent` is false in `naive_vs_reviewed_only_naive`. -/
+theorem naive_vs_reviewed_only_naive_not_slow_descent :
+    ¬ Holds (⟨allTrue, naive_vs_reviewed_only_naive.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inr (Sum.inr (Sum.inl (LanderSteps.World.slow_descent))))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `naive_vs_reviewed.als`, `only_reviewed`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | false | true | true | false | false | true |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `reads_only_on_contact`: The touchdown sensor reports contact only when the lander is on the surface. -/
 def naive_vs_reviewed_only_reviewed : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st false       true           true        false     false          true
   rest := []
 
 theorem naive_vs_reviewed_only_reviewed_found :
@@ -161,10 +348,24 @@ theorem naive_vs_reviewed_only_reviewed_found :
       (⟨allTrue, naive_vs_reviewed_only_reviewed.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `blame_naive.als`, `without_reads_only_on_contact`: 1 state(s), and the loop goes back to state 0. -/
+/-- `reads_only_on_contact` is false in `naive_vs_reviewed_only_reviewed`. -/
+theorem naive_vs_reviewed_only_reviewed_not_reads_only_on_contact :
+    ¬ Holds (⟨allTrue, naive_vs_reviewed_only_reviewed.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inl (LanderSteps.Landing.reads_only_on_contact)] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `blame_naive.als`, `without_reads_only_on_contact`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | false | true | true | true | false | true |
+
+After the last state, the behavior goes back to state 0. -/
 def blame_naive_without_reads_only_on_contact : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st false       true           true        true      false          true
   rest := []
 
 theorem blame_naive_without_reads_only_on_contact_found :
@@ -173,10 +374,18 @@ theorem blame_naive_without_reads_only_on_contact_found :
       (⟨allTrue, blame_naive_without_reads_only_on_contact.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `derived_reviewed.als`, `possible`: 1 state(s), and the loop goes back to state 0. -/
+/-- `derived_reviewed.als`, `possible`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | false | false | false | true | false | false |
+
+After the last state, the behavior goes back to state 0. -/
 def derived_reviewed_possible : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st false       false          false       true      false          false
   rest := []
 
 theorem derived_reviewed_possible_found :
@@ -185,10 +394,22 @@ theorem derived_reviewed_possible_found :
       (⟨allTrue, derived_reviewed_possible.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `derived_reviewed.als`, `derived_contact_reads`: 1 state(s), and the loop goes back to state 0. -/
+/-- `derived_reviewed.als`, `derived_contact_reads`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | false | false | true | false | true |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `contact_reads`: When the lander is on the surface, the touchdown sensor reports contact. -/
 def derived_reviewed_derived_contact_reads : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st true        false          false       true      false          true
   rest := []
 
 theorem derived_reviewed_derived_contact_reads_found :
@@ -197,10 +418,28 @@ theorem derived_reviewed_derived_contact_reads_found :
       (⟨allTrue, derived_reviewed_derived_contact_reads.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `derived_reviewed.als`, `derived_landed_is_low`: 1 state(s), and the loop goes back to state 0. -/
+/-- `contact_reads` is false in `derived_reviewed_derived_contact_reads`. -/
+theorem derived_reviewed_derived_contact_reads_not_contact_reads :
+    ¬ Holds (⟨allTrue, derived_reviewed_derived_contact_reads.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inl (LanderSteps.Landing.contact_reads)] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `derived_reviewed.als`, `derived_landed_is_low`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | false | true | false | false | true |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `landed_is_low`: When the lander is on the surface, the radar has sensed 40 m. -/
 def derived_reviewed_derived_landed_is_low : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st true        false          true        false     false          true
   rest := []
 
 theorem derived_reviewed_derived_landed_is_low_found :
@@ -209,10 +448,30 @@ theorem derived_reviewed_derived_landed_is_low_found :
       (⟨allTrue, derived_reviewed_derived_landed_is_low.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `derived_reviewed.als`, `derived_stays_landed`: 2 state(s), and the loop goes back to state 1. -/
+/-- `landed_is_low` is false in `derived_reviewed_derived_landed_is_low`. -/
+theorem derived_reviewed_derived_landed_is_low_not_landed_is_low :
+    ¬ Holds (⟨allTrue, derived_reviewed_derived_landed_is_low.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inl (LanderSteps.Landing.landed_is_low)] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `derived_reviewed.als`, `derived_stays_landed`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | true | false | true | true | false | false |
+| 1 (loop) | false | false | false | true | false | true |
+
+After the last state, the behavior goes back to state 1.
+
+False in this behavior:
+
+- `stays_landed`: When the lander is on the surface, it is on the surface at each later moment. -/
 def derived_reviewed_derived_stays_landed : Lasso Sig where
-  pre := [(fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => false)]
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
+  pre := [
+    st true        false          true        true      false          false]
+  first :=
+    st false       false          false       true      false          true
   rest := []
 
 theorem derived_reviewed_derived_stays_landed_found :
@@ -221,10 +480,30 @@ theorem derived_reviewed_derived_stays_landed_found :
       (⟨allTrue, derived_reviewed_derived_stays_landed.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `derived_reviewed.als`, `derived_low_stays`: 2 state(s), and the loop goes back to state 1. -/
+/-- `stays_landed` is false in `derived_reviewed_derived_stays_landed`. -/
+theorem derived_reviewed_derived_stays_landed_not_stays_landed :
+    ¬ Holds (⟨allTrue, derived_reviewed_derived_stays_landed.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inl (LanderSteps.Landing.stays_landed)] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `derived_reviewed.als`, `derived_low_stays`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | false | false | false | true | false | false |
+| 1 (loop) | false | false | false | false | true | true |
+
+After the last state, the behavior goes back to state 1.
+
+False in this behavior:
+
+- `low_stays`: When the radar has sensed 40 m, it has sensed 40 m at each later moment. -/
 def derived_reviewed_derived_low_stays : Lasso Sig where
-  pre := [(fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => false)]
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => true | ⟨.control, .period⟩ => true)
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
+  pre := [
+    st false       false          false       true      false          false]
+  first :=
+    st false       false          false       false     true           true
   rest := []
 
 theorem derived_reviewed_derived_low_stays_found :
@@ -233,10 +512,28 @@ theorem derived_reviewed_derived_low_stays_found :
       (⟨allTrue, derived_reviewed_derived_low_stays.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `derived_reviewed.als`, `derived_spurious_at_deploy`: 1 state(s), and the loop goes back to state 0. -/
+/-- `low_stays` is false in `derived_reviewed_derived_low_stays`. -/
+theorem derived_reviewed_derived_low_stays_not_low_stays :
+    ¬ Holds (⟨allTrue, derived_reviewed_derived_low_stays.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inl (LanderSteps.Landing.low_stays)] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `derived_reviewed.als`, `derived_spurious_at_deploy`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | false | false | true | true | false | true |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `spurious_at_deploy`: If the touchdown sensor reports contact and the lander is not on the surface, the legs are deploying. -/
 def derived_reviewed_derived_spurious_at_deploy : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st false       false          true        true      false          true
   rest := []
 
 theorem derived_reviewed_derived_spurious_at_deploy_found :
@@ -245,10 +542,30 @@ theorem derived_reviewed_derived_spurious_at_deploy_found :
       (⟨allTrue, derived_reviewed_derived_spurious_at_deploy.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `derived_reviewed.als`, `derived_slow_descent`: 2 state(s), and the loop goes back to state 1. -/
+/-- `spurious_at_deploy` is false in `derived_reviewed_derived_spurious_at_deploy`. -/
+theorem derived_reviewed_derived_spurious_at_deploy_not_spurious_at_deploy :
+    ¬ Holds (⟨allTrue, derived_reviewed_derived_spurious_at_deploy.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inl (LanderSteps.Landing.spurious_at_deploy)] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `derived_reviewed.als`, `derived_slow_descent`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | false | true | false | false | false | false |
+| 1 (loop) | true | false | true | true | true | false |
+
+After the last state, the behavior goes back to state 1.
+
+False in this behavior:
+
+- `slow_descent`: From a moment in which the landing legs deploy, the radar does not sense 40 m before the next tick. -/
 def derived_reviewed_derived_slow_descent : Lasso Sig where
-  pre := [(fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => false)]
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => true | ⟨.control, .period⟩ => false)
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
+  pre := [
+    st false       true           false       false     false          false]
+  first :=
+    st true        false          true        true      true           false
   rest := []
 
 theorem derived_reviewed_derived_slow_descent_found :
@@ -257,10 +574,28 @@ theorem derived_reviewed_derived_slow_descent_found :
       (⟨allTrue, derived_reviewed_derived_slow_descent.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `derived_reviewed.als`, `derived_engines_run`: 1 state(s), and the loop goes back to state 0. -/
+/-- `slow_descent` is false in `derived_reviewed_derived_slow_descent`. -/
+theorem derived_reviewed_derived_slow_descent_not_slow_descent :
+    ¬ Holds (⟨allTrue, derived_reviewed_derived_slow_descent.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inr (Sum.inr (Sum.inl (LanderSteps.World.slow_descent))))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `derived_reviewed.als`, `derived_engines_run`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | false | true | true | true | false |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `engines_run`: At the first moment, the descent engines are not shut down. -/
 def derived_reviewed_derived_engines_run : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => true | ⟨.control, .period⟩ => true)
+  first :=
+    st true        false          true        true      true           false
   rest := []
 
 theorem derived_reviewed_derived_engines_run_found :
@@ -269,10 +604,24 @@ theorem derived_reviewed_derived_engines_run_found :
       (⟨allTrue, derived_reviewed_derived_engines_run.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `spec_naive.als`, `possible`: 1 state(s), and the loop goes back to state 0. -/
+/-- `engines_run` is false in `derived_reviewed_derived_engines_run`. -/
+theorem derived_reviewed_derived_engines_run_not_engines_run :
+    ¬ Holds (⟨allTrue, derived_reviewed_derived_engines_run.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inr (Sum.inr (Sum.inl (LanderSteps.World.engines_run))))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `spec_naive.als`, `possible`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | false | true | false | false | false | true |
+
+After the last state, the behavior goes back to state 0. -/
 def spec_naive_possible : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st false       true           false       false     false          true
   rest := []
 
 theorem spec_naive_possible_found :
@@ -280,10 +629,24 @@ theorem spec_naive_possible_found :
       (⟨allTrue, spec_naive_possible.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `spec_naive.als`, `needs_waits_for_reading`: 2 state(s), and the loop goes back to state 1. -/
+/-- `spec_naive.als`, `needs_waits_for_reading`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | false | true | false | true | false | false |
+| 1 (loop) | false | true | false | true | true | false |
+
+After the last state, the behavior goes back to state 1.
+
+False in this behavior:
+
+- `no_early_cutoff`: The descent engines are not shut down before the lander is on the surface. -/
 def spec_naive_needs_waits_for_reading : Lasso Sig where
-  pre := [(fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)]
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => true | ⟨.control, .period⟩ => true)
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
+  pre := [
+    st false       true           false       true      false          false]
+  first :=
+    st false       true           false       true      true           false
   rest := []
 
 theorem spec_naive_needs_waits_for_reading_found :
@@ -291,10 +654,28 @@ theorem spec_naive_needs_waits_for_reading_found :
       (⟨allTrue, spec_naive_needs_waits_for_reading.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `spec_naive.als`, `needs_cuts_later`: 1 state(s), and the loop goes back to state 0. -/
+/-- `no_early_cutoff` is false in `spec_naive_needs_waits_for_reading`. -/
+theorem spec_naive_needs_waits_for_reading_not_no_early_cutoff :
+    ¬ Holds (⟨allTrue, spec_naive_needs_waits_for_reading.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.no_early_cutoff))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `spec_naive.als`, `needs_cuts_later`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | false | true | true | false | true |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `cutoff_after_landing`: When the lander is on the surface, the descent engines are shut down at that moment or later. -/
 def spec_naive_needs_cuts_later : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st true        false          true        true      false          true
   rest := []
 
 theorem spec_naive_needs_cuts_later_found :
@@ -302,10 +683,24 @@ theorem spec_naive_needs_cuts_later_found :
       (⟨allTrue, spec_naive_needs_cuts_later.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `spec_reviewed.als`, `possible`: 1 state(s), and the loop goes back to state 0. -/
+/-- `cutoff_after_landing` is false in `spec_naive_needs_cuts_later`. -/
+theorem spec_naive_needs_cuts_later_not_cutoff_after_landing :
+    ¬ Holds (⟨allTrue, spec_naive_needs_cuts_later.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.cutoff_after_landing))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `spec_reviewed.als`, `possible`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | false | false | false | false | false | true |
+
+After the last state, the behavior goes back to state 0. -/
 def spec_reviewed_possible : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st false       false          false       false     false          true
   rest := []
 
 theorem spec_reviewed_possible_found :
@@ -313,10 +708,24 @@ theorem spec_reviewed_possible_found :
       (⟨allTrue, spec_reviewed_possible.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `spec_reviewed.als`, `needs_cuts_only_on_reading`: 2 state(s), and the loop goes back to state 1. -/
+/-- `spec_reviewed.als`, `needs_cuts_only_on_reading`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | false | true | true | false | false | true |
+| 1 (loop) | false | false | false | false | true | false |
+
+After the last state, the behavior goes back to state 1.
+
+False in this behavior:
+
+- `no_early_cutoff`: The descent engines are not shut down before the lander is on the surface. -/
 def spec_reviewed_needs_cuts_only_on_reading : Lasso Sig where
-  pre := [(fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)]
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => true | ⟨.control, .period⟩ => true)
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
+  pre := [
+    st false       true           true        false     false          true]
+  first :=
+    st false       false          false       false     true           false
   rest := []
 
 theorem spec_reviewed_needs_cuts_only_on_reading_found :
@@ -324,10 +733,28 @@ theorem spec_reviewed_needs_cuts_only_on_reading_found :
       (⟨allTrue, spec_reviewed_needs_cuts_only_on_reading.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `spec_reviewed.als`, `needs_cuts_later`: 1 state(s), and the loop goes back to state 0. -/
+/-- `no_early_cutoff` is false in `spec_reviewed_needs_cuts_only_on_reading`. -/
+theorem spec_reviewed_needs_cuts_only_on_reading_not_no_early_cutoff :
+    ¬ Holds (⟨allTrue, spec_reviewed_needs_cuts_only_on_reading.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.no_early_cutoff))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `spec_reviewed.als`, `needs_cuts_later`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | false | true | true | false | true |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `cutoff_after_landing`: When the lander is on the surface, the descent engines are shut down at that moment or later. -/
 def spec_reviewed_needs_cuts_later : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st true        false          true        true      false          true
   rest := []
 
 theorem spec_reviewed_needs_cuts_later_found :
@@ -335,10 +762,24 @@ theorem spec_reviewed_needs_cuts_later_found :
       (⟨allTrue, spec_reviewed_needs_cuts_later.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `needs_naive.als`, `possible`: 1 state(s), and the loop goes back to state 0. -/
+/-- `cutoff_after_landing` is false in `spec_reviewed_needs_cuts_later`. -/
+theorem spec_reviewed_needs_cuts_later_not_cutoff_after_landing :
+    ¬ Holds (⟨allTrue, spec_reviewed_needs_cuts_later.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.cutoff_after_landing))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `needs_naive.als`, `possible`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | false | true | false | false | false | true |
+
+After the last state, the behavior goes back to state 0. -/
 def needs_naive_possible : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st false       true           false       false     false          true
   rest := []
 
 theorem needs_naive_possible_found :
@@ -346,10 +787,22 @@ theorem needs_naive_possible_found :
       (⟨allTrue, needs_naive_possible.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `needs_naive.als`, `needs_contact_reads`: 1 state(s), and the loop goes back to state 0. -/
+/-- `needs_naive.als`, `needs_contact_reads`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | false | false | true | false | false |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `cutoff_after_landing`: When the lander is on the surface, the descent engines are shut down at that moment or later. -/
 def needs_naive_needs_contact_reads : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => false)
+  first :=
+    st true        false          false       true      false          false
   rest := []
 
 theorem needs_naive_needs_contact_reads_found :
@@ -357,10 +810,28 @@ theorem needs_naive_needs_contact_reads_found :
       (⟨allTrue, needs_naive_needs_contact_reads.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `needs_naive.als`, `needs_landed_is_low`: 1 state(s), and the loop goes back to state 0. -/
+/-- `cutoff_after_landing` is false in `needs_naive_needs_contact_reads`. -/
+theorem needs_naive_needs_contact_reads_not_cutoff_after_landing :
+    ¬ Holds (⟨allTrue, needs_naive_needs_contact_reads.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.cutoff_after_landing))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `needs_naive.als`, `needs_landed_is_low`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | true | true | false | false | false |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `cutoff_after_landing`: When the lander is on the surface, the descent engines are shut down at that moment or later. -/
 def needs_naive_needs_landed_is_low : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => false)
+  first :=
+    st true        true           true        false     false          false
   rest := []
 
 theorem needs_naive_needs_landed_is_low_found :
@@ -368,21 +839,61 @@ theorem needs_naive_needs_landed_is_low_found :
       (⟨allTrue, needs_naive_needs_landed_is_low.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `needs_naive.als`, `needs_stays_landed`: 2 state(s), and the loop goes back to state 0. -/
+/-- `cutoff_after_landing` is false in `needs_naive_needs_landed_is_low`. -/
+theorem needs_naive_needs_landed_is_low_not_cutoff_after_landing :
+    ¬ Holds (⟨allTrue, needs_naive_needs_landed_is_low.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.cutoff_after_landing))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `needs_naive.als`, `needs_stays_landed`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | true | true | true | true | false | false |
+| 1 (loop) | false | true | false | true | true | true |
+
+After the last state, the behavior goes back to state 1.
+
+False in this behavior:
+
+- `no_early_cutoff`: The descent engines are not shut down before the lander is on the surface. -/
 def needs_naive_needs_stays_landed : Lasso Sig where
-  pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
-  rest := [(fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => true | ⟨.control, .period⟩ => false)]
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
+  pre := [
+    st true        true           true        true      false          false]
+  first :=
+    st false       true           false       true      true           true
+  rest := []
 
 theorem needs_naive_needs_stays_landed_found :
     (((Alloy.Module.dependence Naive.endToEnd Naive.design)).query 4).FoundAt ctx.stmts
       (⟨allTrue, needs_naive_needs_stays_landed.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `needs_naive.als`, `needs_reads_only_on_contact`: 2 state(s), and the loop goes back to state 1. -/
+/-- `no_early_cutoff` is false in `needs_naive_needs_stays_landed`. -/
+theorem needs_naive_needs_stays_landed_not_no_early_cutoff :
+    ¬ Holds (⟨allTrue, needs_naive_needs_stays_landed.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.no_early_cutoff))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `needs_naive.als`, `needs_reads_only_on_contact`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | false | false | true | false | false | true |
+| 1 (loop) | false | true | false | true | true | true |
+
+After the last state, the behavior goes back to state 1.
+
+False in this behavior:
+
+- `no_early_cutoff`: The descent engines are not shut down before the lander is on the surface. -/
 def needs_naive_needs_reads_only_on_contact : Lasso Sig where
-  pre := [(fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)]
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => true | ⟨.control, .period⟩ => false)
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
+  pre := [
+    st false       false          true        false     false          true]
+  first :=
+    st false       true           false       true      true           true
   rest := []
 
 theorem needs_naive_needs_reads_only_on_contact_found :
@@ -390,10 +901,24 @@ theorem needs_naive_needs_reads_only_on_contact_found :
       (⟨allTrue, needs_naive_needs_reads_only_on_contact.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `needs_filter_naive.als`, `possible`: 1 state(s), and the loop goes back to state 0. -/
+/-- `no_early_cutoff` is false in `needs_naive_needs_reads_only_on_contact`. -/
+theorem needs_naive_needs_reads_only_on_contact_not_no_early_cutoff :
+    ¬ Holds (⟨allTrue, needs_naive_needs_reads_only_on_contact.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.no_early_cutoff))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `needs_filter_naive.als`, `possible`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | false | true | false | false | false | true |
+
+After the last state, the behavior goes back to state 0. -/
 def needs_filter_naive_possible : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st false       true           false       false     false          true
   rest := []
 
 theorem needs_filter_naive_possible_found :
@@ -401,10 +926,22 @@ theorem needs_filter_naive_possible_found :
       (⟨allTrue, needs_filter_naive_possible.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `needs_filter_naive.als`, `needs_contact_reads`: 1 state(s), and the loop goes back to state 0. -/
+/-- `needs_filter_naive.als`, `needs_contact_reads`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | false | false | true | false | false |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `cutoff_after_landing`: When the lander is on the surface, the descent engines are shut down at that moment or later. -/
 def needs_filter_naive_needs_contact_reads : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => false)
+  first :=
+    st true        false          false       true      false          false
   rest := []
 
 theorem needs_filter_naive_needs_contact_reads_found :
@@ -412,10 +949,28 @@ theorem needs_filter_naive_needs_contact_reads_found :
       (⟨allTrue, needs_filter_naive_needs_contact_reads.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `needs_filter_naive.als`, `needs_landed_is_low`: 1 state(s), and the loop goes back to state 0. -/
+/-- `cutoff_after_landing` is false in `needs_filter_naive_needs_contact_reads`. -/
+theorem needs_filter_naive_needs_contact_reads_not_cutoff_after_landing :
+    ¬ Holds (⟨allTrue, needs_filter_naive_needs_contact_reads.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.cutoff_after_landing))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `needs_filter_naive.als`, `needs_landed_is_low`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | true | true | false | false | false |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `cutoff_after_landing`: When the lander is on the surface, the descent engines are shut down at that moment or later. -/
 def needs_filter_naive_needs_landed_is_low : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => false)
+  first :=
+    st true        true           true        false     false          false
   rest := []
 
 theorem needs_filter_naive_needs_landed_is_low_found :
@@ -423,21 +978,55 @@ theorem needs_filter_naive_needs_landed_is_low_found :
       (⟨allTrue, needs_filter_naive_needs_landed_is_low.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `needs_filter_naive.als`, `needs_reads_only_on_contact`: 2 state(s), and the loop goes back to state 1. -/
+/-- `cutoff_after_landing` is false in `needs_filter_naive_needs_landed_is_low`. -/
+theorem needs_filter_naive_needs_landed_is_low_not_cutoff_after_landing :
+    ¬ Holds (⟨allTrue, needs_filter_naive_needs_landed_is_low.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.cutoff_after_landing))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `needs_filter_naive.als`, `needs_reads_only_on_contact`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | false | true | true | true | false | false |
+| 1 | false | true | true | true | true | true |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `no_early_cutoff`: The descent engines are not shut down before the lander is on the surface. -/
 def needs_filter_naive_needs_reads_only_on_contact : Lasso Sig where
-  pre := [(fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)]
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => true | ⟨.control, .period⟩ => true)
-  rest := []
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
+  pre := []
+  first :=
+    st false       true           true        true      false          false
+  rest := [
+    st false       true           true        true      true           true]
 
 theorem needs_filter_naive_needs_reads_only_on_contact_found :
     (((Alloy.Module.dependence filterNaive design)).query 6).FoundAt ctx.stmts
       (⟨allTrue, needs_filter_naive_needs_reads_only_on_contact.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `needs_reviewed.als`, `possible`: 1 state(s), and the loop goes back to state 0. -/
+/-- `no_early_cutoff` is false in `needs_filter_naive_needs_reads_only_on_contact`. -/
+theorem needs_filter_naive_needs_reads_only_on_contact_not_no_early_cutoff :
+    ¬ Holds (⟨allTrue, needs_filter_naive_needs_reads_only_on_contact.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.no_early_cutoff))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `needs_reviewed.als`, `possible`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | false | false | false | false | false | true |
+
+After the last state, the behavior goes back to state 0. -/
 def needs_reviewed_possible : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st false       false          false       false     false          true
   rest := []
 
 theorem needs_reviewed_possible_found :
@@ -445,10 +1034,22 @@ theorem needs_reviewed_possible_found :
       (⟨allTrue, needs_reviewed_possible.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `needs_reviewed.als`, `needs_contact_reads`: 1 state(s), and the loop goes back to state 0. -/
+/-- `needs_reviewed.als`, `needs_contact_reads`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | false | false | true | false | true |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `cutoff_after_landing`: When the lander is on the surface, the descent engines are shut down at that moment or later. -/
 def needs_reviewed_needs_contact_reads : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st true        false          false       true      false          true
   rest := []
 
 theorem needs_reviewed_needs_contact_reads_found :
@@ -456,10 +1057,28 @@ theorem needs_reviewed_needs_contact_reads_found :
       (⟨allTrue, needs_reviewed_needs_contact_reads.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `needs_reviewed.als`, `needs_landed_is_low`: 1 state(s), and the loop goes back to state 0. -/
+/-- `cutoff_after_landing` is false in `needs_reviewed_needs_contact_reads`. -/
+theorem needs_reviewed_needs_contact_reads_not_cutoff_after_landing :
+    ¬ Holds (⟨allTrue, needs_reviewed_needs_contact_reads.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.cutoff_after_landing))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `needs_reviewed.als`, `needs_landed_is_low`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | false | true | false | false | true |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `cutoff_after_landing`: When the lander is on the surface, the descent engines are shut down at that moment or later. -/
 def needs_reviewed_needs_landed_is_low : Lasso Sig where
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)
+  first :=
+    st true        false          true        false     false          true
   rest := []
 
 theorem needs_reviewed_needs_landed_is_low_found :
@@ -467,15 +1086,41 @@ theorem needs_reviewed_needs_landed_is_low_found :
       (⟨allTrue, needs_reviewed_needs_landed_is_low.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
 
-/-- `needs_reviewed.als`, `needs_spurious_at_deploy`: 2 state(s), and the loop goes back to state 1. -/
+/-- `cutoff_after_landing` is false in `needs_reviewed_needs_landed_is_low`. -/
+theorem needs_reviewed_needs_landed_is_low_not_cutoff_after_landing :
+    ¬ Holds (⟨allTrue, needs_reviewed_needs_landed_is_low.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.cutoff_after_landing))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `needs_reviewed.als`, `needs_spurious_at_deploy`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | control_cutoff | control_period |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | false | false | true | false | false | true |
+| 1 (loop) | false | false | true | true | true | true |
+
+After the last state, the behavior goes back to state 1.
+
+False in this behavior:
+
+- `no_early_cutoff`: The descent engines are not shut down before the lander is on the surface. -/
 def needs_reviewed_needs_spurious_at_deploy : Lasso Sig where
-  pre := [(fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => false | ⟨.control, .cutoff⟩ => false | ⟨.control, .period⟩ => true)]
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => true | ⟨.control, .cutoff⟩ => true | ⟨.control, .period⟩ => true)
+  --   body_landed legs_deploying legs_sensor radar_low control_cutoff control_period
+  pre := [
+    st false       false          true        false     false          true]
+  first :=
+    st false       false          true        true      true           true
   rest := []
 
 theorem needs_reviewed_needs_spurious_at_deploy_found :
     (((Alloy.Module.dependence endToEnd design)).query 6).FoundAt ctx.stmts
       (⟨allTrue, needs_reviewed_needs_spurious_at_deploy.trace⟩ : Structure Sig (Trace Sig)) := by
   alloy_check
+
+/-- `no_early_cutoff` is false in `needs_reviewed_needs_spurious_at_deploy`. -/
+theorem needs_reviewed_needs_spurious_at_deploy_not_no_early_cutoff :
+    ¬ Holds (⟨allTrue, needs_reviewed_needs_spurious_at_deploy.trace⟩ : Structure Sig (Trace Sig))
+      ctx.stmts [Sum.inr (Sum.inl (LanderSteps.Mission.no_early_cutoff))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
 
 end LanderSteps.AlloyWitnesses

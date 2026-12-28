@@ -26,10 +26,38 @@ true. -/
 def allTrue : Interpretation Architecture.Sig (Trace Architecture.Sig) :=
   fun _ => ⟨fun _ => True, fun _ _ _ => Iff.rfl⟩
 
-/-- `naive_software.als`, `possible`: 1 state(s), and the loop goes back to state 0. -/
+/-- A state, from the value of each phenomenon:
+body_landed, legs_deploying, legs_sensor, radar_low, engine_cutoff, software_cmd, software_indicated. -/
+@[reducible] def st
+    (body_landed : Signature.denotation Architecture.Sig ⟨.body, .landed⟩)
+    (legs_deploying : Signature.denotation Architecture.Sig ⟨.legs, .deploying⟩)
+    (legs_sensor : Signature.denotation Architecture.Sig ⟨.legs, .sensor⟩)
+    (radar_low : Signature.denotation Architecture.Sig ⟨.radar, .low⟩)
+    (engine_cutoff : Signature.denotation Architecture.Sig ⟨.engine, .cutoff⟩)
+    (software_cmd : Signature.denotation Architecture.Sig ⟨.software, .cmd⟩)
+    (software_indicated : Signature.denotation Architecture.Sig ⟨.software, .indicated⟩) :
+    State Architecture.Sig :=
+  fun p => match p with
+    | ⟨.body, .landed⟩ => body_landed
+    | ⟨.legs, .deploying⟩ => legs_deploying
+    | ⟨.legs, .sensor⟩ => legs_sensor
+    | ⟨.radar, .low⟩ => radar_low
+    | ⟨.engine, .cutoff⟩ => engine_cutoff
+    | ⟨.software, .cmd⟩ => software_cmd
+    | ⟨.software, .indicated⟩ => software_indicated
+
+/-- `naive_software.als`, `possible`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | software_cmd | software_indicated |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | true | true | false | false | false | true |
+
+After the last state, the behavior goes back to state 0. -/
 def naive_software_possible : Lasso Architecture.Sig where
+  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff software_cmd software_indicated
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => true | ⟨.radar, .low⟩ => false | ⟨.engine, .cutoff⟩ => false | ⟨.software, .cmd⟩ => false | ⟨.software, .indicated⟩ => false)
+  first :=
+    st true        true           true        false     false         false        true
   rest := []
 
 theorem naive_software_possible_found :
@@ -37,10 +65,22 @@ theorem naive_software_possible_found :
       (⟨allTrue, naive_software_possible.trace⟩ : Structure Architecture.Sig (Trace Architecture.Sig)) := by
   alloy_check
 
-/-- `naive_software.als`, `nonvacuous`: 1 state(s), and the loop goes back to state 0. -/
+/-- `naive_software.als`, `nonvacuous`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | software_cmd | software_indicated |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | true | true | true | false | false | true |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `cuts_after_reading`: After the touchdown sensor has reported contact, the engines are shut down at each instant at which the radar has sensed 40 m. -/
 def naive_software_nonvacuous : Lasso Architecture.Sig where
+  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff software_cmd software_indicated
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => false | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => true | ⟨.engine, .cutoff⟩ => true | ⟨.software, .cmd⟩ => true | ⟨.software, .indicated⟩ => true)
+  first :=
+    st true        true           true        true      false         false        true
   rest := []
 
 theorem naive_software_nonvacuous_found :
@@ -48,10 +88,24 @@ theorem naive_software_nonvacuous_found :
       (⟨allTrue, naive_software_nonvacuous.trace⟩ : Structure Architecture.Sig (Trace Architecture.Sig)) := by
   alloy_check
 
-/-- `reviewed_software.als`, `possible`: 1 state(s), and the loop goes back to state 0. -/
+/-- `cuts_after_reading` is false in `naive_software_nonvacuous`. -/
+theorem naive_software_nonvacuous_not_cuts_after_reading :
+    ¬ Holds (⟨allTrue, naive_software_nonvacuous.trace⟩ : Structure Architecture.Sig (Trace Architecture.Sig))
+      Architecture.ctx.stmts [Sum.inl (Sum.inr (Sum.inr (Sum.inl (Lander.Latch.cuts_after_reading))))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
+
+/-- `reviewed_software.als`, `possible`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | software_cmd | software_indicated |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | true | false | true | false | false | true |
+
+After the last state, the behavior goes back to state 0. -/
 def reviewed_software_possible : Lasso Architecture.Sig where
+  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff software_cmd software_indicated
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => true | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => true | ⟨.engine, .cutoff⟩ => false | ⟨.software, .cmd⟩ => false | ⟨.software, .indicated⟩ => true)
+  first :=
+    st true        true           false       true      false         false        true
   rest := []
 
 theorem reviewed_software_possible_found :
@@ -60,10 +114,22 @@ theorem reviewed_software_possible_found :
       (⟨allTrue, reviewed_software_possible.trace⟩ : Structure Architecture.Sig (Trace Architecture.Sig)) := by
   alloy_check
 
-/-- `reviewed_software.als`, `nonvacuous`: 1 state(s), and the loop goes back to state 0. -/
+/-- `reviewed_software.als`, `nonvacuous`.
+
+| State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | software_cmd | software_indicated |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 (loop) | true | true | true | true | false | false | true |
+
+After the last state, the behavior goes back to state 0.
+
+False in this behavior:
+
+- `cuts_on_reading`: When the radar has sensed 40 m and the touchdown sensor reports contact, the engines are shut down. -/
 def reviewed_software_nonvacuous : Lasso Architecture.Sig where
+  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff software_cmd software_indicated
   pre := []
-  first := (fun p => match p with | ⟨.body, .landed⟩ => true | ⟨.legs, .deploying⟩ => false | ⟨.legs, .sensor⟩ => false | ⟨.radar, .low⟩ => true | ⟨.engine, .cutoff⟩ => true | ⟨.software, .cmd⟩ => true | ⟨.software, .indicated⟩ => true)
+  first :=
+    st true        true           true        true      false         false        true
   rest := []
 
 theorem reviewed_software_nonvacuous_found :
@@ -71,5 +137,11 @@ theorem reviewed_software_nonvacuous_found :
       Reviewed.software.solution)).query 1).FoundAt Architecture.ctx.stmts
       (⟨allTrue, reviewed_software_nonvacuous.trace⟩ : Structure Architecture.Sig (Trace Architecture.Sig)) := by
   alloy_check
+
+/-- `cuts_on_reading` is false in `reviewed_software_nonvacuous`. -/
+theorem reviewed_software_nonvacuous_not_cuts_on_reading :
+    ¬ Holds (⟨allTrue, reviewed_software_nonvacuous.trace⟩ : Structure Architecture.Sig (Trace Architecture.Sig))
+      Architecture.ctx.stmts [Sum.inl (Sum.inr (Sum.inr (Sum.inr (Sum.inl (Lander.Filter.cuts_on_reading)))))] := by
+  lasso_check [Alloy.holds_cons, Alloy.holds_nil]
 
 end Lander.AlloyWitnessesSoftware
