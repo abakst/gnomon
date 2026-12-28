@@ -89,13 +89,11 @@ public structure SoftRun (keep : Bool) (t : Trace Sig) : Prop where
 /-- A fair run satisfies the function part. -/
 public theorem SoftRun.function {keep : Bool} (r : SoftRun keep t) : FunctionB keep t where
   cutNeeds n h := by
-    have := r.issue n
     have := @nextCall_cutoff (callsRun keep t n).st
-    grind [called_eq, Called]
+    grind [cases SoftRun, called_eq, Called]
   pass n h := by
-    have := r.issue n
     have := @nextCall_wait (callsRun keep t n).st
-    grind [called_eq, Called]
+    grind [cases SoftRun, called_eq, Called]
 
 /-! ### A pass has each driver function one time -/
 
@@ -139,10 +137,9 @@ theorem SoftRun.inv {keep : Bool} (r : SoftRun keep t) :
   | zero => constructor <;> simp [histRun]
   | succ n ih =>
     obtain ⟨is, ir, ic⟩ := ih
-    have := r.issue n
     have := @ended_of_pending t n
     by_cases hc : Called t n <;> refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;>
-      grind [Called, Returned, histRun, Hist.next, st_succ, St.step_flags,
+      grind [cases SoftRun, Called, Returned, histRun, Hist.next, st_succ, St.step_flags,
         St.step_ret_sensor, St.step_ret_radar, St.step_call_cut, pending_of_called,
         fn_of_not_called]
 
@@ -183,7 +180,7 @@ theorem SoftRun.settle {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) {a : N
     rise_after (fun j => !(histRun t j).busy) a k (by simp [hb]) (by simp [hk])
   have no_call : ∀ j, a ≤ j → j ≤ x → ¬Called t j := by
     intro j h₁ h₂ hc
-    grind [r.issue j hc, Hist.busy_iff]
+    grind [cases SoftRun, Hist.busy_iff]
   have fnx : (histRun t x).fn = (histRun t a).fn :=
     fn_stable hx₁ fun j h₁ h₂ => no_call j h₁ (by omega)
   have := @ended_of_pending t x
@@ -233,7 +230,7 @@ theorem SoftRun.reach {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : ∀ m
 theorem SoftRun.timing {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : TimingS t where
   legal n h := (r.issue n h).1
   short n h := by
-    grind [r.issue n h, short_of_inv (r.inv n)]
+    grind [cases SoftRun, Called, short_of_inv (r.inv n)]
   recur n := by
     cases hp : (histRun t n).pending
     · exact r.reach rp n hp
@@ -246,7 +243,7 @@ theorem SoftRun.timing {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : Timi
 /-- A fair run has at most one call of each driver function in a pass. -/
 public theorem SoftRun.short {keep : Bool} (r : SoftRun keep t) : PassShort t :=
   (passShort_iff t).mpr fun n h => by
-    grind [r.issue n h, short_of_inv (r.inv n)]
+    grind [cases SoftRun, Called, short_of_inv (r.inv n)]
 
 /-- A fair run satisfies the specification of the timing part, if each call
 returns. -/

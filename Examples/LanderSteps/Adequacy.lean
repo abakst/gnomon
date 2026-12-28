@@ -314,7 +314,7 @@ public theorem Hist.waiting_iff (g : Hist) :
 /-- No step is a call and a return of the drivers. -/
 theorem not_both (d : DriversW t) (b : TimingB t) {n : Nat} (hc : Called t n)
     (hr : Returned t n) : False := by
-  grind [b.legal n hc, d.legal n hr, Hist.busy_iff]
+  grind [cases DriversW, cases TimingB, Hist.busy_iff, Called, Returned]
 
 /-- After each instant, the software returns from an entry function. -/
 theorem waits_after (c : ClockW t) (b : TimingB t) (n : Nat) : ∃ e, n ≤ e ∧ Waits t e := by
@@ -386,9 +386,7 @@ theorem cuts_after_landing (keep : Bool) (w : Surface (system t)) (d : DriversW 
   have busy_on : ∀ j, c₀ + 1 ≤ j → j ≤ x → (histRun t j).busy = true := fun j a b' => by
     simpa using hall j a b'
   have no_call : ∀ j, c₀ + 1 ≤ j → j ≤ x → ¬Called t j := fun j a b' hc => by
-    have := b.legal j hc
-    rw [((Hist.busy_iff _).mp (busy_on j a b')).1] at this
-    exact Bool.noConfusion this
+    grind [cases TimingB, Hist.busy_iff, Called]
   have fnx : (histRun t x).fn = Fn.engine_cutoff := by
     rw [fn_stable hx₁ fun j a b' => no_call j a (by omega), hf, hfn]
   obtain ⟨px, fx⟩ := (Hist.busy_iff _).mp (busy_on x hx₁ (le_refl x))

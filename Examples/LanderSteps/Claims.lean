@@ -147,7 +147,7 @@ theorem rescued {t u : Trace Sig} {k : Nat} {own : Nat → Prop} (same : ∀ n, 
     fun c => ⟨sv.inPass fun n hn => ?_, sv.runs⟩, sv.reply, fun w => ?_, fun w => ?_⟩
   · grind [driversW_iff.mp d n, DriversAt, Returned, hist n hn, same n hn]
   · grind [e n, EngineAt, hist n hn, cut n hn, same n hn]
-  · grind [c.inPass n, InPassAt, Ticked, hist n hn, same n hn]
+  · grind [cases ClockW, InPassAt, Ticked, hist n hn, same n hn]
   all_goals
     exact w.frozen (k := k)
       (fun n hn => congrArg (State.restrict diagramRefinement.hom) (same n hn))

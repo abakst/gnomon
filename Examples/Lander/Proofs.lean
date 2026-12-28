@@ -140,7 +140,7 @@ theorem latching_naive {t : Trace Sig} (w : NaiveWorld t) (s : LatchingIn t) :
 theorem filtering_reviewed {t : Trace Sig} (w : ReviewedWorld t) (s : FilteringIn t) :
     Requirements t where
   noEarly n h := by
-    grind [s.only n h, w.high n, w.spurious n]
+    grind [cases Filtering, cases ReviewedWorld]
   after n h := ⟨0, s.on n ⟨w.surface.low n h, w.surface.contact n h⟩⟩
 
 /-- The filtering design is also correct with the naive `W`. -/
