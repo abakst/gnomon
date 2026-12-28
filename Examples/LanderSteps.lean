@@ -21,6 +21,9 @@ declaration: it imports the files below, and it describes them.
 | `LanderSteps/Reviewed/Consequences.lean` | what follows from it: what a person must accept, and the end-to-end claims `Reviewed.final`, `Reviewed.informal_final`, `Reviewed.final_of_items` |
 | `LanderSteps/Naive.lean` | the naive development: `Naive.completed`, `Naive.informalCompleted` |
 | `LanderSteps/Naive/Consequences.lean` | what follows from it: `Naive.final`, `Naive.informal_final` |
+| `LanderSteps/Claims.lean` | the list of the obligations of the two developments, and the file that has the proof of each one |
+| `LanderSteps/System/` | the system level: the model, the statements in ordinary Lean, and one file for each kind of obligation: `Adequacy.lean`, `Consistency.lean`, `NonVacuity.lean` |
+| `LanderSteps/Architecture/` | the architecture level, in the same form. `Consistency/Programs.lean` has the two programs, and `Witnesses/` has a behavior for each development |
 | `LanderSteps/Findings/` | findings about the model. No development uses them |
 
 The text below describes the reviewed development. Its names are in the

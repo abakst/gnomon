@@ -2,7 +2,6 @@ module
 
 public import DarkCorners.Evidence
 public import Examples.LanderSteps.System.Model
-public import Examples.LanderSteps.System.Proofs
 public import Examples.LanderSteps.Architecture.Model
 public import Examples.LanderSteps.Claims
 public import Examples.LanderSteps.Architecture.Witnesses.Descent

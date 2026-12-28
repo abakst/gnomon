@@ -1,6 +1,6 @@
 module
 
-public import Examples.LanderSteps.Architecture.Adequacy
+public import Examples.LanderSteps.Architecture.Common
 
 /-!
 # lander with steps: the two programs
@@ -32,10 +32,6 @@ open DarkCorners Instant
 namespace LanderSteps.Architecture
 
 variable {t u : Trace Sig} {k : Nat} {own : Nat → Prop}
-
-public theorem called_iff (t : Trace Sig) (n : Nat) :
-    Called t (n + 1) ↔ t (n + 1) cbit ≠ t n cbit := by
-  simp [Called, histRun, Hist.called, Hist.next]
 
 theorem returned_iff (t : Trace Sig) (n : Nat) :
     Returned t (n + 1) ↔ t (n + 1) rbit ≠ t n rbit := by

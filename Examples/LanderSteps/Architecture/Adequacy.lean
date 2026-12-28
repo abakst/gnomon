@@ -1,18 +1,21 @@
 module
 
-public import Examples.LanderSteps.Architecture.Statements
+public import Examples.LanderSteps.Architecture.Common
 
 /-!
-# lander with steps: the two parts give the design
+# lander with steps: the adequacy claims of the architecture level
 
 A reviewer does not need to read this file.
 
-- Facts about the histories `histRun` and `callsRun`: where a pending call and
-  a value of the ghost come from.
 - `timing_design`: `Schedule.pass_fits` and `Function.pass_short` give that
   no entry function is open at each tick.
-- `filter_design`: obligation 1 of the join. The domain knowledge and the
-  two designed behaviors give the filtering design.
+- `filter_design`, `latch_design`: the domain knowledge and the two designed
+  behaviors give the design.
+- `join_adequate`: obligation 1 of the join.
+- `timing_adequate`, `functionMachine_adequate`: the adequacy claims of the
+  leaves.
+- `naive_join_adequate`, `latchMachine_adequate`: the same for the naive
+  development.
 -/
 
 open DarkCorners Instant
@@ -20,86 +23,6 @@ open DarkCorners Instant
 namespace LanderSteps.Architecture
 
 variable {t : Trace Sig}
-
-/-- The step to the state `n` is an action of the software: a call of a
-driver function, or the return of an entry function. -/
-@[expose] public def Called (t : Trace Sig) (n : Nat) : Prop := (histRun t n).called (t n cbit) = true
-
-/-- The step to the state `n` is a return of the drivers. -/
-@[expose] public def Returned (t : Trace Sig) (n : Nat) : Prop := (histRun t n).returned (t n rbit) = true
-
-/-- The step to the state `n` is a tick. -/
-@[expose] public def Ticked (t : Trace Sig) (n : Nat) : Prop := (histRun t n).ticked (t n period) = true
-
-/-- The step to the state `n` is the return of an entry function. -/
-@[expose] public def Waits (t : Trace Sig) (n : Nat) : Prop := Called t n ∧ t n call = Fn.finish
-
-/-! ## The history of the calls -/
-
-public theorem pending_succ (t : Trace Sig) (n : Nat) : (histRun t (n + 1)).pending =
-    if (histRun t n).called (t n cbit) then true
-    else if ((histRun t n).returned (t n rbit) && !decide ((histRun t n).fn = Fn.finish)) ||
-        ((histRun t n).ticked (t n period) && decide ((histRun t n).fn = Fn.finish))
-      then false
-    else (histRun t n).pending :=
-  rfl
-
-public theorem not_called_zero (t : Trace Sig) : ¬Called t 0 := by
-  simp [Called, histRun, Hist.called]
-
-public theorem ticked_iff (t : Trace Sig) (n : Nat) :
-    Ticked t (n + 1) ↔ t (n + 1) period ≠ t n period := by
-  simp [Ticked, histRun, Hist.ticked, Hist.next]
-
-/-- After a call, the call is pending. -/
-public theorem pending_of_called {n : Nat} (h : Called t n) :
-    (histRun t (n + 1)).pending = true ∧ (histRun t (n + 1)).fn = t n call := by
-  grind [Called, pending_succ, histRun, Hist.next]
-
-/-- With no call, the function of the last call is the same. -/
-public theorem fn_of_not_called {n : Nat} (h : ¬Called t n) :
-    (histRun t (n + 1)).fn = (histRun t n).fn := by
-  grind [Called, histRun, Hist.next]
-
-public theorem fn_stable {a b : Nat} (hab : a ≤ b) (h : ∀ j, a ≤ j → j < b → ¬Called t j) :
-    (histRun t b).fn = (histRun t a).fn := by
-  induction b, hab using Nat.le_induction with
-  | base => rfl
-  | succ b hb ih => grind [fn_of_not_called]
-
-/-- A pending call comes from a call: the last call before, with its
-function. -/
-public theorem called_of_pending : ∀ n, (histRun t n).pending = true →
-    ∃ c, c < n ∧ Called t c ∧ (histRun t n).fn = t c call ∧
-      ∀ j, c < j → j < n → ¬Called t j := by
-  intro n
-  induction n with
-  | zero => simp [histRun]
-  | succ n ih => grind [Called, pending_succ, histRun, Hist.next]
-
-/-- A call becomes pending only by a call. -/
-public theorem called_between {a b : Nat} (hab : a ≤ b) (ha : (histRun t a).pending = false)
-    (hb : (histRun t b).pending = true) : ∃ c, a ≤ c ∧ c < b ∧ Called t c := by
-  induction b, hab using Nat.le_induction with
-  | base => grind
-  | succ b hab ih =>
-    by_cases hc : Called t b <;> by_cases hp : (histRun t b).pending = true <;>
-      grind [Called, pending_succ]
-
-/-- A pending call ends only by a return of the drivers. The time with no
-open entry function ends only by a tick. -/
-public theorem ended_of_pending {n : Nat} (hp : (histRun t n).pending = true)
-    (hn : (histRun t (n + 1)).pending = false) :
-    ¬Called t n ∧ ((Returned t n ∧ (histRun t n).fn ≠ Fn.finish) ∨
-      (Ticked t n ∧ (histRun t n).fn = Fn.finish)) := by
-  grind [Called, Returned, Ticked, pending_succ]
-
-/-- After a return of a pending call that the drivers answer, with no call
-in the same step, no call is pending. -/
-public theorem not_pending_of_returned {n : Nat} (hr : Returned t n)
-    (hf : (histRun t n).fn ≠ Fn.finish) (hc : ¬Called t n) :
-    (histRun t (n + 1)).pending = false := by
-  grind [Called, Returned, pending_succ]
 
 /-- If each call has no call of the same function before it in its pass, no
 pass is long. -/
@@ -122,43 +45,7 @@ public theorem timing_design (c : ClockW t) (s : TimingS t) : TimingB t where
       exact absurd hl (by simp)
   recur := s.recur
 
-/-! ## The history of the function part -/
-
-public theorem called_eq (keep : Bool) (t : Trace Sig) (n : Nat) (b : Bool) :
-    (callsRun keep t n).called b = (histRun t n).called b := by
-  cases n <;> rfl
-
-theorem returned_eq (keep : Bool) (t : Trace Sig) (n : Nat) (b : Bool) :
-    (callsRun keep t n).returned b = (histRun t n).returned b := by
-  cases n <;> rfl
-
-theorem calls_fn (keep : Bool) (t : Trace Sig) : ∀ n, (callsRun keep t n).fn = (histRun t n).fn := by
-  intro n
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    show (if (callsRun keep t n).called (t n cbit) then t n call else (callsRun keep t n).fn) = _
-    rw [called_eq, ih]
-    rfl
-
-/-- One step of the ghost `St`: a call, then a return. -/
-@[expose] public def St.step (keep : Bool) (g : St) (called : Bool) (call : Fn) (returned : Bool) (fn : Fn)
-    (result : Bool) : St :=
-  let st := if called then g.call keep call else g
-  if returned then st.ret fn result else st
-
-public theorem st_succ (keep : Bool) (t : Trace Sig) (n : Nat) : (callsRun keep t (n + 1)).st =
-    St.step keep (callsRun keep t n).st ((histRun t n).called (t n cbit)) (t n call)
-      ((histRun t n).returned (t n rbit)) (histRun t (n + 1)).fn (t n result) := by
-  show (if (callsRun keep t n).returned (t n rbit) then
-      (if (callsRun keep t n).called (t n cbit) then (callsRun keep t n).st.call keep (t n call)
-        else (callsRun keep t n).st).ret
-        (if (callsRun keep t n).called (t n cbit) then t n call else (callsRun keep t n).fn)
-        (t n result)
-      else (if (callsRun keep t n).called (t n cbit) then (callsRun keep t n).st.call keep (t n call)
-        else (callsRun keep t n).st)) = _
-  rw [called_eq, returned_eq, calls_fn]
-  rfl
+/-! ## Where a value of the ghost comes from -/
 
 section Step
 variable (keep : Bool) (g : St) (cd rt res : Bool) (cl fn : Fn)
@@ -301,17 +188,8 @@ theorem seen_of_return (keep : Bool) {r : Nat} (hr : Returned t r)
   induction n, hn using Nat.le_induction <;>
     grind [st_succ, St.step_seen_of_return, St.step_seen_keeps, Waits, Called, Returned]
 
-/-! ## Obligation 1 of the join -/
+/-! ## The two parts give the design -/
 
-public theorem Hist.busy_iff (g : Hist) :
-    g.busy = true ↔ g.pending = true ∧ g.fn ≠ Fn.finish := by
-  simp [Hist.busy]
-
-public theorem Hist.waiting_iff (g : Hist) :
-    g.waiting = true ↔ g.pending = true ∧ g.fn = Fn.finish := by
-  simp [Hist.waiting]
-
-/-- No step is a call and a return of the drivers. -/
 theorem not_both (d : DriversW t) (b : TimingB t) {n : Nat} (hc : Called t n)
     (hr : Returned t n) : False := by
   grind [cases DriversW, cases TimingB, Hist.busy_iff, Called, Returned]
@@ -502,5 +380,66 @@ public theorem latch_design (w : NaiveW (system t)) (d : DriversW t) (e : Engine
     obtain ⟨r₁, -, h₁, -, s, -⟩ := source n hc
     exact no r₁ (by omega) s
   · exact cuts_after_landing true w.surface d c r f b (w.onlyContact n hn.1)
+
+/-! ## The obligations -/
+
+/-- **Obligation 1 of the join.** The proof uses `World.slow_descent`, the
+statements about the drivers, the clock and the engines, and the two designed
+behaviors. `Schedule.pass_fits` and `Function.pass_short` give that no entry
+function is open at each tick (`timing_design`). -/
+public theorem join_adequate :
+    (Problem.designed "software" parts).Adequate (B := Trace Sig) software :=
+  adequate_of_holds fun m h => by
+    obtain ⟨hW, hB⟩ := (holds_union _ _ _ _).mp h
+    have hB' := (holds_biUnion m ctx.stmts fun j => (parts j).R).mp hB
+    obtain ⟨w, d, e, c, r⟩ := (software_iff m).mp hW
+    obtain ⟨f, ps⟩ := (filter_iff m).mp (hB' 0)
+    have tm : TimingS m.behavior := (timingS_iff_parts _).mpr ⟨(timingP_iff m).mp (hB' 1), ps⟩
+    exact (design_iff m).mpr (filter_design w d e c r f (timing_design c tm))
+
+/-- The timing part at this level: its specification is its designed
+behavior. -/
+public theorem timing_adequate : timing.solution.Adequate (B := Trace Sig) timing :=
+  adequate_of_holds fun _ h => ((holds_union _ _ _ _).mp h).2
+
+/-! ### The machine problem
+
+The rule `narrow` goes from the function part to the machine problem, with
+no domain removed. The specification of the machine problem is the machine
+statement. Its adequacy claim is that the machine implements the
+specification (`machineB_iff`). -/
+
+/-- **The machine implements the specification**, at this level: the
+machine statement gives the statements of the function part. -/
+public theorem functionMachine_adequate : functionMachine.solution.Adequate (B := Trace Sig) functionMachine :=
+  adequate_of_holds fun m h =>
+    (filter_iff m).mpr ((machineB_iff false _).mp ((filterMachine_iff m).mp ((holds_union _ _ _ _).mp h).2))
+
+/-! ### The naive development -/
+
+/-- **Obligation 1 of the join, for the latching design.** With the naive
+domain knowledge, the two designed behaviors give the latching design. -/
+public theorem naive_join_adequate :
+    (Problem.designed "software" Naive.parts).Adequate (B := Trace Sig) Naive.software :=
+  adequate_of_holds fun m h => by
+    obtain ⟨hW, hB⟩ := (holds_union _ _ _ _).mp h
+    have hB' := (holds_biUnion m ctx.stmts fun j => (Naive.parts j).R).mp hB
+    obtain ⟨w, d, e, c, r⟩ := (naive_software_iff m).mp hW
+    obtain ⟨f, ps⟩ := (latch_iff m).mp (hB' 0)
+    have tm : TimingS m.behavior := (timingS_iff_parts _).mpr ⟨(timingP_iff m).mp (hB' 1), ps⟩
+    exact (latchDesign_iff m).mpr (latch_design w d e c r f (timing_design c tm))
+
+/-! ### The machine problem of the latching design
+
+The rule `narrow` goes from the function part to the machine problem, with
+no domain removed. The specification of the machine problem is the machine
+statement. Its adequacy claim is that the machine implements the
+specification (`machineB_iff`). -/
+
+/-- **The machine implements the specification**, at this level: the
+machine statement gives the statements of the function part. -/
+public theorem latchMachine_adequate : Naive.functionMachine.solution.Adequate (B := Trace Sig) Naive.functionMachine :=
+  adequate_of_holds fun m h =>
+    (latch_iff m).mpr ((machineB_iff true _).mp ((latchMachine_iff m).mp ((holds_union _ _ _ _).mp h).2))
 
 end LanderSteps.Architecture
