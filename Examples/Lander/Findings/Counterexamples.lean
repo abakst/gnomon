@@ -1,6 +1,8 @@
 module
 
 public import Examples.Lander
+import DarkCorners.Alloy.Bridge
+import Examples.Lander.Findings.AlloyWitnesses
 
 /-!
 # lander: counterexamples
@@ -8,7 +10,8 @@ public import Examples.Lander
 Findings about the model. No development uses a theorem of this file.
 
 - `latch_reviewed_not_adequate`: the design that flew is not adequate with
-  the reviewed domain knowledge. The behavior is `loss`.
+  the reviewed domain knowledge. The behavior is an instance of Alloy:
+  `AlloyWitnesses.latch_reviewed_adequate`.
 - `deploy_test_refutes_naive`: no behavior satisfies the test of the legs and
   the naive domain knowledge.
 - `deploy_test_fits_reviewed`: the descent satisfies the test and the
@@ -29,14 +32,12 @@ open Architecture
 
 /-! # The designs and the test of the legs -/
 
-/-- **The design that flew is not adequate with the reviewed `W`.** `loss`
-satisfies `W` and `S`, and the engines stop above the surface. -/
-theorem latch_reviewed_not_adequate : ¬ Candidate.latchReviewed.solution.Adequate (B := Trace Sig) Candidate.latchReviewed := by
-  intro h
-  have hR : Holds (⟨noInformal, loss⟩ : M) ctx.stmts Candidate.latchReviewed.R := fun r hr =>
-    h noInformal r hr loss ((holds_union _ _ _ _).mpr
-      ⟨(reviewedW_iff _).mpr reviewed_loss, (latch_iff _).mpr latching_loss⟩)
-  exact loss_early ((mission_iff _).mp hR)
+/-- **The design that flew is not adequate with the reviewed `W`.** Alloy
+found the behavior, and Lean checks it:
+`AlloyWitnesses.latch_reviewed_adequate`. It satisfies `W` and `S`, and
+`no_early_cutoff` is false in it: the engines stop above the surface. -/
+theorem latch_reviewed_not_adequate : ¬ Candidate.latchReviewed.solution.Adequate (B := Trace Sig) Candidate.latchReviewed :=
+  Alloy.Module.problem_not_adequate AlloyWitnesses.latch_reviewed_adequate_found
 
 /-- The test of the legs falsifies the naive `W`. -/
 theorem deploy_test_refutes_naive (m : M) (obs : Holds m ctx.stmts {↑Observation.deploy_test}) :

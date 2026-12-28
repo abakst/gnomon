@@ -1,6 +1,8 @@
-import DarkCorners.Alloy.Witness
-import Examples.LanderSteps.System.Model
-import Examples.LanderSteps.Architecture.Model
+module
+
+public import DarkCorners.Alloy.Witness
+public import Examples.LanderSteps.System.Model
+public import Examples.LanderSteps.Architecture.Model
 
 /-!
 # lander with steps: the Alloy modules
@@ -24,6 +26,8 @@ query with an instance.
 -/
 
 open DarkCorners LanderSteps
+
+@[expose] public section
 
 namespace LanderSteps.AlloyModules
 
@@ -84,6 +88,8 @@ part of the software. -/
 def architectureModules : List (String × Alloy.Module Architecture.ctx.K × String) :=
   [("function", alloy_module% (Alloy.Module.problem LanderSteps.function
       LanderSteps.function.solution)),
+   ("latch_function", alloy_module% (Alloy.Module.problem LanderSteps.Naive.function
+      LanderSteps.Naive.function.solution)),
    ("timing", alloy_module% (Alloy.Module.problem LanderSteps.timing
       LanderSteps.timing.solution))]
 

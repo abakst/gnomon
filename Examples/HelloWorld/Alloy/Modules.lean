@@ -1,5 +1,7 @@
-import DarkCorners.Alloy.Witness
-import Examples.HelloWorld
+module
+
+public import DarkCorners.Alloy.Witness
+public import Examples.HelloWorld.Model
 
 /-!
 # hello_world: the Alloy modules
@@ -17,6 +19,8 @@ passes for an empty reason. See "Limits" in `DarkCorners.Alloy`, 5 and 6.
 -/
 
 open DarkCorners HelloWorld
+
+@[expose] public section
 
 namespace HelloWorld.AlloyModules
 

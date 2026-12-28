@@ -1,6 +1,8 @@
 module
 
 public import Examples.HelloWorld.Model
+import DarkCorners.Alloy.Bridge
+import Examples.HelloWorld.AlloyWitnesses
 
 /-!
 # hello_world: the proofs of the system level
@@ -146,14 +148,10 @@ public theorem happy_run : Run happy where
 
 /-! ## The computer: the claim -/
 
-/-- `W` alone does not give `R`: in `silent` the output works, but the
-terminal does not show "hi". -/
-public theorem endToEnd_nonVacuous : endToEnd.NonVacuous (B := Trace Sig) := by
-  refine ⟨⟨noInformal, silent⟩, ?_, ?_⟩
-  · unfold_hello
-    simp [silent]
-  · unfold_hello
-    simp [silent]
+/-- `W` alone does not give `R`. Alloy found the behavior, and Lean checks
+it: `AlloyWitnesses.hello_world_nonvacuous`. In it, `shows_hi` is false. -/
+public theorem endToEnd_nonVacuous : endToEnd.NonVacuous (B := Trace Sig) :=
+  Alloy.Module.problem_nonvacuous AlloyWitnesses.hello_world_nonvacuous_found
 
 public theorem calls_adequate : calls.Adequate (B := Trace Sig) endToEnd := by
   intro i q hq b hm

@@ -221,8 +221,9 @@ in English:
 The tests of the legs falsify it (`deploy_test_refutes_naive`). The
 reviewer replaces it by two statements that the tests permit
 (`deploy_test_fits_reviewed`). With the new `W`, the design that flew is not
-adequate (`latch_reviewed_not_adequate`): `loss` is a behavior that satisfies
-`W` and `S`, and in it the engines stop above the surface. -/
+adequate (`latch_reviewed_not_adequate`): Alloy found a behavior that satisfies
+`W` and `S`, and in it the engines stop above the surface
+(`AlloyWitnesses.latch_reviewed_adequate`). Lean checks the behavior. -/
 
 /-! # The reviewed development -/
 

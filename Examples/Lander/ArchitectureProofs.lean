@@ -2,6 +2,8 @@ module
 
 public import Examples.Lander.Architecture
 public import Examples.Lander.Proofs
+import DarkCorners.Alloy.Bridge
+import Examples.Lander.Findings.AlloyWitnessesSoftware
 
 /-!
 # lander: the proofs of the architecture level
@@ -249,13 +251,14 @@ public theorem reviewed_software_adequate :
     exact (lifted_iff m _).mpr ((filter_iff _).mpr
       (((filterContract_iff m).mp h.2).design ((valve_iff m).mp h.1)))
 
+/-- Alloy found the behavior, and Lean checks it:
+`AlloyWitnessesSoftware.naive_software_nonvacuous`. -/
 public theorem naive_software_nonVacuous : Naive.software.NonVacuous (B := Trace Sig) :=
-  ⟨⟨noInformal, inside hover⟩, (valve_iff _).mpr (valve_inside _), fun h =>
-    hover_not_latching (system_inside hover ▸ (latch_iff _).mp ((lifted_iff _ _).mp h))⟩
+  Alloy.Module.problem_nonvacuous AlloyWitnessesSoftware.naive_software_nonvacuous_found
 
+/-- `AlloyWitnessesSoftware.reviewed_software_nonvacuous`. -/
 public theorem reviewed_software_nonVacuous : Reviewed.software.NonVacuous (B := Trace Sig) :=
-  ⟨⟨noInformal, inside hover⟩, (valve_iff _).mpr (valve_inside _), fun h =>
-    hover_not_filtering (system_inside hover ▸ (filter_iff _).mp ((lifted_iff _ _).mp h))⟩
+  Alloy.Module.problem_nonvacuous AlloyWitnessesSoftware.reviewed_software_nonvacuous_found
 
 public theorem naive_software_relativelyConsistent (i : Interpretation Sig (Trace Sig)) :
     Naive.software.solution.RelativelyConsistentAt Naive.software i := fun b _ =>

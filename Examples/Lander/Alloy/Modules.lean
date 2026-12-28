@@ -1,5 +1,8 @@
-import DarkCorners.Alloy.Witness
-import Examples.Lander
+module
+
+public import DarkCorners.Alloy.Witness
+public import Examples.Lander.Model
+public import Examples.Lander.Architecture
 
 /-!
 # lander: the Alloy modules
@@ -11,6 +14,8 @@ each query with an instance.
 -/
 
 open DarkCorners Lander
+
+@[expose] public section
 
 namespace Lander.AlloyModules
 

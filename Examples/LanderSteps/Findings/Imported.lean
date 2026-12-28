@@ -11,9 +11,9 @@ theorem that Lean checks. This file says some of those theorems again with
 the words of the library (`DarkCorners.Alloy.Bridge`). No person wrote a
 behavior or a proof about a behavior for these results.
 
-- `endToEnd_nonVacuous`, `naive_nonVacuous`: the end-to-end problems are not
-  vacuous. `System/NonVacuity.lean` has the same results with a behavior that
-  a person wrote.
+The proofs that a problem is not vacuous use the instances directly:
+`System/NonVacuity.lean`, `Architecture/NonVacuity.lean`.
+
 - `latch_not_adequate`: the latching design is not adequate with the
   reviewed domain knowledge. The behavior is the loss.
 - `test_fits_reviewed`: the test of the legs and the reviewed domain
@@ -38,12 +38,6 @@ namespace LanderSteps.Imported
 
 /-- A model from a lasso. -/
 abbrev model (l : Lasso Sig) : Structure Sig (Trace Sig) := ⟨allTrue, l.trace⟩
-
-theorem endToEnd_nonVacuous : endToEnd.NonVacuous (B := Trace Sig) :=
-  Alloy.Module.problem_nonvacuous reviewed_nonvacuous_found
-
-theorem naive_nonVacuous : Naive.endToEnd.NonVacuous (B := Trace Sig) :=
-  Alloy.Module.problem_nonvacuous naive_nonvacuous_found
 
 /-- **The loss.** -/
 theorem latch_not_adequate : ¬ Naive.design.Adequate (B := Trace Sig) latchReviewed :=

@@ -1,6 +1,8 @@
 module
 
 public import Examples.Lander.Model
+import DarkCorners.Alloy.Bridge
+import Examples.Lander.Findings.AlloyWitnesses
 
 /-!
 # lander: the proofs of the system level
@@ -12,6 +14,9 @@ not need to read this file.
 The statements have a meaning in ordinary Lean (`Surface`, `NaiveWorld`,
 `ReviewedWorld`, `Latching`, `Filtering`, `Requirements`). A theorem
 `…_iff` proves that each set of statements means its structure.
+
+The proofs that a problem is not vacuous use an instance of Alloy that Lean
+checks (`Examples/Lander/Findings/AlloyWitnesses.lean`).
 -/
 
 open DarkCorners
@@ -177,17 +182,6 @@ The filtering design ignores it. -/
   | sensor => decide (n = 0 ∨ 3 ≤ n)
   | cutoff => decide (3 ≤ n)
 
-/-- **The loss.** The same descent, with the latching design. The false
-report at instant 0 is kept. At instant 1 the radar has sensed 40 m, and
-the engines stop. The lander is not on the surface. -/
-@[expose] public def loss : Trace Sig := fun n p =>
-  match p with
-  | landed => decide (3 ≤ n)
-  | deploying => decide (n = 0)
-  | low => decide (1 ≤ n)
-  | sensor => decide (n = 0 ∨ 3 ≤ n)
-  | cutoff => decide (1 ≤ n)
-
 /-- The lander is on the surface, and the engines never stop. -/
 @[expose] public def hover : Trace Sig := fun _ p =>
   match p with
@@ -210,21 +204,6 @@ theorem surface_descent : Surface descent :=
 public theorem reviewed_descent : ReviewedWorld descent :=
   ⟨surface_descent, by intro n; simp [descent]; omega, by intro n; simp [descent]⟩
 
-public theorem reviewed_loss : ReviewedWorld loss :=
-  ⟨⟨by intro n; simp [loss]; omega, by intro n; simp [loss]; omega, by intro n; simp [loss]; omega,
-      by intro n; simp [loss]⟩,
-    by intro n; simp [loss]; omega, by intro n; simp [loss]⟩
-
-public theorem latching_loss : LatchingIn loss :=
-  ⟨by intro n _ k; simp [loss], by intro n; simp [loss],
-    by intro n h; exact absurd (by simp [loss]) (h 0 (Nat.zero_le n))⟩
-
-/-- In `loss`, the engines stop at instant 1, and the lander is not on the
-surface. -/
-public theorem loss_early : ¬ Requirements loss := fun r => by
-  have := r.noEarly 1 (by simp [loss])
-  simp [loss] at this
-
 public theorem naive_hover : NaiveWorld hover :=
   ⟨⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩, fun _ _ => rfl⟩
 
@@ -236,24 +215,14 @@ public theorem hover_not_requirements : ¬ Requirements hover := fun r => by
   obtain ⟨k, hk⟩ := r.after 0 rfl
   simp [hover] at hk
 
-/-- `W` alone does not give `R`: in `hover` the lander is on the surface and
-the engines run. -/
+/-- `W` alone does not give `R`. Alloy found the behavior, and Lean checks
+it: `AlloyWitnesses.naive_nonvacuous`. -/
 public theorem Naive.endToEnd_nonVacuous : Naive.endToEnd.NonVacuous (B := Trace Sig) :=
-  ⟨⟨noInformal, hover⟩, (naiveW_iff _).mpr naive_hover,
-    fun h => hover_not_requirements ((mission_iff _).mp h)⟩
+  Alloy.Module.problem_nonvacuous AlloyWitnesses.naive_nonvacuous_found
 
-/-- The same, after the review. -/
+/-- The same, after the review: `AlloyWitnesses.reviewed_nonvacuous`. -/
 public theorem Reviewed.endToEnd_nonVacuous : Reviewed.endToEnd.NonVacuous (B := Trace Sig) :=
-  ⟨⟨noInformal, hover⟩, (reviewedW_iff _).mpr reviewed_hover,
-    fun h => hover_not_requirements ((mission_iff _).mp h)⟩
-
-public theorem hover_not_latching : ¬ LatchingIn hover := fun s => by
-  have := s.after 0 rfl 0 rfl
-  simp [hover] at this
-
-public theorem hover_not_filtering : ¬ FilteringIn hover := fun s => by
-  have := s.on 0 ⟨rfl, rfl⟩
-  simp [hover] at this
+  Alloy.Module.problem_nonvacuous AlloyWitnesses.reviewed_nonvacuous_found
 
 /-- The calm satisfies the latching design. -/
 public theorem latching_calm : LatchingIn calm :=

@@ -1,6 +1,8 @@
 module
 
 public import Examples.LanderSteps.System.Statements
+import DarkCorners.Alloy.Bridge
+import Examples.LanderSteps.Findings.AlloyWitnesses
 
 /-!
 # lander with steps: the end-to-end problem is not vacuous
@@ -8,7 +10,11 @@ public import Examples.LanderSteps.System.Statements
 A reviewer does not need to read this file.
 
 - `endToEnd_nonVacuous`, `Naive.endToEnd_nonVacuous`: the domain knowledge
-  alone does not give the requirements. The behavior is `onSurface`.
+  alone does not give the requirements. Each behavior is an instance of
+  Alloy that Lean checks (`Examples/LanderSteps/Findings/AlloyWitnesses.lean`).
+- `onSurface`: a behavior for the informal problems (`Naive.lean`,
+  `Reviewed.lean`). Their statements have an interpretation, and the export
+  to Alloy does not have it.
 -/
 
 open DarkCorners Instant
@@ -35,17 +41,13 @@ public theorem onSurface_not_requirements : ¬ Requirements onSurface := fun r =
   obtain ⟨k, hk⟩ := r.after 0 rfl
   exact Bool.noConfusion hk
 
-/-- `W` alone does not give `R`: in `onSurface` the lander is on the surface
-and the engines run. -/
+/-- `W` alone does not give `R`. Alloy found the behavior, and Lean checks
+it: `AlloyWitnesses.reviewed_nonvacuous`. -/
 public theorem endToEnd_nonVacuous : endToEnd.NonVacuous (B := Trace Sig) :=
-  ⟨⟨noInformal, onSurface⟩,
-    (world_iff _).mpr ⟨⟨onSurface_surface, fun _ h => Bool.noConfusion h.2,
-      fun _ h => Bool.noConfusion h⟩, fun _ h => Bool.noConfusion h, rfl⟩,
-    fun h => onSurface_not_requirements ((mission_iff _).mp h)⟩
+  Alloy.Module.problem_nonvacuous AlloyWitnesses.reviewed_nonvacuous_found
 
-/-- The same, for the naive problem. -/
+/-- The same, for the naive problem: `AlloyWitnesses.naive_nonvacuous`. -/
 public theorem Naive.endToEnd_nonVacuous : Naive.endToEnd.NonVacuous (B := Trace Sig) :=
-  ⟨⟨noInformal, onSurface⟩, (naive_iff _).mpr ⟨onSurface_surface, fun _ _ => rfl, rfl⟩,
-    fun h => onSurface_not_requirements ((naive_mission_iff _).mp h)⟩
+  Alloy.Module.problem_nonvacuous AlloyWitnesses.naive_nonvacuous_found
 
 end LanderSteps
