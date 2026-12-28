@@ -1118,9 +1118,20 @@ def reviewDoc (X : CompletedDevelopment N T J C P) : Doc :=
         else some (stmtsDoc Γ "No program" (X.place n) "" true ks))
   let implementation : Doc := .part "Implementation" "" "" none true (
     specification ::
-    X.allImplementations.map fun ⟨n, Γ, I⟩ => .part "Program" (X.place n I.program) "" none true [
+    X.allImplementations.map fun ⟨n, Γ, I⟩ => .part "Program" (X.place n I.program) "" none true (
+      -- The specification as the tool read it.
+      (match I.reading with
+        | none => []
+        | some r => [.part "The specification as the tool read it" r.file "" none false (
+            [.note r.origin] ++
+            (if r.proved.isEmpty then
+              [.note "Lean proved nothing about this text."]
+            else [.part "Proved in Lean" "" "" (some r.proved.length) true (r.proved.map .note)]) ++
+            (if r.fileCheck.isEmpty then [] else [.note r.fileCheck]) ++
+            [.note "That this text says the statements of the specification is not proved: it is a platform statement, or the reading of the certificate.",
+             .statement "" r.file "" r.text []])]) ++ [
       stmtsDoc Γ "Platform" "" "" true I.platform,
-      .widget "certificate" [] (Detailed.detail (stmtJson Γ) I.certificate)])
+      .widget "certificate" [] (Detailed.detail (stmtJson Γ) I.certificate)]))
   let trusted : Doc := .part "Trusted" "" "" none true [
     -- An implementation with no tool has a result that is true in each
     -- behavior: it is not a trusted item.

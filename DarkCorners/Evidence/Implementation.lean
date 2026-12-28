@@ -36,6 +36,30 @@ section
 variable {F B : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Behavior S (B S)]
 variable [∀ S, Models (B S) (F S)] {Γ : Context F} {C : Type → Type} [Certificate C]
 
+/-- **The specification as the tool read it.** A tool does not read the
+statements of `specification`: it reads a text in its own language, for
+example a header with contracts. A report shows this text with the program.
+
+- `file`: where a person finds the text.
+- `text`: the text.
+- `origin`: how the text was made: a printer made it from a value of Lean, or
+  a person wrote it.
+- `proved`: what Lean proved about the text. A function that makes a
+  `ToolReading` from a value of Lean gives these lines, and it takes the
+  proofs as arguments. For a text that a person wrote, the list is empty.
+- `fileCheck`: what checks that the file has the text, if `text` is not read
+  from the file.
+
+That the text says the statements of `specification` is not in this record.
+It is a platform statement of the implementation, or the reading of a
+certificate. -/
+structure ToolReading where
+  file : String
+  text : String
+  origin : String
+  proved : List String := []
+  fileCheck : String := ""
+
 /-- `M, P ⊢ S`: a program, a platform, and a certificate of a tool. The tool
 assumed statements of the platform only, and it proved each statement of
 `specification`. Lean can decide the two conditions. -/
@@ -47,6 +71,9 @@ structure Implementation (Γ : Context F) (C : Type → Type) [Certificate C] wh
   /-- The platform `M`: what the program runs on, as the tool assumed it. -/
   platform : List Γ.K
   certificate : C Γ.K
+  /-- The specification as the tool read it, if the implementation has such
+  a text. -/
+  reading : Option ToolReading := none
   complete : Certificate.complete certificate = true
   assumed : Certificate.assumed certificate ⊆ platform
   proved : specification ⊆ Certificate.proved certificate

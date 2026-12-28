@@ -7,6 +7,7 @@ public import Examples.LanderSteps.Claims
 public import Examples.LanderSteps.Architecture.Witnesses.Descent
 public import Examples.LanderSteps.Architecture.Witnesses.Calm
 public import Examples.LanderSteps.Generated
+public import Examples.LanderSteps.Header
 
 /-!
 # lander with steps: what the two developments share

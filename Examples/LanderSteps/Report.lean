@@ -29,6 +29,12 @@ def main (args : List String) : IO UInt32 := do
       Naive.informalCompleted.reportComplete do
     IO.eprintln "a report does not show each assumption of its development"
     return 1
+  -- Each header file must have the text that the report shows for it.
+  for r in [Header.latch, Header.filter] do
+    let file ← IO.FS.readFile r.file
+    unless file == r.text do
+      IO.eprintln s!"{r.file} is not the text that the printer gives: run Examples/LanderSteps/vf/verify.sh"
+      return 1
   match args with
   | "informal" :: rest =>
     let title := "lander with steps (from the informal statements)"

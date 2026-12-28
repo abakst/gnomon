@@ -107,6 +107,7 @@ def implementation : Implementation FunctionPart.ctx Cert where
   specification := FunctionPart.latchMachine.solution.S
   platform := platform
   certificate := vf
+  reading := some Header.latch
   complete := rfl
   assumed := by decide
   proved := by decide

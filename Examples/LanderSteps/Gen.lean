@@ -1,5 +1,5 @@
 import Examples.LanderSteps.Architecture.Model
-import DarkCorners.ContractVerifier.TraceHeader
+import Examples.LanderSteps.Header
 
 /-!
 # The Lander with steps: the generator for VeriFast
@@ -52,10 +52,7 @@ namespace LanderSteps.Gen
 open Architecture
 open DarkCorners.ContractVerifier
 
-/-- The name of a design in the names of the files. -/
-def designName : DesignKind → String
-  | .latching => "latch"
-  | .filtering => "filter"
+export Header (designName)
 
 def latch : DesignKind := .latching
 
@@ -67,8 +64,7 @@ def DesignKind.ofName : String → Except String DesignKind
   | d => throw s!"no design {d}"
 
 def header (d : DesignKind) : Except String String :=
-  (presentation d).traceHeader s!"for the {designName d} design, from Architecture.presentation
-// (Examples/LanderSteps/Gen.lean)"
+  (presentation d).traceHeader (Header.about d)
 
 /-- A C program with the printed expressions as ordinary code, to compare
 with the machine on the lines of `traces`. -/

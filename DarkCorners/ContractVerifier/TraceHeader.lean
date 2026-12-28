@@ -225,6 +225,27 @@ void {p.entry e}(void);
 "
   return out ++ "\n#endif\n"
 
+/-- **The header as the reading of an implementation.** The text is the
+text that `traceHeader` prints for the presentation: Lean calculates it, so
+it cannot be different from the presentation. `source` is the name of the
+presentation, for a reader. `fileCheck` says what checks that the file has
+this text.
+
+Limit: no proof here says that the file has this text. In a file with
+`module`, the kernel of Lean cannot calculate the text: the functions of
+`String` are not open to it. A file with no `module` can have the proof
+(`decide +kernel`), and a program that makes a report can compare the two. -/
+def reading (p : Presentation m) (about file source fileCheck : String) : ToolReading where
+  file := file
+  text := match p.traceHeader about with
+    | .ok text => text
+    | .error e => s!"The printer gives no header: {e}"
+  origin := s!"Printed from {source} by DarkCorners.ContractVerifier.Presentation.traceHeader. Lean calculated this text for the report."
+  proved := [
+    "Each printed expression has the value of the function of the machine, for each ghost and each result (the proofs of the presentation).",
+    "The postcondition of an entry function, calculated on the calls of a pass, is true exactly when the machine accepts these calls and then the return of the entry function (Presentation.listPassOk_eq)."]
+  fileCheck := fileCheck
+
 end Presentation
 
 end DarkCorners.ContractVerifier
