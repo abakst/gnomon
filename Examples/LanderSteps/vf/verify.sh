@@ -31,11 +31,14 @@ accepted=0
 rejected=0
 cd "$here"
 for f in latch filter; do
-  if "$VERIFAST" -target Linux64 -prover z3v4.5 -c -emit_vfmanifest -json $f.c > "$out/$f.json"; then
+  # With -json, VeriFast exits with 0 for a program that it rejects also. The
+  # verdict is the result in the JSON text.
+  "$VERIFAST" -target Linux64 -prover z3v4.5 -c -emit_vfmanifest -json $f.c > "$out/$f.json" || true
+  if grep -q '"result":\["success"' "$out/$f.json"; then
     echo "$f.c: accepted"
     accepted=$((accepted + 1))
   else
-    echo "$f.c: REJECTED (expected: accepted)"
+    echo "$f.c: REJECTED (expected: accepted): $(grep -o '"[^"]* [^"]*"' "$out/$f.json" | head -1)"
   fi
   mv -f $f.vfmanifest "$out/" 2>/dev/null || true
 done
@@ -52,7 +55,8 @@ for f in latch_wrong latch_wrong_init filter_wrong filter_wrong_start filter_wro
   fi
 done
 echo "$accepted accepted, $rejected rejected"
-[ $accepted -eq 2 ] && [ $rejected -eq 6 ]
+# Stop here if a verdict is not the expected one.
+if [ $accepted -ne 2 ] || [ $rejected -ne 6 ]; then exit 1; fi
 
 echo "== certificates"
 gen certificate "$out/latch.vfmanifest" "$out/latch.json" \
