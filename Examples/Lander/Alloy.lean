@@ -28,6 +28,9 @@ What to look for:
 - `needs_….als`: for each statement `w` of `W`, the command `needs_w` checks
   adequacy without `w`. A counterexample shows that the design needs `w`.
 
+`scripts/alloy-check.sh` runs each command of each module and compares the
+results with `Examples/alloy-results.txt`.
+
 The modules are a tool to look at behaviors. They are not evidence.
 -/
 

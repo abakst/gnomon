@@ -11,9 +11,15 @@ public import DarkCorners.Report
 `Alloy.problem P` is a problem as the text of an Alloy 6 module, with three
 commands:
 
-- `run consistent`: a behavior that satisfies `W` and `S`;
+- `run possible`: a behavior that satisfies `W` and `S`;
 - `run nonvacuous`: a behavior that satisfies `W` and not `R`;
 - `check adequate`: no behavior satisfies `W` and `S` and not `R`.
+
+`run possible` is not the claim "consistent" of the library
+(`ConsistencyNotion`): it shows only that `W` and `S` can be true together.
+It is also the guard of `check adequate`. If it finds no behavior, then
+`check adequate` finds no counterexample for an empty reason, and its result
+says nothing. See "Limits".
 
 `Alloy.statements stmts ks` is a list of statements as a module, with one
 command that looks for a behavior that satisfies all of them.
@@ -57,6 +63,8 @@ The export must know the type of each phenomenon: give an instance of
 - Alloy looks at behaviors that are a finite sequence of states with a loop
   back. A statement such as "the counter increases at each instant" has no
   such behavior if integers do not overflow, and Alloy then finds nothing.
+  A `check` then finds no counterexample, for an empty reason. So each module
+  with a `check` has the command `run possible`: read its result first.
 - An integer has a bit width, a list has a maximum length, and `Char` has
   only the atoms of the module. These are the bounds of each command.
 - The names of the phenomena in the terms are the names of the constructors.
@@ -288,8 +296,14 @@ partial def exprWith (cond : IR → Except String String) (ctx : Ctx) :
   | .app "some" [x] => exprWith cond ctx x
   | .app "+" [a, b] => do return s!"plus[{← exprWith cond ctx a}, {← exprWith cond ctx b}]"
   | .app "++" [a, b] => do
-    -- `a` and then `b`: each element of `b` at its index plus the length of `a`
     let a ← exprWith cond ctx a
+    if let some xs := b.listElems? then
+      -- `a` and then a list of known length: each element at its index plus
+      -- the length of `a`. Alloy solves this form much faster than the general one.
+      let es ← xs.mapM (exprWith cond ctx)
+      return "(" ++ " + ".intercalate
+        (a :: es.zipIdx.map fun (x, i) => s!"(plus[#({a}), {i}] -> {x})") ++ ")"
+    -- `a` and then `b`: each element of `b` at its index plus the length of `a`
     let b ← exprWith cond ctx b
     return s!"({a} + \{ i_ : Int, e_ : univ | some j_ : Int | (j_ -> e_) in {b} and i_ = plus[#({a}), j_] })"
   | .app "-" [a, b] => do
@@ -482,7 +496,7 @@ def difference (stmts : Table K (Stmt Sig A)) (title : String)
     [⟨"run", s!"only_{p₁}", s!"{p₁} and not {p₂}"⟩,
      ⟨"run", s!"only_{p₂}", s!"{p₂} and not {p₁}"⟩] bounds
 
-/-- A problem with a solution as an Alloy module, with three commands: `consistent`,
+/-- A problem with a solution as an Alloy module, with three commands: `possible`,
 `nonvacuous` and `adequate`. -/
 def problem {F : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Report.Render (F S)]
     {Γ : Context F} [Typed Γ.signature] (P : Problem Γ) (Sol : Solution Γ.K)
@@ -492,7 +506,7 @@ def problem {F : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Report.Rende
   let R := P.R
   moduleText Γ.stmts s!"The problem {P.name}" (W ++ S ++ R).eraseDups
     [s!"pred W \{ {conj W} }", s!"pred S \{ {conj S} }", s!"pred R \{ {conj R} }"]
-    [⟨"run", "consistent", "W and S"⟩,
+    [⟨"run", "possible", "W and S"⟩,
      ⟨"run", "nonvacuous", "W and not R"⟩,
      ⟨"check", "adequate", "(W and S) implies R"⟩] bounds
 
@@ -500,7 +514,8 @@ def problem {F : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Report.Rende
 command `adequate` is the check with all of `W`. For each statement `w` of
 `W`, the command `needs_w` is the check without `w`: a counterexample shows
 that the solution needs `w`. No counterexample shows nothing outside the
-bounds. -/
+bounds. The command `possible` is the guard: if no behavior satisfies `W` and
+`S`, each check passes for an empty reason. -/
 def dependence {F : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Report.Render (F S)]
     {Γ : Context F} [Typed Γ.signature] (P : Problem Γ) (Sol : Solution Γ.K)
     (bounds : Bounds := {}) : Except String String :=
@@ -509,7 +524,8 @@ def dependence {F : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Report.Re
   let R := P.R
   moduleText Γ.stmts s!"What the solution of {P.name} needs of W" (W ++ S ++ R).eraseDups
     [s!"pred S \{ {conj S} }", s!"pred R \{ {conj R} }"]
-    (⟨"check", "adequate", s!"({conj W} and S) implies R"⟩ ::
+    (⟨"run", "possible", s!"{conj W} and S"⟩ ::
+     ⟨"check", "adequate", s!"({conj W} and S) implies R"⟩ ::
       W.map fun w =>
         ⟨"check", s!"needs_{sanitize (KeyName.name w)}",
           s!"({conj (W.filter (· ≠ w))} and S) implies R"⟩) bounds

@@ -27,8 +27,9 @@ What to look for:
 - `needs_….als`: for each statement `w` of `W`, the command `needs_w` checks
   adequacy without `w`. A counterexample shows that the design needs `w`.
 
-Results with Alloy 6.2.0 (2026-12-24): each result is as this text says.
-`needs_reviewed.als` also shows that the adequacy of the system level does
+`scripts/alloy-check.sh` runs each command of each module and compares the
+results with `Examples/alloy-results.txt`, which has the bounds of each
+result. Each result is as this text says. `needs_reviewed.als` also shows that the adequacy of the system level does
 not need `deploys_high`, `slow_descent`, `stays_landed`, `low_stays` and
 `engines_run`. `deploys_high` follows from `slow_descent`
 (`SlowDescent.high`). The architecture level needs the other four.
