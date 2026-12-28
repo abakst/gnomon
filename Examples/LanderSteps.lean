@@ -127,7 +127,6 @@ Theorems about the model. The first four are in
 |---|---|
 | `Architecture.descent_story` | the behavior that shows "not empty" is a descent: a false report of the sensor above 40 m with no shutdown, a landing, and then the shutdown. |
 | `Architecture.latch_not_adequate` | with the reviewed `W`, the latching design shuts the engines down above the surface. The timing part does not help. |
-| `Architecture.filter_needs_pass_short` | without `Function.pass_short` the filtering design is not adequate: a pass with two calls of `read_sensor` has its reads in different periods. |
 | `Architecture.filter_needs_timing` | the function part of the filtering design alone is not adequate: a software that issues no call satisfies it. |
 | `stutterClosed`, `Architecture.stutterClosed` | each formal statement is closed under stuttering. The game form asks this of each `W` and each `S`: the proofs of the game form use these theorems (`Architecture.closed`, `knowledge_side`). |
 

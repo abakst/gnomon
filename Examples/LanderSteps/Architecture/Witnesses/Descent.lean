@@ -134,29 +134,24 @@ theorem descent_good : descent.Good .filtering :=
     ⟨0, by decide⟩ descent_slow
 
 set_option maxRecDepth 100000 in
-/-- `descent` satisfies the specification of the timing part and
-`Function.pass_short`. -/
-theorem descent_timing : TimingS descent.trace := by
+/-- `descent` satisfies the specification of the timing part. -/
+theorem descent_timing : TimingP descent.trace := by
   have tm := descent.all (by decide) descent_period (fun g s s' => TimingOK (g.next s).h s')
     (by decide)
-  refine ⟨fun n h => ?_, fun n h => ?_, ?_⟩
+  refine ⟨fun n h => ?_, ?_⟩
   · cases n with
     | zero => exact absurd h (not_called_zero _)
-    | succ n => exact ((tm n).1 h).1
-  · cases n with
-    | zero => exact absurd h (not_called_zero _)
-    | succ n => exact ((tm n).1 h).2
+    | succ n => exact (tm n).1 h
   · exact descent.often (by decide) descent_period (fun g => g.h.waiting = true) 7 (by decide)
 
 /-- **The descent satisfies each statement of the software level.** The
 domain knowledge of the software: the lander, the drivers, the engines, the
 schedule and the clock, the returns. The function part of the filtering
-design, with `Function.pass_short`. The specification of the timing part. -/
+design. The specification of the timing part. -/
 public theorem descent_spec : WorldW (system descent.trace) ∧ DriversW descent.trace ∧
     EngineW descent.trace ∧ ClockW descent.trace ∧ ReplyW descent.trace ∧
-    FunctionB .filtering descent.trace ∧ PassShort descent.trace ∧ TimingP descent.trace :=
+    FunctionB .filtering descent.trace ∧ TimingP descent.trace :=
   have g := descent_good
-  have tm := (timingS_iff_parts _).mp descent_timing
-  ⟨g.world, g.drivers, g.engine, g.clock, g.reply, g.function, tm.2, tm.1⟩
+  ⟨g.world, g.drivers, g.engine, g.clock, g.reply, g.function, descent_timing⟩
 
 end LanderSteps.Architecture

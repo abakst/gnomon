@@ -157,7 +157,7 @@ def StepOK (h : TimingHistory) (c : FunctionHistory) (s s' : Snap) : Prop :=
   (h.driverReturned s'.rbit = true → h.busy = true ∧ (h.lastAction = SoftwareAction.read_sensor → s'.result = s'.sensor) ∧
       (h.lastAction = SoftwareAction.below_40m → s'.result = s'.low) ∧ (h.lastAction = SoftwareAction.engine_cutoff → s'.cutoff = true)) ∧
     (s.cutoff = false ∧ s'.cutoff = true → h.pending = true ∧ h.lastAction = SoftwareAction.engine_cutoff) ∧
-    (h.ticked s'.period = true → h.waiting = true ∨ h.repeatedCall = true) ∧
+    (h.ticked s'.period = true → h.waiting = true) ∧
     (c.softwareActed s'.cbit = true ∧ s'.call = SoftwareAction.engine_cutoff →
       c.memory.sawContact = true ∧ c.memory.sawLow = true) ∧
     (c.softwareActed s'.cbit = true ∧ s'.call = SoftwareAction.endPass →
@@ -174,7 +174,7 @@ instance (h : TimingHistory) (c : FunctionHistory) (s s' : Snap) : Decidable (St
 
 /-- The safety statements of the timing part, for one step. -/
 def TimingOK (h : TimingHistory) (s' : Snap) : Prop :=
-  (h.softwareActed s'.cbit = true → h.pending = false ∧ h.alreadyCalled s'.call = false) ∧
+  (h.softwareActed s'.cbit = true → h.pending = false) ∧
     (h.ticked s'.period = true → h.waiting = true)
 
 instance (h : TimingHistory) (s' : Snap) : Decidable (TimingOK h s') := by

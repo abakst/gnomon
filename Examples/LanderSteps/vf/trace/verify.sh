@@ -3,11 +3,12 @@
 # Architecture.presentation, run VeriFast 26.10 on the nine programs, and
 # check the header files. Set VERIFAST to the binary.
 #
-# Expected: latch.c and filter.c accepted. Rejected: latch_wrong.c and
-# filter_wrong.c (no altitude check), latch_wrong_init.c (a wrong first value
-# of the variable), filter_wrong_start.c (a call of engine_cutoff in init),
-# filter_wrong_twice.c (two reads in one pass), filter_wrong_skip.c (a step
-# that reads nothing) and filter_wrong_loop.c (a step that does not return).
+# Expected: latch.c, filter.c and filter_twice.c (two reads of the sensor in
+# one pass) accepted. Rejected: latch_wrong.c and filter_wrong.c (no altitude
+# check), latch_wrong_init.c (a wrong first value of the variable),
+# filter_wrong_start.c (a call of engine_cutoff in init), filter_wrong_skip.c
+# (a step that reads nothing) and filter_wrong_loop.c (a step that does not
+# return).
 #
 # This script writes no certificate: no certificate uses these headers.
 set -e
@@ -29,8 +30,8 @@ echo "== VeriFast"
 accepted=0
 rejected=0
 cd "$here"
-for f in latch filter latch_wrong latch_wrong_init filter_wrong filter_wrong_start \
-    filter_wrong_twice filter_wrong_skip filter_wrong_loop; do
+for f in latch filter filter_twice latch_wrong latch_wrong_init filter_wrong filter_wrong_start \
+    filter_wrong_skip filter_wrong_loop; do
   # The header of a design names the module of its program, so VeriFast reads
   # each wrong program under the name of its design.
   d=${f%%_*}
@@ -43,7 +44,7 @@ for f in latch filter latch_wrong latch_wrong_init filter_wrong filter_wrong_sta
     verdict=rejected
   fi
   case $f in
-    latch|filter) want=accepted ;;
+    latch|filter|filter_twice) want=accepted ;;
     *) want=rejected ;;
   esac
   if [ $verdict = accepted ]; then

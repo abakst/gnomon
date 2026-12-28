@@ -1,12 +1,11 @@
 #!/bin/sh
 # Print the headers from Architecture.presentation, run VeriFast 26.10 on the
-# eight programs, generate the certificates, and test the printed expressions. Set VERIFAST to the binary.
+# seven programs, generate the certificates, and test the printed expressions. Set VERIFAST to the binary.
 #
 # Expected: latch.c and filter.c accepted. Rejected: latch_wrong.c and
 # filter_wrong.c (no altitude check), latch_wrong_init.c (a wrong first value
-# of the variable), filter_wrong_start.c (a wrong first ghost),
-# filter_wrong_twice.c (two reads in one pass) and filter_wrong_skip.c (a
-# step that reads nothing).
+# of the variable), filter_wrong_start.c (a wrong first ghost) and
+# filter_wrong_skip.c (a step that reads nothing).
 #
 # The header of a design names the module of its program (latch, filter), so
 # VeriFast reads each wrong program under the name of its design.
@@ -42,7 +41,7 @@ for f in latch filter; do
   fi
   mv -f $f.vfmanifest "$out/" 2>/dev/null || true
 done
-for f in latch_wrong latch_wrong_init filter_wrong filter_wrong_start filter_wrong_twice filter_wrong_skip; do
+for f in latch_wrong latch_wrong_init filter_wrong filter_wrong_start filter_wrong_skip; do
   d=${f%%_*}
   mkdir -p "$out/$f"
   cp $f.c "$out/$f/$d.c"
@@ -56,7 +55,7 @@ for f in latch_wrong latch_wrong_init filter_wrong filter_wrong_start filter_wro
 done
 echo "$accepted accepted, $rejected rejected"
 # Stop here if a verdict is not the expected one.
-if [ $accepted -ne 2 ] || [ $rejected -ne 6 ]; then exit 1; fi
+if [ $accepted -ne 2 ] || [ $rejected -ne 5 ]; then exit 1; fi
 
 echo "== certificates"
 gen certificate "$out/latch.vfmanifest" "$out/latch.json" \

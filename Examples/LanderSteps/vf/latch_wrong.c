@@ -6,22 +6,22 @@
 static bool indicator;
 
 // The variable has the value of the ghost field `sawContact`.
-//@ predicate inv(bool sawContact, bool sawLow, bool readSensor, bool readRadar, bool cutThisPass, bool calledSensor, bool calledRadar;) = indicator |-> sawContact;
+//@ predicate inv(bool sawContact, bool sawLow, bool readSensor, bool readRadar, bool cutThisPass;) = indicator |-> sawContact;
 
 void init(void)
-    //@ requires st(false, false, true, true, false, false, false) &*& module(latch, true);
-    //@ ensures st(?sawContact, ?sawLow, ?readSensor, ?readRadar, ?cutThisPass, ?calledSensor, ?calledRadar) &*& inv(sawContact, sawLow, readSensor, readRadar, cutThisPass, calledSensor, calledRadar) &*& (readSensor && (readRadar && (!(sawContact && sawLow) || cutThisPass)));
+    //@ requires st(false, false, true, true, false) &*& module(latch, true);
+    //@ ensures st(?sawContact, ?sawLow, ?readSensor, ?readRadar, ?cutThisPass) &*& inv(sawContact, sawLow, readSensor, readRadar, cutThisPass) &*& (readSensor && (readRadar && (!(sawContact && sawLow) || cutThisPass)));
 {
     //@ open_module();
     indicator = false;
-    //@ close inv(false, false, true, true, false, false, false);
+    //@ close inv(false, false, true, true, false);
 }
 
 void step(void)
-    //@ requires inv(?sawContact0, ?sawLow0, ?readSensor0, ?readRadar0, ?cutThisPass0, ?calledSensor0, ?calledRadar0) &*& st(sawContact0, sawLow0, false, false, false, false, false);
-    //@ ensures st(?sawContact, ?sawLow, ?readSensor, ?readRadar, ?cutThisPass, ?calledSensor, ?calledRadar) &*& inv(sawContact, sawLow, readSensor, readRadar, cutThisPass, calledSensor, calledRadar) &*& (readSensor && (readRadar && (!(sawContact && sawLow) || cutThisPass)));
+    //@ requires inv(?sawContact0, ?sawLow0, ?readSensor0, ?readRadar0, ?cutThisPass0) &*& st(sawContact0, sawLow0, false, false, false);
+    //@ ensures st(?sawContact, ?sawLow, ?readSensor, ?readRadar, ?cutThisPass) &*& inv(sawContact, sawLow, readSensor, readRadar, cutThisPass) &*& (readSensor && (readRadar && (!(sawContact && sawLow) || cutThisPass)));
 {
-    //@ open inv(_, _, _, _, _, _, _);
+    //@ open inv(_, _, _, _, _);
     if (read_sensor()) {
         indicator = true;
     }
@@ -29,6 +29,6 @@ void step(void)
     if (indicator) {
         engine_cutoff();
     }
-    //@ assert st(?s, ?l, ?rs, ?rr, ?c, ?cs, ?cr);
-    //@ close inv(s, l, rs, rr, c, cs, cr);
+    //@ assert st(?s, ?l, ?rs, ?rr, ?c);
+    //@ close inv(s, l, rs, rr, c);
 }

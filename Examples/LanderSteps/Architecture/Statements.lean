@@ -9,7 +9,7 @@ public import Examples.LanderSteps.System.Statements
 A reviewer does not need to read this file.
 
 - `histRun`, `callsRun`: the ghosts as functions of a behavior.
-- `DriversW`, `EngineW`, `ClockW`, `ReplyW`, `FunctionB`, `TimingS`, `TimingB`:
+- `DriversW`, `EngineW`, `ClockW`, `ReplyW`, `FunctionB`, `TimingP`, `TimingB`:
   the statements in ordinary Lean.
 -/
 
@@ -42,11 +42,6 @@ public abbrev timingView (t : Trace Sig) : Trace TimingPart.Sig :=
 @[expose] public def callsRun (kind : DesignKind) (t : Trace Sig) : Nat → FunctionHistory
   | 0 => {}
   | n + 1 => FunctionHistory.next kind (callsRun kind t n) (t n call) (t n cbit) (t n result) (t n rbit)
-
-/-- The calls of the present pass before the state `n`. -/
-@[expose] public def passRun (t : Trace Sig) : Nat → CallsThisPass
-  | 0 => {}
-  | n + 1 => CallsThisPass.next (passRun t n) (t n call) (t n cbit)
 
 /-- The history of the machine statement before the state `n`. -/
 @[expose] public def machRun (kind : DesignKind) (t : Trace Sig) : Nat → MachineHistory
@@ -89,12 +84,6 @@ theorem ghist_filter (t : Trace Sig) : ghist filterStep (functionView t) = calls
   | zero => rfl
   | succ n ih => rw [ghist_succ, ih]; rfl
 
-theorem ghist_pass (t : Trace Sig) : ghist passStep (functionView t) = passRun t := by
-  funext n
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [ghist_succ, ih]; rfl
-
 theorem ghist_latchMachine (t : Trace Sig) :
     ghist latchMachineStep (functionView t) = machRun .latching t := by
   funext n
@@ -108,19 +97,6 @@ theorem ghist_filterMachine (t : Trace Sig) :
   induction n with
   | zero => rfl
   | succ n ih => rw [ghist_succ, ih]; rfl
-
-/-- **The history `CallsThisPass` is a part of the history `TimingHistory`.** -/
-theorem passRun_eq (t : Trace Sig) (n : Nat) :
-    (passRun t n).hasPrev = (histRun t n).hasPrev ∧ (passRun t n).prevCbit = (histRun t n).prevCbit ∧
-      (passRun t n).calledSensor = (histRun t n).calledSensor ∧
-      (passRun t n).calledRadar = (histRun t n).calledRadar ∧ (passRun t n).calledCutoff = (histRun t n).calledCutoff := by
-  induction n with
-  | zero => exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  | succ n ih =>
-    obtain ⟨a, b, c, d, e⟩ := ih
-    refine ⟨rfl, rfl, ?_, ?_, ?_⟩ <;>
-      (simp only [passRun, histRun, CallsThisPass.next, TimingHistory.next, PrevCallBit.softwareActed, PrevCallBit.softwareActed, a, b, c, d, e]
-       rfl)
 
 /-! ## The statements in ordinary Lean -/
 
@@ -142,7 +118,7 @@ public structure DriversW (t : Trace Sig) : Prop where
 /-- The clock: `Clock`. -/
 public structure ClockW (t : Trace Sig) : Prop where
   inPass : ∀ n, (histRun t n).ticked (t n period) = true →
-    (histRun t n).waiting = true ∨ (histRun t n).repeatedCall = true
+    (histRun t n).waiting = true
   runs : ∀ n, ∃ k, (histRun t (n + k)).waiting = false
 
 /-- Each call returns: `Reply`. -/
@@ -158,51 +134,17 @@ public structure FunctionB (kind : DesignKind) (t : Trace Sig) : Prop where
       ((callsRun kind t n).memory.sawContact = true ∧ (callsRun kind t n).memory.sawLow = true →
         (callsRun kind t n).memory.cutThisPass = true)
 
-/-- `Function.pass_short`: a pass has at most one call of each driver
-function. -/
-@[expose] public def PassShort (t : Trace Sig) : Prop :=
-  ∀ n, (passRun t n).softwareActed (t n cbit) = true → (passRun t n).alreadyCalled (t n call) = false
-
 /-- The specification of the timing part. -/
 public structure TimingP (t : Trace Sig) : Prop where
   legal : ∀ n, (histRun t n).softwareActed (t n cbit) = true → (histRun t n).pending = false
   recur : ∀ n, ∃ k, (histRun t (n + k)).waiting = true
 
-/-- The specification of the timing part, and `Function.pass_short` in the
-words of the history `TimingHistory`. -/
-public structure TimingS (t : Trace Sig) : Prop where
-  legal : ∀ n, (histRun t n).softwareActed (t n cbit) = true → (histRun t n).pending = false
-  short : ∀ n, (histRun t n).softwareActed (t n cbit) = true → (histRun t n).alreadyCalled (t n call) = false
-  recur : ∀ n, ∃ k, (histRun t (n + k)).waiting = true
-
-/-- What the schedule and `TimingS` give: no entry function is open
+/-- What the schedule and `TimingP` give: no entry function is open
 at each tick. -/
 public structure TimingB (t : Trace Sig) : Prop where
   legal : ∀ n, (histRun t n).softwareActed (t n cbit) = true → (histRun t n).pending = false
   waits : ∀ n, (histRun t n).ticked (t n period) = true → (histRun t n).waiting = true
   recur : ∀ n, ∃ k, (histRun t (n + k)).waiting = true
-
-/-- `Function.pass_short` says the same in the words of the two histories. -/
-public theorem passShort_iff (t : Trace Sig) : PassShort t ↔
-    ∀ n, (histRun t n).softwareActed (t n cbit) = true → (histRun t n).alreadyCalled (t n call) = false := by
-  have ec : ∀ n b, (passRun t n).softwareActed b = (histRun t n).softwareActed b := fun n b => by
-    obtain ⟨h₁, h₂, -⟩ := passRun_eq t n
-    simp only [PrevCallBit.softwareActed, PrevCallBit.softwareActed, h₁, h₂]
-  have er : ∀ n f, (passRun t n).alreadyCalled f = (histRun t n).alreadyCalled f := fun n f => by
-    obtain ⟨-, -, h₃, h₄, h₅⟩ := passRun_eq t n
-    cases f <;> simp only [CallsThisPass.alreadyCalled, TimingHistory.alreadyCalled, h₃, h₄, h₅]
-  constructor
-  · intro h n hc
-    rw [← er]
-    exact h n (by rw [ec]; exact hc)
-  · intro h n hc
-    rw [er]
-    exact h n (by rw [← ec]; exact hc)
-
-/-- The two specifications give `TimingS`, and `TimingS` gives the two. -/
-public theorem timingS_iff_parts (t : Trace Sig) : TimingS t ↔ TimingP t ∧ PassShort t :=
-  ⟨fun s => ⟨⟨s.legal, s.recur⟩, (passShort_iff t).mpr s.short⟩,
-    fun ⟨p, s⟩ => ⟨p.legal, (passShort_iff t).mp s, p.recur⟩⟩
 
 local macro "unfold_architecture" : tactic => `(tactic|
   unfold_ltl [holds_union, holds_insert, holds_singleton, and_assoc,
@@ -215,7 +157,7 @@ local macro "unfold_function" : tactic => `(tactic|
   unfold_ltl [holds_union, holds_insert, holds_singleton, and_assoc,
     KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr,
     Table.sum, FunctionPart.functionStmt, prohibition, passComplete,
-    passShort, latchFollows, filterFollows] at *)
+    latchFollows, filterFollows] at *)
 
 /-- Unfold the statements of the timing part, in its context. -/
 local macro "unfold_timing" : tactic => `(tactic|
@@ -323,65 +265,18 @@ public theorem timingP_iff : Holds m ctx.stmts timing.solution.S ↔ TimingP m.b
   simp only [ghist_timing]
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
-/-- The three parts of `Function.pass_short` are `PassShort`. -/
-theorem passShort_parts (t : Trace Sig) :
-    (∀ n, ((passRun t n).softwareActed (t n cbit) = true ∧ t n call = SoftwareAction.read_sensor →
-        (passRun t n).calledSensor = false) ∧
-      ((passRun t n).softwareActed (t n cbit) = true ∧ t n call = SoftwareAction.below_40m →
-        (passRun t n).calledRadar = false) ∧
-      ((passRun t n).softwareActed (t n cbit) = true ∧ t n call = SoftwareAction.engine_cutoff →
-        (passRun t n).calledCutoff = false)) ↔ PassShort t := by
-  constructor
-  · intro h n hc
-    obtain ⟨a, b, c⟩ := h n
-    generalize hf : t n call = f at a b c ⊢
-    cases f
-    · rfl
-    · exact a ⟨hc, rfl⟩
-    · exact b ⟨hc, rfl⟩
-    · exact c ⟨hc, rfl⟩
-  · intro h n
-    refine ⟨fun ⟨hc, hf⟩ => ?_, fun ⟨hc, hf⟩ => ?_, fun ⟨hc, hf⟩ => ?_⟩ <;>
-      · have := h n hc
-        rw [hf] at this
-        exact this
-
-public theorem filter_iff : Holds m ctx.stmts function.R ↔
-    FunctionB .filtering m.behavior ∧ PassShort m.behavior := by
+public theorem filter_iff : Holds m ctx.stmts function.R ↔ FunctionB .filtering m.behavior := by
   refine (function_lifted m FunctionPart.reviewed.R).trans ?_
   unfold FunctionPart.reviewed
   unfold_function
-  simp only [ghist_filter, ghist_pass]
-  exact ⟨fun ⟨a, b, c⟩ => ⟨⟨a, b⟩, (passShort_parts _).mp c⟩,
-    fun ⟨⟨a, b⟩, c⟩ => ⟨a, b, (passShort_parts _).mpr c⟩⟩
-
-/-- The two statements of the filtering design, without
-`Function.pass_short`. -/
-public abbrev filterOnly : List ctx.K :=
-  ({↑Function.filter_cut_needs_reading, ↑Function.filter_pass_complete} :
-    List FunctionPart.ctx.K).map FunctionPart.refinement.key
-
-/-- `Function.pass_short` at this level. -/
-public abbrev passOnly : List ctx.K :=
-  ({↑Function.pass_short} : List FunctionPart.ctx.K).map FunctionPart.refinement.key
-
-public theorem filterOnly_iff : Holds m ctx.stmts filterOnly ↔ FunctionB .filtering m.behavior := by
-  refine (function_lifted m _).trans ?_
-  unfold_function
   simp only [ghist_filter]
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
-
-public theorem passOnly_iff : Holds m ctx.stmts passOnly ↔ PassShort m.behavior := by
-  refine (function_lifted m _).trans ?_
-  unfold_function
-  simp only [ghist_pass]
-  exact passShort_parts _
 
 /-! ## The machine statement
 
 `MachineB` is the machine statement in ordinary Lean. `machineB_iff` is the
 proof that the machine implements the specification: a behavior follows the
-machine exactly when it satisfies the three statements of the function
+machine exactly when it satisfies the two statements of the function
 part. -/
 
 /-- The machine statement: each action of the software has the guard of the
@@ -390,43 +285,34 @@ machine. -/
   ∀ n, (machRun kind t n).softwareActed (t n cbit) = true →
     (machine kind).allows (machRun kind t n).state ((machRun kind t n).machineEvent (t n call)) = true
 
-/-- An action is allowed with the ghosts `g` and `p`: the guards of the
-machine, as a function of the ghosts of the function part. -/
-@[expose] public def allowed (g : SoftwareMemory) (p : CallsThisPass) : SoftwareAction → Bool
-  | .engine_cutoff => g.sawContact && g.sawLow && !p.calledCutoff
+/-- An action is allowed with the ghost `g`: the guards of the machine. -/
+@[expose] public def allowed (g : SoftwareMemory) : SoftwareAction → Bool
+  | .engine_cutoff => g.sawContact && g.sawLow
   | .endPass => g.readSensor && g.readRadar && (!(g.sawContact && g.sawLow) || g.cutThisPass)
-  | .read_sensor => !p.calledSensor
-  | .below_40m => !p.calledRadar
-
-theorem pass_called (kind : DesignKind) (t : Trace Sig) (n : Nat) (b : Bool) :
-    (passRun t n).softwareActed b = (callsRun kind t n).softwareActed b := by
-  cases n <;> rfl
+  | .read_sensor => true
+  | .below_40m => true
 
 /-- **The function part is true exactly when each action is allowed.** -/
 theorem allowed_iff (kind : DesignKind) (t : Trace Sig) :
-    FunctionB kind t ∧ PassShort t ↔ ∀ n, (callsRun kind t n).softwareActed (t n cbit) = true →
-      allowed (callsRun kind t n).memory (passRun t n) (t n call) = true := by
-  have ec := pass_called kind t
+    FunctionB kind t ↔ ∀ n, (callsRun kind t n).softwareActed (t n cbit) = true →
+      allowed (callsRun kind t n).memory (t n call) = true := by
   constructor
-  · intro ⟨h, ps⟩ n hn
-    have r := ps n (by rw [ec]; exact hn)
-    generalize hc : t n call = c at r ⊢
+  · intro h n hn
+    generalize hc : t n call = c
     cases c
     · have := h.pass n ⟨hn, hc⟩
       simp only [allowed]
       cases hs : (callsRun kind t n).memory.sawContact <;> cases hl : (callsRun kind t n).memory.sawLow <;>
         simp_all
-    · simpa [allowed, CallsThisPass.alreadyCalled] using r
-    · simpa [allowed, CallsThisPass.alreadyCalled] using r
+    · rfl
+    · rfl
     · have := h.cutNeeds n ⟨hn, hc⟩
-      simp only [CallsThisPass.alreadyCalled] at r
-      simp [allowed, this.1, this.2, r]
+      simp [allowed, this.1, this.2]
   · intro h
-    refine ⟨⟨fun n hc => ?_, fun n hc => ?_⟩, fun n hn => ?_⟩
+    refine ⟨fun n hc => ?_, fun n hc => ?_⟩
     · have := h n hc.1
       rw [hc.2] at this
-      simp only [allowed, Bool.and_eq_true] at this
-      exact this.1
+      simpa only [allowed, Bool.and_eq_true] using this
     · have := h n hc.1
       rw [hc.2] at this
       simp only [allowed, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at this
@@ -434,76 +320,50 @@ theorem allowed_iff (kind : DesignKind) (t : Trace Sig) :
       rcases this.2 with h' | h'
       · rw [hsl.1, hsl.2] at h'; exact Bool.noConfusion h'
       · exact h'
-    · have := h n (by rw [← ec]; exact hn)
-      generalize t n call = c at this ⊢
-      cases c <;> simp_all [allowed, CallsThisPass.alreadyCalled]
 
-set_option maxHeartbeats 2000000 in
-/-- **The ghost of the machine is the ghosts of the function part**, at each
-instant: the wires and `SoftwareMemory` of `FunctionHistory`, and the calls of the two reads of
-`CallsThisPass`. The call of `engine_cutoff` of `CallsThisPass` is `cutThisPass` of `SoftwareMemory`. -/
+/-- **The ghost of the machine is the ghost of the function part**, at each
+instant. -/
 theorem machRun_eq (kind : DesignKind) (t : Trace Sig) (n : Nat) :
     (machRun kind t n).hasPrev = (callsRun kind t n).hasPrev ∧
       (machRun kind t n).prevCbit = (callsRun kind t n).prevCbit ∧
       (machRun kind t n).prevRbit = (callsRun kind t n).prevRbit ∧
       (machRun kind t n).lastAction = (callsRun kind t n).lastAction ∧
-      ((machRun kind t n).state.sawContact = (callsRun kind t n).memory.sawContact ∧
-        (machRun kind t n).state.sawLow = (callsRun kind t n).memory.sawLow ∧
-        (machRun kind t n).state.cutThisPass = (callsRun kind t n).memory.cutThisPass ∧
-        (machRun kind t n).state.sensor.complete = (callsRun kind t n).memory.readSensor ∧
-        (machRun kind t n).state.radar.complete = (callsRun kind t n).memory.readRadar) ∧
-      (machRun kind t n).state.sensor.called = (passRun t n).calledSensor ∧
-      (machRun kind t n).state.radar.called = (passRun t n).calledRadar ∧
-      (callsRun kind t n).memory.cutThisPass = (passRun t n).calledCutoff := by
+      (machRun kind t n).state = (callsRun kind t n).memory := by
   induction n with
-  | zero => exact ⟨rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+  | zero => exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   | succ n ih =>
-    obtain ⟨a, b, c, d, ⟨e₁, e₂, e₃, e₄, e₅⟩, f, g, h⟩ := ih
-    have pc := pass_called kind t n (t n cbit)
+    obtain ⟨a, b, c, d, e⟩ := ih
     have mc : (machRun kind t n).softwareActed (t n cbit) = (callsRun kind t n).softwareActed (t n cbit) := by
-      simp only [PrevCallBit.softwareActed, PrevCallBit.softwareActed, a, b]
+      simp only [PrevCallBit.softwareActed, a, b]
     have mr : (machRun kind t n).driverReturned (t n rbit) =
         (callsRun kind t n).driverReturned (t n rbit) := by
-      simp only [PrevWireBits.driverReturned, PrevWireBits.driverReturned, a, c]
-    refine ⟨rfl, rfl, rfl, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
+      simp only [PrevWireBits.driverReturned, a, c]
+    refine ⟨rfl, rfl, rfl, ?_, ?_⟩
     · simp only [machRun, callsRun, MachineHistory.next, FunctionHistory.next, mc, d]
-    all_goals
-      simp only [machRun, callsRun, passRun, MachineHistory.next, FunctionHistory.next, CallsThisPass.next, MachineHistory.events,
-        mc, mr, pc, d]
-      cases kind <;> cases (callsRun _ t n).softwareActed (t n cbit) <;>
-        cases (callsRun _ t n).driverReturned (t n rbit) <;>
-        cases t n call <;> cases hf : (callsRun _ t n).lastAction <;>
+    · simp only [machRun, callsRun, MachineHistory.next, FunctionHistory.next, MachineHistory.events,
+        mc, mr, d, e]
+      cases (callsRun kind t n).softwareActed (t n cbit) <;>
+        cases (callsRun kind t n).driverReturned (t n rbit) <;>
+        cases t n call <;> cases hf : (callsRun kind t n).lastAction <;>
         simp [DarkCorners.ContractVerifier.Machine.steps,
           DarkCorners.ContractVerifier.Machine.step, MachineHistory.machineEvent, SoftwareAction.driver?, machine,
-          SoftwareMemory.afterCall, SoftwareMemory.afterReturn, SoftwareMemory.nextPass, MachineState.nextPass,
-          e₁, e₂, e₃, e₄, e₅, f, g, h]
-
-/-- The ghost `SoftwareMemory` that says the same as the ghost of the machine. -/
-@[expose] public def MachineState.st (g : MachineState) : SoftwareMemory :=
-  ⟨g.sawContact, g.sawLow, g.sensor.complete, g.radar.complete, g.cutThisPass⟩
+          SoftwareMemory.afterCall, SoftwareMemory.afterReturn, Driver.action]
 
 theorem allows_act (kind : DesignKind) (g : MachineHistory) (f : SoftwareAction) :
-    (machine kind).allows g.state (g.machineEvent f) =
-      allowed g.state.st ⟨⟨true, false⟩, g.state.sensor.called, g.state.radar.called, g.state.cutThisPass⟩ f := by
+    (machine kind).allows g.state (g.machineEvent f) = allowed g.state f := by
   cases f <;> simp [MachineHistory.machineEvent, SoftwareAction.driver?, DarkCorners.ContractVerifier.Machine.allows, machine,
-    allowed, MachineState.st]
+    allowed]
 
 /-- **The machine implements the specification.** A behavior follows the
 machine exactly when it satisfies the statements of the function part. -/
 public theorem machineB_iff (kind : DesignKind) (t : Trace Sig) :
-    MachineB kind t ↔ FunctionB kind t ∧ PassShort t := by
+    MachineB kind t ↔ FunctionB kind t := by
   rw [allowed_iff]
   refine forall_congr' fun n => ?_
-  obtain ⟨a, b, -, -, ⟨e₁, e₂, e₃, e₄, e₅⟩, f, g, h⟩ := machRun_eq kind t n
+  obtain ⟨a, b, -, -, e⟩ := machRun_eq kind t n
   have mc : (machRun kind t n).softwareActed (t n cbit) = (callsRun kind t n).softwareActed (t n cbit) := by
-    simp only [PrevCallBit.softwareActed, PrevCallBit.softwareActed, a, b]
-  rw [mc, allows_act]
-  have : allowed (machRun kind t n).state.st
-      ⟨⟨true, false⟩, (machRun kind t n).state.sensor.called, (machRun kind t n).state.radar.called,
-        (machRun kind t n).state.cutThisPass⟩ (t n call) =
-      allowed (callsRun kind t n).memory (passRun t n) (t n call) := by
-    cases t n call <;> simp [allowed, MachineState.st, e₁, e₂, e₃, e₄, e₅, f, g, h]
-  rw [this]
+    simp only [PrevCallBit.softwareActed, a, b]
+  rw [mc, allows_act, e]
 
 /-- The machine statement of the filtering design at this level. -/
 public abbrev filterMachineOnly : List ctx.K :=
@@ -527,13 +387,12 @@ public theorem latchMachine_iff : Holds m ctx.stmts latchMachineOnly ↔ Machine
 
 public theorem latch_iff :
     Holds m ctx.stmts (FunctionPart.latch.lift FunctionPart.refinement).R ↔
-      FunctionB .latching m.behavior ∧ PassShort m.behavior := by
+      FunctionB .latching m.behavior := by
   refine (function_lifted m FunctionPart.latch.R).trans ?_
   unfold FunctionPart.latch
   unfold_function
-  simp only [ghist_latch, ghist_pass]
-  exact ⟨fun ⟨a, b, c⟩ => ⟨⟨a, b⟩, (passShort_parts _).mp c⟩,
-    fun ⟨⟨a, b⟩, c⟩ => ⟨a, b, (passShort_parts _).mpr c⟩⟩
+  simp only [ghist_latch]
+  exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
 end
 

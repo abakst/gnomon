@@ -36,7 +36,7 @@ theorem filter_trace_header_file :
 /-- The postcondition of an entry function, calculated with the printed
 expressions on the calls of a pass, is true exactly when the machine of the
 design accepts these calls and then the return of the entry function. -/
-theorem trace_postcondition (kind : DesignKind) (e : Option Unit) (g : MachineState)
+theorem trace_postcondition (kind : DesignKind) (e : Option Unit) (g : SoftwareMemory)
     (calls : List (Driver × Bool)) :
     (presentation kind).listPassOk e ((presentation kind).values g) calls =
       (machine kind).accepts g (Presentation.passEvents calls ++ [.leave e]) :=

@@ -122,7 +122,7 @@ theorem good_below (i : Interpretation Architecture.Sig (Trace Architecture.Sig)
     Holds (models i descent.trace Architecture.ctx) Architecture.ctx.stmts software.W ∧
       Models.satisfies (models i descent.trace FunctionPart.ctx) implementation.result ∧
       Holds (models i descent.trace TimingPart.ctx) TimingPart.ctx.stmts TimingPart.timing.solution.S := by
-  obtain ⟨w, d, e, c, r, f, ps, tm⟩ := descent_spec
+  obtain ⟨w, d, e, c, r, f, tm⟩ := descent_spec
   refine ⟨?_, fun _ _ => ?_, ?_⟩
   · rw [models_architecture]
     exact (software_iff _).mpr ⟨w, d, e, c, r⟩
@@ -130,7 +130,7 @@ theorem good_below (i : Interpretation Architecture.Sig (Trace Architecture.Sig)
     change Holds _ FunctionPart.ctx.stmts (Certificate.proved vf)
     rw [proved, models_function]
     exact (function_lifted ⟨i, descent.trace⟩ _).mp
-      ((filterMachine_iff _).mpr ((machineB_iff .filtering _).mpr ⟨f, ps⟩))
+      ((filterMachine_iff _).mpr ((machineB_iff .filtering _).mpr f))
   · rw [models_timing]
     exact (timing_lifted ⟨i, descent.trace⟩ _).mp ((timingP_iff _).mpr tm)
 

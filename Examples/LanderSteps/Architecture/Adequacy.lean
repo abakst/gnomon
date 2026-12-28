@@ -7,8 +7,8 @@ public import Examples.LanderSteps.Architecture.Common
 
 A reviewer does not need to read this file.
 
-- `timing_design`: `Schedule.pass_fits` and `Function.pass_short` give that
-  no entry function is open at each tick.
+- `timing_design`: `Schedule.pass_fits` gives that no entry function is open
+  at each tick.
 - `filter_design`, `latch_design`: the domain knowledge and the two designed
   behaviors give the design.
 - `join_adequate`: obligation 1 of the join.
@@ -24,25 +24,12 @@ namespace LanderSteps.Architecture
 
 variable {t : Trace Sig}
 
-/-- If each call has no call of the same function before it in its pass, no
-pass is long. -/
-theorem not_long (h : ∀ n, Called t n → (histRun t n).alreadyCalled (t n call) = false) :
-    ∀ n, (histRun t n).repeatedCall = false := by
-  intro n
-  induction n with
-  | zero => rfl
-  | succ n ih => grind [Called, histRun, TimingHistory.next]
-
 /-- **No entry function is open at each tick.** `Schedule.pass_fits`
-says that a pass with at most one call of each driver function is inside one
-period. `Function.pass_short` says that each pass has this form. -/
-public theorem timing_design (c : ClockW t) (s : TimingS t) : TimingB t where
+says it, and the specification of the timing part gives the two other
+facts. -/
+public theorem timing_design (c : ClockW t) (s : TimingP t) : TimingB t where
   legal := s.legal
-  waits n h := by
-    rcases c.inPass n h with hw | hl
-    · exact hw
-    · rw [not_long s.short n] at hl
-      exact absurd hl (by simp)
+  waits := c.inPass
   recur := s.recur
 
 /-! ## Where a value of the ghost comes from -/
@@ -385,7 +372,7 @@ public theorem latch_design (w : NaiveW (system t)) (d : DriversW t) (e : Engine
 
 /-- **Obligation 1 of the join.** The proof uses `World.slow_descent`, the
 statements about the drivers, the clock and the engines, and the two designed
-behaviors. `Schedule.pass_fits` and `Function.pass_short` give that no entry
+behaviors. `Schedule.pass_fits` gives that no entry
 function is open at each tick (`timing_design`). -/
 public theorem join_adequate :
     (Problem.designed "software" parts).Adequate (B := Trace Sig) software :=
@@ -393,8 +380,8 @@ public theorem join_adequate :
     obtain ⟨hW, hB⟩ := (holds_union _ _ _ _).mp h
     have hB' := (holds_biUnion m ctx.stmts fun j => (parts j).R).mp hB
     obtain ⟨w, d, e, c, r⟩ := (software_iff m).mp hW
-    obtain ⟨f, ps⟩ := (filter_iff m).mp (hB' 0)
-    have tm : TimingS m.behavior := (timingS_iff_parts _).mpr ⟨(timingP_iff m).mp (hB' 1), ps⟩
+    have f := (filter_iff m).mp (hB' 0)
+    have tm : TimingP m.behavior := (timingP_iff m).mp (hB' 1)
     exact (design_iff m).mpr (filter_design w d e c r f (timing_design c tm))
 
 /-- The timing part at this level: its specification is its designed
@@ -425,8 +412,8 @@ public theorem naive_join_adequate :
     obtain ⟨hW, hB⟩ := (holds_union _ _ _ _).mp h
     have hB' := (holds_biUnion m ctx.stmts fun j => (Naive.parts j).R).mp hB
     obtain ⟨w, d, e, c, r⟩ := (naive_software_iff m).mp hW
-    obtain ⟨f, ps⟩ := (latch_iff m).mp (hB' 0)
-    have tm : TimingS m.behavior := (timingS_iff_parts _).mpr ⟨(timingP_iff m).mp (hB' 1), ps⟩
+    have f := (latch_iff m).mp (hB' 0)
+    have tm : TimingP m.behavior := (timingP_iff m).mp (hB' 1)
     exact (latchDesign_iff m).mpr (latch_design w d e c r f (timing_design c tm))
 
 /-! ### The machine problem of the latching design

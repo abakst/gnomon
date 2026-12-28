@@ -192,7 +192,7 @@ public theorem still_not_pending (n : Nat) : (histRun still n).pending = false :
 /-- In `still` the domain knowledge of the software is true, and the software
 issues no call. -/
 public theorem still_spec : WorldW (system still) ∧ DriversW still ∧ EngineW still ∧ ClockW still ∧
-    ReplyW still ∧ FunctionB .filtering still ∧ PassShort still := by
+    ReplyW still ∧ FunctionB .filtering still := by
   have nr : ∀ n, ¬Returned still n := fun n => by
     cases n with
     | zero => simp [Returned, histRun, PrevWireBits.driverReturned]
@@ -206,8 +206,7 @@ public theorem still_spec : WorldW (system still) ∧ DriversW still ∧ EngineW
     fun n h => Bool.noConfusion (show false = true from h.2.2),
     ⟨fun n h => ?_, fun n => ⟨0, by simp [TimingHistory.waiting, still_not_pending]⟩⟩,
     fun n => ⟨0, by simp [TimingHistory.busy, still_not_pending]⟩,
-    ⟨fun n h => absurd h.1 (nc n), fun n h => absurd h.1 (nc n)⟩,
-    (passShort_iff _).mpr fun n h => absurd h (still_no_call n)⟩
+    ⟨fun n h => absurd h.1 (nc n), fun n h => absurd h.1 (nc n)⟩⟩
   · exact Bool.noConfusion (show true = false from h.2)
   · exact Bool.noConfusion (show false = true from h)
   · exact Bool.noConfusion (show false = true from h)

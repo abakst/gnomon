@@ -91,16 +91,7 @@ public theorem SoftRun.function {kind : DesignKind} (r : SoftRun kind t) : Funct
     have := @nextCall_wait (callsRun kind t n).memory
     grind [cases SoftRun, called_eq, Called]
 
-/-! ### A pass has each driver function one time -/
-
-/-- The history of the timing part against the ghost of the function part:
-a call of this pass has returned, or it is the pending call. -/
-public structure Inv (h : TimingHistory) (st : SoftwareMemory) : Prop where
-  sensor : h.calledSensor = true →
-    st.readSensor = true ∨ (h.pending = true ∧ h.lastAction = SoftwareAction.read_sensor)
-  radar : h.calledRadar = true →
-    st.readRadar = true ∨ (h.pending = true ∧ h.lastAction = SoftwareAction.below_40m)
-  cut : h.calledCutoff = true → st.cutThisPass = true
+/-! ### What a step keeps -/
 
 section Step
 variable (kind : DesignKind) (g : SoftwareMemory) (cd rt res : Bool) (cl fn : SoftwareAction)
@@ -124,30 +115,6 @@ theorem SoftwareMemory.step_call_cut (h₁ : cd = true) (h₂ : cl = SoftwareAct
   decide +revert +kernel
 
 end Step
-
-/-- In a fair run, the relation `Inv` is true at each instant. -/
-theorem SoftRun.inv {kind : DesignKind} (r : SoftRun kind t) :
-    ∀ n, Inv (histRun t n) (callsRun kind t n).memory := by
-  intro n
-  induction n with
-  | zero => constructor <;> simp [histRun]
-  | succ n ih =>
-    obtain ⟨is, ir, ic⟩ := ih
-    have := @ended_of_pending t n
-    by_cases hc : Called t n <;> refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;>
-      grind [cases SoftRun, Called, Returned, histRun, TimingHistory.next, st_succ, SoftwareMemory.step_flags,
-        SoftwareMemory.step_ret_sensor, SoftwareMemory.step_ret_radar, SoftwareMemory.step_call_cut, pending_of_called,
-        fn_of_not_called]
-
-/-- With `Inv` and no pending call, the next call of the pass is not a
-second call of its function. -/
-theorem short_of_inv {h : TimingHistory} {st : SoftwareMemory} (I : Inv h st) (hp : h.pending = false) :
-    h.alreadyCalled (nextCall st) = false := by
-  obtain ⟨is, ir, ic⟩ := I
-  have := @nextCall_sensor st
-  have := @nextCall_radar st
-  have := @nextCall_cutoff st
-  cases hn : nextCall st <;> simp only [TimingHistory.alreadyCalled] <;> grind
 
 /-! ### Each pass ends -/
 
@@ -221,12 +188,10 @@ theorem SoftRun.reach {kind : DesignKind} (r : SoftRun kind t) (rp : ReplyW t) :
     have le : mu (callsRun kind t c).memory ≤ mu (callsRun kind t m).memory := by grind [mu]
     exact Or.inr ⟨x + 1, by omega, np, by omega⟩
 
-/-- A fair run satisfies the specification of the timing part and
-`Function.pass_short`, if each call returns. -/
-theorem SoftRun.timing {kind : DesignKind} (r : SoftRun kind t) (rp : ReplyW t) : TimingS t where
+/-- A fair run satisfies the specification of the timing part, if each call
+returns. -/
+public theorem SoftRun.timingP {kind : DesignKind} (r : SoftRun kind t) (rp : ReplyW t) : TimingP t where
   legal n h := (r.issue n h).1
-  short n h := by
-    grind [cases SoftRun, Called, short_of_inv (r.inv n)]
   recur n := by
     cases hp : (histRun t n).pending
     · exact r.reach rp n hp
@@ -235,16 +200,6 @@ theorem SoftRun.timing {kind : DesignKind} (r : SoftRun kind t) (rp : ReplyW t) 
       · obtain ⟨x, hx, -, -, -, np⟩ := r.settle rp ((TimingHistory.busy_iff _).mpr ⟨hp, hf⟩)
         obtain ⟨k, hk⟩ := r.reach rp (x + 1) np
         exact later (P := fun j => (histRun t j).waiting = true) (show n ≤ x + 1 + k by omega) hk
-
-/-- A fair run has at most one call of each driver function in a pass. -/
-public theorem SoftRun.short {kind : DesignKind} (r : SoftRun kind t) : PassShort t :=
-  (passShort_iff t).mpr fun n h => by
-    grind [cases SoftRun, Called, short_of_inv (r.inv n)]
-
-/-- A fair run satisfies the specification of the timing part, if each call
-returns. -/
-public theorem SoftRun.timingP {kind : DesignKind} (r : SoftRun kind t) (rp : ReplyW t) : TimingP t :=
-  ((timingS_iff_parts t).mp (r.timing rp)).1
 
 /-! ### The program -/
 
@@ -443,7 +398,7 @@ public structure Served (k : Nat) (u : Trace Sig) (own : Nat → Prop) : Prop wh
 
 /-- `Schedule.pass_fits`, at one instant. -/
 @[expose] public def InPassAt (u : Trace Sig) (n : Nat) : Prop :=
-  Ticked u n → (histRun u n).waiting = true ∨ (histRun u n).repeatedCall = true
+  Ticked u n → (histRun u n).waiting = true
 
 public theorem driversW_iff : DriversW u ↔ ∀ n, DriversAt u n :=
   ⟨fun d n hr => ⟨d.legal n hr, fun hf => d.sensor n ⟨hr, hf⟩, fun hf => d.low n ⟨hr, hf⟩,
@@ -489,7 +444,7 @@ theorem inPassAt {m : Nat} (hm : k ≤ m) : InPassAt u (m + 1) := by
   have hpd := (ticked_iff u m).mp ht
   by_cases ho : own m
   · obtain ⟨o, he, -, -, -, e₄, -⟩ := sv.step m hm ho
-    exact Or.inl ((serveOut_spec he).2.2.1 (by rw [← e₄]; exact hpd))
+    exact (serveOut_spec he).2.2.1 (by rw [← e₄]; exact hpd)
   · exact absurd (sv.other m hm ho).2.2 hpd
 
 /-- The statements about the drivers, if they are true to the instant `k`. -/

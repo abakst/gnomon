@@ -15,30 +15,28 @@ inductive event = read_sensor(bool) | below_40m(bool) | engine_cutoff;
 predicate trace(list<event> es);
 
 // The ghost of the machine, and a function for each field.
-inductive state = state(bool sawContact, bool sawLow, bool readSensor, bool readRadar, bool cutThisPass, bool calledSensor, bool calledRadar);
-fixpoint bool sawContact(state g) { switch (g) { case state(sawContact0, sawLow0, readSensor0, readRadar0, cutThisPass0, calledSensor0, calledRadar0): return sawContact0; } }
-fixpoint bool sawLow(state g) { switch (g) { case state(sawContact0, sawLow0, readSensor0, readRadar0, cutThisPass0, calledSensor0, calledRadar0): return sawLow0; } }
-fixpoint bool readSensor(state g) { switch (g) { case state(sawContact0, sawLow0, readSensor0, readRadar0, cutThisPass0, calledSensor0, calledRadar0): return readSensor0; } }
-fixpoint bool readRadar(state g) { switch (g) { case state(sawContact0, sawLow0, readSensor0, readRadar0, cutThisPass0, calledSensor0, calledRadar0): return readRadar0; } }
-fixpoint bool cutThisPass(state g) { switch (g) { case state(sawContact0, sawLow0, readSensor0, readRadar0, cutThisPass0, calledSensor0, calledRadar0): return cutThisPass0; } }
-fixpoint bool calledSensor(state g) { switch (g) { case state(sawContact0, sawLow0, readSensor0, readRadar0, cutThisPass0, calledSensor0, calledRadar0): return calledSensor0; } }
-fixpoint bool calledRadar(state g) { switch (g) { case state(sawContact0, sawLow0, readSensor0, readRadar0, cutThisPass0, calledSensor0, calledRadar0): return calledRadar0; } }
+inductive state = state(bool sawContact, bool sawLow, bool readSensor, bool readRadar, bool cutThisPass);
+fixpoint bool sawContact(state g) { switch (g) { case state(sawContact0, sawLow0, readSensor0, readRadar0, cutThisPass0): return sawContact0; } }
+fixpoint bool sawLow(state g) { switch (g) { case state(sawContact0, sawLow0, readSensor0, readRadar0, cutThisPass0): return sawLow0; } }
+fixpoint bool readSensor(state g) { switch (g) { case state(sawContact0, sawLow0, readSensor0, readRadar0, cutThisPass0): return readSensor0; } }
+fixpoint bool readRadar(state g) { switch (g) { case state(sawContact0, sawLow0, readSensor0, readRadar0, cutThisPass0): return readRadar0; } }
+fixpoint bool cutThisPass(state g) { switch (g) { case state(sawContact0, sawLow0, readSensor0, readRadar0, cutThisPass0): return cutThisPass0; } }
 
 // The guard of a call, in the ghost before the call.
 fixpoint bool allowed(state g, event e) {
   switch (e) {
-    case read_sensor(result): return !calledSensor(g);
-    case below_40m(result): return !calledRadar(g);
-    case engine_cutoff: return ((sawContact(g) && sawLow(g)) && !cutThisPass(g));
+    case read_sensor(result): return true;
+    case below_40m(result): return true;
+    case engine_cutoff: return (sawContact(g) && sawLow(g));
   }
 }
 
 // The ghost after a call and its return.
 fixpoint state after(state g, event e) {
   switch (e) {
-    case read_sensor(result): return state((sawContact(g) || result), sawLow(g), true, readRadar(g), cutThisPass(g), true, calledRadar(g));
-    case below_40m(result): return state(sawContact(g), result, readSensor(g), true, cutThisPass(g), calledSensor(g), true);
-    case engine_cutoff: return state(sawContact(g), sawLow(g), readSensor(g), readRadar(g), true, calledSensor(g), calledRadar(g));
+    case read_sensor(result): return state((sawContact(g) || result), sawLow(g), true, readRadar(g), cutThisPass(g));
+    case below_40m(result): return state(sawContact(g), result, readSensor(g), true, cutThisPass(g));
+    case engine_cutoff: return state(sawContact(g), sawLow(g), readSensor(g), readRadar(g), true);
   }
 }
 
@@ -53,13 +51,13 @@ fixpoint bool calls_ok(state g, list<event> es) {
 }
 
 // The ghost at the call of init.
-fixpoint state first() { return state(false, false, true, true, false, false, false); }
+fixpoint state first() { return state(false, false, true, true, false); }
 
 // What the return of init needs.
 fixpoint bool complete_init(state g) { return (readSensor(g) && (readRadar(g) && (!(sawContact(g) && sawLow(g)) || cutThisPass(g)))); }
 
 // The ghost at the call of step, from the ghost at the return before.
-fixpoint state enter_step(state g) { return state(sawContact(g), sawLow(g), false, false, false, false, false); }
+fixpoint state enter_step(state g) { return state(sawContact(g), sawLow(g), false, false, false); }
 
 // What the return of step needs.
 fixpoint bool complete_step(state g) { return (readSensor(g) && (readRadar(g) && (!(sawContact(g) && sawLow(g)) || cutThisPass(g)))); }
