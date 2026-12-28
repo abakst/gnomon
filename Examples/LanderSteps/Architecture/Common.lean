@@ -111,39 +111,39 @@ public theorem called_iff (t : Trace Sig) (n : Nat) :
 
 /-! ## The history of the function part -/
 
-public theorem called_eq (keep : Bool) (t : Trace Sig) (n : Nat) (b : Bool) :
-    (callsRun keep t n).called b = (histRun t n).called b := by
+public theorem called_eq (kind : DesignKind) (t : Trace Sig) (n : Nat) (b : Bool) :
+    (callsRun kind t n).called b = (histRun t n).called b := by
   cases n <;> rfl
 
-theorem returned_eq (keep : Bool) (t : Trace Sig) (n : Nat) (b : Bool) :
-    (callsRun keep t n).returned b = (histRun t n).returned b := by
+theorem returned_eq (kind : DesignKind) (t : Trace Sig) (n : Nat) (b : Bool) :
+    (callsRun kind t n).returned b = (histRun t n).returned b := by
   cases n <;> rfl
 
-theorem calls_fn (keep : Bool) (t : Trace Sig) : ∀ n, (callsRun keep t n).fn = (histRun t n).fn := by
+theorem calls_fn (kind : DesignKind) (t : Trace Sig) : ∀ n, (callsRun kind t n).fn = (histRun t n).fn := by
   intro n
   induction n with
   | zero => rfl
   | succ n ih =>
-    show (if (callsRun keep t n).called (t n cbit) then t n call else (callsRun keep t n).fn) = _
+    show (if (callsRun kind t n).called (t n cbit) then t n call else (callsRun kind t n).fn) = _
     rw [called_eq, ih]
     rfl
 
 /-- One step of the ghost `St`: a call, then a return. -/
-@[expose] public def St.step (keep : Bool) (g : St) (called : Bool) (call : Fn) (returned : Bool) (fn : Fn)
+@[expose] public def St.step (kind : DesignKind) (g : St) (called : Bool) (call : Fn) (returned : Bool) (fn : Fn)
     (result : Bool) : St :=
-  let st := if called then g.call keep call else g
+  let st := if called then g.call kind call else g
   if returned then st.ret fn result else st
 
-public theorem st_succ (keep : Bool) (t : Trace Sig) (n : Nat) : (callsRun keep t (n + 1)).st =
-    St.step keep (callsRun keep t n).st ((histRun t n).called (t n cbit)) (t n call)
+public theorem st_succ (kind : DesignKind) (t : Trace Sig) (n : Nat) : (callsRun kind t (n + 1)).st =
+    St.step kind (callsRun kind t n).st ((histRun t n).called (t n cbit)) (t n call)
       ((histRun t n).returned (t n rbit)) (histRun t (n + 1)).fn (t n result) := by
-  show (if (callsRun keep t n).returned (t n rbit) then
-      (if (callsRun keep t n).called (t n cbit) then (callsRun keep t n).st.call keep (t n call)
-        else (callsRun keep t n).st).ret
-        (if (callsRun keep t n).called (t n cbit) then t n call else (callsRun keep t n).fn)
+  show (if (callsRun kind t n).returned (t n rbit) then
+      (if (callsRun kind t n).called (t n cbit) then (callsRun kind t n).st.call kind (t n call)
+        else (callsRun kind t n).st).ret
+        (if (callsRun kind t n).called (t n cbit) then t n call else (callsRun kind t n).fn)
         (t n result)
-      else (if (callsRun keep t n).called (t n cbit) then (callsRun keep t n).st.call keep (t n call)
-        else (callsRun keep t n).st)) = _
+      else (if (callsRun kind t n).called (t n cbit) then (callsRun kind t n).st.call kind (t n call)
+        else (callsRun kind t n).st)) = _
   rw [called_eq, returned_eq, calls_fn]
   rfl
 
@@ -192,12 +192,12 @@ public theorem still_not_pending (n : Nat) : (histRun still n).pending = false :
 /-- In `still` the domain knowledge of the software is true, and the software
 issues no call. -/
 public theorem still_spec : WorldW (system still) ∧ DriversW still ∧ EngineW still ∧ ClockW still ∧
-    ReplyW still ∧ FunctionB false still ∧ PassShort still := by
+    ReplyW still ∧ FunctionB .filtering still ∧ PassShort still := by
   have nr : ∀ n, ¬Returned still n := fun n => by
     cases n with
     | zero => simp [Returned, histRun, Hist.returned]
     | succ n => simp [Returned, histRun, Hist.returned, Hist.next, still]
-  have nc : ∀ n, ¬(callsRun false still n).called (still n cbit) = true := fun n h =>
+  have nc : ∀ n, ¬(callsRun .filtering still n).called (still n cbit) = true := fun n h =>
     still_no_call n (by rw [called_eq] at h; exact h)
   refine ⟨⟨⟨⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩,
       fun n h => ?_, fun n h => ?_⟩, fun n h => ?_, rfl⟩,

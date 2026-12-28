@@ -130,7 +130,7 @@ theorem good_below (i : Interpretation Architecture.Sig (Trace Architecture.Sig)
     change Holds _ FunctionPart.ctx.stmts (Certificate.proved vf)
     rw [proved, models_function]
     exact (function_lifted ⟨i, descent.trace⟩ _).mp
-      ((filterMachine_iff _).mpr ((machineB_iff false _).mpr ⟨f, ps⟩))
+      ((filterMachine_iff _).mpr ((machineB_iff .filtering _).mpr ⟨f, ps⟩))
   · rw [models_timing]
     exact (timing_lifted ⟨i, descent.trace⟩ _).mp ((timingP_iff _).mpr tm)
 

@@ -85,11 +85,10 @@ theorem world_controls : cutoff ∈ worldPlayer.controls ∧ result ∈ worldPla
 /-! ## What the programs win -/
 
 /-- The software has a strategy for the function part of each design, and
-for the specification of the timing part if each call returns. `keep` is
-true for the latching design. -/
-theorem soft_wins (keep : Bool) :
-    softPlayer.Realizable {t | FunctionB keep t ∧ PassShort t ∧ (ReplyW t → TimingP t)} :=
-  (softProgram keep softPlayer (Set.mem_singleton _) soft_sees).realizable (e := false)
+for the specification of the timing part if each call returns. -/
+theorem soft_wins (kind : DesignKind) :
+    softPlayer.Realizable {t | FunctionB kind t ∧ PassShort t ∧ (ReplyW t → TimingP t)} :=
+  (softProgram kind softPlayer (Set.mem_singleton _) soft_sees).realizable (e := false)
     (by simp [Context.machinePlayer]) fun _ _ run =>
       have r := softRun_of_run soft_controls.1 soft_controls.2.1 soft_controls.2.2 run
       ⟨r.function, r.short, r.timingP⟩
@@ -166,7 +165,7 @@ theorem closed (ks : List ctx.K)
 environment, apart from the first state, if the rescue keeps it. -/
 theorem env_receptive {P : Problem ctx} (hm : P.machine = {.software})
     (i : Interpretation Sig (Trace Sig))
-    (keep : ∀ t u : Trace Sig, t ∈ P.knowledge i → Rescued t u → u ∈ P.knowledge i) :
+    (kind : ∀ t u : Trace Sig, t ∈ P.knowledge i → Rescued t u → u ∈ P.knowledge i) :
     P.envPlayer.Receptive (Game.fromInit (P.knowledge i)) := by
   have closed : (ctx.envPlayer P.machine).ViewClosed (P.knowledge i) := P.knowledge_viewClosed i
   show (ctx.envPlayer P.machine).Receptive _
@@ -174,7 +173,7 @@ theorem env_receptive {P : Problem ctx} (hm : P.machine = {.software})
   exact Game.Player.receptive_fromInit_of_program _ closed
     (serveProgram worldPlayer false (Set.mem_singleton _) fun p _ => world_sees p)
     fun t u k own ht view run =>
-      keep t u ht (rescued (fun n hn => funext fun p => view n hn p (world_sees p)) run)
+      kind t u ht (rescued (fun n hn => funext fun p => view n hn p (world_sees p)) run)
 
 /-- `still` is a play for the domain knowledge of a problem. -/
 theorem still_play {P : Problem ctx} {i : Interpretation Sig (Trace Sig)}
@@ -216,7 +215,7 @@ public theorem join_consistent (i : Interpretation Sig (Trace Sig)) :
   machine := by
     show (ctx.machinePlayer software.machine).Realizable _
     rw [show software.machine = ({.software} : Finset Dom) by decide]
-    refine (soft_wins false).mono fun t ⟨f, ps, tm⟩ hW => ?_
+    refine (soft_wins .filtering).mono fun t ⟨f, ps, tm⟩ hW => ?_
     obtain ⟨-, -, -, -, r⟩ := (software_iff ⟨i, t⟩).mp hW
     exact (joined_holds ⟨i, t⟩).mpr
       ⟨(filter_iff ⟨i, t⟩).mpr ⟨f, ps⟩, (timingP_iff ⟨i, t⟩).mpr (tm r)⟩
@@ -236,7 +235,7 @@ public theorem function_consistent (i : Interpretation Sig (Trace Sig)) :
   machine := by
     show (ctx.machinePlayer function.machine).Realizable _
     rw [show function.machine = ({.software} : Finset Dom) by decide]
-    exact (soft_wins false).mono fun t ⟨f, ps, _⟩ _ => (filter_iff ⟨i, t⟩).mpr ⟨f, ps⟩
+    exact (soft_wins .filtering).mono fun t ⟨f, ps, _⟩ _ => (filter_iff ⟨i, t⟩).mpr ⟨f, ps⟩
   environment := env_receptive (by decide) i fun t u _ _ => by
     show Holds ⟨i, u⟩ ctx.stmts function.W
     rw [show function.W = ∅ by decide]
@@ -249,14 +248,14 @@ public theorem function_consistent (i : Interpretation Sig (Trace Sig)) :
   solutionClosed := closed _ (by decide) i
 
 /-- The timing part at this level, in the game form. The software wins its
-specification if each call returns. The clock and the drivers can keep the
+specification if each call returns. The clock and the drivers can kind the
 statements about them true. -/
 public theorem timing_consistent (i : Interpretation Sig (Trace Sig)) :
     timing.solution.GameConsistentAt timing i where
   machine := by
     show (ctx.machinePlayer timing.machine).Realizable _
     rw [show timing.machine = ({.software} : Finset Dom) by decide]
-    exact (soft_wins false).mono fun t ⟨_, _, tm⟩ hW =>
+    exact (soft_wins .filtering).mono fun t ⟨_, _, tm⟩ hW =>
       (timingP_iff ⟨i, t⟩).mpr (tm ((timingW_iff ⟨i, t⟩).mp hW).2)
   environment := env_receptive (by decide) i fun t u ht ⟨_, _, c, r, _⟩ =>
     (timingW_iff ⟨i, u⟩).mpr ⟨c ((timingW_iff ⟨i, t⟩).mp ht).1, r⟩
@@ -274,8 +273,8 @@ public theorem functionMachine_consistent (i : Interpretation Sig (Trace Sig)) :
   machine := by
     show (ctx.machinePlayer functionMachine.machine).Realizable _
     rw [show functionMachine.machine = ({.software} : Finset Dom) by decide]
-    exact (soft_wins false).mono fun t ⟨f, ps, _⟩ _ =>
-      (filterMachine_iff ⟨i, t⟩).mpr ((machineB_iff false t).mpr ⟨f, ps⟩)
+    exact (soft_wins .filtering).mono fun t ⟨f, ps, _⟩ _ =>
+      (filterMachine_iff ⟨i, t⟩).mpr ((machineB_iff .filtering t).mpr ⟨f, ps⟩)
   environment := env_receptive (by decide) i fun t u _ _ => by
     show Holds ⟨i, u⟩ ctx.stmts functionMachine.W
     rw [show functionMachine.W = ∅ by decide]
@@ -326,7 +325,7 @@ public theorem naive_join_consistent (i : Interpretation Sig (Trace Sig)) :
   machine := by
     show (ctx.machinePlayer Naive.software.machine).Realizable _
     rw [show Naive.software.machine = ({.software} : Finset Dom) by decide]
-    refine (soft_wins true).mono fun t ⟨f, ps, tm⟩ hW => ?_
+    refine (soft_wins .latching).mono fun t ⟨f, ps, tm⟩ hW => ?_
     obtain ⟨-, -, -, -, r⟩ := (naive_software_iff ⟨i, t⟩).mp hW
     exact (naiveJoined_holds ⟨i, t⟩).mpr
       ⟨(latch_iff ⟨i, t⟩).mpr ⟨f, ps⟩, (timingP_iff ⟨i, t⟩).mpr (tm r)⟩
@@ -347,7 +346,7 @@ public theorem latch_consistent (i : Interpretation Sig (Trace Sig)) :
   machine := by
     show (ctx.machinePlayer Naive.function.machine).Realizable _
     rw [show Naive.function.machine = ({.software} : Finset Dom) by decide]
-    exact (soft_wins true).mono fun t ⟨f, ps, _⟩ _ => (latch_iff ⟨i, t⟩).mpr ⟨f, ps⟩
+    exact (soft_wins .latching).mono fun t ⟨f, ps, _⟩ _ => (latch_iff ⟨i, t⟩).mpr ⟨f, ps⟩
   environment := env_receptive (by decide) i fun t u _ _ => by
     show Holds ⟨i, u⟩ ctx.stmts Naive.function.W
     rw [show Naive.function.W = ∅ by decide]
@@ -367,8 +366,8 @@ public theorem latchMachine_consistent (i : Interpretation Sig (Trace Sig)) :
   machine := by
     show (ctx.machinePlayer Naive.functionMachine.machine).Realizable _
     rw [show Naive.functionMachine.machine = ({.software} : Finset Dom) by decide]
-    exact (soft_wins true).mono fun t ⟨f, ps, _⟩ _ =>
-      (latchMachine_iff ⟨i, t⟩).mpr ((machineB_iff true t).mpr ⟨f, ps⟩)
+    exact (soft_wins .latching).mono fun t ⟨f, ps, _⟩ _ =>
+      (latchMachine_iff ⟨i, t⟩).mpr ((machineB_iff .latching t).mpr ⟨f, ps⟩)
   environment := env_receptive (by decide) i fun t u _ _ => by
     show Holds ⟨i, u⟩ ctx.stmts Naive.functionMachine.W
     rw [show Naive.functionMachine.W = ∅ by decide]

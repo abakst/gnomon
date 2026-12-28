@@ -122,8 +122,8 @@ private theorem loss_slow : SlowDescent (system loss.trace) := by
     exact Bool.noConfusion hd
 
 set_option maxRecDepth 100000 in
-private theorem loss_good : loss.Good true :=
-  Lasso.good loss true (by decide) loss_period (by decide) rfl ⟨0, by decide⟩ ⟨0, by decide⟩
+private theorem loss_good : loss.Good .latching :=
+  Lasso.good loss .latching (by decide) loss_period (by decide) rfl ⟨0, by decide⟩ ⟨0, by decide⟩
     loss_slow
 
 set_option maxRecDepth 100000 in
@@ -240,8 +240,8 @@ private theorem late_slow : SlowDescent (system late.trace) := by
     exact Bool.noConfusion hd
 
 set_option maxRecDepth 100000 in
-private theorem late_good : late.Good false :=
-  Lasso.good late false (by decide) late_period (by decide) rfl ⟨0, by decide⟩ ⟨0, by decide⟩
+private theorem late_good : late.Good .filtering :=
+  Lasso.good late .filtering (by decide) late_period (by decide) rfl ⟨0, by decide⟩ ⟨0, by decide⟩
     late_slow
 
 set_option maxRecDepth 100000 in

@@ -129,8 +129,8 @@ theorem descent_slow : SlowDescent (system descent.trace) := by
     exact Bool.noConfusion hd
 
 set_option maxRecDepth 100000 in
-theorem descent_good : descent.Good false :=
-  Lasso.good descent false (by decide) descent_period (by decide) rfl ⟨0, by decide⟩
+theorem descent_good : descent.Good .filtering :=
+  Lasso.good descent .filtering (by decide) descent_period (by decide) rfl ⟨0, by decide⟩
     ⟨0, by decide⟩ descent_slow
 
 set_option maxRecDepth 100000 in
@@ -154,7 +154,7 @@ schedule and the clock, the returns. The function part of the filtering
 design, with `Function.pass_short`. The specification of the timing part. -/
 public theorem descent_spec : WorldW (system descent.trace) ∧ DriversW descent.trace ∧
     EngineW descent.trace ∧ ClockW descent.trace ∧ ReplyW descent.trace ∧
-    FunctionB false descent.trace ∧ PassShort descent.trace ∧ TimingP descent.trace :=
+    FunctionB .filtering descent.trace ∧ PassShort descent.trace ∧ TimingP descent.trace :=
   have g := descent_good
   have tm := (timingS_iff_parts _).mp descent_timing
   ⟨g.world, g.drivers, g.engine, g.clock, g.reply, g.function, tm.2, tm.1⟩

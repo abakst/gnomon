@@ -10,8 +10,8 @@ A reviewer does not need to read this file.
 The claims of the game form need strategies. This file has two programs
 (`Game.Program`), and what each fair run of them satisfies.
 
-- `softProgram keep`: the flight software, of the latching design if `keep`
-  is true and of the filtering design if not. When no call is pending and an
+- `softProgram kind`: the flight software of the design `kind`, latching or
+  filtering. When no call is pending and an
   entry function is open, it issues the next call of the pass, or it returns
   from the entry function (`nextCall`). Each fair run
   satisfies the function part (`SoftRun.function`). If each call returns, it
@@ -77,18 +77,18 @@ theorem nextCall_wait {st : St} (h : nextCall st = Fn.finish) :
 /-- What a fair run of the software satisfies, with no word about a game.
 Each call is the next call of the pass, and no call is pending then. When no
 call is pending, a call comes. -/
-public structure SoftRun (keep : Bool) (t : Trace Sig) : Prop where
+public structure SoftRun (kind : DesignKind) (t : Trace Sig) : Prop where
   issue : ∀ n, Called t n → (histRun t n).pending = false ∧
-    t n call = nextCall (callsRun keep t n).st ∧ ¬Returned t n
+    t n call = nextCall (callsRun kind t n).st ∧ ¬Returned t n
   progress : ∀ m, (histRun t m).pending = false → ∃ c, m ≤ c ∧ Called t c
 
 /-- A fair run satisfies the function part. -/
-public theorem SoftRun.function {keep : Bool} (r : SoftRun keep t) : FunctionB keep t where
+public theorem SoftRun.function {kind : DesignKind} (r : SoftRun kind t) : FunctionB kind t where
   cutNeeds n h := by
-    have := @nextCall_cutoff (callsRun keep t n).st
+    have := @nextCall_cutoff (callsRun kind t n).st
     grind [cases SoftRun, called_eq, Called]
   pass n h := by
-    have := @nextCall_wait (callsRun keep t n).st
+    have := @nextCall_wait (callsRun kind t n).st
     grind [cases SoftRun, called_eq, Called]
 
 /-! ### A pass has each driver function one time -/
@@ -103,31 +103,31 @@ public structure Inv (h : Hist) (st : St) : Prop where
   cut : h.cut = true → st.cut = true
 
 section Step
-variable (keep : Bool) (g : St) (cd rt res : Bool) (cl fn : Fn)
+variable (kind : DesignKind) (g : St) (cd rt res : Bool) (cl fn : Fn)
 
 theorem St.step_flags (h : ¬(cd = true ∧ cl = Fn.finish)) :
-    (g.readSensor = true → (St.step keep g cd cl rt fn res).readSensor = true) ∧
-      (g.readRadar = true → (St.step keep g cd cl rt fn res).readRadar = true) ∧
-        (g.cut = true → (St.step keep g cd cl rt fn res).cut = true) := by
+    (g.readSensor = true → (St.step kind g cd cl rt fn res).readSensor = true) ∧
+      (g.readRadar = true → (St.step kind g cd cl rt fn res).readRadar = true) ∧
+        (g.cut = true → (St.step kind g cd cl rt fn res).cut = true) := by
   decide +revert +kernel
 
 theorem St.step_ret_sensor (h₁ : rt = true) (h₂ : fn = Fn.read_sensor) :
-    (St.step keep g cd cl rt fn res).readSensor = true := by
+    (St.step kind g cd cl rt fn res).readSensor = true := by
   decide +revert +kernel
 
 theorem St.step_ret_radar (h₁ : rt = true) (h₂ : fn = Fn.below_40m) :
-    (St.step keep g cd cl rt fn res).readRadar = true := by
+    (St.step kind g cd cl rt fn res).readRadar = true := by
   decide +revert +kernel
 
 theorem St.step_call_cut (h₁ : cd = true) (h₂ : cl = Fn.engine_cutoff) :
-    (St.step keep g cd cl rt fn res).cut = true := by
+    (St.step kind g cd cl rt fn res).cut = true := by
   decide +revert +kernel
 
 end Step
 
 /-- In a fair run, the relation `Inv` is true at each instant. -/
-theorem SoftRun.inv {keep : Bool} (r : SoftRun keep t) :
-    ∀ n, Inv (histRun t n) (callsRun keep t n).st := by
+theorem SoftRun.inv {kind : DesignKind} (r : SoftRun kind t) :
+    ∀ n, Inv (histRun t n) (callsRun kind t n).st := by
   intro n
   induction n with
   | zero => constructor <;> simp [histRun]
@@ -156,18 +156,18 @@ theorem short_of_inv {h : Hist} {st : St} (I : Inv h st) (hp : h.pending = false
   (if st.readSensor then 0 else 1) + (if st.readRadar then 0 else 1) + (if st.cut then 0 else 1)
 
 /-- With no return of an entry function, the pass keeps what it has used. -/
-theorem flags_stay (keep : Bool) {a b : Nat} (hab : a ≤ b)
+theorem flags_stay (kind : DesignKind) {a b : Nat} (hab : a ≤ b)
     (no : ∀ j, a ≤ j → j < b → ¬Waits t j) :
-    ((callsRun keep t a).st.readSensor = true → (callsRun keep t b).st.readSensor = true) ∧
-      ((callsRun keep t a).st.readRadar = true → (callsRun keep t b).st.readRadar = true) ∧
-        ((callsRun keep t a).st.cut = true → (callsRun keep t b).st.cut = true) := by
+    ((callsRun kind t a).st.readSensor = true → (callsRun kind t b).st.readSensor = true) ∧
+      ((callsRun kind t a).st.readRadar = true → (callsRun kind t b).st.readRadar = true) ∧
+        ((callsRun kind t a).st.cut = true → (callsRun kind t b).st.cut = true) := by
   induction b, hab using Nat.le_induction with
   | base => exact ⟨id, id, id⟩
   | succ b hb ih => grind [st_succ, St.step_flags, Waits, Called]
 
 /-- A pending call that the drivers answer returns, if each call returns. No
 call is before the return. -/
-theorem SoftRun.settle {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) {a : Nat}
+theorem SoftRun.settle {kind : DesignKind} (r : SoftRun kind t) (rp : ReplyW t) {a : Nat}
     (hb : (histRun t a).busy = true) :
     ∃ x, a ≤ x ∧ (∀ j, a ≤ j → j ≤ x → ¬Called t j) ∧ Returned t x ∧
       (histRun t x).fn = (histRun t a).fn ∧ (histRun t (x + 1)).pending = false := by
@@ -185,10 +185,10 @@ theorem SoftRun.settle {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) {a : N
 /-- From an instant with no pending call, the software comes to the return
 of the entry function, if each call returns. The measure is the number of the
 driver functions that the pass has not used. -/
-theorem SoftRun.reach {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : ∀ m,
+theorem SoftRun.reach {kind : DesignKind} (r : SoftRun kind t) (rp : ReplyW t) : ∀ m,
     (histRun t m).pending = false → ∃ k, (histRun t (m + k)).waiting = true := by
   refine Instant.reach (ready := fun m => (histRun t m).pending = false)
-    (good := fun m => (histRun t m).waiting = true) (fun m => mu (callsRun keep t m).st)
+    (good := fun m => (histRun t m).waiting = true) (fun m => mu (callsRun kind t m).st)
     fun m hp => ?_
   obtain ⟨c', hc', hcalled'⟩ := r.progress m hp
   obtain ⟨c, hmc, -, hcalled, hfirst⟩ :=
@@ -196,34 +196,34 @@ theorem SoftRun.reach {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : ∀ m
       (by rw [show m + (c' - m) = c' by omega]; exact hcalled')
   have hcalled : Called t c := hcalled
   have no : ∀ j, m ≤ j → j < c → ¬Waits t j := by grind [Waits, Called]
-  obtain ⟨f₁, f₂, f₃⟩ := flags_stay keep hmc no
+  obtain ⟨f₁, f₂, f₃⟩ := flags_stay kind hmc no
   obtain ⟨-, hcall, -⟩ := r.issue c hcalled
   obtain ⟨hp₁, hf₁⟩ := pending_of_called hcalled
-  by_cases hw : nextCall (callsRun keep t c).st = Fn.finish
+  by_cases hw : nextCall (callsRun kind t c).st = Fn.finish
   · exact Or.inl ⟨c + 1, by omega, (Hist.waiting_iff _).mpr ⟨hp₁, by rw [hf₁, hcall, hw]⟩⟩
   · have hne : t c call ≠ Fn.finish := by rw [hcall]; exact hw
     have busy : (histRun t (c + 1)).busy = true := by grind [Hist.busy_iff]
     obtain ⟨x, hx, nocall, ret, fnx, np⟩ := r.settle rp busy
-    have fn_x : (histRun t (x + 1)).fn = nextCall (callsRun keep t c).st := by
+    have fn_x : (histRun t (x + 1)).fn = nextCall (callsRun kind t c).st := by
       rw [fn_of_not_called (nocall x hx (le_refl x)), fnx, hf₁, hcall]
     -- From the call to the return, the pass keeps what it has used.
     have no' : ∀ j, c ≤ j → j < x + 1 → ¬Waits t j := by grind [Waits]
-    obtain ⟨g₁, g₂, g₃⟩ := flags_stay keep (show c ≤ x + 1 by omega) no'
-    have stx := st_succ keep t x
-    have strict : mu (callsRun keep t (x + 1)).st < mu (callsRun keep t c).st := by
-      have h₁ := (flags_stay keep (show c + 1 ≤ x + 1 by omega)
+    obtain ⟨g₁, g₂, g₃⟩ := flags_stay kind (show c ≤ x + 1 by omega) no'
+    have stx := st_succ kind t x
+    have strict : mu (callsRun kind t (x + 1)).st < mu (callsRun kind t c).st := by
+      have h₁ := (flags_stay kind (show c + 1 ≤ x + 1 by omega)
         fun j a b h => nocall j a (by omega) h.1).2.2
-      have := @nextCall_sensor (callsRun keep t c).st
-      have := @nextCall_radar (callsRun keep t c).st
-      have := @nextCall_cutoff (callsRun keep t c).st
-      cases hn : nextCall (callsRun keep t c).st <;>
+      have := @nextCall_sensor (callsRun kind t c).st
+      have := @nextCall_radar (callsRun kind t c).st
+      have := @nextCall_cutoff (callsRun kind t c).st
+      cases hn : nextCall (callsRun kind t c).st <;>
         grind [mu, st_succ, St.step_ret_sensor, St.step_ret_radar, St.step_call_cut, Called, Returned]
-    have le : mu (callsRun keep t c).st ≤ mu (callsRun keep t m).st := by grind [mu]
+    have le : mu (callsRun kind t c).st ≤ mu (callsRun kind t m).st := by grind [mu]
     exact Or.inr ⟨x + 1, by omega, np, by omega⟩
 
 /-- A fair run satisfies the specification of the timing part and
 `Function.pass_short`, if each call returns. -/
-theorem SoftRun.timing {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : TimingS t where
+theorem SoftRun.timing {kind : DesignKind} (r : SoftRun kind t) (rp : ReplyW t) : TimingS t where
   legal n h := (r.issue n h).1
   short n h := by
     grind [cases SoftRun, Called, short_of_inv (r.inv n)]
@@ -237,13 +237,13 @@ theorem SoftRun.timing {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : Timi
         exact later (P := fun j => (histRun t j).waiting = true) (show n ≤ x + 1 + k by omega) hk
 
 /-- A fair run has at most one call of each driver function in a pass. -/
-public theorem SoftRun.short {keep : Bool} (r : SoftRun keep t) : PassShort t :=
+public theorem SoftRun.short {kind : DesignKind} (r : SoftRun kind t) : PassShort t :=
   (passShort_iff t).mpr fun n h => by
     grind [cases SoftRun, Called, short_of_inv (r.inv n)]
 
 /-- A fair run satisfies the specification of the timing part, if each call
 returns. -/
-public theorem SoftRun.timingP {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : TimingP t :=
+public theorem SoftRun.timingP {kind : DesignKind} (r : SoftRun kind t) (rp : ReplyW t) : TimingP t :=
   ((timingS_iff_parts t).mp (r.timing rp)).1
 
 /-! ### The program -/
@@ -268,16 +268,16 @@ theorem softMove_congr {f : Fn} {s s' : State Sig} (hb : s cbit = s' cbit) {p : 
 
 /-- The flight software, as a program of a player that sees the channel and
 the period. When no call is pending, it issues the next call of the pass. -/
-@[expose] public noncomputable def softProgram (keep : Bool) (X : Game.Player Sig Bool) (ha : true ∈ X.agents)
+@[expose] public noncomputable def softProgram (kind : DesignKind) (X : Game.Player Sig Bool) (ha : true ∈ X.agents)
     (sees : ∀ p ∈ softSees, p ∈ X.sees) : Game.Program X (Hist × Calls) where
   agent := true
   agent_mem := ha
   init := ({}, {})
   next := fun g s => (g.1.next (s call) (s cbit) (s rbit) (s period),
-    g.2.next keep (s call) (s cbit) (s result) (s rbit))
+    g.2.next kind (s call) (s cbit) (s result) (s rbit))
   move := fun g s =>
     if (g.1.next (s call) (s cbit) (s rbit) (s period)).pending = true then none
-    else some (softMove (nextCall (g.2.next keep (s call) (s cbit) (s result) (s rbit)).st) s)
+    else some (softMove (nextCall (g.2.next kind (s call) (s cbit) (s result) (s rbit)).st) s)
   next_sees := fun g s s' h => by
     rw [h call (sees _ (by decide)), h cbit (sees _ (by decide)), h rbit (sees _ (by decide)),
       h period (sees _ (by decide)), h result (sees _ (by decide))]
@@ -295,29 +295,29 @@ the period. When no call is pending, it issues the next call of the pass. -/
     exact key _ _
 
 section
-variable {keep : Bool} {X : Game.Player Sig Bool} {ha : true ∈ X.agents}
+variable {kind : DesignKind} {X : Game.Player Sig Bool} {ha : true ∈ X.agents}
   {sees : ∀ p ∈ softSees, p ∈ X.sees}
 
 theorem soft_ghost (t : Trace Sig) (n : Nat) :
-    (softProgram keep X ha sees).ghost t n = (histRun t n, callsRun keep t n) := by
+    (softProgram kind X ha sees).ghost t n = (histRun t n, callsRun kind t n) := by
   induction n with
   | zero => rfl
   | succ n ih =>
-    show (softProgram keep X ha sees).next _ _ = _
+    show (softProgram kind X ha sees).next _ _ = _
     rw [ih]
     rfl
 
 theorem soft_move (t : Trace Sig) (n : Nat) :
-    (softProgram keep X ha sees).move ((softProgram keep X ha sees).ghost t n) (t n) =
+    (softProgram kind X ha sees).move ((softProgram kind X ha sees).ghost t n) (t n) =
       if (histRun t (n + 1)).pending = true then none
-      else some (softMove (nextCall (callsRun keep t (n + 1)).st) (t n)) := by
+      else some (softMove (nextCall (callsRun kind t (n + 1)).st) (t n)) := by
   rw [soft_ghost]
   rfl
 
 /-- A fair run of the program is a fair run of the software. -/
 public theorem softRun_of_run (hc : call ∈ X.controls) (hb : cbit ∈ X.controls)
-    (hr : rbit ∉ X.controls) (run : (softProgram keep X ha sees).RunFrom 0 t own) :
-    SoftRun keep t where
+    (hr : rbit ∉ X.controls) (run : (softProgram kind X ha sees).RunFrom 0 t own) :
+    SoftRun kind t where
   issue n h := by
     obtain ⟨n, rfl⟩ : ∃ n', n = n' + 1 := by
       cases n with

@@ -112,8 +112,8 @@ theorem calm_slow : SlowDescent (system calm.trace) := by
   exact Bool.noConfusion hd
 
 set_option maxRecDepth 100000 in
-theorem calm_good : calm.Good true :=
-  Lasso.good calm true (by decide) calm_period (by decide) rfl ⟨0, by decide⟩
+theorem calm_good : calm.Good .latching :=
+  Lasso.good calm .latching (by decide) calm_period (by decide) rfl ⟨0, by decide⟩
     ⟨0, by decide⟩ calm_slow
 
 set_option maxRecDepth 100000 in
@@ -145,7 +145,7 @@ returns, the function part of the latching design with `Function.pass_short`,
 and the specification of the timing part. -/
 public theorem calm_spec : NaiveW (system calm.trace) ∧ DriversW calm.trace ∧
     EngineW calm.trace ∧ ClockW calm.trace ∧ ReplyW calm.trace ∧
-    FunctionB true calm.trace ∧ PassShort calm.trace ∧ TimingP calm.trace :=
+    FunctionB .latching calm.trace ∧ PassShort calm.trace ∧ TimingP calm.trace :=
   have g := calm_good
   have tm := (timingS_iff_parts _).mp calm_timing
   ⟨⟨g.world.reviewed.surface, calm_only_contact, g.world.run⟩, g.drivers, g.engine, g.clock,

@@ -17,13 +17,13 @@ open Architecture
 
 /-- From the presentation and the result of VeriFast for `latch.c`. -/
 def latch : Cert FunctionPart.ctx.K :=
-  (presentation true).certificate (↑Function.latch_machine)
+  (presentation .latching).certificate (↑Function.latch_machine)
     [↑Tool.harness, ↑Tool.c_semantics, ↑Tool.contracts]
     "VeriFast 26.10 on latch.c with gen_latch.h: 0 errors found (11 statements verified)"
 
 /-- From the presentation and the result of VeriFast for `filter.c`. -/
 def filter : Cert FunctionPart.ctx.K :=
-  (presentation false).certificate (↑Function.filter_machine)
+  (presentation .filtering).certificate (↑Function.filter_machine)
     [↑Tool.harness, ↑Tool.c_semantics, ↑Tool.contracts]
     "VeriFast 26.10 on filter.c with gen_filter.h: 0 errors found (5 statements verified)"
 

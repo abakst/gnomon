@@ -128,7 +128,7 @@ private theorem good_below (i : Interpretation Architecture.Sig (Trace Architect
     change Holds _ FunctionPart.ctx.stmts (Certificate.proved vf)
     rw [proved, models_function]
     exact (function_lifted ⟨i, calm.trace⟩ _).mp
-      ((latchMachine_iff _).mpr ((machineB_iff true _).mpr ⟨f, ps⟩))
+      ((latchMachine_iff _).mpr ((machineB_iff .latching _).mpr ⟨f, ps⟩))
   · rw [models_timing]
     exact (timing_lifted ⟨i, calm.trace⟩ _).mp ((timingP_iff _).mpr tm)
 

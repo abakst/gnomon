@@ -331,10 +331,34 @@ structure St where
   cut : Bool := false
   deriving DecidableEq, Repr, Fintype
 
-/-- The ghost after the step of a call. `keep` is true for the latching
-design: it keeps `seen` and `low` from one pass to the next. -/
-def St.call (keep : Bool) (g : St) : Fn → St
-  | .finish => ⟨keep && g.seen, keep && g.low, false, false, false⟩
+/-- The two designs of the software. They differ in one thing: what the
+software has at the start of a pass (`St.nextPass`).
+
+This type is artificial. It is not a part of a design, and a person who
+writes one design does not write it. It is here only because this example
+shows the two designs together: with it, the two designs use the same
+definitions and the same proofs. In a definition with a parameter of this
+type, read the parameter as "the design": `machine .latching` is the machine
+of the latching design.
+
+The naive development uses `latching`, and the reviewed development uses
+`filtering`. -/
+inductive DesignKind where
+  /-- The latching design: `seen` and `low` stay from one pass to the next. -/
+  | latching
+  /-- The filtering design: each pass starts with nothing. -/
+  | filtering
+  deriving DecidableEq, Repr, Fintype
+
+/-- The ghost at the start of the next pass. -/
+def St.nextPass : DesignKind → St → St
+  | .latching, g => ⟨g.seen, g.low, false, false, false⟩
+  | .filtering, _ => ⟨false, false, false, false, false⟩
+
+/-- The ghost after the step of a call. At the return of an entry function
+(`finish`) the next pass starts. -/
+def St.call (kind : DesignKind) (g : St) : Fn → St
+  | .finish => g.nextPass kind
   | .read_sensor => g
   | .below_40m => g
   | .engine_cutoff => { g with cut := true }
@@ -365,9 +389,9 @@ def Calls.called (g : Calls) (cbit : Bool) : Bool := g.started && (cbit != g.cbi
 def Calls.returned (g : Calls) (rbit : Bool) : Bool := g.started && (rbit != g.rbit)
 
 /-- The history after a state with these values of the wires. -/
-def Calls.next (keep : Bool) (g : Calls) (call : Fn) (cbit result rbit : Bool) : Calls :=
+def Calls.next (kind : DesignKind) (g : Calls) (call : Fn) (cbit result rbit : Bool) : Calls :=
   let fn := if g.called cbit then call else g.fn
-  let st := if g.called cbit then g.st.call keep call else g.st
+  let st := if g.called cbit then g.st.call kind call else g.st
   { started := true
     cbit := cbit
     rbit := rbit
@@ -541,7 +565,7 @@ structure Run where
   deriving DecidableEq, Repr
 
 open DarkCorners.ContractVerifier in
-/-- **The machine of the program.** `keep` is true for the latching design.
+/-- **The machine of the program**, for a design.
 The program has one entry function after `init`, so the type of the entry
 functions is `Unit`.
 
@@ -552,13 +576,13 @@ functions is `Unit`.
 - A call of a driver function needs that the pass has no call of it before.
   A call of `engine_cutoff` needs `seen` and `low` too.
 - The return of an entry function needs a complete pass. -/
-def machine (keep : Bool) : Machine Driver Unit Bool Run where
+def machine (kind : DesignKind) : Machine Driver Unit Bool Run where
   first := {}
-  leave g := { st := g.st.call keep .finish }
+  leave g := { st := g.st.call kind .finish }
   call
     | .read_sensor, g => { g with sensor := true }
     | .below_40m, g => { g with radar := true }
-    | .engine_cutoff, g => { g with st := g.st.call keep .engine_cutoff, cut := true }
+    | .engine_cutoff, g => { g with st := g.st.call kind .engine_cutoff, cut := true }
   ret d r g := { g with st := g.st.ret d.fn r }
   pre
     | .read_sensor, g => !g.sensor
@@ -607,13 +631,13 @@ def events (g : MHist) (call : Fn) (cbit result rbit : Bool) : List (Event Drive
     else [])
 
 /-- The history after a state with these values of the wires. -/
-def next (keep : Bool) (g : MHist) (call : Fn) (cbit result rbit : Bool) : MHist :=
+def next (kind : DesignKind) (g : MHist) (call : Fn) (cbit result rbit : Bool) : MHist :=
   { started := true
     cbit := cbit
     rbit := rbit
     fn := if g.called cbit then call else g.fn
     inInit := g.inInit && !(g.called cbit && decide (call = .finish))
-    run := (machine keep).steps g.run (g.events call cbit result rbit) }
+    run := (machine kind).steps g.run (g.events call cbit result rbit) }
 
 end MHist
 
@@ -623,8 +647,8 @@ fields of `St` and the three calls of the pass. Each expression has a proof
 that it has the value of the function of `machine`. The header
 `vf/gen_latch.h` or `vf/gen_filter.h` is printed from this value, and the
 certificate of VeriFast is made from it. -/
-def presentation (keep : Bool) : Presentation (machine keep) where
-  module := if keep then "latch" else "filter"
+def presentation (kind : DesignKind) : Presentation (machine kind) where
+  module := match kind with | .latching => "latch" | .filtering => "filter"
   fields := [("seen", .bool), ("low", .bool), ("readSensor", .bool), ("readRadar", .bool),
     ("cut", .bool), ("calledSensor", .bool), ("calledRadar", .bool), ("calledCutoff", .bool)]
   values g := [g.st.seen, g.st.low, g.st.readSensor, g.st.readRadar, g.st.cut,
@@ -654,19 +678,20 @@ def presentation (keep : Bool) : Presentation (machine keep) where
   done _ := .and (.var 2) (.and (.var 3) (.imp (.and (.var 0) (.var 1)) (.var 4)))
   doneSource _ := "the pass is complete"
   enter _ :=
-    if keep then [.var 0, .var 1, .ff, .ff, .ff, .ff, .ff, .ff]
-    else [.ff, .ff, .ff, .ff, .ff, .ff, .ff, .ff]
+    match kind with
+    | .latching => [.var 0, .var 1, .ff, .ff, .ff, .ff, .ff, .ff]
+    | .filtering => [.ff, .ff, .ff, .ff, .ff, .ff, .ff, .ff]
   results := [true, false]
   pre_agrees := by
-    cases keep <;> rintro (_ | _ | _) ⟨⟨_ | _, _ | _, _ | _, _ | _, _ | _⟩, _ | _, _ | _, _ | _⟩ <;>
+    cases kind <;> rintro (_ | _ | _) ⟨⟨_ | _, _ | _, _ | _, _ | _, _ | _⟩, _ | _, _ | _, _ | _⟩ <;>
       rfl
   after_agrees := by
-    cases keep <;>
+    cases kind <;>
       rintro (_ | _ | _) (_ | _) ⟨⟨_ | _, _ | _, _ | _, _ | _, _ | _⟩, _ | _, _ | _, _ | _⟩ <;> rfl
   done_agrees := by
-    cases keep <;> rintro (_ | _) ⟨⟨_ | _, _ | _, _ | _, _ | _, _ | _⟩, _ | _, _ | _, _ | _⟩ <;> rfl
+    cases kind <;> rintro (_ | _) ⟨⟨_ | _, _ | _, _ | _, _ | _, _ | _⟩, _ | _, _ | _, _ | _⟩ <;> rfl
   enter_agrees := by
-    cases keep <;> rintro _ ⟨⟨_ | _, _ | _, _ | _, _ | _, _ | _⟩, _ | _, _ | _, _ | _⟩ <;> rfl
+    cases kind <;> rintro _ ⟨⟨_ | _, _ | _, _ | _, _ | _, _ | _⟩, _ | _, _ | _, _ | _⟩ <;> rfl
 
 /-! # A context for each part of the software problem
 
@@ -948,13 +973,13 @@ printed from the machine. -/
 /-- The history of the function part, for the latching design. -/
 def latchStep : GStep FunctionPart.Sig Calls :=
   gstep% (init := {}) fun g s _ =>
-    Calls.next true g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
+    Calls.next .latching g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
       (s FunctionPart.rbit)
 
 /-- The history of the function part, for the filtering design. -/
 def filterStep : GStep FunctionPart.Sig Calls :=
   gstep% (init := {}) fun g s _ =>
-    Calls.next false g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
+    Calls.next .filtering g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
       (s FunctionPart.rbit)
 
 /-- A call of `engine_cutoff` needs `seen` and `low`. -/
@@ -990,13 +1015,13 @@ def passShort : Ltl FunctionPart.Sig Pass :=
 /-- The history of the machine statement, for the latching design. -/
 def latchMachineStep : GStep FunctionPart.Sig MHist :=
   gstep% (init := {}) fun g s _ =>
-    MHist.next true g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
+    MHist.next .latching g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
       (s FunctionPart.rbit)
 
 /-- The history of the machine statement, for the filtering design. -/
 def filterMachineStep : GStep FunctionPart.Sig MHist :=
   gstep% (init := {}) fun g s _ =>
-    MHist.next false g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
+    MHist.next .filtering g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
       (s FunctionPart.rbit)
 
 /-- The program follows the machine of the latching design: each action of
@@ -1004,13 +1029,13 @@ the software has the guard of the machine. -/
 def latchFollows : Ltl FunctionPart.Sig MHist :=
   □ atom% fun g s =>
     g.called (s FunctionPart.cbit) = true →
-      (machine true).allows g.run (g.act (s FunctionPart.call)) = true
+      (machine .latching).allows g.run (g.act (s FunctionPart.call)) = true
 
 /-- The program follows the machine of the filtering design. -/
 def filterFollows : Ltl FunctionPart.Sig MHist :=
   □ atom% fun g s =>
     g.called (s FunctionPart.cbit) = true →
-      (machine false).allows g.run (g.act (s FunctionPart.call)) = true
+      (machine .filtering).allows g.run (g.act (s FunctionPart.call)) = true
 
 /-- The statements of the function part. `pass_short` is for the two
 designs. The others are for one design each. `latch_machine` and
@@ -1051,11 +1076,11 @@ def FunctionPart.functionStmt :
         "Not from the report: an assumption of the example about the form of an entry function. Schedule.pass_fits is about a pass of this form.")
       (.ghosted passStep passShort)
   | .latch_machine => .formal
-      (cited "The program follows the machine of the latching design (machine true): each call of a driver function and each return of an entry function has the guard of the machine, for the ghost of the machine after the events before."
+      (cited "The program follows the machine of the latching design (machine latching): each call of a driver function and each return of an entry function has the guard of the machine, for the ghost of the machine after the events before."
         "Not from the report: it is the specification of the C program latch.c. The header gen_latch.h has it as contracts.")
       (.ghosted latchMachineStep latchFollows)
   | .filter_machine => .formal
-      (cited "The program follows the machine of the filtering design (machine false): each call of a driver function and each return of an entry function has the guard of the machine, for the ghost of the machine after the events before."
+      (cited "The program follows the machine of the filtering design (machine filtering): each call of a driver function and each return of an entry function has the guard of the machine, for the ghost of the machine after the events before."
         "Not from the report: it is the specification of the C program filter.c. The header gen_filter.h has it as contracts.")
       (.ghosted filterMachineStep filterFollows)
 
@@ -1231,9 +1256,9 @@ private theorem Hist.next_settles (g : Hist) (call : Fn) (cbit rbit period : Boo
     (g.next call cbit rbit period).next call cbit rbit period = g.next call cbit rbit period := by
   simp [Hist.next, Hist.called, Hist.returned, Hist.ticked]
 
-private theorem Calls.next_settles (keep : Bool) (g : Calls) (call : Fn) (cbit result rbit : Bool) :
-    Calls.next keep (Calls.next keep g call cbit result rbit) call cbit result rbit =
-      Calls.next keep g call cbit result rbit := by
+private theorem Calls.next_settles (kind : DesignKind) (g : Calls) (call : Fn) (cbit result rbit : Bool) :
+    Calls.next kind (Calls.next kind g call cbit result rbit) call cbit result rbit =
+      Calls.next kind g call cbit result rbit := by
   simp [Calls.next, Calls.called, Calls.returned]
 
 private theorem Pass.next_settles (g : Pass) (call : Fn) (cbit : Bool) :
@@ -1250,21 +1275,21 @@ private theorem TimingPart.hist_settles : TimingPart.hist.OneState ∧ TimingPar
   ⟨fun _ _ _ _ => rfl, fun g _ => Hist.next_settles g _ _ _ _⟩
 
 private theorem latchStep_settles : latchStep.OneState ∧ latchStep.Settles :=
-  ⟨fun _ _ _ _ => rfl, fun g _ => Calls.next_settles true g _ _ _ _⟩
+  ⟨fun _ _ _ _ => rfl, fun g _ => Calls.next_settles .latching g _ _ _ _⟩
 
 private theorem filterStep_settles : filterStep.OneState ∧ filterStep.Settles :=
-  ⟨fun _ _ _ _ => rfl, fun g _ => Calls.next_settles false g _ _ _ _⟩
+  ⟨fun _ _ _ _ => rfl, fun g _ => Calls.next_settles .filtering g _ _ _ _⟩
 
-private theorem MHist.next_settles (keep : Bool) (g : MHist) (call : Fn) (cbit result rbit : Bool) :
-    MHist.next keep (MHist.next keep g call cbit result rbit) call cbit result rbit =
-      MHist.next keep g call cbit result rbit := by
+private theorem MHist.next_settles (kind : DesignKind) (g : MHist) (call : Fn) (cbit result rbit : Bool) :
+    MHist.next kind (MHist.next kind g call cbit result rbit) call cbit result rbit =
+      MHist.next kind g call cbit result rbit := by
   simp [MHist.next, MHist.called, MHist.returned, MHist.events]
 
 private theorem latchMachineStep_settles : latchMachineStep.OneState ∧ latchMachineStep.Settles :=
-  ⟨fun _ _ _ _ => rfl, fun g _ => MHist.next_settles true g _ _ _ _⟩
+  ⟨fun _ _ _ _ => rfl, fun g _ => MHist.next_settles .latching g _ _ _ _⟩
 
 private theorem filterMachineStep_settles : filterMachineStep.OneState ∧ filterMachineStep.Settles :=
-  ⟨fun _ _ _ _ => rfl, fun g _ => MHist.next_settles false g _ _ _ _⟩
+  ⟨fun _ _ _ _ => rfl, fun g _ => MHist.next_settles .filtering g _ _ _ _⟩
 
 private theorem passStep_settles : passStep.OneState ∧ passStep.Settles :=
   ⟨fun _ _ _ _ => rfl, fun g _ => Pass.next_settles g _ _⟩

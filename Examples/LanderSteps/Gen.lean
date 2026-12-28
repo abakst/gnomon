@@ -50,31 +50,31 @@ namespace LanderSteps.Gen
 open Architecture
 open DarkCorners.ContractVerifier
 
-/-- One design: its name, and `keep` for the ghost. -/
-structure Design where
-  name : String
-  keep : Bool
+/-- The name of a design in the names of the files. -/
+def designName : DesignKind → String
+  | .latching => "latch"
+  | .filtering => "filter"
 
-def latch : Design := ⟨"latch", true⟩
+def latch : DesignKind := .latching
 
-def filter : Design := ⟨"filter", false⟩
+def filter : DesignKind := .filtering
 
-def Design.ofName : String → Except String Design
+def DesignKind.ofName : String → Except String DesignKind
   | "latch" => pure latch
   | "filter" => pure filter
   | d => throw s!"no design {d}"
 
-def header (d : Design) : Except String String :=
-  (presentation d.keep).header s!"for the {d.name} design, from Architecture.presentation
+def header (d : DesignKind) : Except String String :=
+  (presentation d).header s!"for the {designName d} design, from Architecture.presentation
 // (Examples/LanderSteps/Gen.lean)"
 
 /-- A C program with the printed expressions as ordinary code, to compare
 with the machine on the lines of `traces`. -/
-def checker (d : Design) : Except String String := (presentation d.keep).checker
+def checker (d : DesignKind) : Except String String := (presentation d).checker
 
 /-- Random lists of events, with the ghost of the machine before each event
 and the value of its guard. -/
-def traces (d : Design) (seed count : Nat) : String := (presentation d.keep).traces seed count
+def traces (d : DesignKind) (seed count : Nat) : String := (presentation d).traces seed count
 
 /-! ## The certificate -/
 
@@ -98,8 +98,8 @@ def readResult (text : String) : Except String String := do
   | _ => throw "VeriFast did not report success"
 
 /-- The certificate of a design, as text for `Generated.lean`. -/
-def certificate (d : Design) (manifest result : String) : Except String String := do
-  let p := presentation d.keep
+def certificate (d : DesignKind) (manifest result : String) : Except String String := do
+  let p := presentation d
   let msg ← readResult result
   let (assumed, proved) := readManifest manifest
   for e in p.entryNames do
@@ -108,14 +108,14 @@ def certificate (d : Design) (manifest result : String) : Except String String :
     unless p.entryNames.contains e do throw s!"{e} is not an entry function of the header"
   for f in assumed do
     unless p.driverNames.contains f do throw s!"{f} is not a driver function of the header"
-  return s!"/-- From the presentation and the result of VeriFast for `{d.name}.c`. -/
-def {d.name} : Cert FunctionPart.ctx.K :=
-  (presentation {d.keep}).certificate (↑Function.{d.name}_machine)
+  return s!"/-- From the presentation and the result of VeriFast for `{designName d}.c`. -/
+def {designName d} : Cert FunctionPart.ctx.K :=
+  (presentation {match d with | .latching => ".latching" | .filtering => ".filtering"}).certificate (↑Function.{designName d}_machine)
     [↑Tool.harness, ↑Tool.c_semantics, ↑Tool.contracts]
-    \"VeriFast 26.10 on {d.name}.c with gen_{d.name}.h: {msg}\"
+    \"VeriFast 26.10 on {designName d}.c with gen_{designName d}.h: {msg}\"
 "
 
-def certificates (parts : List (Design × String × String)) : Except String String := do
+def certificates (parts : List (DesignKind × String × String)) : Except String String := do
   let defs ← parts.mapM fun (d, m, r) => certificate d m r
   return "module
 
@@ -145,10 +145,10 @@ def main (args : List String) : IO UInt32 := do
     | .ok text => do IO.print text; return 0
     | .error e => do IO.eprintln e; return 1
   match args with
-  | ["header", d] => print (do header (← Design.ofName d))
-  | ["checker", d] => print (do checker (← Design.ofName d))
+  | ["header", d] => print (do header (← DesignKind.ofName d))
+  | ["checker", d] => print (do checker (← DesignKind.ofName d))
   | ["traces", d, seed, count] =>
-    print (do return traces (← Design.ofName d) seed.toNat! count.toNat!)
+    print (do return traces (← DesignKind.ofName d) seed.toNat! count.toNat!)
   | ["certificate", lm, lj, fm, fj] => do
     let r ← [lm, lj, fm, fj].mapM IO.FS.readFile
     match r with

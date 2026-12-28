@@ -76,11 +76,11 @@ structure Gh where
   deriving DecidableEq
 
 def gh (n : Nat) : Gh :=
-  ⟨histRun l.trace n, callsRun true l.trace n, callsRun false l.trace n⟩
+  ⟨histRun l.trace n, callsRun .latching l.trace n, callsRun .filtering l.trace n⟩
 
 def Gh.next (g : Gh) (s : Snap) : Gh :=
-  ⟨g.h.next s.call s.cbit s.rbit s.period, g.latch.next true s.call s.cbit s.result s.rbit,
-    g.filter.next false s.call s.cbit s.result s.rbit⟩
+  ⟨g.h.next s.call s.cbit s.rbit s.period, g.latch.next .latching s.call s.cbit s.result s.rbit,
+    g.filter.next .filtering s.call s.cbit s.result s.rbit⟩
 
 private theorem gh_succ (n : Nat) : l.gh (n + 1) = (l.gh n).next (l.snap n) := rfl
 
@@ -182,37 +182,37 @@ instance (h : Hist) (s' : Snap) : Decidable (TimingOK h s') := by
   infer_instance
 
 /-- What the checks give for a lasso. -/
-structure Lasso.Good (l : Lasso) (keep : Bool) : Prop where
+structure Lasso.Good (l : Lasso) (kind : DesignKind) : Prop where
   world : WorldW (system l.trace)
   drivers : DriversW l.trace
   engine : EngineW l.trace
   clock : ClockW l.trace
   reply : ReplyW l.trace
-  function : FunctionB keep l.trace
+  function : FunctionB kind l.trace
 
 namespace Lasso
 
-/-- The checks of a lasso give the statements, for the design `keep`. The
+/-- The checks of a lasso give the statements, for the design `kind`. The
 argument `deploys` says that the legs deploy only in the list, and
 `slow` is `World.slow_descent`, which is not a statement about one step. -/
-theorem good (l : Lasso) (keep : Bool) (hP : 0 < l.loop.length)
+theorem good (l : Lasso) (kind : DesignKind) (hP : 0 < l.loop.length)
     (per : l.gh (l.pre.length + l.loop.length) = l.gh l.pre.length)
     (chk : ∀ n, n < l.pre.length + l.loop.length →
       StepOK ((l.gh n).next (l.snap n)).h
-        (if keep = true then ((l.gh n).next (l.snap n)).latch
+        (if kind = .latching then ((l.gh n).next (l.snap n)).latch
           else ((l.gh n).next (l.snap n)).filter) (l.snap n) (l.snap (n + 1)))
     (first : (l.snap 0).cutoff = false)
     (awake : ∃ j, (l.gh (l.pre.length + j)).h.waiting = false)
     (free : ∃ j, (l.gh (l.pre.length + j)).h.busy = false)
-    (slow : SlowDescent (system l.trace)) : l.Good keep := by
+    (slow : SlowDescent (system l.trace)) : l.Good kind := by
   have ok := l.all hP per
     (fun g s s' => StepOK (g.next s).h
-      (if keep = true then (g.next s).latch else (g.next s).filter) s s') chk
-  have calls : ∀ n, callsRun keep l.trace (n + 1) =
-      if keep = true then ((l.gh n).next (l.snap n)).latch
+      (if kind = .latching then (g.next s).latch else (g.next s).filter) s s') chk
+  have calls : ∀ n, callsRun kind l.trace (n + 1) =
+      if kind = .latching then ((l.gh n).next (l.snap n)).latch
       else ((l.gh n).next (l.snap n)).filter := by
     intro n
-    cases keep <;> rfl
+    cases kind <;> rfl
   have w := fun n => (ok n).2.2.2.2.2
   refine ⟨⟨⟨⟨fun n h => (w n).1 h, fun n h => (w n).2.1 h, fun n h => (w n).2.2.1 h,
         fun n h => (w n).2.2.2.2.2 h⟩,

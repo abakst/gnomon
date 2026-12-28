@@ -80,9 +80,9 @@ theorem function_possible_found :
 
 | State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | drivers_result | drivers_rbit | clock_period | software_call | software_cbit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | true | true | false | false | true | true | true | true | .engine_cutoff | false |
+| 0 | true | true | false | true | true | true | true | true | .engine_cutoff | false |
 | 1 | true | false | false | true | false | false | false | true | .engine_cutoff | true |
-| 2 (loop) | true | true | false | true | false | false | false | true | .read_sensor | true |
+| 2 (loop) | false | false | true | false | false | false | false | true | .below_40m | true |
 
 After the last state, the behavior goes back to state 2.
 
@@ -92,10 +92,10 @@ False in this behavior:
 def function_nonvacuous : Lasso Architecture.Sig where
   --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call  software_cbit
   pre := [
-    st true        true           false       false     true          true           true         true         .engine_cutoff false,
+    st true        true           false       true      true          true           true         true         .engine_cutoff false,
     st true        false          false       true      false         false          false        true         .engine_cutoff true]
   first :=
-    st true        true           false       true      false         false          false        true         .read_sensor   true
+    st false       false          true        false     false         false          false        true         .below_40m     true
   rest := []
 
 theorem function_nonvacuous_found :
@@ -136,9 +136,9 @@ theorem latch_function_possible_found :
 
 | State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | drivers_result | drivers_rbit | clock_period | software_call | software_cbit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | true | true | false | false | true | true | true | true | .engine_cutoff | false |
-| 1 | true | false | false | true | false | false | false | true | .engine_cutoff | true |
-| 2 (loop) | true | true | false | true | false | false | false | true | .read_sensor | true |
+| 0 | false | true | true | false | true | true | true | true | .engine_cutoff | false |
+| 1 | true | true | false | true | false | false | true | false | .engine_cutoff | true |
+| 2 (loop) | true | true | false | true | true | false | true | true | .read_sensor | true |
 
 After the last state, the behavior goes back to state 2.
 
@@ -148,10 +148,10 @@ False in this behavior:
 def latch_function_nonvacuous : Lasso Architecture.Sig where
   --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call  software_cbit
   pre := [
-    st true        true           false       false     true          true           true         true         .engine_cutoff false,
-    st true        false          false       true      false         false          false        true         .engine_cutoff true]
+    st false       true           true        false     true          true           true         true         .engine_cutoff false,
+    st true        true           false       true      false         false          true         false        .engine_cutoff true]
   first :=
-    st true        true           false       true      false         false          false        true         .read_sensor   true
+    st true        true           false       true      true          false          true         true         .read_sensor   true
   rest := []
 
 theorem latch_function_nonvacuous_found :
