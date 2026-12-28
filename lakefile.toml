@@ -40,7 +40,7 @@ roots = ["DarkCorners.Evidence"]
 
 [[lean_lib]]
 name = "DarkCorners-ContractVerifier"
-roots = ["DarkCorners.ContractVerifier", "DarkCorners.ContractVerifier.Presentation"]
+roots = ["DarkCorners.ContractVerifier", "DarkCorners.ContractVerifier.Presentation", "DarkCorners.ContractVerifier.TraceHeader"]
 
 [[lean_lib]]
 name = "DarkCorners-Report"
