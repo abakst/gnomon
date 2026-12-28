@@ -1,6 +1,6 @@
 module
 
-public import Examples.LanderSteps.Statements
+public import Examples.LanderSteps.Architecture.Statements
 
 /-!
 # lander with steps: the two parts give the design

@@ -115,7 +115,7 @@ def implementation : Implementation FunctionPart.ctx Cert where
   proved := by decide
 
 /-- `models i descent.trace` is a model for each context: the descent of
-`Descent.lean`, with a false report of the sensor, a landing and a shutdown.
+`Architecture/Witnesses/Descent.lean`, with a false report of the sensor, a landing and a shutdown.
 It satisfies the domain knowledge of the software, the result of VeriFast,
 and the specification of the timing part. -/
 theorem good_below (i : Interpretation Architecture.Sig (Trace Architecture.Sig)) :

@@ -1,7 +1,7 @@
 module
 
-public import Examples.LanderSteps.Architecture
-public import Examples.LanderSteps.Proofs
+public import Examples.LanderSteps.Architecture.Model
+public import Examples.LanderSteps.System.Proofs
 
 /-!
 # lander with steps: the statements of the architecture level in ordinary Lean

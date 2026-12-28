@@ -1,6 +1,6 @@
 module
 
-public import Examples.LanderSteps.Architecture
+public import Examples.LanderSteps.Architecture.Model
 
 /-! # The certificates of VeriFast
 

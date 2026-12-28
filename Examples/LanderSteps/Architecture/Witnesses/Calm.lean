@@ -1,11 +1,11 @@
 module
 
-public import Examples.LanderSteps.Lasso
+public import Examples.LanderSteps.Architecture.Witnesses.Lasso
 
 /-!
 # lander with steps: a descent with no false report
 
-One behavior of the architecture level, as a lasso (`Lasso.lean`), for the
+One behavior of the architecture level, as a lasso (`Architecture/Witnesses/Lasso.lean`), for the
 naive development. A reviewer reads the table of `calm` and `calm_spec`.
 
 - `calm_spec`: the behavior satisfies the naive domain knowledge, the
@@ -15,7 +15,7 @@ naive development. A reviewer reads the table of `calm` and `calm_spec`.
   the end-to-end claim of the naive development can be true together.
 
 The naive domain knowledge permits no false report of the sensor. So this
-behavior is `descent` (`Descent.lean`) with no deployment of the legs.
+behavior is `descent` (`Architecture/Witnesses/Descent.lean`) with no deployment of the legs.
 -/
 
 open DarkCorners

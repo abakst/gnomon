@@ -1,7 +1,7 @@
 module
 
 public import DarkCorners.ContractVerifier.Presentation
-public import Examples.LanderSteps.Model
+public import Examples.LanderSteps.System.Model
 
 /-!
 # lander with steps: the architecture level
@@ -114,7 +114,7 @@ the period, as a timing analysis of one path of the program gives it.
 That each pass has this form is `Function.pass_short`. It is a statement of
 the function part: it reads the calls only, and VeriFast proves it. The two
 statements give "when a period ends, no entry function is open"
-(`timing_design` in `Adequacy.lean`). So the platform calls `step` only after
+(`timing_design` in `Architecture/Adequacy.lean`). So the platform calls `step` only after
 the return of the entry function before: the calls are not nested.
 
 **What the model assumes about speed.** In the model, a period does not end
@@ -463,7 +463,7 @@ the function part can keep. Its update reads `call` and `cbit` only.
 - `sensor`, `radar`, `cut`: this pass has a call of `read_sensor`, of
   `below_40m`, of `engine_cutoff`. A pass ends at the return of an entry function.
 
-`Statements.lean` proves that these fields are equal to those of `Hist` at
+`Architecture/Statements.lean` proves that these fields are equal to those of `Hist` at
 each instant (`passRun_eq`). -/
 structure Pass where
   started : Bool := false
@@ -506,7 +506,7 @@ end Pass
 The specification of the C program as a `Machine` of
 `DarkCorners.ContractVerifier.Machine`: an automaton on the calls and returns
 of the program. A person wrote it. The header for VeriFast is printed from
-it, and `Statements.lean` proves that a program that follows the machine
+it, and `Architecture/Statements.lean` proves that a program that follows the machine
 satisfies the statements of the function part. -/
 
 /-- The driver functions: the functions of C with no body. -/
@@ -942,7 +942,7 @@ The ghost `St` is what the software has read and done. Each statement of the
 function part says what an action of the software needs from the ghost: a
 call of a driver function, or the return of an entry function. The machine
 of the program (`machine`) has the same ghost and the same guards
-(`machineB_iff` in `Statements.lean`), and the header for VeriFast is
+(`machineB_iff` in `Architecture/Statements.lean`), and the header for VeriFast is
 printed from the machine. -/
 
 /-- The history of the function part, for the latching design. -/
@@ -1015,7 +1015,7 @@ def filterFollows : Ltl FunctionPart.Sig MHist :=
 /-- The statements of the function part. `pass_short` is for the two
 designs. The others are for one design each. `latch_machine` and
 `filter_machine` are the machine statements: the specification of the C
-program. `Statements.lean` proves that each one gives the three statements
+program. `Architecture/Statements.lean` proves that each one gives the three statements
 of its design. -/
 inductive Function where
   | latch_cut_needs_reading

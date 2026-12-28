@@ -11,7 +11,7 @@ public import Examples.LanderSteps.Naive.Consequences
 # The Lander with steps: the developments
 
 Two developments of the same requirements
-(`Examples/LanderSteps/Model.lean`), each in its own file. This file has no
+(`Examples/LanderSteps/System/Model.lean`), each in its own file. This file has no
 declaration: it imports the files below, and it describes them.
 
 | File | Has |
@@ -27,13 +27,13 @@ The text below describes the reviewed development. Its names are in the
 namespace `Reviewed`. The naive development has the same form, with the
 naive domain knowledge, the latching design and `vf/latch.c`.
 
-The problem of `Examples/LanderSteps/Model.lean`, with the game form of the
+The problem of `Examples/LanderSteps/System/Model.lean`, with the game form of the
 consistency check (`ConsistencyNotion.game`). One step of a behavior is one move of one
 side. The program has two entry functions: the platform calls `init` one
 time, and then `step` when each period ends. A call of a driver function is
 two steps: the software issues the call, and the drivers return with
 `result`. The return of an entry function is one step of the software.
-`Examples/LanderSteps/Architecture.lean` has the model.
+`Examples/LanderSteps/Architecture/Model.lean` has the model.
 
 The development has four rules and four contexts:
 the system level, the architecture level, and one context for each part of
@@ -76,7 +76,7 @@ needs it.
 | leaf | `functionMachine_consistent`, `timing_consistent` | the software: for the machine statement, and for the specification of the timing part. Its environment: for the domain knowledge of the part |
 
 Each strategy is a program: `softProgram` and `serveProgram` in
-`Examples/LanderSteps/Programs.lean`.
+`Examples/LanderSteps/Architecture/Consistency/Programs.lean`.
 
 ## The implementation
 

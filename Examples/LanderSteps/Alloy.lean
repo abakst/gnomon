@@ -1,5 +1,5 @@
 import DarkCorners.Alloy
-import Examples.LanderSteps.Model
+import Examples.LanderSteps.System.Model
 
 /-!
 # lander with steps: export to Alloy

@@ -1,4 +1,4 @@
-import Examples.LanderSteps.Architecture
+import Examples.LanderSteps.Architecture.Model
 
 /-!
 # The Lander with steps: the generator for VeriFast
@@ -117,7 +117,7 @@ def {d.name} : Cert FunctionPart.ctx.K :=
 
 def certificates (parts : List (Design × String × String)) : Except String String := do
   let defs ← parts.mapM fun (d, m, r) => certificate d m r
-  return "import Examples.LanderSteps.Architecture
+  return "import Examples.LanderSteps.Architecture.Model
 
 /-! # The certificates of VeriFast
 

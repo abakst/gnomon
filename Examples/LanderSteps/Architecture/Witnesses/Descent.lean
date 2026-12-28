@@ -1,11 +1,11 @@
 module
 
-public import Examples.LanderSteps.Lasso
+public import Examples.LanderSteps.Architecture.Witnesses.Lasso
 
 /-!
 # lander with steps: a descent with a landing
 
-One behavior of the architecture level, as a lasso (`Lasso.lean`). A reviewer
+One behavior of the architecture level, as a lasso (`Architecture/Witnesses/Lasso.lean`). A reviewer
 reads the table of `descent` and the two theorems at the end.
 
 - `descent_spec`: the behavior satisfies the domain knowledge of the

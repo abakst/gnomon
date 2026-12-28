@@ -1,8 +1,8 @@
 module
 
 public import Examples.LanderSteps.Claims
-public import Examples.LanderSteps.Lasso
-public import Examples.LanderSteps.Descent
+public import Examples.LanderSteps.Architecture.Witnesses.Lasso
+public import Examples.LanderSteps.Architecture.Witnesses.Descent
 
 /-!
 # lander with steps: counterexamples
@@ -25,9 +25,9 @@ The test of the legs:
   domain knowledge.
 - `deploy_test_fits_reviewed`: the descent satisfies the test and the
   reviewed domain knowledge.
-- `descent_story`: what the descent of `Descent.lean` shows.
+- `descent_story`: what the descent of `Architecture/Witnesses/Descent.lean` shows.
 
-A behavior is a lasso (`Lasso.lean`): a list of states, then a loop of
+A behavior is a lasso (`Architecture/Witnesses/Lasso.lean`): a list of states, then a loop of
 states with no end.
 -/
 

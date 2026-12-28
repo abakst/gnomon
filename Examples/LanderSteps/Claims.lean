@@ -1,6 +1,6 @@
 module
 
-public import Examples.LanderSteps.Programs
+public import Examples.LanderSteps.Architecture.Consistency.Programs
 
 /-!
 # lander with steps: the obligations of the development
@@ -23,7 +23,7 @@ this level. The developments move them into the context of the part
 (`Solution.Adequate.of_lift`, `Solution.GameConsistentAt.of_lift_each`,
 `Problem.NonVacuous.of_lift`).
 
-`Descent.lean` has a behavior that satisfies each hypothesis of the
+`Architecture/Witnesses/Descent.lean` has a behavior that satisfies each hypothesis of the
 end-to-end claim.
 -/
 

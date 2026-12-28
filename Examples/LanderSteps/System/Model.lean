@@ -50,7 +50,7 @@ control (`controlMachine`). Its specification is a design: when the engines
 are shut down.
 
 This is the system level. It does not say what is inside the descent
-control. The architecture level (`Architecture.lean`) does.
+control. The architecture level (`Architecture/Model.lean`) does.
 
 ## Moments
 

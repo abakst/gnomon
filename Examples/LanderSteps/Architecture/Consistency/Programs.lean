@@ -1,6 +1,6 @@
 module
 
-public import Examples.LanderSteps.Adequacy
+public import Examples.LanderSteps.Architecture.Adequacy
 
 /-!
 # lander with steps: the two programs

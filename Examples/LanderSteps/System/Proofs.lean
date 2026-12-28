@@ -1,6 +1,6 @@
 module
 
-public import Examples.LanderSteps.Model
+public import Examples.LanderSteps.System.Model
 
 /-!
 # lander with steps: the proofs of the system level

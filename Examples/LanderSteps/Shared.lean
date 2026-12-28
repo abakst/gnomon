@@ -1,12 +1,12 @@
 module
 
 public import DarkCorners.Evidence
-public import Examples.LanderSteps.Model
-public import Examples.LanderSteps.Proofs
-public import Examples.LanderSteps.Architecture
+public import Examples.LanderSteps.System.Model
+public import Examples.LanderSteps.System.Proofs
+public import Examples.LanderSteps.Architecture.Model
 public import Examples.LanderSteps.Claims
-public import Examples.LanderSteps.Descent
-public import Examples.LanderSteps.Calm
+public import Examples.LanderSteps.Architecture.Witnesses.Descent
+public import Examples.LanderSteps.Architecture.Witnesses.Calm
 public import Examples.LanderSteps.Generated
 
 /-!

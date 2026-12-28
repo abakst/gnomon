@@ -112,7 +112,7 @@ def implementation : Implementation FunctionPart.ctx Cert where
   proved := by decide
 
 /-- `models i calm.trace` is a model for each context: the descent with no
-false report of `Calm.lean`. It satisfies the domain knowledge of the
+false report of `Architecture/Witnesses/Calm.lean`. It satisfies the domain knowledge of the
 software, the result of VeriFast, and the specification of the timing
 part. -/
 private theorem good_below (i : Interpretation Architecture.Sig (Trace Architecture.Sig)) :
