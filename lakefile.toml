@@ -48,7 +48,7 @@ roots = ["DarkCorners.Report"]
 
 [[lean_lib]]
 name = "DarkCorners-Alloy"
-roots = ["DarkCorners.Alloy"]
+roots = ["DarkCorners.Alloy", "DarkCorners.Alloy.Run", "DarkCorners.Alloy.Witness"]
 
 # [[lean_exe]]
 # name = "dark-corners"
@@ -61,11 +61,11 @@ roots = ["Examples.Entries", "Examples.Entries.Header", "Examples.LanderSteps.He
          "Examples.Game",
          "Examples.LanderSteps.System.Statements", "Examples.LanderSteps.System.Adequacy", "Examples.LanderSteps.System.Consistency", "Examples.LanderSteps.System.NonVacuity",
          "Examples.LanderSteps.Architecture.Model", "Examples.LanderSteps.Architecture.Statements", "Examples.LanderSteps.Architecture.Common", "Examples.LanderSteps.Architecture.Adequacy", "Examples.LanderSteps.Architecture.Consistency.Programs", "Examples.LanderSteps.Architecture.Consistency", "Examples.LanderSteps.Architecture.NonVacuity", "Examples.LanderSteps.Claims",
-         "Examples.LanderSteps.Architecture.Witnesses.Lasso", "Examples.LanderSteps.Architecture.Witnesses.Descent", "Examples.LanderSteps.Architecture.Witnesses.Calm", "Examples.LanderSteps.Alloy", "Examples.LanderSteps.Generated", "Examples.LanderSteps.Gen",
+         "Examples.LanderSteps.Architecture.Witnesses.Lasso", "Examples.LanderSteps.Architecture.Witnesses.Descent", "Examples.LanderSteps.Architecture.Witnesses.Calm", "Examples.LanderSteps.Alloy.Modules", "Examples.LanderSteps.Alloy", "Examples.LanderSteps.Findings.AlloyWitnesses", "Examples.LanderSteps.Generated", "Examples.LanderSteps.Gen",
          "Examples.LanderSteps.Shared", "Examples.LanderSteps.Reviewed", "Examples.LanderSteps.Reviewed.Consequences",
          "Examples.LanderSteps.Naive", "Examples.LanderSteps.Naive.Consequences",
          "Examples.LanderSteps", "Examples.LanderSteps.Report",
-         "Examples.LanderSteps.Findings.Counterexamples", "Examples.LanderSteps.Findings.NaiveVsReviewed",
+         "Examples.LanderSteps.Findings.Counterexamples", "Examples.LanderSteps.Findings.NaiveVsReviewed", "Examples.LanderSteps.Findings.Imported",
          "Examples.Lander", "Examples.Lander.Report", "Examples.Lander.Alloy",
          "Examples.Lander.Findings.Counterexamples", "Examples.Lander.Findings.NaiveVsReviewed",
          "Examples.Lander.Ghost"]

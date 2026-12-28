@@ -24,6 +24,20 @@ says nothing. See "Limits".
 `Alloy.statements stmts ks` is a list of statements as a module, with one
 command that looks for a behavior that satisfies all of them.
 
+Each command is one `Alloy.Query`: look for a behavior in which some
+statements are true and other statements are not all true. An `Alloy.Module`
+is a list of queries. The modules of this file:
+
+| Module | The question |
+| --- | --- |
+| `problem` | Can `W` and `S` be true together? Does `W` alone give `R`? Do `W` and `S` give `R`? |
+| `statements` | Can the statements be true together? |
+| `difference` | Which behavior does one list of statements permit, and the other list not? |
+| `blame` | Which statement does an observation refute? |
+| `dependence` | Which statements of `W` does the design need? |
+| `specDependence` | Which statements of `S` do the requirements need? |
+| `derived` | Which statements do the other statements give? |
+
 The export is a tool for the user: a way to look at behaviors of a statement
 or a problem. It is not evidence. Nothing proves that the Alloy text and the
 Lean formulas have the same meaning, and Alloy looks only at behaviors within
@@ -473,62 +487,223 @@ def conj (ks : List K) : String :=
   if ks.isEmpty then "(no none)"
   else " and ".intercalate (ks.map fun k => s!"st_{sanitize (KeyName.name k)}")
 
-/-- A list of statements as an Alloy module. The command looks for a behavior
-that satisfies all of them. -/
+/-! ## Queries
+
+Each command of a module is one query: look for a behavior in which some
+statements are true and other statements are not all true. The functions of
+the next section give the queries of a module from a problem or from lists of
+statements. -/
+
+/-- A list of statements. A part with a name is a predicate of the module. A
+part with no name is written out in each command. -/
+structure Part (K : Type) where
+  name : String := ""
+  keys : List K
+
+/-- A query: look for a behavior in which each statement of each part of
+`holds` is true, and each part of `fails` has a statement that is false.
+
+If `refutes` is true, the query is a `check` in Alloy: "the parts of `holds`
+give some part of `fails`", and an instance is a counterexample. If it is
+false, the query is a `run`. The two forms look for the same behaviors. -/
+structure Query (K : Type) where
+  name : String
+  holds : List (Part K)
+  fails : List (Part K) := []
+  refutes : Bool := false
+
+/-- No list of `kss` has all its statements true in `m`. -/
+def NoneHold {M X : Type} [Models M X] (m : M) (stmts : Table K X) : List (List K) → Prop
+  | [] => True
+  | ks :: rest => ¬ Holds m stmts ks ∧ NoneHold m stmts rest
+
+omit [DecidableEq K] [KeyName K] in
+theorem holds_nil {M X : Type} [Models M X] (m : M) (stmts : Table K X) :
+    Holds m stmts [] ↔ True := by simp [Holds]
+
+omit [DecidableEq K] [KeyName K] in
+theorem holds_cons {M X : Type} [Models M X] (m : M) (stmts : Table K X) (k : K) (ks : List K) :
+    Holds m stmts (k :: ks) ↔ Models.satisfies m (stmts k) ∧ Holds m stmts ks := by
+  simp [Holds]
+
+/-- The model `m` is an instance of the query: it satisfies each part of
+`holds` and no part of `fails`. Alloy does not prove this of the instance
+that it gives. Lean can check it (`DarkCorners.Alloy.Witness`). -/
+def Query.FoundAt {M X : Type} [Models M X] (q : Query K) (stmts : Table K X) (m : M) : Prop :=
+  Holds m stmts (q.holds.flatMap (·.keys)) ∧ NoneHold m stmts (q.fails.map (·.keys))
+
+/-- The query has an instance. -/
+def Query.Found {M X : Type} [Models M X] (q : Query K) (stmts : Table K X) : Prop :=
+  ∃ m : M, q.FoundAt stmts m
+
+/-- The queries of a module. -/
+structure Module (K : Type) where
+  title : String
+  queries : List (Query K)
+
+/-- The query at the place `i` of the module. -/
+def Module.query (m : Module K) (i : Nat) : Query K :=
+  m.queries.getD i ⟨"", [], [], false⟩
+
+def Part.text (p : Part K) : String :=
+  if p.name.isEmpty then conj p.keys else p.name
+
+/-- The Alloy command of a query. -/
+def Query.command (q : Query K) : Command :=
+  let join (sep : String) (l : List String) := if l.isEmpty then "(no none)" else sep.intercalate l
+  if q.refutes then
+    ⟨"check", q.name, s!"({join " and " (q.holds.map Part.text)}) implies " ++
+      (match q.fails.map Part.text with
+       | [f] => f
+       | fs => s!"({join " or " fs})")⟩
+  else
+    ⟨"run", q.name, join " and " (q.holds.map Part.text ++ q.fails.map fun p => s!"not {p.text}")⟩
+
+/-- The text of a module: one predicate for each statement, one for each part
+with a name, and one command for each query. -/
+def Module.text (stmts : Table K (Stmt Sig A)) (m : Module K) (bounds : Bounds := {}) :
+    Except String String :=
+  let parts := m.queries.flatMap fun q => q.holds ++ q.fails
+  let named := (parts.filter (!·.name.isEmpty)).foldl
+    (fun acc p => if acc.any (·.name == p.name) then acc else acc ++ [p]) []
+  moduleText stmts m.title (parts.flatMap (·.keys)).eraseDups
+    (named.map fun p => s!"pred {p.name} \{ {conj p.keys} }")
+    (m.queries.map Query.command) bounds
+
+/-! ## The modules -/
+
+/-- A list of statements. The query looks for a behavior that satisfies all of
+them. -/
+def Module.statements (title : String) (ks : List K) : Module K :=
+  ⟨title, [{ name := "all_true", holds := [⟨"", ks⟩] }]⟩
+
+/-- The difference of two lists of statements, with two queries. `only_first`
+looks for a behavior that the first list permits and the second list does
+not. `only_second` is the reverse. `first` and `second` are the names of the
+two predicates. -/
+def Module.difference (title first second : String) (ks₁ ks₂ : List K) : Module K :=
+  let p₁ : Part K := ⟨sanitize first, ks₁⟩
+  let p₂ : Part K := ⟨sanitize second, ks₂⟩
+  ⟨title, [{ name := s!"only_{p₁.name}", holds := [p₁], fails := [p₂] },
+           { name := s!"only_{p₂.name}", holds := [p₂], fails := [p₁] }]⟩
+
+/-- An observation and a list of statements that it refutes. The query
+`together` looks for a behavior that satisfies the observation and each
+statement: it must find nothing. For each statement `k`, the query
+`without_k` looks for a behavior that satisfies the observation and each
+statement but `k`. If only `without_k` finds a behavior, the observation
+refutes `k`, within the bounds. -/
+def Module.blame (title : String) (observation ks : List K) : Module K :=
+  let obs : Part K := ⟨"observation", observation⟩
+  ⟨title, { name := "together", holds := [obs, ⟨"", ks⟩] } ::
+    ks.map fun k =>
+      { name := s!"without_{sanitize (KeyName.name k)}", holds := [obs, ⟨"", ks.filter (· ≠ k)⟩] }⟩
+
+/-- The statements of a list that the other statements of the list give. The
+query `possible` is the guard. For each statement `k`, the query `derived_k`
+is the check "the other statements give `k`": no counterexample shows that `k`
+adds nothing, within the bounds. -/
+def Module.derived (title : String) (ks : List K) : Module K :=
+  ⟨title, { name := "possible", holds := [⟨"", ks⟩] } ::
+    ks.map fun k =>
+      { name := s!"derived_{sanitize (KeyName.name k)}", refutes := true
+        holds := [⟨"", ks.filter (· ≠ k)⟩], fails := [⟨"", [k]⟩] }⟩
+
+section
+variable {F : Signature → Type} [∀ S, Scope S (F S)] {Γ : Context F}
+
+/-- A problem with a solution, with three queries.
+
+- `possible`: a behavior that satisfies `W` and `S`. It is the guard of
+  `adequate`.
+- `nonvacuous`: a behavior that satisfies `W` and not `R`.
+- `adequate`: the check "`W` and `S` give `R`". -/
+def Module.problem (P : Problem Γ) (Sol : Solution Γ.K) : Module Γ.K :=
+  let W : Part Γ.K := ⟨"W", P.W⟩
+  let S : Part Γ.K := ⟨"S", Sol.S⟩
+  let R : Part Γ.K := ⟨"R", P.R⟩
+  ⟨s!"The problem {P.name}",
+    [{ name := "possible", holds := [W, S] },
+     { name := "nonvacuous", holds := [W], fails := [R] },
+     { name := "adequate", holds := [W, S], fails := [R], refutes := true }]⟩
+
+/-- The statements of `W` that a solution needs. The query `adequate` is the
+check with all of `W`. For each statement `w` of `W`, the query `needs_w` is
+the check without `w`: a counterexample shows that the solution needs `w`. No
+counterexample shows nothing outside the bounds. The query `possible` is the
+guard: if no behavior satisfies `W` and `S`, each check passes for an empty
+reason. -/
+def Module.dependence [DecidableEq Γ.K] [KeyName Γ.K] (P : Problem Γ) (Sol : Solution Γ.K) :
+    Module Γ.K :=
+  let S : Part Γ.K := ⟨"S", Sol.S⟩
+  let R : Part Γ.K := ⟨"R", P.R⟩
+  ⟨s!"What the solution of {P.name} needs of W",
+    { name := "possible", holds := [⟨"", P.W⟩, S] } ::
+    { name := "adequate", holds := [⟨"", P.W⟩, S], fails := [R], refutes := true } ::
+    P.W.map fun w =>
+      { name := s!"needs_{sanitize (KeyName.name w)}", refutes := true
+        holds := [⟨"", P.W.filter (· ≠ w)⟩, S], fails := [R] }⟩
+
+/-- The statements of the specification that the requirements need. For each
+statement `s` of `S`, the query `needs_s` is the check without `s`: a
+counterexample shows that the requirements need `s`. No counterexample shows
+that `W` and the other statements of `S` give `R`, within the bounds: `s` is
+there for a different reason, or for no reason. -/
+def Module.specDependence [DecidableEq Γ.K] [KeyName Γ.K] (P : Problem Γ) (Sol : Solution Γ.K) :
+    Module Γ.K :=
+  let W : Part Γ.K := ⟨"W", P.W⟩
+  let R : Part Γ.K := ⟨"R", P.R⟩
+  ⟨s!"What the requirements of {P.name} need of S",
+    { name := "possible", holds := [W, ⟨"", Sol.S⟩] } ::
+    { name := "adequate", holds := [W, ⟨"", Sol.S⟩], fails := [R], refutes := true } ::
+    Sol.S.map fun s =>
+      { name := s!"needs_{sanitize (KeyName.name s)}", refutes := true
+        holds := [W, ⟨"", Sol.S.filter (· ≠ s)⟩], fails := [R] }⟩
+
+end
+
+/-! ## The modules as text -/
+
+/-- `Module.statements` as text. -/
 def statements (stmts : Table K (Stmt Sig A)) (title : String) (ks : List K)
     (bounds : Bounds := {}) : Except String String :=
-  let ks := ks
-  moduleText stmts title ks [] [⟨"run", "all_true", conj ks⟩] bounds
+  (Module.statements title ks).text stmts bounds
 
-/-- The difference of two lists of statements as an Alloy module, with two
-commands. `only_first` looks for a behavior that the first list permits and
-the second list does not. `only_second` is the reverse. `first` and `second`
-are the names of the two predicates. -/
+/-- `Module.difference` as text. -/
 def difference (stmts : Table K (Stmt Sig A)) (title : String)
     (first second : String) (ks₁ ks₂ : List K) (bounds : Bounds := {}) :
     Except String String :=
-  let l₁ := ks₁
-  let l₂ := ks₂
-  let p₁ := sanitize first
-  let p₂ := sanitize second
-  moduleText stmts title (l₁ ++ l₂).eraseDups
-    [s!"pred {p₁} \{ {conj l₁} }", s!"pred {p₂} \{ {conj l₂} }"]
-    [⟨"run", s!"only_{p₁}", s!"{p₁} and not {p₂}"⟩,
-     ⟨"run", s!"only_{p₂}", s!"{p₂} and not {p₁}"⟩] bounds
+  (Module.difference title first second ks₁ ks₂).text stmts bounds
 
-/-- A problem with a solution as an Alloy module, with three commands: `possible`,
-`nonvacuous` and `adequate`. -/
-def problem {F : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Report.Render (F S)]
-    {Γ : Context F} [Typed Γ.signature] (P : Problem Γ) (Sol : Solution Γ.K)
+/-- `Module.blame` as text. -/
+def blame (stmts : Table K (Stmt Sig A)) (title : String) (observation ks : List K)
     (bounds : Bounds := {}) : Except String String :=
-  let W := P.W
-  let S := Sol.S
-  let R := P.R
-  moduleText Γ.stmts s!"The problem {P.name}" (W ++ S ++ R).eraseDups
-    [s!"pred W \{ {conj W} }", s!"pred S \{ {conj S} }", s!"pred R \{ {conj R} }"]
-    [⟨"run", "possible", "W and S"⟩,
-     ⟨"run", "nonvacuous", "W and not R"⟩,
-     ⟨"check", "adequate", "(W and S) implies R"⟩] bounds
+  (Module.blame title observation ks).text stmts bounds
 
-/-- The statements of `W` that a solution needs, as an Alloy module. The
-command `adequate` is the check with all of `W`. For each statement `w` of
-`W`, the command `needs_w` is the check without `w`: a counterexample shows
-that the solution needs `w`. No counterexample shows nothing outside the
-bounds. The command `possible` is the guard: if no behavior satisfies `W` and
-`S`, each check passes for an empty reason. -/
-def dependence {F : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Report.Render (F S)]
-    {Γ : Context F} [Typed Γ.signature] (P : Problem Γ) (Sol : Solution Γ.K)
+/-- `Module.derived` as text. -/
+def derived (stmts : Table K (Stmt Sig A)) (title : String) (ks : List K)
     (bounds : Bounds := {}) : Except String String :=
-  let W := P.W
-  let S := Sol.S
-  let R := P.R
-  moduleText Γ.stmts s!"What the solution of {P.name} needs of W" (W ++ S ++ R).eraseDups
-    [s!"pred S \{ {conj S} }", s!"pred R \{ {conj R} }"]
-    (⟨"run", "possible", s!"{conj W} and S"⟩ ::
-     ⟨"check", "adequate", s!"({conj W} and S) implies R"⟩ ::
-      W.map fun w =>
-        ⟨"check", s!"needs_{sanitize (KeyName.name w)}",
-          s!"({conj (W.filter (· ≠ w))} and S) implies R"⟩) bounds
+  (Module.derived title ks).text stmts bounds
+
+section
+variable {F : Signature → Type} [∀ S, Scope S (F S)] [∀ S, Report.Render (F S)]
+variable {Γ : Context F} [Typed Γ.signature]
+
+/-- `Module.problem` as text. -/
+def problem (P : Problem Γ) (Sol : Solution Γ.K) (bounds : Bounds := {}) : Except String String :=
+  (Module.problem P Sol).text Γ.stmts bounds
+
+/-- `Module.dependence` as text. -/
+def dependence (P : Problem Γ) (Sol : Solution Γ.K) (bounds : Bounds := {}) :
+    Except String String :=
+  (Module.dependence P Sol).text Γ.stmts bounds
+
+/-- `Module.specDependence` as text. -/
+def specDependence (P : Problem Γ) (Sol : Solution Γ.K) (bounds : Bounds := {}) :
+    Except String String :=
+  (Module.specDependence P Sol).text Γ.stmts bounds
+
+end
 
 end
 

@@ -25,8 +25,16 @@ What to look for:
 - `naive_vs_reviewed.als`: `only_reviewed` gives a behavior that the reviewed
   `W` permits and the naive `W` does not: a report of the sensor while the
   legs deploy, without contact. `only_naive` gives the reverse.
+- `blame_naive.als`: the test of the legs and the naive `W`. Only
+  `without_reads_only_on_contact` gives a behavior: the test refutes that
+  statement.
 - `needs_….als`: for each statement `w` of `W`, the command `needs_w` checks
   adequacy without `w`. A counterexample shows that the design needs `w`.
+- `spec_….als`: the same for each statement `s` of `S`. With the naive `W`,
+  the requirements do not need `cuts_only_low`: the 40 m condition has a
+  purpose only when the sensor can give a false report.
+- `derived_reviewed.als`: for each statement of the reviewed `W`, the check
+  that the other statements give it.
 
 `scripts/alloy-check.sh` runs each command of each module and compares the
 results with `Examples/alloy-results.txt`.
@@ -64,7 +72,13 @@ def main (args : List String) : IO UInt32 := do
      ("test_reviewed", Alloy.statements ctx.stmts "The reviewed W and the test of the legs"
         (Reviewed.endToEnd.W ∪ {↑Observation.deploy_test})),
      ("naive_vs_reviewed", Alloy.difference ctx.stmts "The naive W and the reviewed W"
-        "naive" "reviewed" Naive.endToEnd.W Reviewed.endToEnd.W)] ++
+        "naive" "reviewed" Naive.endToEnd.W Reviewed.endToEnd.W),
+     ("blame_naive", Alloy.blame ctx.stmts "The statement of the naive W that the test refutes"
+        {↑Observation.deploy_test} Naive.endToEnd.W),
+     ("derived_reviewed", Alloy.derived ctx.stmts "The statements of the reviewed W that the others give"
+        Reviewed.endToEnd.W),
+     ("spec_naive", Alloy.specDependence Naive.endToEnd Naive.design),
+     ("spec_reviewed", Alloy.specDependence Reviewed.endToEnd Reviewed.design)] ++
     [("naive", Naive.endToEnd, Naive.design),
      ("filter_naive", Candidate.filterNaive, Candidate.filterNaive.solution),
      ("reviewed", Reviewed.endToEnd, Reviewed.design)].map (fun (name, P, S) =>

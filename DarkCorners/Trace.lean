@@ -16,5 +16,7 @@ public import DarkCorners.Trace.GameConsistency
 public import DarkCorners.Trace.GameProgram
 public import DarkCorners.Trace.Stop
 public import DarkCorners.Trace.Instants
+public import DarkCorners.Trace.Lasso
+public import DarkCorners.Trace.LassoCheck
 
 @[expose] public section
