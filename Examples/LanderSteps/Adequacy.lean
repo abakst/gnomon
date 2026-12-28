@@ -44,10 +44,6 @@ public theorem pending_succ (t : Trace Sig) (n : Nat) : (histRun t (n + 1)).pend
     else (histRun t n).pending :=
   rfl
 
-theorem fn_succ (t : Trace Sig) (n : Nat) : (histRun t (n + 1)).fn =
-    if (histRun t n).called (t n cbit) then t n call else (histRun t n).fn :=
-  rfl
-
 public theorem not_called_zero (t : Trace Sig) : ¬Called t 0 := by
   simp [Called, histRun, Hist.called]
 
@@ -58,25 +54,18 @@ public theorem ticked_iff (t : Trace Sig) (n : Nat) :
 /-- After a call, the call is pending. -/
 public theorem pending_of_called {n : Nat} (h : Called t n) :
     (histRun t (n + 1)).pending = true ∧ (histRun t (n + 1)).fn = t n call := by
-  unfold Called at h
-  rw [pending_succ, fn_succ, h]
-  exact ⟨rfl, rfl⟩
+  grind [Called, pending_succ, histRun, Hist.next]
 
 /-- With no call, the function of the last call is the same. -/
 public theorem fn_of_not_called {n : Nat} (h : ¬Called t n) :
     (histRun t (n + 1)).fn = (histRun t n).fn := by
-  unfold Called at h
-  rw [fn_succ, Bool.not_eq_true] at *
-  rw [h]
-  rfl
+  grind [Called, histRun, Hist.next]
 
 public theorem fn_stable {a b : Nat} (hab : a ≤ b) (h : ∀ j, a ≤ j → j < b → ¬Called t j) :
     (histRun t b).fn = (histRun t a).fn := by
   induction b, hab using Nat.le_induction with
   | base => rfl
-  | succ b hb ih =>
-    rw [fn_of_not_called (h b hb (Nat.lt_succ_self b))]
-    exact ih fun j h₁ h₂ => h j h₁ (by omega)
+  | succ b hb ih => grind [fn_of_not_called]
 
 /-- A pending call comes from a call: the last call before, with its
 function. -/
@@ -85,42 +74,17 @@ public theorem called_of_pending : ∀ n, (histRun t n).pending = true →
       ∀ j, c < j → j < n → ¬Called t j := by
   intro n
   induction n with
-  | zero => intro h; exact absurd h (by simp [histRun])
-  | succ n ih =>
-    intro h
-    by_cases hc : Called t n
-    · exact ⟨n, Nat.lt_succ_self n, hc, (pending_of_called hc).2, fun j h₁ h₂ => by omega⟩
-    · have hp : (histRun t n).pending = true := by
-        unfold Called at hc
-        rw [pending_succ, Bool.not_eq_true] at *
-        rw [hc] at h
-        by_contra hn
-        rw [Bool.not_eq_true] at hn
-        rw [hn] at h
-        simp at h
-      obtain ⟨c, hcn, hcc, hfn, hno⟩ := ih hp
-      refine ⟨c, by omega, hcc, by rw [fn_of_not_called hc]; exact hfn, fun j h₁ h₂ => ?_⟩
-      rcases Nat.lt_or_ge j n with hlt | hge
-      · exact hno j h₁ hlt
-      · obtain rfl : j = n := by omega
-        exact hc
+  | zero => simp [histRun]
+  | succ n ih => grind [Called, pending_succ, histRun, Hist.next]
 
 /-- A call becomes pending only by a call. -/
 public theorem called_between {a b : Nat} (hab : a ≤ b) (ha : (histRun t a).pending = false)
     (hb : (histRun t b).pending = true) : ∃ c, a ≤ c ∧ c < b ∧ Called t c := by
   induction b, hab using Nat.le_induction with
-  | base => rw [ha] at hb; exact absurd hb (by simp)
+  | base => grind
   | succ b hab ih =>
-    by_cases hc : Called t b
-    · exact ⟨b, hab, Nat.lt_succ_self b, hc⟩
-    · by_cases hp : (histRun t b).pending = true
-      · obtain ⟨c, h₁, h₂, h₃⟩ := ih hp
-        exact ⟨c, h₁, by omega, h₃⟩
-      · exfalso
-        unfold Called at hc
-        rw [pending_succ, Bool.not_eq_true] at *
-        rw [hc, hp] at hb
-        simp at hb
+    by_cases hc : Called t b <;> by_cases hp : (histRun t b).pending = true <;>
+      grind [Called, pending_succ]
 
 /-- A pending call ends only by a return of the drivers. The time with no
 open entry function ends only by a tick. -/
@@ -128,40 +92,14 @@ public theorem ended_of_pending {n : Nat} (hp : (histRun t n).pending = true)
     (hn : (histRun t (n + 1)).pending = false) :
     ¬Called t n ∧ ((Returned t n ∧ (histRun t n).fn ≠ Fn.finish) ∨
       (Ticked t n ∧ (histRun t n).fn = Fn.finish)) := by
-  have hc : ¬Called t n := by
-    intro hc
-    rw [(pending_of_called hc).1] at hn
-    exact absurd hn (by simp)
-  refine ⟨hc, ?_⟩
-  unfold Called at hc
-  rw [pending_succ, Bool.not_eq_true] at *
-  rw [hc, hp] at hn
-  simp only [Bool.false_eq_true, ite_false] at hn
-  by_contra hcon
-  rw [not_or] at hcon
-  have : (((histRun t n).returned (t n rbit) && !decide ((histRun t n).fn = Fn.finish)) ||
-      ((histRun t n).ticked (t n period) && decide ((histRun t n).fn = Fn.finish))) =
-        false := by
-    by_cases hf : (histRun t n).fn = Fn.finish
-    · have := hcon.2
-      simp only [Ticked, hf, and_true, Bool.not_eq_true] at this
-      simp [hf, this]
-    · have := hcon.1
-      simp only [Returned, ne_eq, hf, not_false_eq_true, and_true, Bool.not_eq_true] at this
-      simp [hf, this]
-  rw [this] at hn
-  simp at hn
+  grind [Called, Returned, Ticked, pending_succ]
 
 /-- After a return of a pending call that the drivers answer, with no call
 in the same step, no call is pending. -/
 public theorem not_pending_of_returned {n : Nat} (hr : Returned t n)
     (hf : (histRun t n).fn ≠ Fn.finish) (hc : ¬Called t n) :
     (histRun t (n + 1)).pending = false := by
-  unfold Called at hc
-  unfold Returned at hr
-  rw [pending_succ, Bool.not_eq_true] at *
-  rw [hc, hr]
-  simp [hf]
+  grind [Called, Returned, pending_succ]
 
 /-- If each call has no call of the same function before it in its pass, no
 pass is long. -/
@@ -170,19 +108,7 @@ theorem not_long (h : ∀ n, Called t n → (histRun t n).repeats (t n call) = f
   intro n
   induction n with
   | zero => rfl
-  | succ n ih =>
-    show (if (histRun t n).called (t n cbit) then
-      (decide (t n call ≠ Fn.finish) && ((histRun t n).long || (histRun t n).repeats (t n call)))
-      else (histRun t n).long) = false
-    by_cases hc : Called t n
-    · have := h n hc
-      unfold Called at hc
-      rw [hc, ih, this]
-      simp
-    · unfold Called at hc
-      rw [Bool.not_eq_true] at hc
-      rw [hc]
-      exact ih
+  | succ n ih => grind [Called, histRun, Hist.next]
 
 /-- **No entry function is open at each tick.** `Schedule.pass_fits`
 says that a pass with at most one call of each driver function is inside one
@@ -359,24 +285,12 @@ theorem readRadar_source (keep : Bool) : ∀ n, (callsRun keep t n).st.readRadar
         ∀ j, j < n → ¬Waits t j := by
   intro n
   induction n with
-  | zero => intro _; exact Or.inr fun j hj => by omega
+  | zero => grind
   | succ n ih =>
     intro h
     rw [st_succ] at h ⊢
-    rcases St.step_readRadar _ _ _ _ _ _ _ h with ⟨h₁, h₂, h₃⟩ | ⟨h₁, h₂, h₃⟩
-    · exact Or.inl ⟨n, Nat.lt_succ_self n, h₁, h₂, h₃, fun j a b => by omega⟩
-    · have last : ∀ j, n ≤ j → j < n + 1 → ¬Waits t j := fun j a b => by
-        obtain rfl : j = n := by omega
-        exact h₂
-      rcases ih h₁ with ⟨r, hr, a, b, c, no⟩ | no
-      · refine Or.inl ⟨r, by omega, a, b, by rw [h₃, c], fun j h₄ h₅ => ?_⟩
-        rcases Nat.lt_or_ge j n with hlt | hge
-        · exact no j h₄ hlt
-        · exact last j hge h₅
-      · refine Or.inr fun j hj => ?_
-        rcases Nat.lt_or_ge j n with hlt | hge
-        · exact no j hlt
-        · exact last j hge hj
+    have := St.step_readRadar _ _ _ _ _ _ _ h
+    grind [Waits, Called, Returned]
 
 /-- After a return of `read_sensor` with the value true, `seen` is true to
 the end of the pass. -/
@@ -384,16 +298,8 @@ theorem seen_of_return (keep : Bool) {r : Nat} (hr : Returned t r)
     (hf : (histRun t (r + 1)).fn = Fn.read_sensor) (hv : t r result = true) :
     ∀ n, r < n → (∀ j, r < j → j < n → ¬Waits t j) → (callsRun keep t n).st.seen = true := by
   intro n hn
-  induction n, hn using Nat.le_induction with
-  | base =>
-    intro _
-    rw [st_succ]
-    exact St.step_seen_of_return _ _ _ _ _ _ _ hr hf hv
-  | succ n hn ih =>
-    intro no
-    rw [st_succ]
-    exact St.step_seen_keeps _ _ _ _ _ _ _ (ih fun j a b => no j a (by omega))
-      (no n hn (Nat.lt_succ_self n))
+  induction n, hn using Nat.le_induction <;>
+    grind [st_succ, St.step_seen_of_return, St.step_seen_keeps, Waits, Called, Returned]
 
 /-! ## Obligation 1 of the join -/
 
@@ -408,70 +314,33 @@ public theorem Hist.waiting_iff (g : Hist) :
 /-- No step is a call and a return of the drivers. -/
 theorem not_both (d : DriversW t) (b : TimingB t) {n : Nat} (hc : Called t n)
     (hr : Returned t n) : False := by
-  have h₁ := b.legal n hc
-  have h₂ := ((histRun t n).busy_iff).mp (d.legal n hr)
-  rw [h₁] at h₂
-  exact absurd h₂.1 (by simp)
-
-/-- With no call, a call that is pending after the step was pending before. -/
-theorem pending_before {n : Nat} (hc : ¬Called t n) (h : (histRun t (n + 1)).pending = true) :
-    (histRun t n).pending = true := by
-  unfold Called at hc
-  rw [pending_succ, Bool.not_eq_true] at *
-  rw [hc] at h
-  by_contra hn
-  rw [Bool.not_eq_true] at hn
-  rw [hn] at h
-  simp at h
-
-/-- An entry function is closed only by its return. -/
-theorem waits_of_rise {e : Nat} (h₀ : (histRun t e).waiting = false)
-    (h₁ : (histRun t (e + 1)).waiting = true) : Waits t e := by
-  obtain ⟨hp, hf⟩ := (Hist.waiting_iff _).mp h₁
-  by_cases hc : Called t e
-  · exact ⟨hc, by rw [← (pending_of_called hc).2]; exact hf⟩
-  · exfalso
-    rw [fn_of_not_called hc] at hf
-    rw [(Hist.waiting_iff _).mpr ⟨pending_before hc hp, hf⟩] at h₀
-    exact absurd h₀ (by simp)
+  grind [b.legal n hc, d.legal n hr, Hist.busy_iff]
 
 /-- After each instant, the software returns from an entry function. -/
 theorem waits_after (c : ClockW t) (b : TimingB t) (n : Nat) : ∃ e, n ≤ e ∧ Waits t e := by
   obtain ⟨k₁, h₁⟩ := c.runs n
   obtain ⟨k₂, h₂⟩ := b.recur (n + k₁)
   obtain ⟨e, he, -, h₃, h₄, -⟩ := rise_after (fun j => (histRun t j).waiting) (n + k₁) k₂ h₁ h₂
-  exact ⟨e, by omega, waits_of_rise h₃ h₄⟩
-
-/-- No tick is between a return of the drivers and the next return of an
-entry function: no entry function is open at each tick. -/
-theorem no_tick_in_pass (d : DriversW t) (b : TimingB t) {r e : Nat} (hr : Returned t r)
-    (hre : r ≤ e) (no : ∀ j, r < j → j ≤ e → ¬Waits t j)
-    (tick : t (e + 1) period ≠ t e period) : False := by
-  have hw := (Hist.waiting_iff _).mp (b.waits (e + 1) ((ticked_iff t e).mpr tick))
-  obtain ⟨c, hc, hcalled, hfn, hno⟩ := called_of_pending (e + 1) hw.1
-  have hwait : Waits t c := ⟨hcalled, by rw [← hfn]; exact hw.2⟩
-  rcases Nat.lt_trichotomy c r with h | h | h
-  · have h₁ : (histRun t r).fn = (histRun t (c + 1)).fn :=
-      fn_stable (by omega) fun j a b => hno j (by omega) (by omega)
-    have h₂ := ((Hist.busy_iff _).mp (d.legal r hr)).2
-    rw [h₁, (pending_of_called hcalled).2] at h₂
-    exact h₂ hwait.2
-  · subst h
-    exact not_both d b hcalled hr
-  · exact no c h (by omega) hwait
+  exact ⟨e, by omega, by
+    grind [Hist.waiting_iff, Waits, pending_of_called, fn_of_not_called, Called, pending_succ]⟩
 
 /-- The period does not change between a return of the drivers and the next
 return of an entry function. -/
 theorem period_const (d : DriversW t) (b : TimingB t) {r e : Nat} (hr : Returned t r)
     (no : ∀ j, r < j → j < e → ¬Waits t j) :
     ∀ j, r ≤ j → j ≤ e → t j period = t r period := by
-  intro j h₁ h₂
+  intro j h₁
   induction j, h₁ using Nat.le_induction with
-  | base => rfl
+  | base => grind
   | succ j hj ih =>
-    rw [← ih (by omega)]
-    by_contra hne
-    exact no_tick_in_pass d b hr hj (fun i a b' => no i a (by omega)) hne
+    intro h₂
+    by_contra tick
+    rw [← ih (by omega)] at tick
+    have hw := (Hist.waiting_iff _).mp (b.waits (j + 1) ((ticked_iff t j).mpr tick))
+    obtain ⟨c, hc, hcalled, hfn, hno⟩ := called_of_pending (j + 1) hw.1
+    have := @fn_stable t (c + 1) r
+    have := d.legal r hr
+    grind [Waits, Hist.busy_iff, pending_of_called, not_both]
 
 /-- With the lander on the surface, the engines are shut down at that instant
 or later, for each of the two designs. A full pass after this instant reads
