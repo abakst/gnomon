@@ -355,6 +355,10 @@ def St.nextPass : DesignKind → St → St
   | .latching, g => ⟨g.seen, g.low, false, false, false⟩
   | .filtering, _ => ⟨false, false, false, false, false⟩
 
+/-- No pass starts with a call of `engine_cutoff`. -/
+@[simp] theorem St.nextPass_cut (kind : DesignKind) (g : St) : (g.nextPass kind).cut = false := by
+  cases kind <;> rfl
+
 /-- The ghost after the step of a call. At the return of an entry function
 (`finish`) the next pass starts. -/
 def St.call (kind : DesignKind) (g : St) : Fn → St
@@ -554,51 +558,121 @@ def Fn.driver? : Fn → Option Driver
   | .below_40m => some .below_40m
   | .engine_cutoff => some .engine_cutoff
 
-/-- The ghost of the machine: `St`, and the calls of the present pass
-(`sensor`, `radar`, `cut`: this pass has a call of `read_sensor`, of
-`below_40m`, of `engine_cutoff`). -/
+/-- The read of one driver function in the present pass.
+
+- `optional`: no call, and the pass needs no read. Only the pass of `init`
+  starts with this value.
+- `pending`: no call, and the pass needs the read.
+- `open`: a call, and no return.
+- `done`: a call, and the pass needs no more.
+
+A pass has at most one call: a call is possible from `optional` and from
+`pending` only. A pass is complete with `optional` or `done`. -/
+inductive Read where
+  | optional
+  | pending
+  | open
+  | done
+  deriving DecidableEq, Repr, Fintype
+
+/-- This pass has a call of the function. -/
+def Read.called : Read → Bool
+  | .open | .done => true
+  | .optional | .pending => false
+
+/-- The pass does not need a return of the function. -/
+def Read.complete : Read → Bool
+  | .optional | .done => true
+  | .pending | .open => false
+
+/-- The value after a call. -/
+def Read.call : Read → Read
+  | .optional => .done
+  | .pending => .open
+  | r => r
+
+/-- The value after a return. -/
+def Read.ret : Read → Read
+  | .pending => .optional
+  | .open => .done
+  | r => r
+
+@[simp] theorem Read.pending_called : Read.pending.called = false := rfl
+@[simp] theorem Read.pending_complete : Read.pending.complete = false := rfl
+@[simp] theorem Read.call_called (r : Read) : r.call.called = true := by cases r <;> rfl
+@[simp] theorem Read.call_complete (r : Read) : r.call.complete = r.complete := by cases r <;> rfl
+@[simp] theorem Read.ret_called (r : Read) : r.ret.called = r.called := by cases r <;> rfl
+@[simp] theorem Read.ret_complete (r : Read) : r.ret.complete = true := by cases r <;> rfl
+
+/-- The ghost of the machine: what the software has read and done.
+
+- `seen`: a call of `read_sensor` returned true.
+- `low`: the last call of `below_40m` returned true.
+- `cut`: this pass has a call of `engine_cutoff`.
+- `sensor`, `radar`: the read of `read_sensor` and of `below_40m` in this
+  pass.
+
+`machRun_eq` in `Architecture/Statements.lean` proves that these fields say the same
+as the ghosts of the statements of the function part (`St`, `Pass`). -/
 structure Run where
-  st : St := {}
-  sensor : Bool := false
-  radar : Bool := false
+  seen : Bool := false
+  low : Bool := false
   cut : Bool := false
+  sensor : Read := .optional
+  radar : Read := .optional
   deriving DecidableEq, Repr
+
+/-- The ghost of the machine at the start of the next pass. -/
+def Run.nextPass : DesignKind → Run → Run
+  | .latching, g => { seen := g.seen, low := g.low, sensor := .pending, radar := .pending }
+  | .filtering, _ => { sensor := .pending, radar := .pending }
 
 open DarkCorners.ContractVerifier in
 /-- **The machine of the program**, for a design.
 The program has one entry function after `init`, so the type of the entry
 functions is `Unit`.
 
-- At the return of an entry function, the pass ends (`leave`): the ghost has
-  no read and no call, and the filtering design forgets `seen` and `low`.
-  The context has no phenomenon for the call of `step`, so the machine has
-  this update at the return, and no update at the call (`enter`).
+- At the return of an entry function, the pass ends (`leave`) and the next
+  pass starts (`Run.nextPass`): the filtering design forgets `seen` and
+  `low`. The context has no phenomenon for the call of `step`, so the
+  machine has this update at the return, and no update at the call
+  (`enter`).
 - A call of a driver function needs that the pass has no call of it before.
   A call of `engine_cutoff` needs `seen` and `low` too.
 - The return of an entry function needs a complete pass. -/
 def machine (kind : DesignKind) : Machine Driver Unit Bool Run where
   first := {}
-  leave g := { st := g.st.call kind .finish }
+  leave g := g.nextPass kind
   call
-    | .read_sensor, g => { g with sensor := true }
-    | .below_40m, g => { g with radar := true }
-    | .engine_cutoff, g => { g with st := g.st.call kind .engine_cutoff, cut := true }
-  ret d r g := { g with st := g.st.ret d.fn r }
+    | .read_sensor, g => { g with sensor := g.sensor.call }
+    | .below_40m, g => { g with radar := g.radar.call }
+    | .engine_cutoff, g => { g with cut := true }
+  ret
+    | .read_sensor, r, g => { g with seen := g.seen || r, sensor := g.sensor.ret }
+    | .below_40m, r, g => { g with low := r, radar := g.radar.ret }
+    | .engine_cutoff, _, g => g
   pre
-    | .read_sensor, g => !g.sensor
-    | .below_40m, g => !g.radar
-    | .engine_cutoff, g => g.st.seen && g.st.low && !g.cut
-  done _ g := g.st.readSensor && g.st.readRadar && (!(g.st.seen && g.st.low) || g.st.cut)
+    | .read_sensor, g => !g.sensor.called
+    | .below_40m, g => !g.radar.called
+    | .engine_cutoff, g => g.seen && g.low && !g.cut
+  done _ g := g.sensor.complete && g.radar.complete && (!(g.seen && g.low) || g.cut)
+
+/-- An entry function of the program. -/
+inductive Entry where
+  | init
+  | step
+  deriving DecidableEq, Repr
 
 /-- What the machine statement keeps: the two wires in the state before,
-the function of the last action, if `init` is open, and the ghost of the
-machine. `started` is false at the first state only. -/
+the function of the last action, the entry function of the present pass
+(`init` until its return, then `step`), and the ghost of the machine.
+`started` is false at the first state only. -/
 structure MHist where
   started : Bool := false
   cbit : Bool := false
   rbit : Bool := false
   fn : Fn := .finish
-  inInit : Bool := true
+  entry : Entry := .init
   run : Run := {}
   deriving DecidableEq, Repr
 
@@ -617,7 +691,7 @@ driver function, or the return of the open entry function. -/
 def act (g : MHist) (call : Fn) : Event Driver Unit Bool :=
   match call.driver? with
   | some d => .call d
-  | none => .leave (if g.inInit then none else some ())
+  | none => .leave (match g.entry with | .init => none | .step => some ())
 
 /-- The events of the machine in the step to a state with these values of
 the wires. The call of `step` is not here: no wire of this context has it. -/
@@ -636,23 +710,24 @@ def next (kind : DesignKind) (g : MHist) (call : Fn) (cbit result rbit : Bool) :
     cbit := cbit
     rbit := rbit
     fn := if g.called cbit then call else g.fn
-    inInit := g.inInit && !(g.called cbit && decide (call = .finish))
+    entry := if g.called cbit && decide (call = .finish) then .step else g.entry
     run := (machine kind).steps g.run (g.events call cbit result rbit) }
 
 end MHist
 
 open DarkCorners.ContractVerifier in
-/-- **The machine for the printer.** The ghost of VeriFast has the five
-fields of `St` and the three calls of the pass. Each expression has a proof
+/-- **The machine for the printer.** The ghost of VeriFast has Booleans
+only: `seen`, `low` and `cut`, and two for each read (the pass needs no
+return of it, the pass has a call of it). Each expression has a proof
 that it has the value of the function of `machine`. The header
 `vf/gen_latch.h` or `vf/gen_filter.h` is printed from this value, and the
 certificate of VeriFast is made from it. -/
 def presentation (kind : DesignKind) : Presentation (machine kind) where
   module := match kind with | .latching => "latch" | .filtering => "filter"
   fields := [("seen", .bool), ("low", .bool), ("readSensor", .bool), ("readRadar", .bool),
-    ("cut", .bool), ("calledSensor", .bool), ("calledRadar", .bool), ("calledCutoff", .bool)]
-  values g := [g.st.seen, g.st.low, g.st.readSensor, g.st.readRadar, g.st.cut,
-    g.sensor, g.radar, g.cut]
+    ("cut", .bool), ("calledSensor", .bool), ("calledRadar", .bool)]
+  values g := [g.seen, g.low, g.sensor.complete, g.radar.complete, g.cut,
+    g.sensor.called, g.radar.called]
   result r := .bool r
   entries := [()]
   drivers := [.read_sensor, .below_40m, .engine_cutoff]
@@ -662,36 +737,36 @@ def presentation (kind : DesignKind) : Presentation (machine kind) where
         name := "read_sensor"
         returns := some .bool
         pre := .not (.var 5)
-        after := [.or (.var 0) .result, .var 1, .tt, .var 3, .var 4, .tt, .var 6, .var 7]
+        after := [.or (.var 0) .result, .var 1, .tt, .var 3, .var 4, .tt, .var 6]
         source := "this pass has no call of read_sensor before" }
     | .below_40m => {
         name := "below_40m"
         returns := some .bool
         pre := .not (.var 6)
-        after := [.var 0, .result, .var 2, .tt, .var 4, .var 5, .tt, .var 7]
+        after := [.var 0, .result, .var 2, .tt, .var 4, .var 5, .tt]
         source := "this pass has no call of below_40m before" }
     | .engine_cutoff => {
         name := "engine_cutoff"
-        pre := .and (.and (.var 0) (.var 1)) (.not (.var 7))
-        after := [.var 0, .var 1, .var 2, .var 3, .tt, .var 5, .var 6, .tt]
+        pre := .and (.and (.var 0) (.var 1)) (.not (.var 4))
+        after := [.var 0, .var 1, .var 2, .var 3, .tt, .var 5, .var 6]
         source := "seen and low, and this pass has no call of engine_cutoff before" }
   done _ := .and (.var 2) (.and (.var 3) (.imp (.and (.var 0) (.var 1)) (.var 4)))
   doneSource _ := "the pass is complete"
   enter _ :=
     match kind with
-    | .latching => [.var 0, .var 1, .ff, .ff, .ff, .ff, .ff, .ff]
-    | .filtering => [.ff, .ff, .ff, .ff, .ff, .ff, .ff, .ff]
+    | .latching => [.var 0, .var 1, .ff, .ff, .ff, .ff, .ff]
+    | .filtering => [.ff, .ff, .ff, .ff, .ff, .ff, .ff]
   results := [true, false]
   pre_agrees := by
-    cases kind <;> rintro (_ | _ | _) ⟨⟨_ | _, _ | _, _ | _, _ | _, _ | _⟩, _ | _, _ | _, _ | _⟩ <;>
+    cases kind <;> rintro (_ | _ | _) ⟨_ | _, _ | _, _ | _, _ | _ | _ | _, _ | _ | _ | _⟩ <;>
       rfl
   after_agrees := by
     cases kind <;>
-      rintro (_ | _ | _) (_ | _) ⟨⟨_ | _, _ | _, _ | _, _ | _, _ | _⟩, _ | _, _ | _, _ | _⟩ <;> rfl
+      rintro (_ | _ | _) (_ | _) ⟨_ | _, _ | _, _ | _, _ | _ | _ | _, _ | _ | _ | _⟩ <;> rfl
   done_agrees := by
-    cases kind <;> rintro (_ | _) ⟨⟨_ | _, _ | _, _ | _, _ | _, _ | _⟩, _ | _, _ | _, _ | _⟩ <;> rfl
+    cases kind <;> rintro (_ | _) ⟨_ | _, _ | _, _ | _, _ | _ | _ | _, _ | _ | _ | _⟩ <;> rfl
   enter_agrees := by
-    cases kind <;> rintro _ ⟨⟨_ | _, _ | _, _ | _, _ | _, _ | _⟩, _ | _, _ | _, _ | _⟩ <;> rfl
+    cases kind <;> rintro _ ⟨_ | _, _ | _, _ | _, _ | _ | _ | _, _ | _ | _ | _⟩ <;> rfl
 
 /-! # A context for each part of the software problem
 

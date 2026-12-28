@@ -438,44 +438,55 @@ theorem allowed_iff (kind : DesignKind) (t : Trace Sig) :
       generalize t n call = c at this ⊢
       cases c <;> simp_all [allowed, Pass.repeats]
 
+set_option maxHeartbeats 2000000 in
 /-- **The ghost of the machine is the ghosts of the function part**, at each
-instant: the wires and `St` of `Calls`, and the calls of `Pass`. -/
+instant: the wires and `St` of `Calls`, and the calls of the two reads of
+`Pass`. The call of `engine_cutoff` of `Pass` is `cut` of `St`. -/
 theorem machRun_eq (kind : DesignKind) (t : Trace Sig) (n : Nat) :
     (machRun kind t n).started = (callsRun kind t n).started ∧
       (machRun kind t n).cbit = (callsRun kind t n).cbit ∧
       (machRun kind t n).rbit = (callsRun kind t n).rbit ∧
       (machRun kind t n).fn = (callsRun kind t n).fn ∧
-      (machRun kind t n).run.st = (callsRun kind t n).st ∧
-      (machRun kind t n).run.sensor = (passRun t n).sensor ∧
-      (machRun kind t n).run.radar = (passRun t n).radar ∧
-      (machRun kind t n).run.cut = (passRun t n).cut := by
+      ((machRun kind t n).run.seen = (callsRun kind t n).st.seen ∧
+        (machRun kind t n).run.low = (callsRun kind t n).st.low ∧
+        (machRun kind t n).run.cut = (callsRun kind t n).st.cut ∧
+        (machRun kind t n).run.sensor.complete = (callsRun kind t n).st.readSensor ∧
+        (machRun kind t n).run.radar.complete = (callsRun kind t n).st.readRadar) ∧
+      (machRun kind t n).run.sensor.called = (passRun t n).sensor ∧
+      (machRun kind t n).run.radar.called = (passRun t n).radar ∧
+      (callsRun kind t n).st.cut = (passRun t n).cut := by
   induction n with
-  | zero => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | zero => exact ⟨rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
   | succ n ih =>
-    obtain ⟨a, b, c, d, e, f, g, h⟩ := ih
+    obtain ⟨a, b, c, d, ⟨e₁, e₂, e₃, e₄, e₅⟩, f, g, h⟩ := ih
     have pc := pass_called kind t n (t n cbit)
     have mc : (machRun kind t n).called (t n cbit) = (callsRun kind t n).called (t n cbit) := by
       simp only [MHist.called, Calls.called, a, b]
     have mr : (machRun kind t n).returned (t n rbit) =
         (callsRun kind t n).returned (t n rbit) := by
       simp only [MHist.returned, Calls.returned, a, c]
-    refine ⟨rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨rfl, rfl, rfl, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
     · simp only [machRun, callsRun, MHist.next, Calls.next, mc, d]
     all_goals
       simp only [machRun, callsRun, passRun, MHist.next, Calls.next, Pass.next, MHist.events,
         mc, mr, pc, d]
-      cases (callsRun kind t n).called (t n cbit) <;>
-        cases (callsRun kind t n).returned (t n rbit) <;>
-        cases t n call <;> cases hf : (callsRun kind t n).fn <;>
+      cases kind <;> cases (callsRun _ t n).called (t n cbit) <;>
+        cases (callsRun _ t n).returned (t n rbit) <;>
+        cases t n call <;> cases hf : (callsRun _ t n).fn <;>
         simp [DarkCorners.ContractVerifier.Machine.steps,
-          DarkCorners.ContractVerifier.Machine.step, MHist.act, Fn.driver?, machine, Driver.fn,
-          St.call, St.ret, e, f, g, h]
+          DarkCorners.ContractVerifier.Machine.step, MHist.act, Fn.driver?, machine,
+          St.call, St.ret, St.nextPass, Run.nextPass,
+          e₁, e₂, e₃, e₄, e₅, f, g, h]
+
+/-- The ghost `St` that says the same as the ghost of the machine. -/
+@[expose] public def Run.st (g : Run) : St :=
+  ⟨g.seen, g.low, g.sensor.complete, g.radar.complete, g.cut⟩
 
 theorem allows_act (kind : DesignKind) (g : MHist) (f : Fn) :
     (machine kind).allows g.run (g.act f) =
-      allowed g.run.st ⟨true, false, g.run.sensor, g.run.radar, g.run.cut⟩ f := by
+      allowed g.run.st ⟨true, false, g.run.sensor.called, g.run.radar.called, g.run.cut⟩ f := by
   cases f <;> simp [MHist.act, Fn.driver?, DarkCorners.ContractVerifier.Machine.allows, machine,
-    allowed]
+    allowed, Run.st]
 
 /-- **The machine implements the specification.** A behavior follows the
 machine exactly when it satisfies the statements of the function part. -/
@@ -483,15 +494,15 @@ public theorem machineB_iff (kind : DesignKind) (t : Trace Sig) :
     MachineB kind t ↔ FunctionB kind t ∧ PassShort t := by
   rw [allowed_iff]
   refine forall_congr' fun n => ?_
-  obtain ⟨a, b, -, -, e, f, g, h⟩ := machRun_eq kind t n
+  obtain ⟨a, b, -, -, ⟨e₁, e₂, e₃, e₄, e₅⟩, f, g, h⟩ := machRun_eq kind t n
   have mc : (machRun kind t n).called (t n cbit) = (callsRun kind t n).called (t n cbit) := by
     simp only [MHist.called, Calls.called, a, b]
   rw [mc, allows_act]
   have : allowed (machRun kind t n).run.st
-      ⟨true, false, (machRun kind t n).run.sensor, (machRun kind t n).run.radar,
+      ⟨true, false, (machRun kind t n).run.sensor.called, (machRun kind t n).run.radar.called,
         (machRun kind t n).run.cut⟩ (t n call) =
       allowed (callsRun kind t n).st (passRun t n) (t n call) := by
-    cases t n call <;> simp [allowed, e, f, g, h]
+    cases t n call <;> simp [allowed, Run.st, e₁, e₂, e₃, e₄, e₅, f, g, h]
   rw [this]
 
 /-- The machine statement of the filtering design at this level. -/
