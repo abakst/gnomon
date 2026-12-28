@@ -58,16 +58,16 @@ body_landed, legs_deploying, legs_sensor, radar_low, engine_cutoff, drivers_resu
 
 | State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | drivers_result | drivers_rbit | clock_period | software_call | software_cbit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | false | true | true | true | false | false | false | true | .finish | true |
-| 1 (loop) | true | false | false | false | true | true | false | true | .finish | true |
+| 0 | false | true | true | true | false | false | false | true | .endPass | true |
+| 1 (loop) | true | false | false | false | true | true | false | true | .endPass | true |
 
 After the last state, the behavior goes back to state 1. -/
 def function_possible : Lasso Architecture.Sig where
   --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call software_cbit
   pre := [
-    st false       true           true        true      false         false          false        true         .finish       true]
+    st false       true           true        true      false         false          false        true         .endPass      true]
   first :=
-    st true        false          false       false     true          true           false        true         .finish       true
+    st true        false          false       false     true          true           false        true         .endPass      true
   rest := []
 
 theorem function_possible_found :
@@ -114,16 +114,16 @@ theorem function_nonvacuous_not_filter_cut_needs_reading :
 
 | State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | drivers_result | drivers_rbit | clock_period | software_call | software_cbit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | false | true | true | true | false | false | false | true | .finish | true |
-| 1 (loop) | true | false | false | false | true | true | false | true | .finish | true |
+| 0 | false | true | true | true | false | false | false | true | .endPass | true |
+| 1 (loop) | true | false | false | false | true | true | false | true | .endPass | true |
 
 After the last state, the behavior goes back to state 1. -/
 def latch_function_possible : Lasso Architecture.Sig where
   --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call software_cbit
   pre := [
-    st false       true           true        true      false         false          false        true         .finish       true]
+    st false       true           true        true      false         false          false        true         .endPass      true]
   first :=
-    st true        false          false       false     true          true           false        true         .finish       true
+    st true        false          false       false     true          true           false        true         .endPass      true
   rest := []
 
 theorem latch_function_possible_found :
@@ -171,9 +171,9 @@ theorem latch_function_nonvacuous_not_latch_cut_needs_reading :
 | State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | drivers_result | drivers_rbit | clock_period | software_call | software_cbit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0 | false | false | true | true | true | true | false | true | .engine_cutoff | false |
-| 1 (loop) | true | true | false | true | true | true | false | true | .finish | true |
+| 1 (loop) | true | true | false | true | true | true | false | true | .endPass | true |
 | 2 | false | true | true | true | true | true | false | false | .engine_cutoff | true |
-| 3 | true | true | false | true | true | false | false | false | .finish | false |
+| 3 | true | true | false | true | true | false | false | false | .endPass | false |
 | 4 | true | true | false | true | false | false | false | true | .below_40m | false |
 
 After the last state, the behavior goes back to state 1. -/
@@ -182,10 +182,10 @@ def timing_possible : Lasso Architecture.Sig where
   pre := [
     st false       false          true        true      true          true           false        true         .engine_cutoff false]
   first :=
-    st true        true           false       true      true          true           false        true         .finish        true
+    st true        true           false       true      true          true           false        true         .endPass       true
   rest := [
     st false       true           true        true      true          true           false        false        .engine_cutoff true,
-    st true        true           false       true      true          false          false        false        .finish        false,
+    st true        true           false       true      true          false          false        false        .endPass       false,
     st true        true           false       true      false         false          false        true         .below_40m     false]
 
 theorem timing_possible_found :

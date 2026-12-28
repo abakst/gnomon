@@ -31,7 +31,7 @@ structure Snap where
   rbit : Bool
   period : Bool
   cbit : Bool
-  call : Fn
+  call : SoftwareAction
   deriving DecidableEq
 
 /-- The state of a record. -/
@@ -57,7 +57,7 @@ namespace Lasso
 
 variable (l : Lasso)
 
-def idle : Snap := ⟨false, false, false, false, false, false, false, false, false, .finish⟩
+def idle : Snap := ⟨false, false, false, false, false, false, false, false, false, .endPass⟩
 
 /-- The state at each instant. -/
 def snap (n : Nat) : Snap :=
@@ -70,9 +70,9 @@ def trace : Trace Sig := fun n => stateOf (l.snap n)
 /-- The histories before each instant: of the calls, and of the function part
 for each design. -/
 structure Gh where
-  h : Hist
-  latch : Calls
-  filter : Calls
+  h : TimingHistory
+  latch : FunctionHistory
+  filter : FunctionHistory
   deriving DecidableEq
 
 def gh (n : Nat) : Gh :=
@@ -153,31 +153,31 @@ end Lasso
 /-- The statements about the drivers, the engines and the clock, the function
 part, and the lander, for one step: `h` and `c` are the histories before the
 state `s'`, and `s` is the state before `s'`. -/
-def StepOK (h : Hist) (c : Calls) (s s' : Snap) : Prop :=
-  (h.returned s'.rbit = true → h.busy = true ∧ (h.fn = Fn.read_sensor → s'.result = s'.sensor) ∧
-      (h.fn = Fn.below_40m → s'.result = s'.low) ∧ (h.fn = Fn.engine_cutoff → s'.cutoff = true)) ∧
-    (s.cutoff = false ∧ s'.cutoff = true → h.pending = true ∧ h.fn = Fn.engine_cutoff) ∧
-    (h.ticked s'.period = true → h.waiting = true ∨ h.long = true) ∧
-    (c.called s'.cbit = true ∧ s'.call = Fn.engine_cutoff →
-      c.st.seen = true ∧ c.st.low = true) ∧
-    (c.called s'.cbit = true ∧ s'.call = Fn.finish →
-      c.st.readSensor = true ∧ c.st.readRadar = true ∧
-        (c.st.seen = true ∧ c.st.low = true → c.st.cut = true)) ∧
+def StepOK (h : TimingHistory) (c : FunctionHistory) (s s' : Snap) : Prop :=
+  (h.driverReturned s'.rbit = true → h.busy = true ∧ (h.lastAction = SoftwareAction.read_sensor → s'.result = s'.sensor) ∧
+      (h.lastAction = SoftwareAction.below_40m → s'.result = s'.low) ∧ (h.lastAction = SoftwareAction.engine_cutoff → s'.cutoff = true)) ∧
+    (s.cutoff = false ∧ s'.cutoff = true → h.pending = true ∧ h.lastAction = SoftwareAction.engine_cutoff) ∧
+    (h.ticked s'.period = true → h.waiting = true ∨ h.repeatedCall = true) ∧
+    (c.softwareActed s'.cbit = true ∧ s'.call = SoftwareAction.engine_cutoff →
+      c.memory.sawContact = true ∧ c.memory.sawLow = true) ∧
+    (c.softwareActed s'.cbit = true ∧ s'.call = SoftwareAction.endPass →
+      c.memory.readSensor = true ∧ c.memory.readRadar = true ∧
+        (c.memory.sawContact = true ∧ c.memory.sawLow = true → c.memory.cutThisPass = true)) ∧
     (s.landed = true → s.sensor = true) ∧ (s.landed = true → s.low = true) ∧
     (s.landed = true → s'.landed = true) ∧
     (s.sensor = true ∧ s.landed = false → s.deploying = true) ∧
     (s.deploying = true → s.low = false) ∧ (s.low = true → s'.low = true)
 
-instance (h : Hist) (c : Calls) (s s' : Snap) : Decidable (StepOK h c s s') := by
+instance (h : TimingHistory) (c : FunctionHistory) (s s' : Snap) : Decidable (StepOK h c s s') := by
   unfold StepOK
   infer_instance
 
 /-- The safety statements of the timing part, for one step. -/
-def TimingOK (h : Hist) (s' : Snap) : Prop :=
-  (h.called s'.cbit = true → h.pending = false ∧ h.repeats s'.call = false) ∧
+def TimingOK (h : TimingHistory) (s' : Snap) : Prop :=
+  (h.softwareActed s'.cbit = true → h.pending = false ∧ h.alreadyCalled s'.call = false) ∧
     (h.ticked s'.period = true → h.waiting = true)
 
-instance (h : Hist) (s' : Snap) : Decidable (TimingOK h s') := by
+instance (h : TimingHistory) (s' : Snap) : Decidable (TimingOK h s') := by
   unfold TimingOK
   infer_instance
 
@@ -232,12 +232,12 @@ theorem good (l : Lasso) (kind : DesignKind) (hP : 0 < l.loop.length)
   · obtain ⟨j, hj⟩ := free
     exact l.often hP per (fun g => g.h.busy = false) j hj
   · cases n with
-    | zero => exact absurd h.1 (by simp [callsRun, Edge.called])
+    | zero => exact absurd h.1 (by simp [callsRun, PrevCallBit.softwareActed])
     | succ n =>
       rw [calls] at h ⊢
       exact (ok n).2.2.2.1 h
   · cases n with
-    | zero => exact absurd h.1 (by simp [callsRun, Edge.called])
+    | zero => exact absurd h.1 (by simp [callsRun, PrevCallBit.softwareActed])
     | succ n =>
       rw [calls] at h ⊢
       exact (ok n).2.2.2.2.1 h

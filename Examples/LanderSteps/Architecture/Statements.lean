@@ -34,24 +34,24 @@ public abbrev timingView (t : Trace Sig) : Trace TimingPart.Sig :=
 /-! ## The ghosts as functions of a behavior -/
 
 /-- The history of the calls before the state `n`. -/
-@[expose] public def histRun (t : Trace Sig) : Nat → Hist
+@[expose] public def histRun (t : Trace Sig) : Nat → TimingHistory
   | 0 => {}
-  | n + 1 => Hist.next (histRun t n) (t n call) (t n cbit) (t n rbit) (t n period)
+  | n + 1 => TimingHistory.next (histRun t n) (t n call) (t n cbit) (t n rbit) (t n period)
 
 /-- The history of the function part before the state `n`. -/
-@[expose] public def callsRun (kind : DesignKind) (t : Trace Sig) : Nat → Calls
+@[expose] public def callsRun (kind : DesignKind) (t : Trace Sig) : Nat → FunctionHistory
   | 0 => {}
-  | n + 1 => Calls.next kind (callsRun kind t n) (t n call) (t n cbit) (t n result) (t n rbit)
+  | n + 1 => FunctionHistory.next kind (callsRun kind t n) (t n call) (t n cbit) (t n result) (t n rbit)
 
 /-- The calls of the present pass before the state `n`. -/
-@[expose] public def passRun (t : Trace Sig) : Nat → Pass
+@[expose] public def passRun (t : Trace Sig) : Nat → CallsThisPass
   | 0 => {}
-  | n + 1 => Pass.next (passRun t n) (t n call) (t n cbit)
+  | n + 1 => CallsThisPass.next (passRun t n) (t n call) (t n cbit)
 
 /-- The history of the machine statement before the state `n`. -/
-@[expose] public def machRun (kind : DesignKind) (t : Trace Sig) : Nat → MHist
+@[expose] public def machRun (kind : DesignKind) (t : Trace Sig) : Nat → MachineHistory
   | 0 => {}
-  | n + 1 => MHist.next kind (machRun kind t n) (t n call) (t n cbit) (t n result) (t n rbit)
+  | n + 1 => MachineHistory.next kind (machRun kind t n) (t n call) (t n cbit) (t n result) (t n rbit)
 
 /-- `cutoff` in the state before the state `n`. -/
 @[expose] public def cutRun (t : Trace Sig) : Nat → Bool
@@ -109,40 +109,40 @@ theorem ghist_filterMachine (t : Trace Sig) :
   | zero => rfl
   | succ n ih => rw [ghist_succ, ih]; rfl
 
-/-- **The history `Pass` is a part of the history `Hist`.** -/
+/-- **The history `CallsThisPass` is a part of the history `TimingHistory`.** -/
 theorem passRun_eq (t : Trace Sig) (n : Nat) :
-    (passRun t n).started = (histRun t n).started ∧ (passRun t n).cbit = (histRun t n).cbit ∧
-      (passRun t n).sensor = (histRun t n).sensorRead ∧
-      (passRun t n).radar = (histRun t n).radarRead ∧ (passRun t n).cut = (histRun t n).cut := by
+    (passRun t n).hasPrev = (histRun t n).hasPrev ∧ (passRun t n).prevCbit = (histRun t n).prevCbit ∧
+      (passRun t n).calledSensor = (histRun t n).calledSensor ∧
+      (passRun t n).calledRadar = (histRun t n).calledRadar ∧ (passRun t n).calledCutoff = (histRun t n).calledCutoff := by
   induction n with
   | zero => exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   | succ n ih =>
     obtain ⟨a, b, c, d, e⟩ := ih
     refine ⟨rfl, rfl, ?_, ?_, ?_⟩ <;>
-      (simp only [passRun, histRun, Pass.next, Hist.next, Edge.called, Edge.called, a, b, c, d, e]
+      (simp only [passRun, histRun, CallsThisPass.next, TimingHistory.next, PrevCallBit.softwareActed, PrevCallBit.softwareActed, a, b, c, d, e]
        rfl)
 
 /-! ## The statements in ordinary Lean -/
 
 /-- The drivers: `Drivers`. -/
 public structure DriversW (t : Trace Sig) : Prop where
-  legal : ∀ n, (histRun t n).returned (t n rbit) = true → (histRun t n).busy = true
-  sensor : ∀ n, (histRun t n).returned (t n rbit) = true ∧ (histRun t n).fn = Fn.read_sensor →
+  legal : ∀ n, (histRun t n).driverReturned (t n rbit) = true → (histRun t n).busy = true
+  sensor : ∀ n, (histRun t n).driverReturned (t n rbit) = true ∧ (histRun t n).lastAction = SoftwareAction.read_sensor →
     t n result = t n sensor
-  low : ∀ n, (histRun t n).returned (t n rbit) = true ∧ (histRun t n).fn = Fn.below_40m →
+  low : ∀ n, (histRun t n).driverReturned (t n rbit) = true ∧ (histRun t n).lastAction = SoftwareAction.below_40m →
     t n result = t n low
-  cutoff : ∀ n, (histRun t n).returned (t n rbit) = true ∧ (histRun t n).fn = Fn.engine_cutoff →
+  cutoff : ∀ n, (histRun t n).driverReturned (t n rbit) = true ∧ (histRun t n).lastAction = SoftwareAction.engine_cutoff →
     t n cutoff = true
 
 /-- The engines: `Engine`. -/
 @[expose] public def EngineW (t : Trace Sig) : Prop :=
-  ∀ n, (histRun t n).started = true ∧ cutRun t n = false ∧ t n cutoff = true →
-    (histRun t n).pending = true ∧ (histRun t n).fn = Fn.engine_cutoff
+  ∀ n, (histRun t n).hasPrev = true ∧ cutRun t n = false ∧ t n cutoff = true →
+    (histRun t n).pending = true ∧ (histRun t n).lastAction = SoftwareAction.engine_cutoff
 
 /-- The clock: `Clock`. -/
 public structure ClockW (t : Trace Sig) : Prop where
   inPass : ∀ n, (histRun t n).ticked (t n period) = true →
-    (histRun t n).waiting = true ∨ (histRun t n).long = true
+    (histRun t n).waiting = true ∨ (histRun t n).repeatedCall = true
   runs : ∀ n, ∃ k, (histRun t (n + k)).waiting = false
 
 /-- Each call returns: `Reply`. -/
@@ -151,46 +151,46 @@ public structure ClockW (t : Trace Sig) : Prop where
 
 /-- The function part, for a design: what a call needs from the ghost. -/
 public structure FunctionB (kind : DesignKind) (t : Trace Sig) : Prop where
-  cutNeeds : ∀ n, (callsRun kind t n).called (t n cbit) = true ∧ t n call = Fn.engine_cutoff →
-    (callsRun kind t n).st.seen = true ∧ (callsRun kind t n).st.low = true
-  pass : ∀ n, (callsRun kind t n).called (t n cbit) = true ∧ t n call = Fn.finish →
-    (callsRun kind t n).st.readSensor = true ∧ (callsRun kind t n).st.readRadar = true ∧
-      ((callsRun kind t n).st.seen = true ∧ (callsRun kind t n).st.low = true →
-        (callsRun kind t n).st.cut = true)
+  cutNeeds : ∀ n, (callsRun kind t n).softwareActed (t n cbit) = true ∧ t n call = SoftwareAction.engine_cutoff →
+    (callsRun kind t n).memory.sawContact = true ∧ (callsRun kind t n).memory.sawLow = true
+  pass : ∀ n, (callsRun kind t n).softwareActed (t n cbit) = true ∧ t n call = SoftwareAction.endPass →
+    (callsRun kind t n).memory.readSensor = true ∧ (callsRun kind t n).memory.readRadar = true ∧
+      ((callsRun kind t n).memory.sawContact = true ∧ (callsRun kind t n).memory.sawLow = true →
+        (callsRun kind t n).memory.cutThisPass = true)
 
 /-- `Function.pass_short`: a pass has at most one call of each driver
 function. -/
 @[expose] public def PassShort (t : Trace Sig) : Prop :=
-  ∀ n, (passRun t n).called (t n cbit) = true → (passRun t n).repeats (t n call) = false
+  ∀ n, (passRun t n).softwareActed (t n cbit) = true → (passRun t n).alreadyCalled (t n call) = false
 
 /-- The specification of the timing part. -/
 public structure TimingP (t : Trace Sig) : Prop where
-  legal : ∀ n, (histRun t n).called (t n cbit) = true → (histRun t n).pending = false
+  legal : ∀ n, (histRun t n).softwareActed (t n cbit) = true → (histRun t n).pending = false
   recur : ∀ n, ∃ k, (histRun t (n + k)).waiting = true
 
 /-- The specification of the timing part, and `Function.pass_short` in the
-words of the history `Hist`. -/
+words of the history `TimingHistory`. -/
 public structure TimingS (t : Trace Sig) : Prop where
-  legal : ∀ n, (histRun t n).called (t n cbit) = true → (histRun t n).pending = false
-  short : ∀ n, (histRun t n).called (t n cbit) = true → (histRun t n).repeats (t n call) = false
+  legal : ∀ n, (histRun t n).softwareActed (t n cbit) = true → (histRun t n).pending = false
+  short : ∀ n, (histRun t n).softwareActed (t n cbit) = true → (histRun t n).alreadyCalled (t n call) = false
   recur : ∀ n, ∃ k, (histRun t (n + k)).waiting = true
 
 /-- What the schedule and `TimingS` give: no entry function is open
 at each tick. -/
 public structure TimingB (t : Trace Sig) : Prop where
-  legal : ∀ n, (histRun t n).called (t n cbit) = true → (histRun t n).pending = false
+  legal : ∀ n, (histRun t n).softwareActed (t n cbit) = true → (histRun t n).pending = false
   waits : ∀ n, (histRun t n).ticked (t n period) = true → (histRun t n).waiting = true
   recur : ∀ n, ∃ k, (histRun t (n + k)).waiting = true
 
 /-- `Function.pass_short` says the same in the words of the two histories. -/
 public theorem passShort_iff (t : Trace Sig) : PassShort t ↔
-    ∀ n, (histRun t n).called (t n cbit) = true → (histRun t n).repeats (t n call) = false := by
-  have ec : ∀ n b, (passRun t n).called b = (histRun t n).called b := fun n b => by
+    ∀ n, (histRun t n).softwareActed (t n cbit) = true → (histRun t n).alreadyCalled (t n call) = false := by
+  have ec : ∀ n b, (passRun t n).softwareActed b = (histRun t n).softwareActed b := fun n b => by
     obtain ⟨h₁, h₂, -⟩ := passRun_eq t n
-    simp only [Edge.called, Edge.called, h₁, h₂]
-  have er : ∀ n f, (passRun t n).repeats f = (histRun t n).repeats f := fun n f => by
+    simp only [PrevCallBit.softwareActed, PrevCallBit.softwareActed, h₁, h₂]
+  have er : ∀ n f, (passRun t n).alreadyCalled f = (histRun t n).alreadyCalled f := fun n f => by
     obtain ⟨-, -, h₃, h₄, h₅⟩ := passRun_eq t n
-    cases f <;> simp only [Pass.repeats, Hist.repeats, h₃, h₄, h₅]
+    cases f <;> simp only [CallsThisPass.alreadyCalled, TimingHistory.alreadyCalled, h₃, h₄, h₅]
   constructor
   · intro h n hc
     rw [← er]
@@ -325,12 +325,12 @@ public theorem timingP_iff : Holds m ctx.stmts timing.solution.S ↔ TimingP m.b
 
 /-- The three parts of `Function.pass_short` are `PassShort`. -/
 theorem passShort_parts (t : Trace Sig) :
-    (∀ n, ((passRun t n).called (t n cbit) = true ∧ t n call = Fn.read_sensor →
-        (passRun t n).sensor = false) ∧
-      ((passRun t n).called (t n cbit) = true ∧ t n call = Fn.below_40m →
-        (passRun t n).radar = false) ∧
-      ((passRun t n).called (t n cbit) = true ∧ t n call = Fn.engine_cutoff →
-        (passRun t n).cut = false)) ↔ PassShort t := by
+    (∀ n, ((passRun t n).softwareActed (t n cbit) = true ∧ t n call = SoftwareAction.read_sensor →
+        (passRun t n).calledSensor = false) ∧
+      ((passRun t n).softwareActed (t n cbit) = true ∧ t n call = SoftwareAction.below_40m →
+        (passRun t n).calledRadar = false) ∧
+      ((passRun t n).softwareActed (t n cbit) = true ∧ t n call = SoftwareAction.engine_cutoff →
+        (passRun t n).calledCutoff = false)) ↔ PassShort t := by
   constructor
   · intro h n hc
     obtain ⟨a, b, c⟩ := h n
@@ -387,25 +387,25 @@ part. -/
 /-- The machine statement: each action of the software has the guard of the
 machine. -/
 @[expose] public def MachineB (kind : DesignKind) (t : Trace Sig) : Prop :=
-  ∀ n, (machRun kind t n).called (t n cbit) = true →
-    (machine kind).allows (machRun kind t n).run ((machRun kind t n).act (t n call)) = true
+  ∀ n, (machRun kind t n).softwareActed (t n cbit) = true →
+    (machine kind).allows (machRun kind t n).state ((machRun kind t n).machineEvent (t n call)) = true
 
 /-- An action is allowed with the ghosts `g` and `p`: the guards of the
 machine, as a function of the ghosts of the function part. -/
-@[expose] public def allowed (g : St) (p : Pass) : Fn → Bool
-  | .engine_cutoff => g.seen && g.low && !p.cut
-  | .finish => g.readSensor && g.readRadar && (!(g.seen && g.low) || g.cut)
-  | .read_sensor => !p.sensor
-  | .below_40m => !p.radar
+@[expose] public def allowed (g : SoftwareMemory) (p : CallsThisPass) : SoftwareAction → Bool
+  | .engine_cutoff => g.sawContact && g.sawLow && !p.calledCutoff
+  | .endPass => g.readSensor && g.readRadar && (!(g.sawContact && g.sawLow) || g.cutThisPass)
+  | .read_sensor => !p.calledSensor
+  | .below_40m => !p.calledRadar
 
 theorem pass_called (kind : DesignKind) (t : Trace Sig) (n : Nat) (b : Bool) :
-    (passRun t n).called b = (callsRun kind t n).called b := by
+    (passRun t n).softwareActed b = (callsRun kind t n).softwareActed b := by
   cases n <;> rfl
 
 /-- **The function part is true exactly when each action is allowed.** -/
 theorem allowed_iff (kind : DesignKind) (t : Trace Sig) :
-    FunctionB kind t ∧ PassShort t ↔ ∀ n, (callsRun kind t n).called (t n cbit) = true →
-      allowed (callsRun kind t n).st (passRun t n) (t n call) = true := by
+    FunctionB kind t ∧ PassShort t ↔ ∀ n, (callsRun kind t n).softwareActed (t n cbit) = true →
+      allowed (callsRun kind t n).memory (passRun t n) (t n call) = true := by
   have ec := pass_called kind t
   constructor
   · intro ⟨h, ps⟩ n hn
@@ -414,12 +414,12 @@ theorem allowed_iff (kind : DesignKind) (t : Trace Sig) :
     cases c
     · have := h.pass n ⟨hn, hc⟩
       simp only [allowed]
-      cases hs : (callsRun kind t n).st.seen <;> cases hl : (callsRun kind t n).st.low <;>
+      cases hs : (callsRun kind t n).memory.sawContact <;> cases hl : (callsRun kind t n).memory.sawLow <;>
         simp_all
-    · simpa [allowed, Pass.repeats] using r
-    · simpa [allowed, Pass.repeats] using r
+    · simpa [allowed, CallsThisPass.alreadyCalled] using r
+    · simpa [allowed, CallsThisPass.alreadyCalled] using r
     · have := h.cutNeeds n ⟨hn, hc⟩
-      simp only [Pass.repeats] at r
+      simp only [CallsThisPass.alreadyCalled] at r
       simp [allowed, this.1, this.2, r]
   · intro h
     refine ⟨⟨fun n hc => ?_, fun n hc => ?_⟩, fun n hn => ?_⟩
@@ -436,57 +436,57 @@ theorem allowed_iff (kind : DesignKind) (t : Trace Sig) :
       · exact h'
     · have := h n (by rw [← ec]; exact hn)
       generalize t n call = c at this ⊢
-      cases c <;> simp_all [allowed, Pass.repeats]
+      cases c <;> simp_all [allowed, CallsThisPass.alreadyCalled]
 
 set_option maxHeartbeats 2000000 in
 /-- **The ghost of the machine is the ghosts of the function part**, at each
-instant: the wires and `St` of `Calls`, and the calls of the two reads of
-`Pass`. The call of `engine_cutoff` of `Pass` is `cut` of `St`. -/
+instant: the wires and `SoftwareMemory` of `FunctionHistory`, and the calls of the two reads of
+`CallsThisPass`. The call of `engine_cutoff` of `CallsThisPass` is `cutThisPass` of `SoftwareMemory`. -/
 theorem machRun_eq (kind : DesignKind) (t : Trace Sig) (n : Nat) :
-    (machRun kind t n).started = (callsRun kind t n).started ∧
-      (machRun kind t n).cbit = (callsRun kind t n).cbit ∧
-      (machRun kind t n).rbit = (callsRun kind t n).rbit ∧
-      (machRun kind t n).fn = (callsRun kind t n).fn ∧
-      ((machRun kind t n).run.seen = (callsRun kind t n).st.seen ∧
-        (machRun kind t n).run.low = (callsRun kind t n).st.low ∧
-        (machRun kind t n).run.cut = (callsRun kind t n).st.cut ∧
-        (machRun kind t n).run.sensor.complete = (callsRun kind t n).st.readSensor ∧
-        (machRun kind t n).run.radar.complete = (callsRun kind t n).st.readRadar) ∧
-      (machRun kind t n).run.sensor.called = (passRun t n).sensor ∧
-      (machRun kind t n).run.radar.called = (passRun t n).radar ∧
-      (callsRun kind t n).st.cut = (passRun t n).cut := by
+    (machRun kind t n).hasPrev = (callsRun kind t n).hasPrev ∧
+      (machRun kind t n).prevCbit = (callsRun kind t n).prevCbit ∧
+      (machRun kind t n).prevRbit = (callsRun kind t n).prevRbit ∧
+      (machRun kind t n).lastAction = (callsRun kind t n).lastAction ∧
+      ((machRun kind t n).state.sawContact = (callsRun kind t n).memory.sawContact ∧
+        (machRun kind t n).state.sawLow = (callsRun kind t n).memory.sawLow ∧
+        (machRun kind t n).state.cutThisPass = (callsRun kind t n).memory.cutThisPass ∧
+        (machRun kind t n).state.sensor.complete = (callsRun kind t n).memory.readSensor ∧
+        (machRun kind t n).state.radar.complete = (callsRun kind t n).memory.readRadar) ∧
+      (machRun kind t n).state.sensor.called = (passRun t n).calledSensor ∧
+      (machRun kind t n).state.radar.called = (passRun t n).calledRadar ∧
+      (callsRun kind t n).memory.cutThisPass = (passRun t n).calledCutoff := by
   induction n with
   | zero => exact ⟨rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
   | succ n ih =>
     obtain ⟨a, b, c, d, ⟨e₁, e₂, e₃, e₄, e₅⟩, f, g, h⟩ := ih
     have pc := pass_called kind t n (t n cbit)
-    have mc : (machRun kind t n).called (t n cbit) = (callsRun kind t n).called (t n cbit) := by
-      simp only [Edge.called, Edge.called, a, b]
-    have mr : (machRun kind t n).returned (t n rbit) =
-        (callsRun kind t n).returned (t n rbit) := by
-      simp only [Wires.returned, Wires.returned, a, c]
+    have mc : (machRun kind t n).softwareActed (t n cbit) = (callsRun kind t n).softwareActed (t n cbit) := by
+      simp only [PrevCallBit.softwareActed, PrevCallBit.softwareActed, a, b]
+    have mr : (machRun kind t n).driverReturned (t n rbit) =
+        (callsRun kind t n).driverReturned (t n rbit) := by
+      simp only [PrevWireBits.driverReturned, PrevWireBits.driverReturned, a, c]
     refine ⟨rfl, rfl, rfl, ?_, ⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
-    · simp only [machRun, callsRun, MHist.next, Calls.next, mc, d]
+    · simp only [machRun, callsRun, MachineHistory.next, FunctionHistory.next, mc, d]
     all_goals
-      simp only [machRun, callsRun, passRun, MHist.next, Calls.next, Pass.next, MHist.events,
+      simp only [machRun, callsRun, passRun, MachineHistory.next, FunctionHistory.next, CallsThisPass.next, MachineHistory.events,
         mc, mr, pc, d]
-      cases kind <;> cases (callsRun _ t n).called (t n cbit) <;>
-        cases (callsRun _ t n).returned (t n rbit) <;>
-        cases t n call <;> cases hf : (callsRun _ t n).fn <;>
+      cases kind <;> cases (callsRun _ t n).softwareActed (t n cbit) <;>
+        cases (callsRun _ t n).driverReturned (t n rbit) <;>
+        cases t n call <;> cases hf : (callsRun _ t n).lastAction <;>
         simp [DarkCorners.ContractVerifier.Machine.steps,
-          DarkCorners.ContractVerifier.Machine.step, MHist.act, Fn.driver?, machine,
-          St.call, St.ret, St.nextPass, Run.nextPass,
+          DarkCorners.ContractVerifier.Machine.step, MachineHistory.machineEvent, SoftwareAction.driver?, machine,
+          SoftwareMemory.afterCall, SoftwareMemory.afterReturn, SoftwareMemory.nextPass, MachineState.nextPass,
           e₁, e₂, e₃, e₄, e₅, f, g, h]
 
-/-- The ghost `St` that says the same as the ghost of the machine. -/
-@[expose] public def Run.st (g : Run) : St :=
-  ⟨g.seen, g.low, g.sensor.complete, g.radar.complete, g.cut⟩
+/-- The ghost `SoftwareMemory` that says the same as the ghost of the machine. -/
+@[expose] public def MachineState.st (g : MachineState) : SoftwareMemory :=
+  ⟨g.sawContact, g.sawLow, g.sensor.complete, g.radar.complete, g.cutThisPass⟩
 
-theorem allows_act (kind : DesignKind) (g : MHist) (f : Fn) :
-    (machine kind).allows g.run (g.act f) =
-      allowed g.run.st ⟨⟨true, false⟩, g.run.sensor.called, g.run.radar.called, g.run.cut⟩ f := by
-  cases f <;> simp [MHist.act, Fn.driver?, DarkCorners.ContractVerifier.Machine.allows, machine,
-    allowed, Run.st]
+theorem allows_act (kind : DesignKind) (g : MachineHistory) (f : SoftwareAction) :
+    (machine kind).allows g.state (g.machineEvent f) =
+      allowed g.state.st ⟨⟨true, false⟩, g.state.sensor.called, g.state.radar.called, g.state.cutThisPass⟩ f := by
+  cases f <;> simp [MachineHistory.machineEvent, SoftwareAction.driver?, DarkCorners.ContractVerifier.Machine.allows, machine,
+    allowed, MachineState.st]
 
 /-- **The machine implements the specification.** A behavior follows the
 machine exactly when it satisfies the statements of the function part. -/
@@ -495,14 +495,14 @@ public theorem machineB_iff (kind : DesignKind) (t : Trace Sig) :
   rw [allowed_iff]
   refine forall_congr' fun n => ?_
   obtain ⟨a, b, -, -, ⟨e₁, e₂, e₃, e₄, e₅⟩, f, g, h⟩ := machRun_eq kind t n
-  have mc : (machRun kind t n).called (t n cbit) = (callsRun kind t n).called (t n cbit) := by
-    simp only [Edge.called, Edge.called, a, b]
+  have mc : (machRun kind t n).softwareActed (t n cbit) = (callsRun kind t n).softwareActed (t n cbit) := by
+    simp only [PrevCallBit.softwareActed, PrevCallBit.softwareActed, a, b]
   rw [mc, allows_act]
-  have : allowed (machRun kind t n).run.st
-      ⟨⟨true, false⟩, (machRun kind t n).run.sensor.called, (machRun kind t n).run.radar.called,
-        (machRun kind t n).run.cut⟩ (t n call) =
-      allowed (callsRun kind t n).st (passRun t n) (t n call) := by
-    cases t n call <;> simp [allowed, Run.st, e₁, e₂, e₃, e₄, e₅, f, g, h]
+  have : allowed (machRun kind t n).state.st
+      ⟨⟨true, false⟩, (machRun kind t n).state.sensor.called, (machRun kind t n).state.radar.called,
+        (machRun kind t n).state.cutThisPass⟩ (t n call) =
+      allowed (callsRun kind t n).memory (passRun t n) (t n call) := by
+    cases t n call <;> simp [allowed, MachineState.st, e₁, e₂, e₃, e₄, e₅, f, g, h]
   rw [this]
 
 /-- The machine statement of the filtering design at this level. -/

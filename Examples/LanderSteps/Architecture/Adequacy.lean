@@ -26,12 +26,12 @@ variable {t : Trace Sig}
 
 /-- If each call has no call of the same function before it in its pass, no
 pass is long. -/
-theorem not_long (h : ∀ n, Called t n → (histRun t n).repeats (t n call) = false) :
-    ∀ n, (histRun t n).long = false := by
+theorem not_long (h : ∀ n, Called t n → (histRun t n).alreadyCalled (t n call) = false) :
+    ∀ n, (histRun t n).repeatedCall = false := by
   intro n
   induction n with
   | zero => rfl
-  | succ n ih => grind [Called, histRun, Hist.next]
+  | succ n ih => grind [Called, histRun, TimingHistory.next]
 
 /-- **No entry function is open at each tick.** `Schedule.pass_fits`
 says that a pass with at most one call of each driver function is inside one
@@ -48,127 +48,127 @@ public theorem timing_design (c : ClockW t) (s : TimingS t) : TimingB t where
 /-! ## Where a value of the ghost comes from -/
 
 section Step
-variable (kind : DesignKind) (g : St) (cd rt res : Bool) (cl fn : Fn)
+variable (kind : DesignKind) (g : SoftwareMemory) (cd rt res : Bool) (cl fn : SoftwareAction)
 
-theorem St.step_seen (h : (St.step .filtering g cd cl rt fn res).seen = true) :
-    (rt = true ∧ fn = Fn.read_sensor ∧ res = true) ∨
-      (g.seen = true ∧ ¬(cd = true ∧ cl = Fn.finish)) := by
+theorem SoftwareMemory.step_seen (h : (SoftwareMemory.step .filtering g cd cl rt fn res).sawContact = true) :
+    (rt = true ∧ fn = SoftwareAction.read_sensor ∧ res = true) ∨
+      (g.sawContact = true ∧ ¬(cd = true ∧ cl = SoftwareAction.endPass)) := by
   decide +revert +kernel
 
-theorem St.step_low (h : (St.step .filtering g cd cl rt fn res).low = true) :
-    (rt = true ∧ fn = Fn.below_40m ∧ res = true) ∨
-      (g.low = true ∧ ¬(cd = true ∧ cl = Fn.finish)) := by
+theorem SoftwareMemory.step_low (h : (SoftwareMemory.step .filtering g cd cl rt fn res).sawLow = true) :
+    (rt = true ∧ fn = SoftwareAction.below_40m ∧ res = true) ∨
+      (g.sawLow = true ∧ ¬(cd = true ∧ cl = SoftwareAction.endPass)) := by
   decide +revert +kernel
 
-theorem St.step_cut (h : (St.step kind g cd cl rt fn res).cut = true) :
-    (cd = true ∧ cl = Fn.engine_cutoff) ∨
-      (g.cut = true ∧ ¬(cd = true ∧ cl = Fn.finish)) := by
+theorem SoftwareMemory.step_cut (h : (SoftwareMemory.step kind g cd cl rt fn res).cutThisPass = true) :
+    (cd = true ∧ cl = SoftwareAction.engine_cutoff) ∨
+      (g.cutThisPass = true ∧ ¬(cd = true ∧ cl = SoftwareAction.endPass)) := by
   decide +revert +kernel
 
-theorem St.step_readSensor (h : (St.step kind g cd cl rt fn res).readSensor = true) :
-    (rt = true ∧ fn = Fn.read_sensor) ∨
-      (g.readSensor = true ∧ ¬(cd = true ∧ cl = Fn.finish)) := by
+theorem SoftwareMemory.step_readSensor (h : (SoftwareMemory.step kind g cd cl rt fn res).readSensor = true) :
+    (rt = true ∧ fn = SoftwareAction.read_sensor) ∨
+      (g.readSensor = true ∧ ¬(cd = true ∧ cl = SoftwareAction.endPass)) := by
   decide +revert +kernel
 
-theorem St.step_readRadar (h : (St.step kind g cd cl rt fn res).readRadar = true) :
-    (rt = true ∧ fn = Fn.below_40m ∧ (St.step kind g cd cl rt fn res).low = res) ∨
-      (g.readRadar = true ∧ ¬(cd = true ∧ cl = Fn.finish) ∧
-        (St.step kind g cd cl rt fn res).low = g.low) := by
+theorem SoftwareMemory.step_readRadar (h : (SoftwareMemory.step kind g cd cl rt fn res).readRadar = true) :
+    (rt = true ∧ fn = SoftwareAction.below_40m ∧ (SoftwareMemory.step kind g cd cl rt fn res).sawLow = res) ∨
+      (g.readRadar = true ∧ ¬(cd = true ∧ cl = SoftwareAction.endPass) ∧
+        (SoftwareMemory.step kind g cd cl rt fn res).sawLow = g.sawLow) := by
   decide +revert +kernel
 
-theorem St.step_seen_of_return (h₁ : rt = true) (h₂ : fn = Fn.read_sensor) (h₃ : res = true) :
-    (St.step kind g cd cl rt fn res).seen = true := by
+theorem SoftwareMemory.step_seen_of_return (h₁ : rt = true) (h₂ : fn = SoftwareAction.read_sensor) (h₃ : res = true) :
+    (SoftwareMemory.step kind g cd cl rt fn res).sawContact = true := by
   decide +revert +kernel
 
-theorem St.step_seen_keeps (h₁ : g.seen = true) (h₂ : ¬(cd = true ∧ cl = Fn.finish)) :
-    (St.step kind g cd cl rt fn res).seen = true := by
+theorem SoftwareMemory.step_seen_keeps (h₁ : g.sawContact = true) (h₂ : ¬(cd = true ∧ cl = SoftwareAction.endPass)) :
+    (SoftwareMemory.step kind g cd cl rt fn res).sawContact = true := by
   decide +revert +kernel
 
-/-- For the latching design, `seen` is kept from one pass to the next. -/
-theorem St.step_seen_kept (h : (St.step .latching g cd cl rt fn res).seen = true) :
-    (rt = true ∧ fn = Fn.read_sensor ∧ res = true) ∨ g.seen = true := by
+/-- For the latching design, `sawContact` is kept from one pass to the next. -/
+theorem SoftwareMemory.step_seen_kept (h : (SoftwareMemory.step .latching g cd cl rt fn res).sawContact = true) :
+    (rt = true ∧ fn = SoftwareAction.read_sensor ∧ res = true) ∨ g.sawContact = true := by
   decide +revert +kernel
 
-/-- For the latching design, `low` is kept from one pass to the next. -/
-theorem St.step_low_kept (h : (St.step .latching g cd cl rt fn res).low = true) :
-    (rt = true ∧ fn = Fn.below_40m ∧ res = true) ∨ g.low = true := by
+/-- For the latching design, `sawLow` is kept from one pass to the next. -/
+theorem SoftwareMemory.step_low_kept (h : (SoftwareMemory.step .latching g cd cl rt fn res).sawLow = true) :
+    (rt = true ∧ fn = SoftwareAction.below_40m ∧ res = true) ∨ g.sawLow = true := by
   decide +revert +kernel
 
 end Step
 
-/-- For the filtering design, `seen` comes from a return of `read_sensor`
+/-- For the filtering design, `sawContact` comes from a return of `read_sensor`
 with the value true, in the same pass. -/
-theorem seen_source (n : Nat) (h : (callsRun .filtering t n).st.seen = true) :
-    ∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).fn = Fn.read_sensor ∧ t r result = true ∧
+theorem seen_source (n : Nat) (h : (callsRun .filtering t n).memory.sawContact = true) :
+    ∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).lastAction = SoftwareAction.read_sensor ∧ t r result = true ∧
       ∀ j, r < j → j < n → ¬Waits t j := by
-  rcases since (flag := fun n => (callsRun .filtering t n).st.seen = true)
-    (ev := fun r => Returned t r ∧ (histRun t (r + 1)).fn = Fn.read_sensor ∧ t r result = true)
-    (wait := Waits t) (fun n h => by rw [st_succ] at h; exact St.step_seen _ _ _ _ _ _ h) n h
+  rcases since (flag := fun n => (callsRun .filtering t n).memory.sawContact = true)
+    (ev := fun r => Returned t r ∧ (histRun t (r + 1)).lastAction = SoftwareAction.read_sensor ∧ t r result = true)
+    (wait := Waits t) (fun n h => by rw [st_succ] at h; exact SoftwareMemory.step_seen _ _ _ _ _ _ h) n h
     with ⟨r, hr, ⟨a, b, c⟩, no⟩ | ⟨z, -⟩
   · exact ⟨r, hr, a, b, c, no⟩
   · exact absurd z (by simp [callsRun])
 
-/-- For the filtering design, `low` comes from a return of `below_40m` with
+/-- For the filtering design, `sawLow` comes from a return of `below_40m` with
 the value true, in the same pass. -/
-theorem low_source (n : Nat) (h : (callsRun .filtering t n).st.low = true) :
-    ∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).fn = Fn.below_40m ∧ t r result = true ∧
+theorem low_source (n : Nat) (h : (callsRun .filtering t n).memory.sawLow = true) :
+    ∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).lastAction = SoftwareAction.below_40m ∧ t r result = true ∧
       ∀ j, r < j → j < n → ¬Waits t j := by
-  rcases since (flag := fun n => (callsRun .filtering t n).st.low = true)
-    (ev := fun r => Returned t r ∧ (histRun t (r + 1)).fn = Fn.below_40m ∧ t r result = true)
-    (wait := Waits t) (fun n h => by rw [st_succ] at h; exact St.step_low _ _ _ _ _ _ h) n h
+  rcases since (flag := fun n => (callsRun .filtering t n).memory.sawLow = true)
+    (ev := fun r => Returned t r ∧ (histRun t (r + 1)).lastAction = SoftwareAction.below_40m ∧ t r result = true)
+    (wait := Waits t) (fun n h => by rw [st_succ] at h; exact SoftwareMemory.step_low _ _ _ _ _ _ h) n h
     with ⟨r, hr, ⟨a, b, c⟩, no⟩ | ⟨z, -⟩
   · exact ⟨r, hr, a, b, c, no⟩
   · exact absurd z (by simp [callsRun])
 
-/-- For the latching design, `seen` comes from a return of `read_sensor` with
+/-- For the latching design, `sawContact` comes from a return of `read_sensor` with
 the value true, in this pass or in an earlier one. -/
-theorem seen_ever (n : Nat) (h : (callsRun .latching t n).st.seen = true) :
-    ∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).fn = Fn.read_sensor ∧ t r result = true := by
-  rcases since (flag := fun n => (callsRun .latching t n).st.seen = true)
-    (ev := fun r => Returned t r ∧ (histRun t (r + 1)).fn = Fn.read_sensor ∧ t r result = true)
+theorem seen_ever (n : Nat) (h : (callsRun .latching t n).memory.sawContact = true) :
+    ∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).lastAction = SoftwareAction.read_sensor ∧ t r result = true := by
+  rcases since (flag := fun n => (callsRun .latching t n).memory.sawContact = true)
+    (ev := fun r => Returned t r ∧ (histRun t (r + 1)).lastAction = SoftwareAction.read_sensor ∧ t r result = true)
     (wait := fun _ => False)
-    (fun n h => by rw [st_succ] at h; exact (St.step_seen_kept _ _ _ _ _ _ h).imp id (⟨·, id⟩)) n h
+    (fun n h => by rw [st_succ] at h; exact (SoftwareMemory.step_seen_kept _ _ _ _ _ _ h).imp id (⟨·, id⟩)) n h
     with ⟨r, hr, ⟨a, b, c⟩, -⟩ | ⟨z, -⟩
   · exact ⟨r, hr, a, b, c⟩
   · exact absurd z (by simp [callsRun])
 
-/-- For the latching design, `low` comes from a return of `below_40m` with
+/-- For the latching design, `sawLow` comes from a return of `below_40m` with
 the value true, in this pass or in an earlier one. -/
-theorem low_ever (n : Nat) (h : (callsRun .latching t n).st.low = true) :
-    ∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).fn = Fn.below_40m ∧ t r result = true := by
-  rcases since (flag := fun n => (callsRun .latching t n).st.low = true)
-    (ev := fun r => Returned t r ∧ (histRun t (r + 1)).fn = Fn.below_40m ∧ t r result = true)
+theorem low_ever (n : Nat) (h : (callsRun .latching t n).memory.sawLow = true) :
+    ∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).lastAction = SoftwareAction.below_40m ∧ t r result = true := by
+  rcases since (flag := fun n => (callsRun .latching t n).memory.sawLow = true)
+    (ev := fun r => Returned t r ∧ (histRun t (r + 1)).lastAction = SoftwareAction.below_40m ∧ t r result = true)
     (wait := fun _ => False)
-    (fun n h => by rw [st_succ] at h; exact (St.step_low_kept _ _ _ _ _ _ h).imp id (⟨·, id⟩)) n h
+    (fun n h => by rw [st_succ] at h; exact (SoftwareMemory.step_low_kept _ _ _ _ _ _ h).imp id (⟨·, id⟩)) n h
     with ⟨r, hr, ⟨a, b, c⟩, -⟩ | ⟨z, -⟩
   · exact ⟨r, hr, a, b, c⟩
   · exact absurd z (by simp [callsRun])
 
-/-- `cut` comes from a call of `engine_cutoff` in the same pass. -/
-theorem cut_source (kind : DesignKind) (n : Nat) (h : (callsRun kind t n).st.cut = true) :
-    ∃ c, c < n ∧ Called t c ∧ t c call = Fn.engine_cutoff ∧ ∀ j, c < j → j < n → ¬Waits t j := by
-  rcases since (flag := fun n => (callsRun kind t n).st.cut = true)
-    (ev := fun c => Called t c ∧ t c call = Fn.engine_cutoff) (wait := Waits t)
-    (fun n h => by rw [st_succ] at h; exact St.step_cut _ _ _ _ _ _ _ h) n h
+/-- `cutThisPass` comes from a call of `engine_cutoff` in the same pass. -/
+theorem cut_source (kind : DesignKind) (n : Nat) (h : (callsRun kind t n).memory.cutThisPass = true) :
+    ∃ c, c < n ∧ Called t c ∧ t c call = SoftwareAction.engine_cutoff ∧ ∀ j, c < j → j < n → ¬Waits t j := by
+  rcases since (flag := fun n => (callsRun kind t n).memory.cutThisPass = true)
+    (ev := fun c => Called t c ∧ t c call = SoftwareAction.engine_cutoff) (wait := Waits t)
+    (fun n h => by rw [st_succ] at h; exact SoftwareMemory.step_cut _ _ _ _ _ _ _ h) n h
     with ⟨c, hc, ⟨a, b⟩, no⟩ | ⟨z, -⟩
   · exact ⟨c, hc, a, b, no⟩
   · exact absurd z (by simp [callsRun])
 
 /-- `readSensor` comes from a return of `read_sensor` in the same pass, or
 no pass has started. -/
-theorem readSensor_source (kind : DesignKind) (n : Nat) (h : (callsRun kind t n).st.readSensor = true) :
-    (∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).fn = Fn.read_sensor ∧
+theorem readSensor_source (kind : DesignKind) (n : Nat) (h : (callsRun kind t n).memory.readSensor = true) :
+    (∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).lastAction = SoftwareAction.read_sensor ∧
       ∀ j, r < j → j < n → ¬Waits t j) ∨ ∀ j, j < n → ¬Waits t j :=
-  (since (flag := fun n => (callsRun kind t n).st.readSensor = true)
-    (ev := fun r => Returned t r ∧ (histRun t (r + 1)).fn = Fn.read_sensor) (wait := Waits t)
-    (fun n h => by rw [st_succ] at h; exact St.step_readSensor _ _ _ _ _ _ _ h) n h).imp
+  (since (flag := fun n => (callsRun kind t n).memory.readSensor = true)
+    (ev := fun r => Returned t r ∧ (histRun t (r + 1)).lastAction = SoftwareAction.read_sensor) (wait := Waits t)
+    (fun n h => by rw [st_succ] at h; exact SoftwareMemory.step_readSensor _ _ _ _ _ _ _ h) n h).imp
     (fun ⟨r, hr, ⟨a, b⟩, no⟩ => ⟨r, hr, a, b, no⟩) (·.2)
 
 /-- `readRadar` comes from a return of `below_40m` in the same pass, and
-`low` is the value of the last one. Or no pass has started. -/
-theorem readRadar_source (kind : DesignKind) : ∀ n, (callsRun kind t n).st.readRadar = true →
-    (∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).fn = Fn.below_40m ∧
-      (callsRun kind t n).st.low = t r result ∧ ∀ j, r < j → j < n → ¬Waits t j) ∨
+`sawLow` is the value of the last one. Or no pass has started. -/
+theorem readRadar_source (kind : DesignKind) : ∀ n, (callsRun kind t n).memory.readRadar = true →
+    (∃ r, r < n ∧ Returned t r ∧ (histRun t (r + 1)).lastAction = SoftwareAction.below_40m ∧
+      (callsRun kind t n).memory.sawLow = t r result ∧ ∀ j, r < j → j < n → ¬Waits t j) ∨
         ∀ j, j < n → ¬Waits t j := by
   intro n
   induction n with
@@ -176,23 +176,23 @@ theorem readRadar_source (kind : DesignKind) : ∀ n, (callsRun kind t n).st.rea
   | succ n ih =>
     intro h
     rw [st_succ] at h ⊢
-    have := St.step_readRadar _ _ _ _ _ _ _ h
+    have := SoftwareMemory.step_readRadar _ _ _ _ _ _ _ h
     grind [Waits, Called, Returned]
 
-/-- After a return of `read_sensor` with the value true, `seen` is true to
+/-- After a return of `read_sensor` with the value true, `sawContact` is true to
 the end of the pass. -/
 theorem seen_of_return (kind : DesignKind) {r : Nat} (hr : Returned t r)
-    (hf : (histRun t (r + 1)).fn = Fn.read_sensor) (hv : t r result = true) :
-    ∀ n, r < n → (∀ j, r < j → j < n → ¬Waits t j) → (callsRun kind t n).st.seen = true := by
+    (hf : (histRun t (r + 1)).lastAction = SoftwareAction.read_sensor) (hv : t r result = true) :
+    ∀ n, r < n → (∀ j, r < j → j < n → ¬Waits t j) → (callsRun kind t n).memory.sawContact = true := by
   intro n hn
   induction n, hn using Nat.le_induction <;>
-    grind [st_succ, St.step_seen_of_return, St.step_seen_keeps, Waits, Called, Returned]
+    grind [st_succ, SoftwareMemory.step_seen_of_return, SoftwareMemory.step_seen_keeps, Waits, Called, Returned]
 
 /-! ## The two parts give the design -/
 
 theorem not_both (d : DriversW t) (b : TimingB t) {n : Nat} (hc : Called t n)
     (hr : Returned t n) : False := by
-  grind [cases DriversW, cases TimingB, Hist.busy_iff, Called, Returned]
+  grind [cases DriversW, cases TimingB, TimingHistory.busy_iff, Called, Returned]
 
 /-- After each instant, the software returns from an entry function. -/
 theorem waits_after (c : ClockW t) (b : TimingB t) (n : Nat) : ∃ e, n ≤ e ∧ Waits t e := by
@@ -200,7 +200,7 @@ theorem waits_after (c : ClockW t) (b : TimingB t) (n : Nat) : ∃ e, n ≤ e �
   obtain ⟨k₂, h₂⟩ := b.recur (n + k₁)
   obtain ⟨e, he, -, h₃, h₄, -⟩ := rise_after (fun j => (histRun t j).waiting) (n + k₁) k₂ h₁ h₂
   exact ⟨e, by omega, by
-    grind [Hist.waiting_iff, Waits, pending_of_called, fn_of_not_called, Called, pending_succ]⟩
+    grind [TimingHistory.waiting_iff, Waits, pending_of_called, fn_of_not_called, Called, pending_succ]⟩
 
 /-- The period does not change between a return of the drivers and the next
 return of an entry function. -/
@@ -214,11 +214,11 @@ theorem period_const (d : DriversW t) (b : TimingB t) {r e : Nat} (hr : Returned
     intro h₂
     by_contra tick
     rw [← ih (by omega)] at tick
-    have hw := (Hist.waiting_iff _).mp (b.waits (j + 1) ((ticked_iff t j).mpr tick))
+    have hw := (TimingHistory.waiting_iff _).mp (b.waits (j + 1) ((ticked_iff t j).mpr tick))
     obtain ⟨c, hc, hcalled, hfn, hno⟩ := called_of_pending (j + 1) hw.1
     have := @fn_stable t (c + 1) r
     have := d.legal r hr
-    grind [Waits, Hist.busy_iff, pending_of_called, not_both]
+    grind [Waits, TimingHistory.busy_iff, pending_of_called, not_both]
 
 /-- With the lander on the surface, the engines are shut down at that instant
 or later, for each of the two designs. A full pass after this instant reads
@@ -228,8 +228,8 @@ theorem cuts_after_landing (kind : DesignKind) (w : Surface (system t)) (d : Dri
     (land : t n landed = true) : ∃ k, t (n + k) cutoff = true := by
   have landed_stays : ∀ a n, a ≤ n → t a landed = true → t n landed = true := fun a n h ha =>
     stays (f := fun n => t n landed) w.stays h ha
-  have fn_at : ∀ {x : Nat} {g : Fn}, Returned t x → (histRun t (x + 1)).fn = g →
-      (histRun t x).fn = g := fun ret h => by
+  have fn_at : ∀ {x : Nat} {g : SoftwareAction}, Returned t x → (histRun t (x + 1)).lastAction = g →
+      (histRun t x).lastAction = g := fun ret h => by
     rw [← fn_of_not_called fun h => not_both d b h ret]
     exact h
   have sensor_on : ∀ j, n ≤ j → t j sensor = true := fun j hj =>
@@ -242,13 +242,13 @@ theorem cuts_after_landing (kind : DesignKind) (w : Surface (system t)) (d : Dri
   have after : ∀ {x : Nat}, (∀ j, x < j → j < e₂ → ¬Waits t j) → e₁ ≤ x := fun no => by
     by_contra h
     exact no e₁ (by omega) (by omega) w₁
-  have seen : (callsRun kind t e₂).st.seen = true := by
+  have seen : (callsRun kind t e₂).memory.sawContact = true := by
     rcases readSensor_source kind e₂ rs with ⟨x, hx, ret, fn, no⟩ | no
     · refine seen_of_return kind ret fn ?_ e₂ hx no
       rw [d.sensor x ⟨ret, fn_at ret fn⟩]
       exact sensor_on x (by have := after no; omega)
     · exact absurd w₁ (no e₁ (by omega))
-  have low : (callsRun kind t e₂).st.low = true := by
+  have low : (callsRun kind t e₂).memory.sawLow = true := by
     rcases readRadar_source kind e₂ rr with ⟨x, hx, ret, fn, val, no⟩ | no
     · rw [val, d.low x ⟨ret, fn_at ret fn⟩]
       exact low_on x (by have := after no; omega)
@@ -257,24 +257,24 @@ theorem cuts_after_landing (kind : DesignKind) (w : Surface (system t)) (d : Dri
   have hc₁ := after no
   obtain ⟨hp, hf⟩ := pending_of_called called
   have busy₀ : (histRun t (c₀ + 1)).busy = true :=
-    (Hist.busy_iff _).mpr ⟨hp, by rw [hf, hfn]; decide⟩
+    (TimingHistory.busy_iff _).mpr ⟨hp, by rw [hf, hfn]; decide⟩
   obtain ⟨k, hk⟩ := r (c₀ + 1)
   obtain ⟨x, hx₁, -, -, hx₃, hall⟩ :=
     rise_after (fun j => !(histRun t j).busy) (c₀ + 1) k (by simp [busy₀]) (by simp [hk])
   have busy_on : ∀ j, c₀ + 1 ≤ j → j ≤ x → (histRun t j).busy = true := fun j a b' => by
     simpa using hall j a b'
   have no_call : ∀ j, c₀ + 1 ≤ j → j ≤ x → ¬Called t j := fun j a b' hc => by
-    grind [cases TimingB, Hist.busy_iff, Called]
-  have fnx : (histRun t x).fn = Fn.engine_cutoff := by
+    grind [cases TimingB, TimingHistory.busy_iff, Called]
+  have fnx : (histRun t x).lastAction = SoftwareAction.engine_cutoff := by
     rw [fn_stable hx₁ fun j a b' => no_call j a (by omega), hf, hfn]
-  obtain ⟨px, fx⟩ := (Hist.busy_iff _).mp (busy_on x hx₁ (le_refl x))
+  obtain ⟨px, fx⟩ := (TimingHistory.busy_iff _).mp (busy_on x hx₁ (le_refl x))
   have ncx := no_call x hx₁ (le_refl x)
   have ret : Returned t x := by
     have np : (histRun t (x + 1)).pending = false := by
       by_contra hpp
       rw [Bool.not_eq_false] at hpp
       have : (histRun t (x + 1)).busy = true :=
-        (Hist.busy_iff _).mpr ⟨hpp, by rw [fn_of_not_called ncx]; exact fx⟩
+        (TimingHistory.busy_iff _).mpr ⟨hpp, by rw [fn_of_not_called ncx]; exact fx⟩
       simp [this] at hx₃
     rcases (ended_of_pending px np).2 with ⟨h, -⟩ | ⟨-, h⟩
     · exact h
@@ -293,13 +293,13 @@ public theorem filter_design (w : WorldW (system t)) (d : DriversW t) (e : Engin
     stays (f := fun n => t n landed) w.reviewed.surface.stays h ha
   have low_stays : ∀ a n, a ≤ n → t a low = true → t n low = true := fun a n h ha =>
     stays (f := fun n => t n low) w.reviewed.surface.lowStays h ha
-  have fn_at : ∀ {x : Nat} {g : Fn}, Returned t x → (histRun t (x + 1)).fn = g →
-      (histRun t x).fn = g := fun ret h => by
+  have fn_at : ∀ {x : Nat} {g : SoftwareAction}, Returned t x → (histRun t (x + 1)).lastAction = g →
+      (histRun t x).lastAction = g := fun ret h => by
     rw [← fn_of_not_called fun h => not_both d b h ret]
     exact h
   refine ⟨fun n hc => ?_, fun n hn => ?_⟩
   · -- The first step where the engines are shut down is in a call of
-    -- `engine_cutoff`. The call needs `seen` and `low`: two returns in its pass.
+    -- `engine_cutoff`. The call needs `sawContact` and `sawLow`: two returns in its pass.
     have hc : t n cutoff = true := hc
     have h0 : t 0 cutoff = false := w.run
     obtain ⟨m, -, hmn, hm₀, hm₁, -⟩ := rise_after (fun j => t j cutoff) 0 n h0 (by simpa using hc)
@@ -350,12 +350,12 @@ design. -/
 public theorem latch_design (w : NaiveW (system t)) (d : DriversW t) (e : EngineW t) (c : ClockW t)
     (r : ReplyW t) (f : FunctionB .latching t) (b : TimingB t) :
     LatchDesign (system t) := by
-  have fn_at : ∀ {x : Nat} {g : Fn}, Returned t x → (histRun t (x + 1)).fn = g →
-      (histRun t x).fn = g := fun ret h => by
+  have fn_at : ∀ {x : Nat} {g : SoftwareAction}, Returned t x → (histRun t (x + 1)).lastAction = g →
+      (histRun t x).lastAction = g := fun ret h => by
     rw [← fn_of_not_called fun h => not_both d b h ret]
     exact h
   -- The first step where the engines are shut down is in a call of
-  -- `engine_cutoff`. The call needs `seen` and `low`: two returns before it.
+  -- `engine_cutoff`. The call needs `sawContact` and `sawLow`: two returns before it.
   have source : ∀ n, t n cutoff = true →
       ∃ r₁ r₂, r₁ < n ∧ r₂ < n ∧ t r₁ sensor = true ∧ t r₂ low = true := by
     intro n hc

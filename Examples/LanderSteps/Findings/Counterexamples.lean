@@ -61,15 +61,15 @@ Then two passes with no end: the lander does not come to the surface. -/
 def loss : Lasso where
   pre := [
     --  landed deploying sensor low cutoff result rbit period cbit call
-    ⟨F, F, F, F, F, F, F, F, F, .finish⟩,
-    ⟨F, F, F, F, F, F, F, F, T, .finish⟩,
-    ⟨F, F, F, F, F, F, F, T, T, .finish⟩,
+    ⟨F, F, F, F, F, F, F, F, F, .endPass⟩,
+    ⟨F, F, F, F, F, F, F, F, T, .endPass⟩,
+    ⟨F, F, F, F, F, F, F, T, T, .endPass⟩,
     ⟨F, T, T, F, F, F, F, T, F, .read_sensor⟩,
     ⟨F, T, T, F, F, T, T, T, F, .read_sensor⟩,
     ⟨F, F, F, F, F, T, T, T, T, .below_40m⟩,
     ⟨F, F, F, F, F, F, F, T, T, .below_40m⟩,
-    ⟨F, F, F, F, F, F, F, T, F, .finish⟩,
-    ⟨F, F, F, T, F, F, F, F, F, .finish⟩,
+    ⟨F, F, F, F, F, F, F, T, F, .endPass⟩,
+    ⟨F, F, F, T, F, F, F, F, F, .endPass⟩,
     ⟨F, F, F, T, F, F, F, F, T, .read_sensor⟩,
     ⟨F, F, F, T, F, F, T, F, T, .read_sensor⟩,
     ⟨F, F, F, T, F, F, T, F, F, .below_40m⟩,
@@ -77,8 +77,8 @@ def loss : Lasso where
     ⟨F, F, F, T, F, T, F, F, T, .engine_cutoff⟩,
     ⟨F, F, F, T, T, T, F, F, T, .engine_cutoff⟩,
     ⟨F, F, F, T, T, T, T, F, T, .engine_cutoff⟩,
-    ⟨F, F, F, T, T, T, T, F, F, .finish⟩,
-    ⟨F, F, F, T, T, T, T, T, F, .finish⟩]
+    ⟨F, F, F, T, T, T, T, F, F, .endPass⟩,
+    ⟨F, F, F, T, T, T, T, T, F, .endPass⟩]
   loop := [
     ⟨F, F, F, T, T, T, T, T, T, .read_sensor⟩,
     ⟨F, F, F, T, T, F, F, T, T, .read_sensor⟩,
@@ -86,16 +86,16 @@ def loss : Lasso where
     ⟨F, F, F, T, T, T, T, T, F, .below_40m⟩,
     ⟨F, F, F, T, T, T, T, T, T, .engine_cutoff⟩,
     ⟨F, F, F, T, T, T, F, T, T, .engine_cutoff⟩,
-    ⟨F, F, F, T, T, T, F, T, F, .finish⟩,
-    ⟨F, F, F, T, T, T, F, F, F, .finish⟩,
+    ⟨F, F, F, T, T, T, F, T, F, .endPass⟩,
+    ⟨F, F, F, T, T, T, F, F, F, .endPass⟩,
     ⟨F, F, F, T, T, T, F, F, T, .read_sensor⟩,
     ⟨F, F, F, T, T, F, T, F, T, .read_sensor⟩,
     ⟨F, F, F, T, T, F, T, F, F, .below_40m⟩,
     ⟨F, F, F, T, T, T, F, F, F, .below_40m⟩,
     ⟨F, F, F, T, T, T, F, F, T, .engine_cutoff⟩,
     ⟨F, F, F, T, T, T, T, F, T, .engine_cutoff⟩,
-    ⟨F, F, F, T, T, T, T, F, F, .finish⟩,
-    ⟨F, F, F, T, T, T, T, T, F, .finish⟩]
+    ⟨F, F, F, T, T, T, T, F, F, .endPass⟩,
+    ⟨F, F, F, T, T, T, T, T, F, .endPass⟩]
 
 set_option maxRecDepth 100000 in
 private theorem loss_period : loss.gh (loss.pre.length + loss.loop.length) = loss.gh loss.pre.length := by
@@ -186,9 +186,9 @@ instant 7: the pass has two calls of `read_sensor`. -/
 def late : Lasso where
   pre := [
     --  landed deploying sensor low cutoff result rbit period cbit call
-    ⟨F, F, F, F, F, F, F, F, F, .finish⟩,
-    ⟨F, F, F, F, F, F, F, F, T, .finish⟩,
-    ⟨F, F, F, F, F, F, F, T, T, .finish⟩,
+    ⟨F, F, F, F, F, F, F, F, F, .endPass⟩,
+    ⟨F, F, F, F, F, F, F, F, T, .endPass⟩,
+    ⟨F, F, F, F, F, F, F, T, T, .endPass⟩,
     ⟨F, T, T, F, F, F, F, T, F, .read_sensor⟩,
     ⟨F, T, T, F, F, T, T, T, F, .read_sensor⟩,
     ⟨F, F, F, F, F, T, T, T, T, .read_sensor⟩,
@@ -199,21 +199,21 @@ def late : Lasso where
     ⟨F, F, F, T, F, T, T, F, T, .engine_cutoff⟩,
     ⟨F, F, F, T, T, T, T, F, T, .engine_cutoff⟩,
     ⟨F, F, F, T, T, T, F, F, T, .engine_cutoff⟩,
-    ⟨F, F, F, T, T, T, F, F, F, .finish⟩,
-    ⟨F, F, F, T, T, T, F, T, F, .finish⟩]
+    ⟨F, F, F, T, T, T, F, F, F, .endPass⟩,
+    ⟨F, F, F, T, T, T, F, T, F, .endPass⟩]
   loop := [
     ⟨F, F, F, T, T, T, F, T, T, .read_sensor⟩,
     ⟨F, F, F, T, T, F, T, T, T, .read_sensor⟩,
     ⟨F, F, F, T, T, F, T, T, F, .below_40m⟩,
     ⟨F, F, F, T, T, T, F, T, F, .below_40m⟩,
-    ⟨F, F, F, T, T, T, F, T, T, .finish⟩,
-    ⟨F, F, F, T, T, T, F, F, T, .finish⟩,
+    ⟨F, F, F, T, T, T, F, T, T, .endPass⟩,
+    ⟨F, F, F, T, T, T, F, F, T, .endPass⟩,
     ⟨F, F, F, T, T, T, F, F, F, .read_sensor⟩,
     ⟨F, F, F, T, T, F, T, F, F, .read_sensor⟩,
     ⟨F, F, F, T, T, F, T, F, T, .below_40m⟩,
     ⟨F, F, F, T, T, T, F, F, T, .below_40m⟩,
-    ⟨F, F, F, T, T, T, F, F, F, .finish⟩,
-    ⟨F, F, F, T, T, T, F, T, F, .finish⟩]
+    ⟨F, F, F, T, T, T, F, F, F, .endPass⟩,
+    ⟨F, F, F, T, T, T, F, T, F, .endPass⟩]
 
 set_option maxRecDepth 100000 in
 private theorem late_period : late.gh (late.pre.length + late.loop.length) = late.gh late.pre.length := by
@@ -248,7 +248,7 @@ set_option maxRecDepth 100000 in
 /-- `late` satisfies the specification of the timing part. -/
 private theorem late_timing : TimingP late.trace := by
   have tm := late.all (by decide) late_period
-    (fun g s s' => (g.next s).h.called s'.cbit = true → (g.next s).h.pending = false)
+    (fun g s s' => (g.next s).h.softwareActed s'.cbit = true → (g.next s).h.pending = false)
     (by decide)
   refine ⟨fun n h => ?_, ?_⟩
   · cases n with
@@ -295,7 +295,7 @@ theorem filter_needs_timing (i : Interpretation Sig (Trace Sig)) :
   refine ⟨(holds_union _ _ _ _).mpr
       ⟨(software_iff _).mpr ⟨w, d, e, c, r⟩, (filter_iff _).mpr ⟨f, ps⟩⟩, fun h => ?_, fun h => ?_⟩
   · obtain ⟨k, hk⟩ := ((timingP_iff _).mp h).recur 0
-    have hp := ((Hist.waiting_iff _).mp hk).1
+    have hp := ((TimingHistory.waiting_iff _).mp hk).1
     rw [still_not_pending] at hp
     exact Bool.noConfusion hp
   · obtain ⟨k, hk⟩ := ((design_iff _).mp h).later 0 ⟨rfl, rfl⟩

@@ -27,7 +27,7 @@ One step of a trace is one move of one side. There are four events:
 | Event | Made by | In a trace |
 |---|---|---|
 | the platform calls `step` | the clock | a change of `period` (a tick) |
-| an entry function returns | the software | a change of `cbit`, with `finish` as `call` |
+| an entry function returns | the software | a change of `cbit`, with `endPass` as `call` |
 | the software calls a driver function | the software | a change of `cbit`, with the function as `call` |
 | a driver function returns | the drivers | a change of `rbit`, with the value as `result` |
 
@@ -40,14 +40,14 @@ channel with four wires.
 
 | Wire | Controlled by | In the source |
 |---|---|---|
-| `call` | the software | `arg`: the function, or `finish` |
+| `call` | the software | `arg`: the function, or `endPass` |
 | `cbit` | the software | `cbit`: the software changes it to issue a call or to return |
 | `result` | the drivers | `res`: the value that the call returns |
 | `rbit` | the drivers | `rbit`: the drivers change it to return |
 
 **Differences from the source.**
 
-1. The software also returns on the channel: the value `finish` of `call` is
+1. The software also returns on the channel: the value `endPass` of `call` is
    the return of the open entry function. The platform answers it at the next
    tick, with the next call of `step`. Reason: the source has one direction
    of calls. Here the platform calls the software, and the software calls the
@@ -56,14 +56,14 @@ channel with four wires.
 2. There a call is pending when `cbit` and `rbit` are different, and the
    first state has no pending call. In the game the environment selects the
    first state, and no statement that a rule introduces can limit it. So here
-   a call is pending by the history of the steps (`Hist`): a call is a change
+   a call is pending by the history of the steps (`TimingHistory`): a call is a change
    of `cbit`, and a return is a change of `rbit`. The first state has an
    empty history. This is "pending" of Herlihy and Wing, "Linearizability"
    (1990), section 2.1: an invocation with no matching response after it. A
    change of `call` or of `result` alone is no event.
 
 **No entry function is open** from a return of an entry function to the next
-tick. The history has this as "the action `finish` is pending" (`Hist.waiting`).
+tick. The history has this as "the action `finish` is pending" (`TimingHistory.waiting`).
 
 **A pass** is the time in which an entry function is open: from the first
 state or a tick to the next return of an entry function.
@@ -86,12 +86,12 @@ Abadi, Lamport and Merz. `Drivers.legal_returner` is their `LegalReturner`.
 | `Timing` | the software issues one call at a time, and each entry function returns | designed behavior and specification of the timing part |
 | `Tool` | what the program runs on | platform of an implementation |
 
-A statement about calls has a ghost: `Calls` and `Pass` for the function
-part, `Hist` for the others. A ghost is not a phenomenon.
+A statement about calls has a ghost: `FunctionHistory` and `CallsThisPass` for the function
+part, `TimingHistory` for the others. A ghost is not a phenomenon.
 
 **The function part is an automaton on the events of the software.** The
-ghost is the state. Each event has an update of the ghost (`St.call`,
-`St.ret`, `Pass.next`), and each event of the software has a guard: what the
+ghost is the state. Each event has an update of the ghost (`SoftwareMemory.call`,
+`SoftwareMemory.ret`, `CallsThisPass.next`), and each event of the software has a guard: what the
 ghost must be at a call of a driver function, and at the return of an entry
 function. The statements of `Function` are the guards. This is the form of
 the Aoraï plug-in of Frama-C (Stouls and Prevosto, "Aoraï plugin tutorial",
@@ -167,11 +167,11 @@ inductive Dom where
   deriving DecidableEq, Repr, Fintype
 
 /-- An action of the software on the channel: the return of the open entry
-function (`finish`), or a call of a driver function. -/
-inductive Fn where
+function (`endPass`), or a call of a driver function. -/
+inductive SoftwareAction where
   /-- The return of the open entry function, `init` or `step`. The pass
   ends. The platform answers at the next tick, with a call of `step`. -/
-  | finish
+  | endPass
   /-- `read_sensor()`: it returns the value of `sensor`. -/
   | read_sensor
   /-- `below_40m()`: it returns the value of `low`. -/
@@ -229,13 +229,13 @@ abbrev softwareSig : Signature where
   Phenomenon := SoftwarePhen
   phenomenonName := KeyName.name
   denotation
-    | .call => Fn
+    | .call => SoftwareAction
     | .cbit => Bool
   designation
-    | .call => ⟨"the last action of the flight software on the channel: the driver function that it called, or finish for the return of the entry function"⟩
+    | .call => ⟨"the last action of the flight software on the channel: the driver function that it called, or endPass for the return of the entry function"⟩
     | .cbit => ⟨"the call wire: the flight software changes the value to call a driver function or to return from the entry function"⟩
   denotation_nonempty
-    | .call => ⟨.finish⟩
+    | .call => ⟨.endPass⟩
     | .cbit => ⟨false⟩
 
 /-- The context diagram.
@@ -313,49 +313,49 @@ abbrev diagramRefinement : ContextDiagram.Refinement LanderSteps.diagram diagram
 
 /-- The ghost of the function part: what the software has read and done.
 
-- `seen`: a call of `read_sensor` returned true. The filtering design
+- `sawContact`: a call of `read_sensor` returned true. The filtering design
   forgets it at the return of an entry function.
-- `low`: the last call of `below_40m` returned true. The filtering design
+- `sawLow`: the last call of `below_40m` returned true. The filtering design
   forgets it at the return of an entry function.
 - `readSensor`, `readRadar`: this pass has a return of `read_sensor`, of
   `below_40m`.
-- `cut`: this pass has a call of `engine_cutoff`.
+- `cutThisPass`: this pass has a call of `engine_cutoff`.
 
 At the first moment `init` is open, and the ghost has the two reads: `init`
 needs no call of a driver function before its return. -/
-structure St where
-  seen : Bool := false
-  low : Bool := false
+structure SoftwareMemory where
+  sawContact : Bool := false
+  sawLow : Bool := false
   readSensor : Bool := true
   readRadar : Bool := true
-  cut : Bool := false
+  cutThisPass : Bool := false
   deriving DecidableEq, Repr, Fintype
 
 /-- The wire of the software in the state before. A ghost keeps it to see an
 action of the software: the step to a state has an action exactly when `cbit`
 changed.
 
-- `started`: false at the first state only. No step is before it.
-- `cbit`: the value of the wire in the state before. -/
-structure Edge where
-  started : Bool := false
-  cbit : Bool := false
+- `hasPrev`: false at the first state only. No step is before it.
+- `prevCbit`: the value of the wire in the state before. -/
+structure PrevCallBit where
+  hasPrev : Bool := false
+  prevCbit : Bool := false
   deriving DecidableEq, Repr
 
 /-- The step to this state has an action of the software: `cbit` changed. -/
-def Edge.called (g : Edge) (cbit : Bool) : Bool := g.started && (cbit != g.cbit)
+def PrevCallBit.softwareActed (g : PrevCallBit) (cbit : Bool) : Bool := g.hasPrev && (cbit != g.prevCbit)
 
-/-- The two wires in the state before: `Edge`, and the wire of the drivers.
+/-- The two wires in the state before: `PrevCallBit`, and the wire of the drivers.
 The step to a state has a return of the drivers exactly when `rbit` changed. -/
-structure Wires extends Edge where
-  rbit : Bool := false
+structure PrevWireBits extends PrevCallBit where
+  prevRbit : Bool := false
   deriving DecidableEq, Repr
 
 /-- The step to this state has a return of the drivers: `rbit` changed. -/
-def Wires.returned (g : Wires) (rbit : Bool) : Bool := g.started && (rbit != g.rbit)
+def PrevWireBits.driverReturned (g : PrevWireBits) (rbit : Bool) : Bool := g.hasPrev && (rbit != g.prevRbit)
 
 /-- The two designs of the software. They differ in one thing: what the
-software has at the start of a pass (`St.nextPass`).
+software has at the start of a pass (`SoftwareMemory.nextPass`).
 
 This type is artificial. It is not a part of a design, and a person who
 writes one design does not write it. It is here only because this example
@@ -367,167 +367,167 @@ of the latching design.
 The naive development uses `latching`, and the reviewed development uses
 `filtering`. -/
 inductive DesignKind where
-  /-- The latching design: `seen` and `low` stay from one pass to the next. -/
+  /-- The latching design: `sawContact` and `sawLow` stay from one pass to the next. -/
   | latching
   /-- The filtering design: each pass starts with nothing. -/
   | filtering
   deriving DecidableEq, Repr, Fintype
 
 /-- The ghost at the start of the next pass. -/
-def St.nextPass : DesignKind → St → St
-  | .latching, g => ⟨g.seen, g.low, false, false, false⟩
+def SoftwareMemory.nextPass : DesignKind → SoftwareMemory → SoftwareMemory
+  | .latching, g => ⟨g.sawContact, g.sawLow, false, false, false⟩
   | .filtering, _ => ⟨false, false, false, false, false⟩
 
 /-- No pass starts with a call of `engine_cutoff`. -/
-@[simp] theorem St.nextPass_cut (kind : DesignKind) (g : St) : (g.nextPass kind).cut = false := by
+@[simp] theorem SoftwareMemory.nextPass_cut (kind : DesignKind) (g : SoftwareMemory) : (g.nextPass kind).cutThisPass = false := by
   cases kind <;> rfl
 
 /-- The ghost after the step of a call. At the return of an entry function
-(`finish`) the next pass starts. -/
-def St.call (kind : DesignKind) (g : St) : Fn → St
-  | .finish => g.nextPass kind
+(`endPass`) the next pass starts. -/
+def SoftwareMemory.afterCall (kind : DesignKind) (g : SoftwareMemory) : SoftwareAction → SoftwareMemory
+  | .endPass => g.nextPass kind
   | .read_sensor => g
   | .below_40m => g
-  | .engine_cutoff => { g with cut := true }
+  | .engine_cutoff => { g with cutThisPass := true }
 
 /-- The ghost after the step of a return, with the returned value. -/
-def St.ret (g : St) (f : Fn) (result : Bool) : St :=
+def SoftwareMemory.afterReturn (g : SoftwareMemory) (f : SoftwareAction) (result : Bool) : SoftwareMemory :=
   match f with
-  | .finish => g
-  | .read_sensor => { g with seen := g.seen || result, readSensor := true }
-  | .below_40m => { g with low := result, readRadar := true }
+  | .endPass => g
+  | .read_sensor => { g with sawContact := g.sawContact || result, readSensor := true }
+  | .below_40m => { g with sawLow := result, readRadar := true }
   | .engine_cutoff => g
 
 /-- The history that the function part keeps: the two wires in the state
-before (`Wires`), the function of the last call, and the ghost `St`. -/
-structure Calls extends Wires where
-  fn : Fn := .finish
-  st : St := {}
+before (`PrevWireBits`), the function of the last call, and the ghost `SoftwareMemory`. -/
+structure FunctionHistory extends PrevWireBits where
+  lastAction : SoftwareAction := .endPass
+  memory : SoftwareMemory := {}
   deriving DecidableEq, Repr
 
 /-- The history after a state with these values of the wires. -/
-def Calls.next (kind : DesignKind) (g : Calls) (call : Fn) (cbit result rbit : Bool) : Calls :=
-  let fn := if g.called cbit then call else g.fn
-  let st := if g.called cbit then g.st.call kind call else g.st
-  { started := true
-    cbit := cbit
-    rbit := rbit
-    fn := fn
-    st := if g.returned rbit then st.ret fn result else st }
+def FunctionHistory.next (kind : DesignKind) (g : FunctionHistory) (call : SoftwareAction) (cbit result rbit : Bool) : FunctionHistory :=
+  let fn := if g.softwareActed cbit then call else g.lastAction
+  let st := if g.softwareActed cbit then g.memory.afterCall kind call else g.memory
+  { hasPrev := true
+    prevCbit := cbit
+    prevRbit := rbit
+    lastAction := fn
+    memory := if g.driverReturned rbit then st.afterReturn fn result else st }
 
 /-- The history of the calls against the clock: a history of Herlihy and
 Wing, "Linearizability" (1990), section 2.1, with only what the statements
 read. An invocation is a change of `cbit`, and a response is a change of
-`rbit`. The return of an entry function is a change of `cbit` with `finish`,
+`rbit`. The return of an entry function is a change of `cbit` with `endPass`,
 and the next tick ends it. **Difference:** the source keeps
 the sequence of the events. This record keeps the pending call and the calls
 of the present pass. Reason: the update of a ghost reads one state, and no
 statement reads more.
 
-- `started`, `cbit`, `rbit`: the fields of `Wires`. `period`: the wire of the
+- `hasPrev`, `prevCbit`, `prevRbit`: the fields of `PrevWireBits`. `period`: the wire of the
   clock in the state before.
 - `pending`: a call of a driver function is pending, or no entry function is
-  open (the action `finish` is pending). `fn` is the function, or `finish`.
-- `sensorRead`, `radarRead`, `cut`: this pass has a call of `read_sensor`, of
+  open (the action `finish` is pending). `fn` is the function, or `endPass`.
+- `calledSensor`, `calledRadar`, `calledCutoff`: this pass has a call of `read_sensor`, of
   `below_40m`, of `engine_cutoff`. A pass ends at the return of an entry function.
-- `long`: this pass has two calls of one driver function. -/
-structure Hist extends Wires where
+- `repeatedCall`: this pass has two calls of one driver function. -/
+structure TimingHistory extends PrevWireBits where
   period : Bool := false
   pending : Bool := false
-  fn : Fn := .finish
-  sensorRead : Bool := false
-  radarRead : Bool := false
-  cut : Bool := false
-  long : Bool := false
+  lastAction : SoftwareAction := .endPass
+  calledSensor : Bool := false
+  calledRadar : Bool := false
+  calledCutoff : Bool := false
+  repeatedCall : Bool := false
   deriving DecidableEq, Repr
 
-namespace Hist
+namespace TimingHistory
 
 /-- The step to this state is a tick. -/
-def ticked (g : Hist) (period : Bool) : Bool := g.started && (period != g.period)
+def ticked (g : TimingHistory) (period : Bool) : Bool := g.hasPrev && (period != g.period)
 
 /-- No entry function is open: the software returned, and no tick came
 after. -/
-def waiting (g : Hist) : Bool := g.pending && decide (g.fn = .finish)
+def waiting (g : TimingHistory) : Bool := g.pending && decide (g.lastAction = .endPass)
 
 /-- A call of a driver function is pending. -/
-def busy (g : Hist) : Bool := g.pending && !decide (g.fn = .finish)
+def busy (g : TimingHistory) : Bool := g.pending && !decide (g.lastAction = .endPass)
 
 /-- This pass has a call of the function before. -/
-def repeats (g : Hist) : Fn → Bool
-  | .finish => false
-  | .read_sensor => g.sensorRead
-  | .below_40m => g.radarRead
-  | .engine_cutoff => g.cut
+def alreadyCalled (g : TimingHistory) : SoftwareAction → Bool
+  | .endPass => false
+  | .read_sensor => g.calledSensor
+  | .below_40m => g.calledRadar
+  | .engine_cutoff => g.calledCutoff
 
 /-- The history after a state with these values. A return of the drivers
 ends a call that they answer. A tick ends the time with no open entry
 function: the platform calls `step`. -/
-def next (g : Hist) (call : Fn) (cbit rbit period : Bool) : Hist :=
-  { started := true
-    cbit := cbit
-    rbit := rbit
+def next (g : TimingHistory) (call : SoftwareAction) (cbit rbit period : Bool) : TimingHistory :=
+  { hasPrev := true
+    prevCbit := cbit
+    prevRbit := rbit
     period := period
     pending :=
-      if g.called cbit then true
-      else if (g.returned rbit && !decide (g.fn = .finish)) ||
-          (g.ticked period && decide (g.fn = .finish)) then false
+      if g.softwareActed cbit then true
+      else if (g.driverReturned rbit && !decide (g.lastAction = .endPass)) ||
+          (g.ticked period && decide (g.lastAction = .endPass)) then false
       else g.pending
-    fn := if g.called cbit then call else g.fn
-    sensorRead :=
-      if g.called cbit then (decide (call ≠ .finish) && (g.sensorRead || decide (call = .read_sensor)))
-      else g.sensorRead
-    radarRead :=
-      if g.called cbit then (decide (call ≠ .finish) && (g.radarRead || decide (call = .below_40m)))
-      else g.radarRead
-    cut :=
-      if g.called cbit then (decide (call ≠ .finish) && (g.cut || decide (call = .engine_cutoff)))
-      else g.cut
-    long :=
-      if g.called cbit then (decide (call ≠ .finish) && (g.long || g.repeats call))
-      else g.long }
+    lastAction := if g.softwareActed cbit then call else g.lastAction
+    calledSensor :=
+      if g.softwareActed cbit then (decide (call ≠ .endPass) && (g.calledSensor || decide (call = .read_sensor)))
+      else g.calledSensor
+    calledRadar :=
+      if g.softwareActed cbit then (decide (call ≠ .endPass) && (g.calledRadar || decide (call = .below_40m)))
+      else g.calledRadar
+    calledCutoff :=
+      if g.softwareActed cbit then (decide (call ≠ .endPass) && (g.calledCutoff || decide (call = .engine_cutoff)))
+      else g.calledCutoff
+    repeatedCall :=
+      if g.softwareActed cbit then (decide (call ≠ .endPass) && (g.repeatedCall || g.alreadyCalled call))
+      else g.repeatedCall }
 
-end Hist
+end TimingHistory
 
-/-- The calls of the present pass, with no clock: the fields of `Hist` that
+/-- The calls of the present pass, with no clock: the fields of `TimingHistory` that
 the function part can keep. Its update reads `call` and `cbit` only.
 
-- `started`, `cbit`: the fields of `Edge`.
-- `sensor`, `radar`, `cut`: this pass has a call of `read_sensor`, of
+- `hasPrev`, `prevCbit`: the fields of `PrevCallBit`.
+- `calledSensor`, `calledRadar`, `calledCutoff`: this pass has a call of `read_sensor`, of
   `below_40m`, of `engine_cutoff`. A pass ends at the return of an entry function.
 
-`Architecture/Statements.lean` proves that these fields are equal to those of `Hist` at
+`Architecture/Statements.lean` proves that these fields are equal to those of `TimingHistory` at
 each instant (`passRun_eq`). -/
-structure Pass extends Edge where
-  sensor : Bool := false
-  radar : Bool := false
-  cut : Bool := false
+structure CallsThisPass extends PrevCallBit where
+  calledSensor : Bool := false
+  calledRadar : Bool := false
+  calledCutoff : Bool := false
   deriving DecidableEq, Repr
 
-namespace Pass
+namespace CallsThisPass
 
 /-- This pass has a call of the function before. -/
-def repeats (g : Pass) : Fn → Bool
-  | .finish => false
-  | .read_sensor => g.sensor
-  | .below_40m => g.radar
-  | .engine_cutoff => g.cut
+def alreadyCalled (g : CallsThisPass) : SoftwareAction → Bool
+  | .endPass => false
+  | .read_sensor => g.calledSensor
+  | .below_40m => g.calledRadar
+  | .engine_cutoff => g.calledCutoff
 
 /-- The history after a state with these values. -/
-def next (g : Pass) (call : Fn) (cbit : Bool) : Pass :=
-  { started := true
-    cbit := cbit
-    sensor :=
-      if g.called cbit then (decide (call ≠ .finish) && (g.sensor || decide (call = .read_sensor)))
-      else g.sensor
-    radar :=
-      if g.called cbit then (decide (call ≠ .finish) && (g.radar || decide (call = .below_40m)))
-      else g.radar
-    cut :=
-      if g.called cbit then (decide (call ≠ .finish) && (g.cut || decide (call = .engine_cutoff)))
-      else g.cut }
+def next (g : CallsThisPass) (call : SoftwareAction) (cbit : Bool) : CallsThisPass :=
+  { hasPrev := true
+    prevCbit := cbit
+    calledSensor :=
+      if g.softwareActed cbit then (decide (call ≠ .endPass) && (g.calledSensor || decide (call = .read_sensor)))
+      else g.calledSensor
+    calledRadar :=
+      if g.softwareActed cbit then (decide (call ≠ .endPass) && (g.calledRadar || decide (call = .below_40m)))
+      else g.calledRadar
+    calledCutoff :=
+      if g.softwareActed cbit then (decide (call ≠ .endPass) && (g.calledCutoff || decide (call = .engine_cutoff)))
+      else g.calledCutoff }
 
-end Pass
+end CallsThisPass
 
 /-! # The machine of the program
 
@@ -545,15 +545,15 @@ inductive Driver where
   deriving DecidableEq, Repr
 
 /-- The action of the software that is a call of this driver function. -/
-def Driver.fn : Driver → Fn
+def Driver.action : Driver → SoftwareAction
   | .read_sensor => .read_sensor
   | .below_40m => .below_40m
   | .engine_cutoff => .engine_cutoff
 
-/-- The driver function of an action. `finish` is the return of an entry
+/-- The driver function of an action. `endPass` is the return of an entry
 function, and it has none. -/
-def Fn.driver? : Fn → Option Driver
-  | .finish => none
+def SoftwareAction.driver? : SoftwareAction → Option Driver
+  | .endPass => none
   | .read_sensor => some .read_sensor
   | .below_40m => some .below_40m
   | .engine_cutoff => some .engine_cutoff
@@ -568,7 +568,7 @@ def Fn.driver? : Fn → Option Driver
 
 A pass has at most one call: a call is possible from `optional` and from
 `pending` only. A pass is complete with `optional` or `done`. -/
-inductive Read where
+inductive ReadStage where
   | optional
   | pending
   | open
@@ -576,55 +576,55 @@ inductive Read where
   deriving DecidableEq, Repr, Fintype
 
 /-- This pass has a call of the function. -/
-def Read.called : Read → Bool
+def ReadStage.called : ReadStage → Bool
   | .open | .done => true
   | .optional | .pending => false
 
 /-- The pass does not need a return of the function. -/
-def Read.complete : Read → Bool
+def ReadStage.complete : ReadStage → Bool
   | .optional | .done => true
   | .pending | .open => false
 
 /-- The value after a call. -/
-def Read.call : Read → Read
+def ReadStage.afterCall : ReadStage → ReadStage
   | .optional => .done
   | .pending => .open
   | r => r
 
 /-- The value after a return. -/
-def Read.ret : Read → Read
+def ReadStage.afterReturn : ReadStage → ReadStage
   | .pending => .optional
   | .open => .done
   | r => r
 
-@[simp] theorem Read.pending_called : Read.pending.called = false := rfl
-@[simp] theorem Read.pending_complete : Read.pending.complete = false := rfl
-@[simp] theorem Read.call_called (r : Read) : r.call.called = true := by cases r <;> rfl
-@[simp] theorem Read.call_complete (r : Read) : r.call.complete = r.complete := by cases r <;> rfl
-@[simp] theorem Read.ret_called (r : Read) : r.ret.called = r.called := by cases r <;> rfl
-@[simp] theorem Read.ret_complete (r : Read) : r.ret.complete = true := by cases r <;> rfl
+@[simp] theorem ReadStage.pending_called : ReadStage.pending.called = false := rfl
+@[simp] theorem ReadStage.pending_complete : ReadStage.pending.complete = false := rfl
+@[simp] theorem ReadStage.afterCall_called (r : ReadStage) : r.afterCall.called = true := by cases r <;> rfl
+@[simp] theorem ReadStage.afterCall_complete (r : ReadStage) : r.afterCall.complete = r.complete := by cases r <;> rfl
+@[simp] theorem ReadStage.afterReturn_called (r : ReadStage) : r.afterReturn.called = r.called := by cases r <;> rfl
+@[simp] theorem ReadStage.afterReturn_complete (r : ReadStage) : r.afterReturn.complete = true := by cases r <;> rfl
 
 /-- The ghost of the machine: what the software has read and done.
 
-- `seen`: a call of `read_sensor` returned true.
-- `low`: the last call of `below_40m` returned true.
-- `cut`: this pass has a call of `engine_cutoff`.
+- `sawContact`: a call of `read_sensor` returned true.
+- `sawLow`: the last call of `below_40m` returned true.
+- `cutThisPass`: this pass has a call of `engine_cutoff`.
 - `sensor`, `radar`: the read of `read_sensor` and of `below_40m` in this
   pass.
 
 `machRun_eq` in `Architecture/Statements.lean` proves that these fields say the same
-as the ghosts of the statements of the function part (`St`, `Pass`). -/
-structure Run where
-  seen : Bool := false
-  low : Bool := false
-  cut : Bool := false
-  sensor : Read := .optional
-  radar : Read := .optional
+as the ghosts of the statements of the function part (`SoftwareMemory`, `CallsThisPass`). -/
+structure MachineState where
+  sawContact : Bool := false
+  sawLow : Bool := false
+  cutThisPass : Bool := false
+  sensor : ReadStage := .optional
+  radar : ReadStage := .optional
   deriving DecidableEq, Repr
 
 /-- The ghost of the machine at the start of the next pass. -/
-def Run.nextPass : DesignKind → Run → Run
-  | .latching, g => { seen := g.seen, low := g.low, sensor := .pending, radar := .pending }
+def MachineState.nextPass : DesignKind → MachineState → MachineState
+  | .latching, g => { sawContact := g.sawContact, sawLow := g.sawLow, sensor := .pending, radar := .pending }
   | .filtering, _ => { sensor := .pending, radar := .pending }
 
 open DarkCorners.ContractVerifier in
@@ -633,78 +633,92 @@ The program has one entry function after `init`, so the type of the entry
 functions is `Unit`.
 
 - At the return of an entry function, the pass ends (`leave`) and the next
-  pass starts (`Run.nextPass`): the filtering design forgets `seen` and
-  `low`. The context has no phenomenon for the call of `step`, so the
+  pass starts (`MachineState.nextPass`): the filtering design forgets `seen` and
+  `sawLow`. The context has no phenomenon for the call of `step`, so the
   machine has this update at the return, and no update at the call
   (`enter`).
 - A call of a driver function needs that the pass has no call of it before.
-  A call of `engine_cutoff` needs `seen` and `low` too.
+  A call of `engine_cutoff` needs `sawContact` and `sawLow` too.
 - The return of an entry function needs a complete pass. -/
-def machine (kind : DesignKind) : Machine Driver Unit Bool Run where
+def machine (kind : DesignKind) : Machine Driver Unit Bool MachineState where
   first := {}
   leave g := g.nextPass kind
   call
-    | .read_sensor, g => { g with sensor := g.sensor.call }
-    | .below_40m, g => { g with radar := g.radar.call }
-    | .engine_cutoff, g => { g with cut := true }
+    | .read_sensor, g => { g with sensor := g.sensor.afterCall }
+    | .below_40m, g => { g with radar := g.radar.afterCall }
+    | .engine_cutoff, g => { g with cutThisPass := true }
   ret
-    | .read_sensor, r, g => { g with seen := g.seen || r, sensor := g.sensor.ret }
-    | .below_40m, r, g => { g with low := r, radar := g.radar.ret }
+    | .read_sensor, r, g => { g with sawContact := g.sawContact || r, sensor := g.sensor.afterReturn }
+    | .below_40m, r, g => { g with sawLow := r, radar := g.radar.afterReturn }
     | .engine_cutoff, _, g => g
   pre
     | .read_sensor, g => !g.sensor.called
     | .below_40m, g => !g.radar.called
-    | .engine_cutoff, g => g.seen && g.low && !g.cut
-  done _ g := g.sensor.complete && g.radar.complete && (!(g.seen && g.low) || g.cut)
+    | .engine_cutoff, g => g.sawContact && g.sawLow && !g.cutThisPass
+  done _ g := g.sensor.complete && g.radar.complete && (!(g.sawContact && g.sawLow) || g.cutThisPass)
 
 /-- An entry function of the program. -/
-inductive Entry where
+inductive EntryFunction where
   | init
   | step
   deriving DecidableEq, Repr
 
 /-- What the machine statement keeps: the two wires in the state before,
 the function of the last action, the entry function of the present pass
-(`init` until its return, then `step`), and the ghost of the machine. The
-two wires are the fields of `Wires`. -/
-structure MHist extends Wires where
-  fn : Fn := .finish
-  entry : Entry := .init
-  run : Run := {}
+(`init` until its return, then `step`), and the ghost of the machine.
+
+All the fields, in the order in which a report prints the value:
+
+| Field | From | Meaning |
+|---|---|---|
+| `hasPrev` | `PrevCallBit` | a state is before this one |
+| `prevCbit` | `PrevCallBit` | the wire of the software in the state before |
+| `prevRbit` | `PrevWireBits` | the wire of the drivers in the state before |
+| `lastAction` | | the last action of the software |
+| `entry` | | the entry function of the present pass |
+| `state.sawContact` | `MachineState` | a call of `read_sensor` returned true |
+| `state.sawLow` | `MachineState` | the last call of `below_40m` returned true |
+| `state.cutThisPass` | `MachineState` | this pass has a call of `engine_cutoff` |
+| `state.sensor` | `MachineState` | the read of `read_sensor` in this pass |
+| `state.radar` | `MachineState` | the read of `below_40m` in this pass | -/
+structure MachineHistory extends PrevWireBits where
+  lastAction : SoftwareAction := .endPass
+  entry : EntryFunction := .init
+  state : MachineState := {}
   deriving DecidableEq, Repr
 
-namespace MHist
+namespace MachineHistory
 
 open DarkCorners.ContractVerifier
 
 /-- The event of the machine for an action of the software: a call of a
 driver function, or the return of the open entry function. -/
-def act (g : MHist) (call : Fn) : Event Driver Unit Bool :=
+def machineEvent (g : MachineHistory) (call : SoftwareAction) : Event Driver Unit Bool :=
   match call.driver? with
   | some d => .call d
   | none => .leave (match g.entry with | .init => none | .step => some ())
 
 /-- The events of the machine in the step to a state with these values of
 the wires. The call of `step` is not here: no wire of this context has it. -/
-def events (g : MHist) (call : Fn) (cbit result rbit : Bool) : List (Event Driver Unit Bool) :=
-  let fn := if g.called cbit then call else g.fn
-  (if g.called cbit then [g.act call] else []) ++
-    (if g.returned rbit then
+def events (g : MachineHistory) (call : SoftwareAction) (cbit result rbit : Bool) : List (Event Driver Unit Bool) :=
+  let fn := if g.softwareActed cbit then call else g.lastAction
+  (if g.softwareActed cbit then [g.machineEvent call] else []) ++
+    (if g.driverReturned rbit then
       match fn.driver? with
       | some d => [.ret d result]
       | none => []
     else [])
 
 /-- The history after a state with these values of the wires. -/
-def next (kind : DesignKind) (g : MHist) (call : Fn) (cbit result rbit : Bool) : MHist :=
-  { started := true
-    cbit := cbit
-    rbit := rbit
-    fn := if g.called cbit then call else g.fn
-    entry := if g.called cbit && decide (call = .finish) then .step else g.entry
-    run := (machine kind).steps g.run (g.events call cbit result rbit) }
+def next (kind : DesignKind) (g : MachineHistory) (call : SoftwareAction) (cbit result rbit : Bool) : MachineHistory :=
+  { hasPrev := true
+    prevCbit := cbit
+    prevRbit := rbit
+    lastAction := if g.softwareActed cbit then call else g.lastAction
+    entry := if g.softwareActed cbit && decide (call = .endPass) then .step else g.entry
+    state := (machine kind).steps g.state (g.events call cbit result rbit) }
 
-end MHist
+end MachineHistory
 
 open DarkCorners.ContractVerifier in
 /-- **The machine for the printer.** The ghost of VeriFast has Booleans
@@ -717,7 +731,7 @@ def presentation (kind : DesignKind) : Presentation (machine kind) where
   module := match kind with | .latching => "latch" | .filtering => "filter"
   fields := [("seen", .bool), ("low", .bool), ("readSensor", .bool), ("readRadar", .bool),
     ("cut", .bool), ("calledSensor", .bool), ("calledRadar", .bool)]
-  values g := [g.seen, g.low, g.sensor.complete, g.radar.complete, g.cut,
+  values g := [g.sawContact, g.sawLow, g.sensor.complete, g.radar.complete, g.cutThisPass,
     g.sensor.called, g.radar.called]
   result r := .bool r
   entries := [()]
@@ -871,29 +885,29 @@ end TimingPart
 /-! # The drivers and the engines -/
 
 /-- The history of the calls, at this level. -/
-def hist : GStep Sig Hist :=
-  gstep% (init := {}) fun g s _ => Hist.next g (s call) (s cbit) (s rbit) (s period)
+def hist : GStep Sig TimingHistory :=
+  gstep% (init := {}) fun g s _ => TimingHistory.next g (s call) (s cbit) (s rbit) (s period)
 
 /-- The drivers return only from a call that they answer: `LegalReturner` of
 Abadi, Lamport and Merz (1996), section 1, with "pending" from the
 history. -/
-def legalReturner : Ltl Sig Hist :=
-  □ atom% fun g s => g.returned (s rbit) = true → g.busy = true
+def legalReturner : Ltl Sig TimingHistory :=
+  □ atom% fun g s => g.driverReturned (s rbit) = true → g.busy = true
 
 /-- A return of `read_sensor` has the value of `sensor`. -/
-def returnsSensor : Ltl Sig Hist :=
+def returnsSensor : Ltl Sig TimingHistory :=
   □ atom% fun g s =>
-    g.returned (s rbit) = true ∧ g.fn = Fn.read_sensor → s result = s sensor
+    g.driverReturned (s rbit) = true ∧ g.lastAction = SoftwareAction.read_sensor → s result = s sensor
 
 /-- A return of `below_40m` has the value of `low`. -/
-def returnsLow : Ltl Sig Hist :=
+def returnsLow : Ltl Sig TimingHistory :=
   □ atom% fun g s =>
-    g.returned (s rbit) = true ∧ g.fn = Fn.below_40m → s result = s low
+    g.driverReturned (s rbit) = true ∧ g.lastAction = SoftwareAction.below_40m → s result = s low
 
 /-- At a return of `engine_cutoff`, the engines are shut down. -/
-def returnsAfterCutoff : Ltl Sig Hist :=
+def returnsAfterCutoff : Ltl Sig TimingHistory :=
   □ atom% fun g s =>
-    g.returned (s rbit) = true ∧ g.fn = Fn.engine_cutoff → s cutoff = true
+    g.driverReturned (s rbit) = true ∧ g.lastAction = SoftwareAction.engine_cutoff → s cutoff = true
 
 /-- The driver functions. A person who knows the drivers reviews these
 statements. -/
@@ -923,16 +937,16 @@ def Drivers.stmt : Table Drivers (Stmt Sig (Temporal Sig))
       (.ghosted hist returnsAfterCutoff)
 
 /-- The history of the calls, and `cutoff` in the state before. -/
-def engineHist : GStep Sig (Hist × Bool) :=
+def engineHist : GStep Sig (TimingHistory × Bool) :=
   gstep% (init := ({}, false)) fun g s _ =>
-    (Hist.next g.1 (s call) (s cbit) (s rbit) (s period), s cutoff)
+    (TimingHistory.next g.1 (s call) (s cbit) (s rbit) (s period), s cutoff)
 
 /-- The engines shut down only while a call of `engine_cutoff` is
 pending. -/
-def cutoffOnlyOnCall : Ltl Sig (Hist × Bool) :=
+def cutoffOnlyOnCall : Ltl Sig (TimingHistory × Bool) :=
   □ atom% fun g s =>
-    g.1.started = true ∧ g.2 = false ∧ s cutoff = true →
-      g.1.pending = true ∧ g.1.fn = Fn.engine_cutoff
+    g.1.hasPrev = true ∧ g.2 = false ∧ s cutoff = true →
+      g.1.pending = true ∧ g.1.lastAction = SoftwareAction.engine_cutoff
 
 /-- The engines. A person who knows the propulsion system reviews this
 statement. -/
@@ -951,9 +965,9 @@ def Engine.stmt : Table Engine (Stmt Sig (Temporal Sig))
 These statements are in the context of the timing part. -/
 
 /-- The history of the calls, in the context of the timing part. -/
-def TimingPart.hist : GStep TimingPart.Sig Hist :=
+def TimingPart.hist : GStep TimingPart.Sig TimingHistory :=
   gstep% (init := {}) fun g s _ =>
-    Hist.next g (s TimingPart.call) (s TimingPart.cbit) (s TimingPart.rbit) (s TimingPart.period)
+    TimingHistory.next g (s TimingPart.call) (s TimingPart.cbit) (s TimingPart.rbit) (s TimingPart.period)
 
 /-- The period ends only while no entry function is open, or in a
 pass that has two calls of one driver function.
@@ -977,12 +991,12 @@ the clock cycle is the period.
    statement is the assumption/guarantee form of Abadi and Lamport,
    "Conjoining Specifications" (1995). Here it is an ordinary statement of
    `W`, not the operator of that paper. -/
-def passFits : Ltl TimingPart.Sig Hist :=
+def passFits : Ltl TimingPart.Sig TimingHistory :=
   □ atom% fun g s =>
-    g.ticked (s TimingPart.period) = true → g.waiting = true ∨ g.long = true
+    g.ticked (s TimingPart.period) = true → g.waiting = true ∨ g.repeatedCall = true
 
 /-- The clock does not stop: the time with no open entry function has an end. -/
-def clockRuns : Ltl TimingPart.Sig Hist :=
+def clockRuns : Ltl TimingPart.Sig TimingHistory :=
   □ ◇ atom% fun g _ => g.waiting = false
 
 /-- The processor against the clock: the speed of the software and the
@@ -1012,7 +1026,7 @@ def TimingPart.clockStmt : Table Clock (Stmt TimingPart.Sig (Temporal TimingPart
       (.ghosted TimingPart.hist clockRuns)
 
 /-- A call that the drivers answer does not stay pending. -/
-def driversReturn : Ltl TimingPart.Sig Hist :=
+def driversReturn : Ltl TimingPart.Sig TimingHistory :=
   □ ◇ atom% fun g _ => g.busy = false
 
 /-- Each call returns. A person who knows the drivers reviews this
@@ -1029,7 +1043,7 @@ def TimingPart.replyStmt : Table Reply (Stmt TimingPart.Sig (Temporal TimingPart
 
 /-! # The function part
 
-The ghost `St` is what the software has read and done. Each statement of the
+The ghost `SoftwareMemory` is what the software has read and done. Each statement of the
 function part says what an action of the software needs from the ghost: a
 call of a driver function, or the return of an entry function. The machine
 of the program (`machine`) has the same ghost and the same guards
@@ -1037,71 +1051,71 @@ of the program (`machine`) has the same ghost and the same guards
 printed from the machine. -/
 
 /-- The history of the function part, for the latching design. -/
-def latchStep : GStep FunctionPart.Sig Calls :=
+def latchStep : GStep FunctionPart.Sig FunctionHistory :=
   gstep% (init := {}) fun g s _ =>
-    Calls.next .latching g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
+    FunctionHistory.next .latching g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
       (s FunctionPart.rbit)
 
 /-- The history of the function part, for the filtering design. -/
-def filterStep : GStep FunctionPart.Sig Calls :=
+def filterStep : GStep FunctionPart.Sig FunctionHistory :=
   gstep% (init := {}) fun g s _ =>
-    Calls.next .filtering g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
+    FunctionHistory.next .filtering g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
       (s FunctionPart.rbit)
 
-/-- A call of `engine_cutoff` needs `seen` and `low`. -/
-def prohibition : Ltl FunctionPart.Sig Calls :=
+/-- A call of `engine_cutoff` needs `sawContact` and `sawLow`. -/
+def prohibition : Ltl FunctionPart.Sig FunctionHistory :=
   □ atom% fun g s =>
-    g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.engine_cutoff →
-      g.st.seen = true ∧ g.st.low = true
+    g.softwareActed (s FunctionPart.cbit) = true ∧ s FunctionPart.call = SoftwareAction.engine_cutoff →
+      g.memory.sawContact = true ∧ g.memory.sawLow = true
 
 /-- The return of an entry function needs a complete pass: the two reads,
 and the command if `seen` and `low` are true. The first ghost has the two
 reads, so `init` needs no call. -/
-def passComplete : Ltl FunctionPart.Sig Calls :=
+def passComplete : Ltl FunctionPart.Sig FunctionHistory :=
   □ atom% fun g s =>
-    g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.finish →
-      g.st.readSensor = true ∧ g.st.readRadar = true ∧
-        (g.st.seen = true ∧ g.st.low = true → g.st.cut = true)
+    g.softwareActed (s FunctionPart.cbit) = true ∧ s FunctionPart.call = SoftwareAction.endPass →
+      g.memory.readSensor = true ∧ g.memory.readRadar = true ∧
+        (g.memory.sawContact = true ∧ g.memory.sawLow = true → g.memory.cutThisPass = true)
 
 /-- The calls of the present pass, in the context of the function part. -/
-def passStep : GStep FunctionPart.Sig Pass :=
-  gstep% (init := {}) fun g s _ => Pass.next g (s FunctionPart.call) (s FunctionPart.cbit)
+def passStep : GStep FunctionPart.Sig CallsThisPass :=
+  gstep% (init := {}) fun g s _ => CallsThisPass.next g (s FunctionPart.call) (s FunctionPart.cbit)
 
 /-- A pass has at most one call of each driver function: a call of a driver
 function needs that this pass has no call of it before. -/
-def passShort : Ltl FunctionPart.Sig Pass :=
+def passShort : Ltl FunctionPart.Sig CallsThisPass :=
   □ atom% fun g s =>
-    (g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.read_sensor →
-      g.sensor = false) ∧
-    (g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.below_40m →
-      g.radar = false) ∧
-    (g.called (s FunctionPart.cbit) = true ∧ s FunctionPart.call = Fn.engine_cutoff →
-      g.cut = false)
+    (g.softwareActed (s FunctionPart.cbit) = true ∧ s FunctionPart.call = SoftwareAction.read_sensor →
+      g.calledSensor = false) ∧
+    (g.softwareActed (s FunctionPart.cbit) = true ∧ s FunctionPart.call = SoftwareAction.below_40m →
+      g.calledRadar = false) ∧
+    (g.softwareActed (s FunctionPart.cbit) = true ∧ s FunctionPart.call = SoftwareAction.engine_cutoff →
+      g.calledCutoff = false)
 
 /-- The history of the machine statement, for the latching design. -/
-def latchMachineStep : GStep FunctionPart.Sig MHist :=
+def latchMachineStep : GStep FunctionPart.Sig MachineHistory :=
   gstep% (init := {}) fun g s _ =>
-    MHist.next .latching g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
+    MachineHistory.next .latching g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
       (s FunctionPart.rbit)
 
 /-- The history of the machine statement, for the filtering design. -/
-def filterMachineStep : GStep FunctionPart.Sig MHist :=
+def filterMachineStep : GStep FunctionPart.Sig MachineHistory :=
   gstep% (init := {}) fun g s _ =>
-    MHist.next .filtering g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
+    MachineHistory.next .filtering g (s FunctionPart.call) (s FunctionPart.cbit) (s FunctionPart.result)
       (s FunctionPart.rbit)
 
 /-- The program follows the machine of the latching design: each action of
 the software has the guard of the machine. -/
-def latchFollows : Ltl FunctionPart.Sig MHist :=
+def latchFollows : Ltl FunctionPart.Sig MachineHistory :=
   □ atom% fun g s =>
-    g.called (s FunctionPart.cbit) = true →
-      (machine .latching).allows g.run (g.act (s FunctionPart.call)) = true
+    g.softwareActed (s FunctionPart.cbit) = true →
+      (machine .latching).allows g.state (g.machineEvent (s FunctionPart.call)) = true
 
 /-- The program follows the machine of the filtering design. -/
-def filterFollows : Ltl FunctionPart.Sig MHist :=
+def filterFollows : Ltl FunctionPart.Sig MachineHistory :=
   □ atom% fun g s =>
-    g.called (s FunctionPart.cbit) = true →
-      (machine .filtering).allows g.run (g.act (s FunctionPart.call)) = true
+    g.softwareActed (s FunctionPart.cbit) = true →
+      (machine .filtering).allows g.state (g.machineEvent (s FunctionPart.call)) = true
 
 /-- The statements of the function part. `pass_short` is for the two
 designs. The others are for one design each. `latch_machine` and
@@ -1157,12 +1171,12 @@ entry function is open: `LegalCaller` of
 Abadi, Lamport and Merz (1996), section 1, and a well-formed history of
 Herlihy and Wing (1990), section 2.1. **Difference:** "pending" is from the
 history, not from the two wires (see the header). -/
-def legalCaller : Ltl TimingPart.Sig Hist :=
-  □ atom% fun g s => g.called (s TimingPart.cbit) = true → g.pending = false
+def legalCaller : Ltl TimingPart.Sig TimingHistory :=
+  □ atom% fun g s => g.softwareActed (s TimingPart.cbit) = true → g.pending = false
 
 /-- No entry function is open, again and again: each call of an entry
 function returns. -/
-def passesRecur : Ltl TimingPart.Sig Hist :=
+def passesRecur : Ltl TimingPart.Sig TimingHistory :=
   □ ◇ atom% fun g _ => g.waiting = true
 
 /-- The statements of the timing part: its specification, which is also its
@@ -1200,7 +1214,7 @@ inductive Tool where
 /-- The platform statements, in the context of the function part. -/
 def FunctionPart.toolStmt : Table Tool (Stmt FunctionPart.Sig (Temporal FunctionPart.Sig))
   | .harness => .informal
-      (cited "The platform calls the function init of the generated header one time, with the global variables of the program at their first values. This call is the first state. After the return of init, the platform calls the function step again and again, each call after the return of the call before. Nothing changes the variables of the program from a return of an entry function to the next call. The return of an entry function by the program is one step that changes cbit, with finish as call. Each call of a driver function by the program is one step that changes cbit, with that function as call, in the order of the program. The value that the call returns in the program is result at the step that changes rbit. The software changes cbit in no other step. At each call of an entry function, at each call of a driver function and after each return, the ghost predicate st of the generated header has the values of the ghost of the machine."
+      (cited "The platform calls the function init of the generated header one time, with the global variables of the program at their first values. This call is the first state. After the return of init, the platform calls the function step again and again, each call after the return of the call before. Nothing changes the variables of the program from a return of an entry function to the next call. The return of an entry function by the program is one step that changes cbit, with endPass as call. Each call of a driver function by the program is one step that changes cbit, with that function as call, in the order of the program. The value that the call returns in the program is result at the step that changes rbit. The software changes cbit in no other step. At each call of an entry function, at each call of a driver function and after each return, the ghost predicate st of the generated header has the values of the ghost of the machine."
       "Not from the report: it describes the generated header of this example. The form init, then step again and again, is that of Erbsen and others (PLDI 2021), section 5.2.")
       "harness" "the generated header gen_latch.h or gen_filter.h"
       {FunctionPart.call, FunctionPart.cbit, FunctionPart.result, FunctionPart.rbit}
@@ -1318,55 +1332,55 @@ statement with a ghost has one of two forms:
 For each ghost: the update reads one state, and a second update with the
 same state changes nothing. -/
 
-private theorem Hist.next_settles (g : Hist) (call : Fn) (cbit rbit period : Bool) :
+private theorem TimingHistory.next_settles (g : TimingHistory) (call : SoftwareAction) (cbit rbit period : Bool) :
     (g.next call cbit rbit period).next call cbit rbit period = g.next call cbit rbit period := by
-  simp [Hist.next, Edge.called, Wires.returned, Hist.ticked]
+  simp [TimingHistory.next, PrevCallBit.softwareActed, PrevWireBits.driverReturned, TimingHistory.ticked]
 
-private theorem Calls.next_settles (kind : DesignKind) (g : Calls) (call : Fn) (cbit result rbit : Bool) :
-    Calls.next kind (Calls.next kind g call cbit result rbit) call cbit result rbit =
-      Calls.next kind g call cbit result rbit := by
-  simp [Calls.next, Edge.called, Wires.returned]
+private theorem FunctionHistory.next_settles (kind : DesignKind) (g : FunctionHistory) (call : SoftwareAction) (cbit result rbit : Bool) :
+    FunctionHistory.next kind (FunctionHistory.next kind g call cbit result rbit) call cbit result rbit =
+      FunctionHistory.next kind g call cbit result rbit := by
+  simp [FunctionHistory.next, PrevCallBit.softwareActed, PrevWireBits.driverReturned]
 
-private theorem Pass.next_settles (g : Pass) (call : Fn) (cbit : Bool) :
+private theorem CallsThisPass.next_settles (g : CallsThisPass) (call : SoftwareAction) (cbit : Bool) :
     (g.next call cbit).next call cbit = g.next call cbit := by
-  simp [Pass.next, Edge.called]
+  simp [CallsThisPass.next, PrevCallBit.softwareActed]
 
 private theorem hist_settles : hist.OneState ∧ hist.Settles :=
-  ⟨fun _ _ _ _ => rfl, fun g _ => Hist.next_settles g _ _ _ _⟩
+  ⟨fun _ _ _ _ => rfl, fun g _ => TimingHistory.next_settles g _ _ _ _⟩
 
 private theorem engineHist_settles : engineHist.OneState ∧ engineHist.Settles :=
-  ⟨fun _ _ _ _ => rfl, fun g _ => Prod.ext (Hist.next_settles g.1 _ _ _ _) rfl⟩
+  ⟨fun _ _ _ _ => rfl, fun g _ => Prod.ext (TimingHistory.next_settles g.1 _ _ _ _) rfl⟩
 
 private theorem TimingPart.hist_settles : TimingPart.hist.OneState ∧ TimingPart.hist.Settles :=
-  ⟨fun _ _ _ _ => rfl, fun g _ => Hist.next_settles g _ _ _ _⟩
+  ⟨fun _ _ _ _ => rfl, fun g _ => TimingHistory.next_settles g _ _ _ _⟩
 
 private theorem latchStep_settles : latchStep.OneState ∧ latchStep.Settles :=
-  ⟨fun _ _ _ _ => rfl, fun g _ => Calls.next_settles .latching g _ _ _ _⟩
+  ⟨fun _ _ _ _ => rfl, fun g _ => FunctionHistory.next_settles .latching g _ _ _ _⟩
 
 private theorem filterStep_settles : filterStep.OneState ∧ filterStep.Settles :=
-  ⟨fun _ _ _ _ => rfl, fun g _ => Calls.next_settles .filtering g _ _ _ _⟩
+  ⟨fun _ _ _ _ => rfl, fun g _ => FunctionHistory.next_settles .filtering g _ _ _ _⟩
 
-private theorem MHist.next_settles (kind : DesignKind) (g : MHist) (call : Fn) (cbit result rbit : Bool) :
-    MHist.next kind (MHist.next kind g call cbit result rbit) call cbit result rbit =
-      MHist.next kind g call cbit result rbit := by
-  simp [MHist.next, Edge.called, Wires.returned, MHist.events]
+private theorem MachineHistory.next_settles (kind : DesignKind) (g : MachineHistory) (call : SoftwareAction) (cbit result rbit : Bool) :
+    MachineHistory.next kind (MachineHistory.next kind g call cbit result rbit) call cbit result rbit =
+      MachineHistory.next kind g call cbit result rbit := by
+  simp [MachineHistory.next, PrevCallBit.softwareActed, PrevWireBits.driverReturned, MachineHistory.events]
 
 private theorem latchMachineStep_settles : latchMachineStep.OneState ∧ latchMachineStep.Settles :=
-  ⟨fun _ _ _ _ => rfl, fun g _ => MHist.next_settles .latching g _ _ _ _⟩
+  ⟨fun _ _ _ _ => rfl, fun g _ => MachineHistory.next_settles .latching g _ _ _ _⟩
 
 private theorem filterMachineStep_settles : filterMachineStep.OneState ∧ filterMachineStep.Settles :=
-  ⟨fun _ _ _ _ => rfl, fun g _ => MHist.next_settles .filtering g _ _ _ _⟩
+  ⟨fun _ _ _ _ => rfl, fun g _ => MachineHistory.next_settles .filtering g _ _ _ _⟩
 
 private theorem passStep_settles : passStep.OneState ∧ passStep.Settles :=
-  ⟨fun _ _ _ _ => rfl, fun g _ => Pass.next_settles g _ _⟩
+  ⟨fun _ _ _ _ => rfl, fun g _ => CallsThisPass.next_settles g _ _⟩
 
 /-- Proves `Action.Quiet st a`: after the update with the same state, the
 ghost sees no event. -/
 macro "quiet" : tactic =>
   `(tactic| (intro g s _; simp [hist, engineHist, TimingPart.hist, latchStep, filterStep,
-    passStep, latchMachineStep, filterMachineStep, Hist.next, Edge.called, Wires.returned,
-    Hist.ticked, Calls.next, Edge.called, Wires.returned, Pass.next, Edge.called, MHist.next,
-    Edge.called]))
+    passStep, latchMachineStep, filterMachineStep, TimingHistory.next, PrevCallBit.softwareActed, PrevWireBits.driverReturned,
+    TimingHistory.ticked, FunctionHistory.next, PrevCallBit.softwareActed, PrevWireBits.driverReturned, CallsThisPass.next, PrevCallBit.softwareActed, MachineHistory.next,
+    PrevCallBit.softwareActed]))
 
 /-- Proves that a statement with a ghost is closed under stuttering, from
 the two facts about its ghost. -/

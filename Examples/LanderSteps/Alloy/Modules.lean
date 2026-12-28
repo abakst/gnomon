@@ -9,7 +9,7 @@ public import Examples.LanderSteps.Architecture.Model
 
 The queries of the system level, as values, and the two parts of the
 software at the architecture level (`architectureModules`). The architecture
-level has an enumeration (`Fn`), ghosts, and statements of the system level
+level has an enumeration (`SoftwareAction`), ghosts, and statements of the system level
 with the phenomena of the architecture level in place.
 
 The statements `latch_machine` and `filter_machine` are not in a module: the
@@ -78,7 +78,7 @@ def «example» : Alloy.Example Sig ctx.K where
       interpretation := "allTrue" }
   modules := modules
 
-instance : Alloy.HasTy Architecture.Fn := ⟨alloy_enum% Architecture.Fn⟩
+instance : Alloy.HasTy Architecture.SoftwareAction := ⟨alloy_enum% Architecture.SoftwareAction⟩
 
 instance : Alloy.Typed Architecture.Sig :=
   ⟨fun p => by obtain ⟨d, q⟩ := p; cases d <;> cases q <;> infer_instance⟩
