@@ -581,14 +581,23 @@ def next (kind : DesignKind) (g : MachineHistory) (call : SoftwareAction) (cbit 
 end MachineHistory
 
 open DarkCorners.ContractVerifier in
-/-- **The machine for the printer.** The ghost of VeriFast has the five
-fields of `SoftwareMemory`. Each expression has a proof that it has the value
-of the function of `machine`. The headers of `vf/` are printed from this
-value, and the certificate of VeriFast is made from it. -/
+/-- **The machine for the printer.** The header has the five fields of
+`SoftwareMemory` as properties of a pass: functions of the list of the events
+of the pass. Each expression has a proof that it has the value of the
+function of `machine`. The headers of `vf/` are printed from this value
+(`Presentation.traceHeader`), and the certificate of VeriFast is made from
+it. -/
 def presentation (kind : DesignKind) : Presentation (machine kind) where
   module := match kind with | .latching => "latch" | .filtering => "filter"
   fields := [("sawContact", .bool), ("sawLow", .bool), ("readSensor", .bool), ("readRadar", .bool),
     ("cutThisPass", .bool)]
+  fieldSource
+    | "sawContact" => "A call of read_sensor returned true."
+    | "sawLow" => "The last call of below_40m returned true."
+    | "readSensor" => "The pass has a return of read_sensor."
+    | "readRadar" => "The pass has a return of below_40m."
+    | "cutThisPass" => "The pass has a call of engine_cutoff."
+    | _ => ""
   values g := [g.sawContact, g.sawLow, g.readSensor, g.readRadar, g.cutThisPass]
   result r := .bool r
   entries := [()]
@@ -609,7 +618,7 @@ def presentation (kind : DesignKind) : Presentation (machine kind) where
         after := [.var 0, .var 1, .var 2, .var 3, .tt]
         source := "sawContact and sawLow" }
   done _ := .and (.var 2) (.and (.var 3) (.imp (.and (.var 0) (.var 1)) (.var 4)))
-  doneSource _ := "the pass is complete"
+  doneSource _ := "the pass has the two reads, and it has a call of engine_cutoff if sawContact and sawLow"
   enter _ :=
     match kind with
     | .latching => [.var 0, .var 1, .ff, .ff, .ff]
@@ -984,11 +993,11 @@ def FunctionPart.functionStmt :
       (.ghosted filterStep passComplete)
   | .latch_machine => .formal
       (cited "The program follows the machine of the latching design (machine latching): each call of a driver function and each return of an entry function has the guard of the machine, for the ghost of the machine after the events before."
-        "Not from the report: it is the specification of the C program latch.c. The header gen_latch.h has it as contracts.")
+        "Not from the report: it is the specification of the C program latch.c. The header gen_latch.h has it in the contracts of the entry functions.")
       (.ghosted latchMachineStep latchFollows)
   | .filter_machine => .formal
       (cited "The program follows the machine of the filtering design (machine filtering): each call of a driver function and each return of an entry function has the guard of the machine, for the ghost of the machine after the events before."
-        "Not from the report: it is the specification of the C program filter.c. The header gen_filter.h has it as contracts.")
+        "Not from the report: it is the specification of the C program filter.c. The header gen_filter.h has it in the contracts of the entry functions.")
       (.ghosted filterMachineStep filterFollows)
 
 /-! # The timing part -/
@@ -1030,7 +1039,7 @@ def TimingPart.timingStmt : Table Timing (Stmt TimingPart.Sig (Temporal TimingPa
 statements are informal. They are not domain knowledge about the lander, so
 they are in no `W`. They are in the platform of an implementation. -/
 inductive Tool where
-  /-- How the C program and the ghost state of VeriFast are a behavior. -/
+  /-- How the C program and the ghost list of VeriFast are a behavior. -/
   | harness
   /-- The tool has the correct model of the language. -/
   | c_semantics
@@ -1041,7 +1050,7 @@ inductive Tool where
 /-- The platform statements, in the context of the function part. -/
 def FunctionPart.toolStmt : Table Tool (Stmt FunctionPart.Sig (Temporal FunctionPart.Sig))
   | .harness => .informal
-      (cited "The platform calls the function init of the generated header one time, with the global variables of the program at their first values. This call is the first state. After the return of init, the platform calls the function step again and again, each call after the return of the call before. Nothing changes the variables of the program from a return of an entry function to the next call. The return of an entry function by the program is one step that changes cbit, with endPass as call. Each call of a driver function by the program is one step that changes cbit, with that function as call, in the order of the program. The value that the call returns in the program is result at the step that changes rbit. The software changes cbit in no other step. At each call of an entry function, at each call of a driver function and after each return, the ghost predicate st of the generated header has the values of the ghost of the machine."
+      (cited "The platform calls the function init of the generated header one time, with the global variables of the program at their first values. This call is the first state. After the return of init, the platform calls the function step again and again, each call after the return of the call before. Nothing changes the variables of the program from a return of an entry function to the next call. The return of an entry function by the program is one step that changes cbit, with endPass as call. Each call of a driver function by the program is one step that changes cbit, with that function as call, in the order of the program. The value that the call returns in the program is result at the step that changes rbit. The software changes cbit in no other step. At each call of an entry function, the ghost list trace of the generated header is empty. Each call of a driver function adds one event to the list: the function, and the value that the call returns. Each call of a driver function returns."
       "Not from the report: it describes the generated header of this example. The form init, then step again and again, is that of Erbsen and others (PLDI 2021), section 5.2.")
       "harness" "the generated header gen_latch.h or gen_filter.h"
       {FunctionPart.call, FunctionPart.cbit, FunctionPart.result, FunctionPart.rbit}
@@ -1051,8 +1060,8 @@ def FunctionPart.toolStmt : Table Tool (Stmt FunctionPart.Sig (Temporal Function
       "c_semantics" "VeriFast 26.10, symbolic execution of C"
       {FunctionPart.call, FunctionPart.cbit}
   | .contracts => .informal
-      (cited "The contracts of the generated header say the machine statement: if a program has these contracts and the platform calls its entry functions as the harness statement says, then at each call of a driver function and at each return of an entry function the guard of the machine is true, for the ghost of the machine after the events before."
-      "Not from the report: it is the trust in the printer of the header (DarkCorners.ContractVerifier.Presentation.header) and in the form of the contracts. Lean proves that each printed expression has the value of the function of the machine (Architecture.presentation). No proof connects the text of the header and the machine.")
+      (cited "The contracts of the generated header say the machine statement: if a program has these contracts and the platform calls its entry functions as the harness statement says, then each call of an entry function returns, and at each call of a driver function and at each return of an entry function the guard of the machine is true, for the ghost of the machine after the events before."
+      "Not from the report: it is the trust in the printer of the header (DarkCorners.ContractVerifier.Presentation.traceHeader) and in the form of the contracts. The header has the guards in the postcondition of each entry function, for the list of the events of its pass, and each function must terminate. Lean proves that each printed expression has the value of the function of the machine (Architecture.presentation), and that the postcondition, on the calls of a pass, is true exactly when the machine accepts them (Presentation.listPassOk_eq). No proof connects the text of the header and the machine.")
       "contracts" "the generated header gen_latch.h or gen_filter.h, and Architecture.presentation"
       {FunctionPart.call, FunctionPart.cbit, FunctionPart.result, FunctionPart.rbit}
 

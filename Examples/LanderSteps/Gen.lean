@@ -10,12 +10,12 @@ what `DarkCorners.ContractVerifier.Presentation` makes from them, for each
 design:
 
 - the header `vf/gen_latch.h`, `vf/gen_filter.h`: the contracts of the entry
-  functions and of the driver functions;
+  functions and of the driver functions, in the trace style
+  (`Presentation.traceHeader`);
 - the certificate `Generated.lean`, with the output of VeriFast;
 - a test of the printed expressions: `vf/check_*.c` and traces for it.
 
     lake env lean --run Examples/LanderSteps/Gen.lean header latch
-    lake env lean --run Examples/LanderSteps/Gen.lean trace-header latch
     lake env lean --run Examples/LanderSteps/Gen.lean checker latch
     lake env lean --run Examples/LanderSteps/Gen.lean traces latch 7 200
     lake env lean --run Examples/LanderSteps/Gen.lean certificate L.vfmanifest L.json F.vfmanifest F.json
@@ -67,11 +67,6 @@ def DesignKind.ofName : String → Except String DesignKind
   | d => throw s!"no design {d}"
 
 def header (d : DesignKind) : Except String String :=
-  (presentation d).header s!"for the {designName d} design, from Architecture.presentation
-// (Examples/LanderSteps/Gen.lean)"
-
-/-- The header in the trace style (prototype): `vf/trace/gen_*.h`. -/
-def traceHeader (d : DesignKind) : Except String String :=
   (presentation d).traceHeader s!"for the {designName d} design, from Architecture.presentation
 // (Examples/LanderSteps/Gen.lean)"
 
@@ -153,7 +148,6 @@ def main (args : List String) : IO UInt32 := do
     | .error e => do IO.eprintln e; return 1
   match args with
   | ["header", d] => print (do header (← DesignKind.ofName d))
-  | ["trace-header", d] => print (do traceHeader (← DesignKind.ofName d))
   | ["checker", d] => print (do checker (← DesignKind.ofName d))
   | ["traces", d, seed, count] =>
     print (do return traces (← DesignKind.ofName d) seed.toNat! count.toNat!)
@@ -163,5 +157,5 @@ def main (args : List String) : IO UInt32 := do
     | [lm, lj, fm, fj] => print (certificates [(latch, lm, lj), (filter, fm, fj)])
     | _ => return 1
   | _ => do
-    IO.eprintln "usage: Gen.lean (header | trace-header | checker) DESIGN | traces DESIGN SEED COUNT | certificate L.vfmanifest L.json F.vfmanifest F.json"
+    IO.eprintln "usage: Gen.lean (header | checker) DESIGN | traces DESIGN SEED COUNT | certificate L.vfmanifest L.json F.vfmanifest F.json"
     return 1

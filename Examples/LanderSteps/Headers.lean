@@ -5,7 +5,7 @@ import Examples.LanderSteps.Gen
 
 VeriFast reads the files `vf/gen_latch.h` and `vf/gen_filter.h`. Each theorem
 here says that the file, as it was when Lean compiled this module, is the
-text that `Presentation.header` prints for `Architecture.presentation`. The
+text that `Presentation.traceHeader` prints for `Architecture.presentation`. The
 kernel of Lean calculates the text (`decide +kernel`): the proof has no
 axiom for a compiled program.
 
@@ -30,5 +30,15 @@ theorem filter_header_file :
 /-- info: 'LanderSteps.Gen.latch_header_file' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms latch_header_file
+
+open LanderSteps.Architecture DarkCorners.ContractVerifier in
+/-- The postcondition of an entry function, calculated with the printed
+expressions on the calls of a pass, is true exactly when the machine of the
+design accepts these calls and then the return of the entry function. -/
+theorem header_postcondition (kind : DesignKind) (e : Option Unit) (g : SoftwareMemory)
+    (calls : List (Driver × Bool)) :
+    (presentation kind).listPassOk e ((presentation kind).values g) calls =
+      (machine kind).accepts g (Presentation.passEvents calls ++ [.leave e]) :=
+  (presentation kind).listPassOk_eq e g calls
 
 end LanderSteps.Gen

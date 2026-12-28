@@ -25,6 +25,6 @@ def latch : Cert FunctionPart.ctx.K :=
 def filter : Cert FunctionPart.ctx.K :=
   (presentation .filtering).certificate (↑Function.filter_machine)
     [↑Tool.harness, ↑Tool.c_semantics, ↑Tool.contracts]
-    "VeriFast 26.10 on filter.c with gen_filter.h: 0 errors found (5 statements verified)"
+    "VeriFast 26.10 on filter.c with gen_filter.h: 0 errors found (6 statements verified)"
 
 end LanderSteps.Generated

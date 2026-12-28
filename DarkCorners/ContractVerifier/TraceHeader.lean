@@ -3,7 +3,7 @@ module
 public import DarkCorners.ContractVerifier.Presentation
 
 /-!
-# A header for VeriFast in the trace style (prototype)
+# A header for VeriFast in the trace style
 
 `Presentation.header` gives each driver function a contract on the ghost of
 the machine. Then the contract of a driver function has the fields of the
@@ -11,29 +11,34 @@ ghost, and the ghost is about the program that calls the driver.
 
 `Presentation.traceHeader` prints the same machine in a second style:
 
-- A driver function knows a list of events only. Its contract says that the
-  call adds one event to the list: the function and its result.
-- The header has the machine as functions of VeriFast on that list:
-  `allowed` (the guard of a call), `after` (the ghost after a call and its
-  return), `run` and `calls_ok` (the two on a list).
-- The contract of an entry function has all of the specification. At its
-  return, the list of the events of the pass must have a guard for each call
-  (`calls_ok`), and the ghost after the list must let the pass end
-  (`complete_…`).
+- **A driver function knows a list of events only.** Its contract says that
+  the call adds one event to the list: the function and its result. The list
+  has the events of the pass that is open.
+- **Each field of the ghost is a property of the pass**: a function of
+  VeriFast on the list, with the name of the field. It says what the field is
+  after the events of the list, from its value at the start of the pass.
+- `allowed` is the guard of a call, and `calls_ok` says that each call of the
+  list has its guard, for the fields after the events before it.
+- **The contract of an entry function has all of the specification.** At its
+  return, each call of the pass has its guard (`calls_ok`), and the fields
+  after the pass let the pass end (`Machine.done`).
 - Each function has `terminates`. A postcondition says nothing about a pass
-  that does not return. With `terminates`, each pass returns.
+  that does not return. With `terminates`, each pass returns. For a driver
+  function, `terminates` is an assumption: each call returns.
+- The invariant `inv` of the variables of the program has only the fields
+  that the start of a pass reads from the pass before.
 
-The printed functions are the expressions of the presentation. So the proofs
-of the presentation are also the link from these functions to the machine:
-`Presentation.listPassOk_eq`.
+The printed functions have the expressions of the presentation. So the
+proofs of the presentation are also the link from these functions to the
+machine: `Presentation.listPassOk_eq`.
 
 ## Limits
 
 - The list has the last event first, as VeriFast makes it with `cons`.
+- The update of a field can read the field and the result only. The printer
+  refuses a presentation in which the update of a field reads another field.
 - The printer does not look for a field with the name of a function of the
-  header (`run`, `after`, …).
-- No certificate uses this header. The platform statement about the header
-  (`Presentation.contractsText`) is for `Presentation.header`.
+  header (`allowed`, `calls_ok`, `trace`, `inv`).
 -/
 
 @[expose] public section
@@ -99,17 +104,23 @@ theorem listPassOk_eq (p : Presentation m) (e : Option E) (g : G) (calls : List 
 
 /-! ## The header -/
 
-/-- The fields as applications of their functions to the ghost `g`. -/
-def fieldsOf (p : Presentation m) (g : String) : List String := p.names.map (s!"{·}({g})")
-
 /-- The header for VeriFast in the trace style. `about` is a text for its
 first comment. -/
 def traceHeader (p : Presentation m) (about : String) : Except String String := do
   unless p.wellFormed do throw "the presentation has not the form that the printer needs"
+  let n := p.fields.length
+  for d in p.drivers do
+    for (a, i) in (p.driver d).after.zipIdx do
+      unless a.vars.all (· == i) do
+        throw s!"the update of the field {p.names.getD i "?"} at {(p.driver d).name} reads another field"
   let guard := s!"GEN_{p.module.toUpper}_H"
-  let params := commas (p.fields.map fun (n, t) => s!"{Ty.c t} {n}")
-  let binders := commas p.lastNames
-  let here := p.fieldsOf "g"
+  let name (i : Nat) : String := p.names.getD i "?"
+  let ty (i : Nat) : String := Ty.c (p.types.getD i .bool)
+  let sorted (xs : List Nat) : List Nat := (List.range n).filter xs.contains
+  -- the fields that a guard of a call reads, and the fields that the start
+  -- of a pass reads from the pass before
+  let inGuard := sorted (p.drivers.flatMap fun d => (p.driver d).pre.vars)
+  let kept := sorted (p.entries.flatMap fun e => (p.enter e).flatMap Exp.vars)
   let event (d : D) : String :=
     let t := p.driver d
     match t.returns with
@@ -118,10 +129,8 @@ def traceHeader (p : Presentation m) (about : String) : Except String String := 
   let pattern (d : D) : String :=
     let t := p.driver d
     if t.returns.isSome then s!"{t.name}(result)" else t.name
-  let state (es : List Exp) (names : List String) : String :=
-    s!"state({commas (es.map (·.print names))})"
   let mut out := s!"// gen_{p.module}.h: the contracts of the entry functions and of the driver
-// functions in the trace style, {about}.
+// functions, {about}.
 // Generated. Do not edit.
 #ifndef {guard}
 #define {guard}
@@ -135,58 +144,45 @@ inductive event = {" | ".intercalate (p.drivers.map event)};
 // The events of the pass that is open. The last event is the first of the list.
 predicate trace(list<event> es);
 
-// The ghost of the machine, and a function for each field.
-inductive state = state({params});
+// The properties of a pass. Each one is a function of the events of the pass
+// and of its value at the start of the pass.
 "
-  for (n, t) in p.fields do
-    out := out ++ s!"fixpoint {Ty.c t} {n}(state g) \{ switch (g) \{ case state({binders}): return {n}0; } }\n"
-  out := out ++ "
-// The guard of a call, in the ghost before the call.
-fixpoint bool allowed(state g, event e) {
-  switch (e) {
+  for i in List.range n do
+    let doc := p.fieldSource (name i)
+    out := out ++ s!"
+fixpoint {ty i} {name i}_after(event e, {ty i} {name i}) \{
+  switch (e) \{
 "
-  for d in p.drivers do
-    out := out ++ s!"    case {pattern d}: return {(p.driver d).pre.print here};\n"
-  out := out ++ "  }
+    for d in p.drivers do
+      out := out ++ s!"    case {pattern d}: return {((p.driver d).after.getD i .ff).print p.names};\n"
+    out := out ++ s!"  }
 }
-
-// The ghost after a call and its return.
-fixpoint state after(state g, event e) {
-  switch (e) {
+{if doc.isEmpty then "" else s!"// {doc}\n"}fixpoint {ty i} {name i}({ty i} start, list<event> es) \{
+  switch (es) \{ case nil: return start; case cons(e, t): return {name i}_after(e, {name i}(start, t)); }
+}
+"
+  let guardParams := inGuard.map fun i => s!"{ty i} {name i}"
+  let startParams := inGuard.map fun i => s!"{ty i} {name i}0"
+  let starts := inGuard.map fun i => s!"{name i}0"
+  let before := inGuard.map fun i => s!"{name i}({name i}0, t)"
+  out := out ++ s!"
+// The guard of a call, for the properties of the events before it.
+fixpoint bool allowed({commas ("event e" :: guardParams)}) \{
+  switch (e) \{
 "
   for d in p.drivers do
-    out := out ++ s!"    case {pattern d}: return {state (p.driver d).after here};\n"
+    out := out ++ s!"    case {pattern d}: return {(p.driver d).pre.print p.names};\n"
   out := out ++ s!"  }
 }
 
-// The ghost after the events of a list, from the ghost g.
-fixpoint state run(state g, list<event> es) \{
-  switch (es) \{ case nil: return g; case cons(e, t): return after(run(g, t), e); }
+// Each call of the pass has its guard.
+fixpoint bool calls_ok({commas (startParams ++ ["list<event> es"])}) \{
+  switch (es) \{ case nil: return true; case cons(e, t): return calls_ok({commas (starts ++ ["t"])}) && allowed({commas ("e" :: before)}); }
 }
 
-// Each call of the list has its guard.
-fixpoint bool calls_ok(state g, list<event> es) \{
-  switch (es) \{ case nil: return true; case cons(e, t): return calls_ok(g, t) && allowed(run(g, t), e); }
-}
-
-// The ghost at the call of {p.init}.
-fixpoint state first() \{ return state({commas ((p.values m.first).map Value.print)}); }
-
-// What the return of {p.init} needs.
-fixpoint bool complete_{p.init}(state g) \{ return {(p.done none).print here}; }
-"
-  for e in p.entries do
-    out := out ++ s!"
-// The ghost at the call of {p.entry e}, from the ghost at the return before.
-fixpoint state enter_{p.entry e}(state g) \{ return {state (p.enter e) here}; }
-
-// What the return of {p.entry e} needs.
-fixpoint bool complete_{p.entry e}(state g) \{ return {(p.done (some e)).print here}; }
-"
-  out := out ++ "
-// The invariant of the variables of the program, for a value of the ghost.
-// The C file has its definition.
-predicate inv(state g;);
+// The invariant of the variables of the program, for the properties that the
+// next pass reads. The C file has its definition.
+predicate inv({commas (kept.map fun i => s!"{ty i} {name i}")}{if kept.isEmpty then "" else ";"});
 @*/
 "
   for d in p.drivers do
@@ -201,25 +197,30 @@ predicate inv(state g;);
     //@ ensures trace(cons({pattern d}, es));
     //@ terminates;
 "
-  let post (name start : String) : String :=
-    s!"trace(?es) &*& calls_ok({start}, es) == true &*& complete_{name}(run({start}, es)) == true &*& inv(run({start}, es))"
+  -- the postcondition of an entry function, for the values at the start
+  let post (e : Option E) (start : List String) : String :=
+    let field := (List.range n).map fun i => s!"{name i}({start.getD i "?"}, es)"
+    let done := if p.done e == .tt then "" else s!" &*& {(p.done e).print field}"
+    s!"trace(?es) &*& calls_ok({commas (inGuard.map (start.getD · "?") ++ ["es"])}) == true{done} &*& inv({commas (kept.map (field.getD · "?"))})"
+  let from_ (e : Option E) :=
+    if (p.doneSource e).isEmpty then "" else s!", and {p.doneSource e}"
   out := out ++ s!"
 // The platform calls {p.init} one time, with no event and the global
 // variables of the program. At the return: each call of the pass has its
-// guard, and the pass is complete.
+// guard{from_ none}.
 void {p.init}(void);
     //@ requires trace(nil) &*& module({p.module}, true);
-    //@ ensures {post p.init "first()"};
+    //@ ensures {post none ((p.values m.first).map Value.print)};
     //@ terminates;
 "
   for e in p.entries do
     out := out ++ s!"
 // An entry function. The platform calls it after the return of the entry
 // function before, with no event. At the return: each call of the pass has
-// its guard, and the pass is complete.
+// its guard{from_ (some e)}.
 void {p.entry e}(void);
-    //@ requires inv(?g0) &*& trace(nil);
-    //@ ensures {post (p.entry e) s!"enter_{p.entry e}(g0)"};
+    //@ requires inv({commas (kept.map fun i => s!"?{name i}0")}) &*& trace(nil);
+    //@ ensures {post (some e) ((p.enter e).map (·.print p.lastNames))};
     //@ terminates;
 "
   return out ++ "\n#endif\n"

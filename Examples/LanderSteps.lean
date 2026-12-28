@@ -84,11 +84,12 @@ Each strategy is a program: `softProgram` and `serveProgram` in
 ## The implementation
 
 `vf/filter.c` implements the machine statement. VeriFast proved it against
-the header `vf/gen_filter.h`, which has the contracts of the machine. For a
-driver function, `requires` is
-the step of the call, and `ensures` is the step of the return, with
-`result`. For an entry function (`init`, `step`), `ensures` is the step of
-its return, and the caller establishes `requires`. `vf` is the certificate.
+the header `vf/gen_filter.h`, which has the contracts of the machine in the
+trace style. The contract of a driver function says only that the call adds
+one event to the list of the events of the pass: the function and its
+result. The contract of an entry function (`init`, `step`) has the
+specification: at its return, each call of the pass has its guard, and the
+pass is complete. Each function must terminate. `vf` is the certificate.
 The timing part has two statements, and no tool proves them:
 
 - `Timing.legal_caller` (the software issues no call and no return while a

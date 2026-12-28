@@ -1,14 +1,19 @@
 #!/bin/sh
 # Print the headers from Architecture.presentation, run VeriFast 26.10 on the
-# seven programs, generate the certificates, and test the printed expressions. Set VERIFAST to the binary.
+# eleven programs, generate the certificates, and test the printed
+# expressions. Set VERIFAST to the binary.
 #
-# Expected: latch.c and filter.c accepted. Rejected: latch_wrong.c and
-# filter_wrong.c (no altitude check), latch_wrong_init.c (a wrong first value
-# of the variable), filter_wrong_start.c (a wrong first ghost) and
-# filter_wrong_skip.c (a step that reads nothing).
+# Expected: latch.c, filter.c and filter_twice.c (two reads of the sensor in
+# one pass) accepted. Rejected: latch_wrong.c and filter_wrong.c (no altitude
+# check), latch_wrong_init.c (a wrong first value of the variable),
+# filter_wrong_start.c (a call of engine_cutoff in init),
+# filter_wrong_order.c (the call of engine_cutoff before the reads),
+# filter_wrong_stale.c (a value of the radar that is not the last),
+# filter_wrong_skip.c (a step that reads nothing) and filter_wrong_loop.c (a
+# step that does not return).
 #
 # The header of a design names the module of its program (latch, filter), so
-# VeriFast reads each wrong program under the name of its design.
+# VeriFast reads each other program under the name of its design.
 #
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -41,21 +46,36 @@ for f in latch filter; do
   fi
   mv -f $f.vfmanifest "$out/" 2>/dev/null || true
 done
-for f in latch_wrong latch_wrong_init filter_wrong filter_wrong_start filter_wrong_skip; do
+bad=
+for f in filter_twice latch_wrong latch_wrong_init filter_wrong filter_wrong_start \
+    filter_wrong_order filter_wrong_stale filter_wrong_skip filter_wrong_loop; do
   d=${f%%_*}
   mkdir -p "$out/$f"
   cp $f.c "$out/$f/$d.c"
   cp gen_$d.h "$out/$f/"
+  case $f in
+    filter_twice) want=accepted ;;
+    *) want=rejected ;;
+  esac
   if (cd "$out/$f" && "$VERIFAST" -target Linux64 -prover z3v4.5 -c $d.c) > "$out/$f.txt" 2>&1; then
-    echo "$f.c: ACCEPTED (expected: rejected)"
+    verdict=accepted
+    note=$(grep -m1 'errors found' "$out/$f.txt")
+    accepted=$((accepted + 1))
   else
-    echo "$f.c: rejected: $(grep -m1 'error' "$out/$f.txt" | sed 's/.*error: //')"
+    verdict=rejected
+    note=$(grep -m1 'error' "$out/$f.txt" | sed 's/.*error: //' | cut -c1-150)
     rejected=$((rejected + 1))
+  fi
+  if [ $verdict = $want ]; then
+    echo "$f.c: $verdict: $note"
+  else
+    echo "$f.c: $verdict (EXPECTED: $want): $note"
+    bad=1
   fi
 done
 echo "$accepted accepted, $rejected rejected"
 # Stop here if a verdict is not the expected one.
-if [ $accepted -ne 2 ] || [ $rejected -ne 5 ]; then exit 1; fi
+if [ -n "$bad" ] || [ $accepted -ne 3 ] || [ $rejected -ne 8 ]; then exit 1; fi
 
 echo "== certificates"
 gen certificate "$out/latch.vfmanifest" "$out/latch.json" \

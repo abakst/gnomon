@@ -1,20 +1,23 @@
 // filter_wrong.c: the filtering design without the altitude check. VeriFast
-// rejects it: the precondition of engine_cutoff needs `sawLow`.
+// rejects it at the return of step: the call of engine_cutoff has no guard.
 #include "gen_filter.h"
 
 // The program has no variable from one pass to the next.
-//@ predicate inv(bool sawContact, bool sawLow, bool readSensor, bool readRadar, bool cutThisPass;) = true;
+//@ predicate inv() = true;
 
 void init(void)
-    //@ requires st(false, false, true, true, false) &*& module(filter, true);
-    //@ ensures st(?sawContact, ?sawLow, ?readSensor, ?readRadar, ?cutThisPass) &*& inv(sawContact, sawLow, readSensor, readRadar, cutThisPass) &*& (readSensor && (readRadar && (!(sawContact && sawLow) || cutThisPass)));
+    //@ requires trace(nil) &*& module(filter, true);
+    //@ ensures trace(?es) &*& calls_ok(false, false, es) == true &*& (readSensor(true, es) && (readRadar(true, es) && (!(sawContact(false, es) && sawLow(false, es)) || cutThisPass(false, es)))) &*& inv();
+    //@ terminates;
 {
     //@ open_module();
+    //@ close inv();
 }
 
 void step(void)
-    //@ requires inv(?sawContact0, ?sawLow0, ?readSensor0, ?readRadar0, ?cutThisPass0) &*& st(false, false, false, false, false);
-    //@ ensures st(?sawContact, ?sawLow, ?readSensor, ?readRadar, ?cutThisPass) &*& inv(sawContact, sawLow, readSensor, readRadar, cutThisPass) &*& (readSensor && (readRadar && (!(sawContact && sawLow) || cutThisPass)));
+    //@ requires inv() &*& trace(nil);
+    //@ ensures trace(?es) &*& calls_ok(false, false, es) == true &*& (readSensor(false, es) && (readRadar(false, es) && (!(sawContact(false, es) && sawLow(false, es)) || cutThisPass(false, es)))) &*& inv();
+    //@ terminates;
 {
     bool touchdown = read_sensor();
     bool enabled = below_40m();

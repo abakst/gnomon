@@ -5,23 +5,25 @@
 // The report of the sensor, from one pass to the next.
 static bool indicator;
 
-// The variable has the value of the ghost field `sawContact`.
-//@ predicate inv(bool sawContact, bool sawLow, bool readSensor, bool readRadar, bool cutThisPass;) = indicator |-> sawContact;
+// The variable has the value of the property `sawContact`.
+//@ predicate inv(bool sawContact, bool sawLow;) = indicator |-> sawContact;
 
 void init(void)
-    //@ requires st(false, false, true, true, false) &*& module(latch, true);
-    //@ ensures st(?sawContact, ?sawLow, ?readSensor, ?readRadar, ?cutThisPass) &*& inv(sawContact, sawLow, readSensor, readRadar, cutThisPass) &*& (readSensor && (readRadar && (!(sawContact && sawLow) || cutThisPass)));
+    //@ requires trace(nil) &*& module(latch, true);
+    //@ ensures trace(?es) &*& calls_ok(false, false, es) == true &*& (readSensor(true, es) && (readRadar(true, es) && (!(sawContact(false, es) && sawLow(false, es)) || cutThisPass(false, es)))) &*& inv(sawContact(false, es), sawLow(false, es));
+    //@ terminates;
 {
     //@ open_module();
     indicator = true;
-    //@ close inv(false, false, true, true, false);
+    //@ close inv(false, false);
 }
 
 void step(void)
-    //@ requires inv(?sawContact0, ?sawLow0, ?readSensor0, ?readRadar0, ?cutThisPass0) &*& st(sawContact0, sawLow0, false, false, false);
-    //@ ensures st(?sawContact, ?sawLow, ?readSensor, ?readRadar, ?cutThisPass) &*& inv(sawContact, sawLow, readSensor, readRadar, cutThisPass) &*& (readSensor && (readRadar && (!(sawContact && sawLow) || cutThisPass)));
+    //@ requires inv(?sawContact0, ?sawLow0) &*& trace(nil);
+    //@ ensures trace(?es) &*& calls_ok(sawContact0, sawLow0, es) == true &*& (readSensor(false, es) && (readRadar(false, es) && (!(sawContact(sawContact0, es) && sawLow(sawLow0, es)) || cutThisPass(false, es)))) &*& inv(sawContact(sawContact0, es), sawLow(sawLow0, es));
+    //@ terminates;
 {
-    //@ open inv(_, _, _, _, _);
+    //@ open inv(sawContact0, sawLow0);
     if (read_sensor()) {
         indicator = true;
     }
@@ -29,6 +31,6 @@ void step(void)
     if (indicator && enabled) {
         engine_cutoff();
     }
-    //@ assert st(?s, ?l, ?rs, ?rr, ?c);
-    //@ close inv(s, l, rs, rr, c);
+    //@ assert trace(?events);
+    //@ close inv(sawContact(sawContact0, events), sawLow(sawLow0, events));
 }

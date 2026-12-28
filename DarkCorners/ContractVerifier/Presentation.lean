@@ -179,6 +179,15 @@ def ty (fields : List Ty) (res : Option Ty) : Exp → Option Ty
     if c.ty fields res = some .bool ∧ a.ty fields res = b.ty fields res then a.ty fields res
     else none
 
+/-- The fields that an expression reads. -/
+def vars : Exp → List Nat
+  | .lit _ | .result => []
+  | .var i => [i]
+  | .not a => a.vars
+  | .and a b | .or a b | .imp a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b =>
+    a.vars ++ b.vars
+  | .ite c a b => c.vars ++ a.vars ++ b.vars
+
 /-- The expression in C, which is also the form of VeriFast. -/
 def print (names : List String) : Exp → String
   | .lit v => v.print
@@ -222,6 +231,8 @@ structure Presentation {D E R G : Type} (m : Machine D E R G) where
   module : String
   /-- The fields of the ghost in VeriFast. -/
   fields : List (String × Ty)
+  /-- A comment for the header: what a field says, by its name. -/
+  fieldSource : String → String := fun _ => ""
   /-- The values of the fields for a ghost of the machine. -/
   values : G → List Value
   /-- The value of a result. -/
