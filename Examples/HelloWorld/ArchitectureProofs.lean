@@ -87,18 +87,9 @@ theorem Exec.pc_eq {t : Trace Sig} (e : Exec t) (n : Nat) : t n pc = n := by
 public theorem exec_happy : Exec (inside happy) where
   starts := rfl
   advances := fun _ => rfl
-  statement0 := by
-    intro n h
-    simp_all [inside, happy]
-  statement1 := by
-    intro n h
-    simp_all [inside, happy]
-  noMoreCalls := by
-    intro n h
-    rcases n with _ | _ | n
-    · exact absurd h (by decide)
-    · exact absurd h (by decide)
-    · simp [inside, happy]
+  statement0 := by grind [inside, happy]
+  statement1 := by grind [inside, happy]
+  noMoreCalls := by grind [inside, happy]
 
 /-! ## The program: the claim -/
 

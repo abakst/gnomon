@@ -147,20 +147,9 @@ theorem seenBy_iff (sensor : Nat → Bool) (n : Nat) :
 /-- The postcondition of `step` in `latch.c` gives the latching design. -/
 theorem latching_of_eq {sensor low out : Nat → Bool}
     (h : ∀ n, out n = (low n && seenBy sensor n)) : Latching sensor low out where
-  after n hs k hl := by
-    rw [h, hl, Bool.true_and, seenBy_iff]
-    exact ⟨n, Nat.le_add_right n k, hs⟩
-  onlyLow n ho := by
-    rw [h, Bool.and_eq_true] at ho
-    exact ho.1
-  waits n hw := by
-    rw [h]
-    have : seenBy sensor n = false := by
-      rw [Bool.eq_false_iff]
-      intro hs
-      obtain ⟨k, hk, hs⟩ := (seenBy_iff sensor n).mp hs
-      exact hw k hk hs
-    rw [this, Bool.and_false]
+  after n hs k hl := by grind [seenBy_iff]
+  onlyLow n ho := by grind
+  waits n hw := by grind [seenBy_iff]
 
 /-- The latching design gives the line of `spec.gh`: the output at instant
 `n` is `low_at(n) && seen_upto(n)`. `latching_of_eq` is the other

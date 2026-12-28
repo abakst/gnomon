@@ -140,11 +140,7 @@ theorem latching_naive {t : Trace Sig} (w : NaiveWorld t) (s : LatchingIn t) :
 theorem filtering_reviewed {t : Trace Sig} (w : ReviewedWorld t) (s : FilteringIn t) :
     Requirements t where
   noEarly n h := by
-    obtain ⟨hl, hs⟩ := s.only n h
-    rcases Bool.eq_false_or_eq_true (t n landed) with hland | hland
-    · exact hland
-    · have := w.high n (w.spurious n ⟨hs, hland⟩)
-      simp_all
+    grind [s.only n h, w.high n, w.spurious n]
   after n h := ⟨0, s.on n ⟨w.surface.low n h, w.surface.contact n h⟩⟩
 
 /-- The filtering design is also correct with the naive `W`. -/
@@ -202,8 +198,7 @@ the engines stop. The lander is not on the surface. -/
   | cutoff => false
 
 theorem surface_calm : Surface calm :=
-  ⟨by intro n; simp [calm], by intro n; simp [calm]; omega, by intro n; simp [calm]; omega,
-    by intro n; simp [calm]⟩
+  ⟨by grind [calm], by grind [calm], by grind [calm], by grind [calm]⟩
 
 public theorem naive_calm : NaiveWorld calm :=
   ⟨surface_calm, by intro n; simp [calm]⟩

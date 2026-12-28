@@ -117,10 +117,7 @@ theorem histRun_congr {t u : Trace Sig} {n : Nat} (h : ∀ j, j < n → u j = t 
     histRun u n = histRun t n := by
   induction n with
   | zero => rfl
-  | succ n ih =>
-    show Hist.next (histRun u n) (u n call) (u n cbit) (u n rbit) (u n period) = _
-    rw [ih fun j hj => h j (by omega), h n (Nat.lt_succ_self n)]
-    rfl
+  | succ n ih => grind [histRun]
 
 theorem cutRun_congr {t u : Trace Sig} {n : Nat} (h : ∀ j, j < n → u j = t j) :
     cutRun u n = cutRun t n := by
@@ -148,32 +145,16 @@ theorem rescued {t u : Trace Sig} {k : Nat} {own : Nat → Prop} (same : ∀ n, 
     cutRun_congr fun j hj => same j (by omega)
   refine ⟨fun d => sv.drivers fun n hn => ?_, fun e => sv.engine fun n hn => ?_,
     fun c => ⟨sv.inPass fun n hn => ?_, sv.runs⟩, sv.reply, fun w => ?_, fun w => ?_⟩
-  · have := driversW_iff.mp d n
-    unfold DriversAt Returned at this ⊢
-    rw [hist n hn, same n hn]
-    exact this
-  · have := e n
-    unfold EngineAt
-    rw [hist n hn, cut n hn, same n hn]
-    exact this
-  · have := c.inPass n
-    unfold InPassAt Ticked
-    rw [hist n hn, same n hn]
-    exact this
-  · refine w.frozen (k := k)
+  · grind [driversW_iff.mp d n, DriversAt, Returned, hist n hn, same n hn]
+  · grind [e n, EngineAt, hist n hn, cut n hn, same n hn]
+  · grind [c.inPass n, InPassAt, Ticked, hist n hn, same n hn]
+  all_goals
+    exact w.frozen (k := k)
       (fun n hn => congrArg (State.restrict diagramRefinement.hom) (same n hn))
-      fun n hn => ⟨?_, ?_, ?_, ?_⟩
-    · exact serve_keeps run (p := landed) (fun _ _ => rfl) c₅ n hn
-    · exact serve_keeps run (p := deploying) (fun _ _ => rfl) c₆ n hn
-    · exact serve_keeps run (p := sensor) (fun _ _ => rfl) c₇ n hn
-    · exact serve_keeps run (p := low) (fun _ _ => rfl) c₈ n hn
-  · refine w.frozen (k := k)
-      (fun n hn => congrArg (State.restrict diagramRefinement.hom) (same n hn))
-      fun n hn => ⟨?_, ?_, ?_, ?_⟩
-    · exact serve_keeps run (p := landed) (fun _ _ => rfl) c₅ n hn
-    · exact serve_keeps run (p := deploying) (fun _ _ => rfl) c₆ n hn
-    · exact serve_keeps run (p := sensor) (fun _ _ => rfl) c₇ n hn
-    · exact serve_keeps run (p := low) (fun _ _ => rfl) c₈ n hn
+      fun n hn => ⟨serve_keeps run (p := landed) (fun _ _ => rfl) c₅ n hn,
+        serve_keeps run (p := deploying) (fun _ _ => rfl) c₆ n hn,
+        serve_keeps run (p := sensor) (fun _ _ => rfl) c₇ n hn,
+        serve_keeps run (p := low) (fun _ _ => rfl) c₈ n hn⟩
 
 /-- A list of statements of this level with no informal statement is closed
 under stuttering, for each reading: each formal statement is
@@ -228,10 +209,8 @@ theorem still_no_call (n : Nat) : ¬Called still n := by
   | succ n => exact fun h => (called_iff still n).mp h rfl
 
 public theorem still_not_pending (n : Nat) : (histRun still n).pending = false := by
-  by_contra h
-  rw [Bool.not_eq_false] at h
-  obtain ⟨c, -, hc, -⟩ := called_of_pending n h
-  exact still_no_call c hc
+  have := @called_of_pending still n
+  grind [still_no_call]
 
 /-- In `still` the domain knowledge of the software is true, and the software
 issues no call. -/

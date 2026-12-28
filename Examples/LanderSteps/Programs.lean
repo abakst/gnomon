@@ -89,14 +89,13 @@ public structure SoftRun (keep : Bool) (t : Trace Sig) : Prop where
 /-- A fair run satisfies the function part. -/
 public theorem SoftRun.function {keep : Bool} (r : SoftRun keep t) : FunctionB keep t where
   cutNeeds n h := by
-    rw [called_eq] at h
-    obtain ⟨-, hc, -⟩ := r.issue n h.1
-    have := nextCall_cutoff (hc.symm.trans h.2)
-    exact ⟨this.1, this.2.1⟩
+    have := r.issue n
+    have := @nextCall_cutoff (callsRun keep t n).st
+    grind [called_eq, Called]
   pass n h := by
-    rw [called_eq] at h
-    obtain ⟨-, hc, -⟩ := r.issue n h.1
-    exact nextCall_wait (hc.symm.trans h.2)
+    have := r.issue n
+    have := @nextCall_wait (callsRun keep t n).st
+    grind [called_eq, Called]
 
 /-! ### A pass has each driver function one time -/
 
@@ -132,150 +131,36 @@ theorem St.step_call_cut (h₁ : cd = true) (h₂ : cl = Fn.engine_cutoff) :
 
 end Step
 
-theorem sensorRead_succ (t : Trace Sig) (n : Nat) : (histRun t (n + 1)).sensorRead =
-    if (histRun t n).called (t n cbit) then
-      (decide (t n call ≠ Fn.finish) &&
-        ((histRun t n).sensorRead || decide (t n call = Fn.read_sensor)))
-    else (histRun t n).sensorRead :=
-  rfl
-
-theorem radarRead_succ (t : Trace Sig) (n : Nat) : (histRun t (n + 1)).radarRead =
-    if (histRun t n).called (t n cbit) then
-      (decide (t n call ≠ Fn.finish) &&
-        ((histRun t n).radarRead || decide (t n call = Fn.below_40m)))
-    else (histRun t n).radarRead :=
-  rfl
-
-theorem cut_succ (t : Trace Sig) (n : Nat) : (histRun t (n + 1)).cut =
-    if (histRun t n).called (t n cbit) then
-      (decide (t n call ≠ Fn.finish) &&
-        ((histRun t n).cut || decide (t n call = Fn.engine_cutoff)))
-    else (histRun t n).cut :=
-  rfl
-
 /-- In a fair run, the relation `Inv` is true at each instant. -/
 theorem SoftRun.inv {keep : Bool} (r : SoftRun keep t) :
     ∀ n, Inv (histRun t n) (callsRun keep t n).st := by
   intro n
   induction n with
-  | zero =>
-    exact ⟨fun h => absurd h (by simp [histRun]), fun h => absurd h (by simp [histRun]),
-      fun h => absurd h (by simp [histRun])⟩
+  | zero => constructor <;> simp [histRun]
   | succ n ih =>
-    by_cases hc : Called t n
-    · obtain ⟨hp, -, hr⟩ := r.issue n hc
-      obtain ⟨hp', hf'⟩ := pending_of_called hc
-      have hc' : (histRun t n).called (t n cbit) = true := hc
-      have hr' : (histRun t n).returned (t n rbit) = false := by
-        simpa [Returned] using hr
-      have not_pending : ∀ {f : Fn}, ¬((histRun t n).pending = true ∧ (histRun t n).fn = f) :=
-        fun h => by rw [hp] at h; exact Bool.noConfusion h.1
-      have flags : t n call ≠ Fn.finish → _ :=
-        fun hw => St.step_flags keep (callsRun keep t n).st true false (t n result)
-          (t n call) (histRun t (n + 1)).fn (fun h => hw h.2)
-      refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
-      · rw [sensorRead_succ, hc'] at h
-        simp only [ite_true, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
-        rcases h.2 with h₂ | h₂
-        · rw [st_succ, hc', hr']
-          exact Or.inl ((flags h.1).1 ((ih.sensor h₂).resolve_right not_pending))
-        · exact Or.inr ⟨hp', by rw [hf', h₂]⟩
-      · rw [radarRead_succ, hc'] at h
-        simp only [ite_true, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
-        rcases h.2 with h₂ | h₂
-        · rw [st_succ, hc', hr']
-          exact Or.inl ((flags h.1).2.1 ((ih.radar h₂).resolve_right not_pending))
-        · exact Or.inr ⟨hp', by rw [hf', h₂]⟩
-      · rw [cut_succ, hc'] at h
-        simp only [ite_true, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
-        rw [st_succ, hc', hr']
-        rcases h.2 with h₂ | h₂
-        · exact (flags h.1).2.2 (ih.cut h₂)
-        · exact St.step_call_cut _ _ _ _ _ _ _ rfl h₂
-    · have hc' : (histRun t n).called (t n cbit) = false := by simpa [Called] using hc
-      have flags := St.step_flags keep (callsRun keep t n).st false
-        ((histRun t n).returned (t n rbit)) (t n result) (t n call) (histRun t (n + 1)).fn (by simp)
-      have hfn := fn_of_not_called hc
-      refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
-      · rw [sensorRead_succ, hc'] at h
-        rw [st_succ, hc']
-        rcases ih.sensor h with h₁ | ⟨h₁, h₂⟩
-        · exact Or.inl (flags.1 h₁)
-        · by_cases hr : Returned t n
-          · exact Or.inl (St.step_ret_sensor _ _ _ _ _ _ _ hr (by rw [hfn, h₂]))
-          · refine Or.inr ⟨?_, by rw [hfn, h₂]⟩
-            by_contra hn
-            rw [Bool.not_eq_true] at hn
-            rcases (ended_of_pending h₁ hn).2 with ⟨h₃, -⟩ | ⟨-, h₃⟩
-            · exact hr h₃
-            · rw [h₂] at h₃
-              exact Fn.noConfusion h₃
-      · rw [radarRead_succ, hc'] at h
-        rw [st_succ, hc']
-        rcases ih.radar h with h₁ | ⟨h₁, h₂⟩
-        · exact Or.inl (flags.2.1 h₁)
-        · by_cases hr : Returned t n
-          · exact Or.inl (St.step_ret_radar _ _ _ _ _ _ _ hr (by rw [hfn, h₂]))
-          · refine Or.inr ⟨?_, by rw [hfn, h₂]⟩
-            by_contra hn
-            rw [Bool.not_eq_true] at hn
-            rcases (ended_of_pending h₁ hn).2 with ⟨h₃, -⟩ | ⟨-, h₃⟩
-            · exact hr h₃
-            · rw [h₂] at h₃
-              exact Fn.noConfusion h₃
-      · rw [cut_succ, hc'] at h
-        rw [st_succ, hc']
-        exact flags.2.2 (ih.cut h)
+    obtain ⟨is, ir, ic⟩ := ih
+    have := r.issue n
+    have := @ended_of_pending t n
+    by_cases hc : Called t n <;> refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;>
+      grind [Called, Returned, histRun, Hist.next, st_succ, St.step_flags,
+        St.step_ret_sensor, St.step_ret_radar, St.step_call_cut, pending_of_called,
+        fn_of_not_called]
 
 /-- With `Inv` and no pending call, the next call of the pass is not a
 second call of its function. -/
 theorem short_of_inv {h : Hist} {st : St} (I : Inv h st) (hp : h.pending = false) :
     h.repeats (nextCall st) = false := by
-  have not_pending : ∀ {f : Fn}, ¬(h.pending = true ∧ h.fn = f) :=
-    fun h' => by rw [hp] at h'; exact Bool.noConfusion h'.1
-  by_contra hne
-  rw [Bool.not_eq_false] at hne
-  cases hn : nextCall st with
-  | finish => rw [hn] at hne; exact Bool.noConfusion hne
-  | read_sensor =>
-    rw [hn] at hne
-    have := (I.sensor hne).resolve_right not_pending
-    rw [nextCall_sensor hn] at this
-    exact Bool.noConfusion this
-  | below_40m =>
-    rw [hn] at hne
-    have := (I.radar hne).resolve_right not_pending
-    rw [nextCall_radar hn] at this
-    exact Bool.noConfusion this
-  | engine_cutoff =>
-    rw [hn] at hne
-    have := I.cut hne
-    rw [(nextCall_cutoff hn).2.2] at this
-    exact Bool.noConfusion this
+  obtain ⟨is, ir, ic⟩ := I
+  have := @nextCall_sensor st
+  have := @nextCall_radar st
+  have := @nextCall_cutoff st
+  cases hn : nextCall st <;> simp only [Hist.repeats] <;> grind
 
 /-! ### Each pass ends -/
 
 /-- The number of the driver functions that the pass has not used. -/
 @[expose] public def mu (st : St) : Nat :=
   (if st.readSensor then 0 else 1) + (if st.readRadar then 0 else 1) + (if st.cut then 0 else 1)
-
-theorem mu_le {a b : St} (h₁ : a.readSensor = true → b.readSensor = true)
-    (h₂ : a.readRadar = true → b.readRadar = true) (h₃ : a.cut = true → b.cut = true) :
-    mu b ≤ mu a := by
-  obtain ⟨_, _, x, y, z⟩ := a
-  obtain ⟨_, _, x', y', z'⟩ := b
-  revert h₁ h₂ h₃
-  cases x <;> cases y <;> cases z <;> cases x' <;> cases y' <;> cases z' <;> simp [mu]
-
-theorem mu_lt {a b : St} (h₁ : a.readSensor = true → b.readSensor = true)
-    (h₂ : a.readRadar = true → b.readRadar = true) (h₃ : a.cut = true → b.cut = true)
-    (strict : (a.readSensor = false ∧ b.readSensor = true) ∨
-      (a.readRadar = false ∧ b.readRadar = true) ∨ (a.cut = false ∧ b.cut = true)) :
-    mu b < mu a := by
-  obtain ⟨_, _, x, y, z⟩ := a
-  obtain ⟨_, _, x', y', z'⟩ := b
-  revert h₁ h₂ h₃ strict
-  cases x <;> cases y <;> cases z <;> cases x' <;> cases y' <;> cases z' <;> simp [mu]
 
 /-- With no return of an entry function, the pass keeps what it has used. -/
 theorem flags_stay (keep : Bool) {a b : Nat} (hab : a ≤ b)
@@ -285,13 +170,7 @@ theorem flags_stay (keep : Bool) {a b : Nat} (hab : a ≤ b)
         ((callsRun keep t a).st.cut = true → (callsRun keep t b).st.cut = true) := by
   induction b, hab using Nat.le_induction with
   | base => exact ⟨id, id, id⟩
-  | succ b hb ih =>
-    obtain ⟨i₁, i₂, i₃⟩ := ih fun j h₁ h₂ => no j h₁ (by omega)
-    have f := St.step_flags keep (callsRun keep t b).st ((histRun t b).called (t b cbit))
-      ((histRun t b).returned (t b rbit)) (t b result) (t b call) (histRun t (b + 1)).fn
-      (no b hb (Nat.lt_succ_self b))
-    rw [st_succ]
-    exact ⟨fun h => f.1 (i₁ h), fun h => f.2.1 (i₂ h), fun h => f.2.2 (i₃ h)⟩
+  | succ b hb ih => grind [st_succ, St.step_flags, Waits, Called]
 
 /-- A pending call that the drivers answer returns, if each call returns. No
 call is before the return. -/
@@ -302,26 +181,13 @@ theorem SoftRun.settle {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) {a : N
   obtain ⟨k, hk⟩ := rp a
   obtain ⟨x, hx₁, -, -, hx₃, hall⟩ :=
     rise_after (fun j => !(histRun t j).busy) a k (by simp [hb]) (by simp [hk])
-  have busy_on : ∀ j, a ≤ j → j ≤ x → (histRun t j).busy = true := fun j h₁ h₂ => by
-    simpa using hall j h₁ h₂
-  have no_call : ∀ j, a ≤ j → j ≤ x → ¬Called t j := fun j h₁ h₂ hc => by
-    have := (r.issue j hc).1
-    rw [((Hist.busy_iff _).mp (busy_on j h₁ h₂)).1] at this
-    exact Bool.noConfusion this
+  have no_call : ∀ j, a ≤ j → j ≤ x → ¬Called t j := by
+    intro j h₁ h₂ hc
+    grind [r.issue j hc, Hist.busy_iff]
   have fnx : (histRun t x).fn = (histRun t a).fn :=
     fn_stable hx₁ fun j h₁ h₂ => no_call j h₁ (by omega)
-  obtain ⟨px, fx⟩ := (Hist.busy_iff _).mp (busy_on x hx₁ (le_refl x))
-  have ncx := no_call x hx₁ (le_refl x)
-  have np : (histRun t (x + 1)).pending = false := by
-    by_contra hpp
-    rw [Bool.not_eq_false] at hpp
-    have : (histRun t (x + 1)).busy = true :=
-      (Hist.busy_iff _).mpr ⟨hpp, by rw [fn_of_not_called ncx]; exact fx⟩
-    simp [this] at hx₃
-  refine ⟨x, hx₁, no_call, ?_, fnx, np⟩
-  rcases (ended_of_pending px np).2 with ⟨h, -⟩ | ⟨-, h⟩
-  · exact h
-  · exact absurd h fx
+  have := @ended_of_pending t x
+  refine ⟨x, hx₁, no_call, ?_, fnx, ?_⟩ <;> grind [Hist.busy_iff, fn_of_not_called]
 
 /-- From an instant with no pending call, the software comes to the return
 of the entry function, if each call returns. The measure is the number of the
@@ -336,49 +202,30 @@ theorem SoftRun.reach {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : ∀ m
     first_true (fun j => (histRun t j).called (t j cbit)) m (c' - m)
       (by rw [show m + (c' - m) = c' by omega]; exact hcalled')
   have hcalled : Called t c := hcalled
-  have no : ∀ j, m ≤ j → j < c → ¬Waits t j := fun j h₁ h₂ h => by
-    have h₃ : (histRun t j).called (t j cbit) = false := hfirst j h₁ h₂
-    have h₄ : (histRun t j).called (t j cbit) = true := h.1
-    rw [h₃] at h₄
-    exact Bool.noConfusion h₄
+  have no : ∀ j, m ≤ j → j < c → ¬Waits t j := by grind [Waits, Called]
   obtain ⟨f₁, f₂, f₃⟩ := flags_stay keep hmc no
   obtain ⟨-, hcall, -⟩ := r.issue c hcalled
   obtain ⟨hp₁, hf₁⟩ := pending_of_called hcalled
   by_cases hw : nextCall (callsRun keep t c).st = Fn.finish
   · exact Or.inl ⟨c + 1, by omega, (Hist.waiting_iff _).mpr ⟨hp₁, by rw [hf₁, hcall, hw]⟩⟩
   · have hne : t c call ≠ Fn.finish := by rw [hcall]; exact hw
-    have busy : (histRun t (c + 1)).busy = true :=
-      (Hist.busy_iff _).mpr ⟨hp₁, by rw [hf₁]; exact hne⟩
+    have busy : (histRun t (c + 1)).busy = true := by grind [Hist.busy_iff]
     obtain ⟨x, hx, nocall, ret, fnx, np⟩ := r.settle rp busy
     have fn_x : (histRun t (x + 1)).fn = nextCall (callsRun keep t c).st := by
       rw [fn_of_not_called (nocall x hx (le_refl x)), fnx, hf₁, hcall]
     -- From the call to the return, the pass keeps what it has used.
-    have no' : ∀ j, c ≤ j → j < x + 1 → ¬Waits t j := fun j h₁ h₂ h => by
-      rcases Nat.eq_or_lt_of_le h₁ with rfl | h₃
-      · exact hne h.2
-      · exact nocall j h₃ (by omega) h.1
+    have no' : ∀ j, c ≤ j → j < x + 1 → ¬Waits t j := by grind [Waits]
     obtain ⟨g₁, g₂, g₃⟩ := flags_stay keep (show c ≤ x + 1 by omega) no'
     have stx := st_succ keep t x
     have strict : mu (callsRun keep t (x + 1)).st < mu (callsRun keep t c).st := by
-      refine mu_lt g₁ g₂ g₃ ?_
-      cases hn : nextCall (callsRun keep t c).st with
-      | finish => exact absurd hn hw
-      | read_sensor =>
-        refine Or.inl ⟨nextCall_sensor hn, ?_⟩
-        rw [stx]
-        exact St.step_ret_sensor _ _ _ _ _ _ _ ret (by rw [fn_x, hn])
-      | below_40m =>
-        refine Or.inr (Or.inl ⟨nextCall_radar hn, ?_⟩)
-        rw [stx]
-        exact St.step_ret_radar _ _ _ _ _ _ _ ret (by rw [fn_x, hn])
-      | engine_cutoff =>
-        refine Or.inr (Or.inr ⟨(nextCall_cutoff hn).2.2, ?_⟩)
-        have h₁ : (callsRun keep t (c + 1)).st.cut = true := by
-          rw [st_succ]
-          exact St.step_call_cut _ _ _ _ _ _ _ hcalled (by rw [hcall, hn])
-        exact (flags_stay keep (show c + 1 ≤ x + 1 by omega)
-          fun j a b h => nocall j a (by omega) h.1).2.2 h₁
-    have le : mu (callsRun keep t c).st ≤ mu (callsRun keep t m).st := mu_le f₁ f₂ f₃
+      have h₁ := (flags_stay keep (show c + 1 ≤ x + 1 by omega)
+        fun j a b h => nocall j a (by omega) h.1).2.2
+      have := @nextCall_sensor (callsRun keep t c).st
+      have := @nextCall_radar (callsRun keep t c).st
+      have := @nextCall_cutoff (callsRun keep t c).st
+      cases hn : nextCall (callsRun keep t c).st <;>
+        grind [mu, st_succ, St.step_ret_sensor, St.step_ret_radar, St.step_call_cut, Called, Returned]
+    have le : mu (callsRun keep t c).st ≤ mu (callsRun keep t m).st := by grind [mu]
     exact Or.inr ⟨x + 1, by omega, np, by omega⟩
 
 /-- A fair run satisfies the specification of the timing part and
@@ -386,9 +233,7 @@ theorem SoftRun.reach {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : ∀ m
 theorem SoftRun.timing {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : TimingS t where
   legal n h := (r.issue n h).1
   short n h := by
-    obtain ⟨hp, hc, -⟩ := r.issue n h
-    rw [hc]
-    exact short_of_inv (r.inv n) hp
+    grind [r.issue n h, short_of_inv (r.inv n)]
   recur n := by
     cases hp : (histRun t n).pending
     · exact r.reach rp n hp
@@ -401,9 +246,7 @@ theorem SoftRun.timing {keep : Bool} (r : SoftRun keep t) (rp : ReplyW t) : Timi
 /-- A fair run has at most one call of each driver function in a pass. -/
 public theorem SoftRun.short {keep : Bool} (r : SoftRun keep t) : PassShort t :=
   (passShort_iff t).mpr fun n h => by
-    obtain ⟨hp, hc, -⟩ := r.issue n h
-    rw [hc]
-    exact short_of_inv (r.inv n) hp
+    grind [r.issue n h, short_of_inv (r.inv n)]
 
 /-- A fair run satisfies the specification of the timing part, if each call
 returns. -/
@@ -559,32 +402,22 @@ section
 variable {h : Hist} {sn lw ct rs rb pd : Bool} {o : Out}
 
 theorem serveOut_none : serveOut h sn lw ct rs rb pd = none ↔ h.pending = false := by
-  obtain ⟨_, _, _, _, pending, fn, _, _, _, _⟩ := h
-  cases pending <;> cases fn <;> cases ct <;> simp [serveOut]
+  grind [serveOut]
 
 theorem serveOut_spec (he : serveOut h sn lw ct rs rb pd = some o) :
     (o.rbit ≠ rb → h.busy = true ∧ (h.fn = Fn.read_sensor → o.result = sn) ∧
         (h.fn = Fn.below_40m → o.result = lw) ∧ (h.fn = Fn.engine_cutoff → o.cutoff = true)) ∧
       (ct = false → o.cutoff = true → h.pending = true ∧ h.fn = Fn.engine_cutoff) ∧
       (o.period ≠ pd → h.waiting = true) ∧ (ct = true → o.cutoff = true) := by
-  obtain ⟨_, _, _, _, pending, fn, _, _, _, _⟩ := h
-  obtain ⟨oc, ors, orb, opd⟩ := o
-  cases pending <;> cases fn <;> cases ct <;> cases rb <;> cases pd <;>
-    simp_all [serveOut, Hist.busy, Hist.waiting]
+  grind [serveOut, Hist.busy, Hist.waiting]
 
 theorem serveOut_waiting (hw : h.waiting = true) (he : serveOut h sn lw ct rs rb pd = some o) :
     o.period ≠ pd ∧ o.rbit = rb := by
-  obtain ⟨_, _, _, _, pending, fn, _, _, _, _⟩ := h
-  obtain ⟨oc, ors, orb, opd⟩ := o
-  cases pending <;> cases fn <;> cases ct <;> cases rb <;> cases pd <;>
-    simp_all [serveOut, Hist.waiting]
+  grind [serveOut, Hist.waiting]
 
 theorem serveOut_busy (hb : h.busy = true) (he : serveOut h sn lw ct rs rb pd = some o) :
     o.rbit ≠ rb ∨ (ct = false ∧ o.cutoff = true ∧ o.rbit = rb) := by
-  obtain ⟨_, _, _, _, pending, fn, _, _, _, _⟩ := h
-  obtain ⟨oc, ors, orb, opd⟩ := o
-  cases pending <;> cases fn <;> cases ct <;> cases rb <;> cases pd <;>
-    simp_all [serveOut, Hist.busy]
+  grind [serveOut, Hist.busy]
 
 end
 
@@ -714,12 +547,9 @@ returns, or the engines shut down. -/
 theorem step_reply {m : Nat} (hm : k ≤ m) (ho : own m) (hb : (histRun u (m + 1)).busy = true) :
     (histRun u (m + 2)).busy = false ∨ (u m cutoff = false ∧ u (m + 1) cutoff = true) := by
   obtain ⟨o, he, e₁, -, e₃, -, e₅, -⟩ := sv.step m hm ho
-  rcases serveOut_busy hb he with hrb | ⟨hct, hco, -⟩
-  · have ret : Returned u (m + 1) := (returned_iff u m).mpr (by rw [e₃]; exact hrb)
-    have nc : ¬Called u (m + 1) := fun hc => (called_iff u m).mp hc e₅
-    have np := not_pending_of_returned ret ((Hist.busy_iff _).mp hb).2 nc
-    exact Or.inl (by simp [Hist.busy, np])
-  · exact Or.inr ⟨hct, by rw [e₁]; exact hco⟩
+  have := serveOut_busy hb he
+  have := @not_pending_of_returned u (m + 1)
+  grind [returned_iff, called_iff, Hist.busy_iff]
 
 /-- `Reply.drivers_return`: the drivers answer a pending call. For
 `engine_cutoff` they need two own steps. -/
