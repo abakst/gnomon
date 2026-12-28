@@ -193,6 +193,9 @@ structure Mode where
   a proposition, a structure has the names of its fields, and `let` and
   `match` have their own forms. -/
   logic : Bool := false
+  /-- A structure has the names of its fields, and no other part of `logic`.
+  The first value of a ghost uses it. -/
+  named : Bool := false
   /-- The definitions and the constructors that the term names: `toIR` adds
   each one, and the name of a definition has `definitionMark`. -/
   helpers : Option (IO.Ref (Array Name)) := none
@@ -310,7 +313,7 @@ partial def toIR (m : Mode) (s s' : FVarId) (e : Expr) : MetaM IR := do
         let fields := args.extract cv.numParams args.size
         let values ← fields.toList.mapM (toIR m s s')
         if let some helpers := m.helpers then helpers.modify (·.push c)
-        if m.logic && args.size == cv.numParams + cv.numFields then
+        if (m.logic || m.named) && args.size == cv.numParams + cv.numFields then
           if let some t ← record? cv.induct values then return t
         return .app c.getString! values
     if m.unfold then return ← unfolded e
@@ -469,7 +472,14 @@ where
       return none
     let names := (getStructureFields env S).toList.map (·.toString)
     unless names.length == values.length do return none
-    let fields := names.zip values
+    -- The fields of a parent structure are fields of this structure.
+    let fields := (names.zip values).flatMap fun (f, v) =>
+      match (isSubobjectField? env S (.mkSimple f)).isSome, v with
+      | true, .app "struct" inner =>
+        inner.filterMap fun
+          | .app ":=" [.lit g, w] => some (g, w)
+          | _ => none
+      | _, _ => [(f, v)]
     -- the variable that gives the value of a field that does not change
     let base? := fields.findSome? fun (f, v) =>
       match v with
@@ -786,7 +796,7 @@ elab "gstep% " "(" &"init" " := " init:term ")" t:term : term <= expectedType =>
   let none := (⟨.anonymous⟩ : FVarId)
   let values ← IO.mkRef #[]
   let r ← elabRelation t sig G G true 2 values init
-  let initTerm ← irOrText { values } none none init
+  let initTerm ← irOrText { values, named := true } none none init
   let name := mkIdent `phenomenonName
   let term ← quoteIR name (← values.get) (.app "ghost" [initTerm, r.term, r.fields])
   let stx ← `(GStep.mk $(← exprToSyntax init) $(r.fn) $(r.scope) $(r.depends)

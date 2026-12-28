@@ -240,7 +240,8 @@ info: where $ghosts starts 4, then if legs.sensor then 1 else min ($ghosts + 1) 
 #guard_msgs in #eval IO.println (Report.pretty recentContact)
 
 /--
-info: where $ghosts starts ⟨0, false⟩, then Watch.next limit $ghosts legs.sensor
+info: where $ghosts starts { idle := 0, seen := false },
+  then Watch.next limit $ghosts legs.sensor
 □ (control.cutoff → $ghosts.seen ∧ $ghosts.idle ≤ limit)
 -/
 #guard_msgs in #eval IO.println (Report.pretty (seenBeforeCutoff 3))

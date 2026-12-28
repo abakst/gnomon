@@ -150,7 +150,7 @@ partial def IR.fmt (prec : Nat) (e : IR) : Format :=
   | .app "==" [a, b] => infixOp 50 51 51 "==" a b
   | .app "!=" [a, b] => infixOp 50 51 51 "!=" a b
   | .app "struct" fields =>
-    Format.group ("{ " ++ Format.nest 2 (Format.joinSep (fields.map field) ("," ++ Format.line)) ++ " }")
+    Format.group ("{ " ++ Format.nest 2 (Format.fill (Format.joinSep (fields.map field) ("," ++ Format.line))) ++ " }")
   | .app "update" (base :: fields) =>
     Format.group ("{ " ++ Format.nest 2 (base.fmt 0 ++ " with" ++ Format.line ++
       Format.joinSep (fields.map field) ("," ++ Format.line)) ++ " }")
