@@ -232,12 +232,12 @@ theorem good (l : Lasso) (kind : DesignKind) (hP : 0 < l.loop.length)
   · obtain ⟨j, hj⟩ := free
     exact l.often hP per (fun g => g.h.busy = false) j hj
   · cases n with
-    | zero => exact absurd h.1 (by simp [callsRun, Calls.called])
+    | zero => exact absurd h.1 (by simp [callsRun, Edge.called])
     | succ n =>
       rw [calls] at h ⊢
       exact (ok n).2.2.2.1 h
   · cases n with
-    | zero => exact absurd h.1 (by simp [callsRun, Calls.called])
+    | zero => exact absurd h.1 (by simp [callsRun, Edge.called])
     | succ n =>
       rw [calls] at h ⊢
       exact (ok n).2.2.2.2.1 h

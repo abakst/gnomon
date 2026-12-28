@@ -48,7 +48,7 @@ public theorem pending_succ (t : Trace Sig) (n : Nat) : (histRun t (n + 1)).pend
   rfl
 
 public theorem not_called_zero (t : Trace Sig) : ¬Called t 0 := by
-  simp [Called, histRun, Hist.called]
+  simp [Called, histRun, Edge.called]
 
 public theorem ticked_iff (t : Trace Sig) (n : Nat) :
     Ticked t (n + 1) ↔ t (n + 1) period ≠ t n period := by
@@ -107,7 +107,7 @@ public theorem not_pending_of_returned {n : Nat} (hr : Returned t n)
 
 public theorem called_iff (t : Trace Sig) (n : Nat) :
     Called t (n + 1) ↔ t (n + 1) cbit ≠ t n cbit := by
-  simp [Called, histRun, Hist.called, Hist.next]
+  simp [Called, histRun, Edge.called, Hist.next]
 
 /-! ## The history of the function part -/
 
@@ -195,8 +195,8 @@ public theorem still_spec : WorldW (system still) ∧ DriversW still ∧ EngineW
     ReplyW still ∧ FunctionB .filtering still ∧ PassShort still := by
   have nr : ∀ n, ¬Returned still n := fun n => by
     cases n with
-    | zero => simp [Returned, histRun, Hist.returned]
-    | succ n => simp [Returned, histRun, Hist.returned, Hist.next, still]
+    | zero => simp [Returned, histRun, Wires.returned]
+    | succ n => simp [Returned, histRun, Wires.returned, Hist.next, still]
   have nc : ∀ n, ¬(callsRun .filtering still n).called (still n cbit) = true := fun n h =>
     still_no_call n (by rw [called_eq] at h; exact h)
   refine ⟨⟨⟨⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩,

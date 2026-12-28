@@ -35,7 +35,7 @@ variable {t u : Trace Sig} {k : Nat} {own : Nat → Prop}
 
 theorem returned_iff (t : Trace Sig) (n : Nat) :
     Returned t (n + 1) ↔ t (n + 1) rbit ≠ t n rbit := by
-  simp [Returned, histRun, Hist.returned, Hist.next]
+  simp [Returned, histRun, Wires.returned, Hist.next]
 
 /-- After a tick while no entry function is open, with no call in the
 same step, no call is pending. -/
@@ -452,7 +452,7 @@ public theorem driversW_iff : DriversW u ↔ ∀ n, DriversAt u n :=
       fun n hr => (h n hr.1).2.2.1 hr.2, fun n hr => (h n hr.1).2.2.2 hr.2⟩⟩
 
 public theorem driversAt_zero (u : Trace Sig) : DriversAt u 0 :=
-  fun h => absurd h (by simp [Returned, histRun, Hist.returned])
+  fun h => absurd h (by simp [Returned, histRun, Wires.returned])
 
 public theorem engineAt_zero (u : Trace Sig) : EngineAt u 0 :=
   fun h => absurd h.1 (by simp [histRun])

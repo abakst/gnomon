@@ -331,6 +331,29 @@ structure St where
   cut : Bool := false
   deriving DecidableEq, Repr, Fintype
 
+/-- The wire of the software in the state before. A ghost keeps it to see an
+action of the software: the step to a state has an action exactly when `cbit`
+changed.
+
+- `started`: false at the first state only. No step is before it.
+- `cbit`: the value of the wire in the state before. -/
+structure Edge where
+  started : Bool := false
+  cbit : Bool := false
+  deriving DecidableEq, Repr
+
+/-- The step to this state has an action of the software: `cbit` changed. -/
+def Edge.called (g : Edge) (cbit : Bool) : Bool := g.started && (cbit != g.cbit)
+
+/-- The two wires in the state before: `Edge`, and the wire of the drivers.
+The step to a state has a return of the drivers exactly when `rbit` changed. -/
+structure Wires extends Edge where
+  rbit : Bool := false
+  deriving DecidableEq, Repr
+
+/-- The step to this state has a return of the drivers: `rbit` changed. -/
+def Wires.returned (g : Wires) (rbit : Bool) : Bool := g.started && (rbit != g.rbit)
+
 /-- The two designs of the software. They differ in one thing: what the
 software has at the start of a pass (`St.nextPass`).
 
@@ -376,21 +399,11 @@ def St.ret (g : St) (f : Fn) (result : Bool) : St :=
   | .engine_cutoff => g
 
 /-- The history that the function part keeps: the two wires in the state
-before, the function of the last call, and the ghost `St`. `started` is false
-at the first state only: no step is before it. -/
-structure Calls where
-  started : Bool := false
-  cbit : Bool := false
-  rbit : Bool := false
+before (`Wires`), the function of the last call, and the ghost `St`. -/
+structure Calls extends Wires where
   fn : Fn := .finish
   st : St := {}
   deriving DecidableEq, Repr
-
-/-- The step to this state is a call: `cbit` changed. -/
-def Calls.called (g : Calls) (cbit : Bool) : Bool := g.started && (cbit != g.cbit)
-
-/-- The step to this state is a return: `rbit` changed. -/
-def Calls.returned (g : Calls) (rbit : Bool) : Bool := g.started && (rbit != g.rbit)
 
 /-- The history after a state with these values of the wires. -/
 def Calls.next (kind : DesignKind) (g : Calls) (call : Fn) (cbit result rbit : Bool) : Calls :=
@@ -411,16 +424,14 @@ the sequence of the events. This record keeps the pending call and the calls
 of the present pass. Reason: the update of a ghost reads one state, and no
 statement reads more.
 
-- `started`, `cbit`, `rbit`, `period`: as for `Calls`.
+- `started`, `cbit`, `rbit`: the fields of `Wires`. `period`: the wire of the
+  clock in the state before.
 - `pending`: a call of a driver function is pending, or no entry function is
   open (the action `finish` is pending). `fn` is the function, or `finish`.
 - `sensorRead`, `radarRead`, `cut`: this pass has a call of `read_sensor`, of
   `below_40m`, of `engine_cutoff`. A pass ends at the return of an entry function.
 - `long`: this pass has two calls of one driver function. -/
-structure Hist where
-  started : Bool := false
-  cbit : Bool := false
-  rbit : Bool := false
+structure Hist extends Wires where
   period : Bool := false
   pending : Bool := false
   fn : Fn := .finish
@@ -431,12 +442,6 @@ structure Hist where
   deriving DecidableEq, Repr
 
 namespace Hist
-
-/-- The step to this state is a call. -/
-def called (g : Hist) (cbit : Bool) : Bool := g.started && (cbit != g.cbit)
-
-/-- The step to this state is a return of the drivers. -/
-def returned (g : Hist) (rbit : Bool) : Bool := g.started && (rbit != g.rbit)
 
 /-- The step to this state is a tick. -/
 def ticked (g : Hist) (period : Bool) : Bool := g.started && (period != g.period)
@@ -487,24 +492,19 @@ end Hist
 /-- The calls of the present pass, with no clock: the fields of `Hist` that
 the function part can keep. Its update reads `call` and `cbit` only.
 
-- `started`, `cbit`: as for `Calls`.
+- `started`, `cbit`: the fields of `Edge`.
 - `sensor`, `radar`, `cut`: this pass has a call of `read_sensor`, of
   `below_40m`, of `engine_cutoff`. A pass ends at the return of an entry function.
 
 `Architecture/Statements.lean` proves that these fields are equal to those of `Hist` at
 each instant (`passRun_eq`). -/
-structure Pass where
-  started : Bool := false
-  cbit : Bool := false
+structure Pass extends Edge where
   sensor : Bool := false
   radar : Bool := false
   cut : Bool := false
   deriving DecidableEq, Repr
 
 namespace Pass
-
-/-- The step to this state is a call. -/
-def called (g : Pass) (cbit : Bool) : Bool := g.started && (cbit != g.cbit)
 
 /-- This pass has a call of the function before. -/
 def repeats (g : Pass) : Fn → Bool
@@ -665,12 +665,9 @@ inductive Entry where
 
 /-- What the machine statement keeps: the two wires in the state before,
 the function of the last action, the entry function of the present pass
-(`init` until its return, then `step`), and the ghost of the machine.
-`started` is false at the first state only. -/
-structure MHist where
-  started : Bool := false
-  cbit : Bool := false
-  rbit : Bool := false
+(`init` until its return, then `step`), and the ghost of the machine. The
+two wires are the fields of `Wires`. -/
+structure MHist extends Wires where
   fn : Fn := .finish
   entry : Entry := .init
   run : Run := {}
@@ -679,12 +676,6 @@ structure MHist where
 namespace MHist
 
 open DarkCorners.ContractVerifier
-
-/-- The step to this state has an action of the software: `cbit` changed. -/
-def called (g : MHist) (cbit : Bool) : Bool := g.started && (cbit != g.cbit)
-
-/-- The step to this state has a return of the drivers: `rbit` changed. -/
-def returned (g : MHist) (rbit : Bool) : Bool := g.started && (rbit != g.rbit)
 
 /-- The event of the machine for an action of the software: a call of a
 driver function, or the return of the open entry function. -/
@@ -1329,16 +1320,16 @@ same state changes nothing. -/
 
 private theorem Hist.next_settles (g : Hist) (call : Fn) (cbit rbit period : Bool) :
     (g.next call cbit rbit period).next call cbit rbit period = g.next call cbit rbit period := by
-  simp [Hist.next, Hist.called, Hist.returned, Hist.ticked]
+  simp [Hist.next, Edge.called, Wires.returned, Hist.ticked]
 
 private theorem Calls.next_settles (kind : DesignKind) (g : Calls) (call : Fn) (cbit result rbit : Bool) :
     Calls.next kind (Calls.next kind g call cbit result rbit) call cbit result rbit =
       Calls.next kind g call cbit result rbit := by
-  simp [Calls.next, Calls.called, Calls.returned]
+  simp [Calls.next, Edge.called, Wires.returned]
 
 private theorem Pass.next_settles (g : Pass) (call : Fn) (cbit : Bool) :
     (g.next call cbit).next call cbit = g.next call cbit := by
-  simp [Pass.next, Pass.called]
+  simp [Pass.next, Edge.called]
 
 private theorem hist_settles : hist.OneState ∧ hist.Settles :=
   ⟨fun _ _ _ _ => rfl, fun g _ => Hist.next_settles g _ _ _ _⟩
@@ -1358,7 +1349,7 @@ private theorem filterStep_settles : filterStep.OneState ∧ filterStep.Settles 
 private theorem MHist.next_settles (kind : DesignKind) (g : MHist) (call : Fn) (cbit result rbit : Bool) :
     MHist.next kind (MHist.next kind g call cbit result rbit) call cbit result rbit =
       MHist.next kind g call cbit result rbit := by
-  simp [MHist.next, MHist.called, MHist.returned, MHist.events]
+  simp [MHist.next, Edge.called, Wires.returned, MHist.events]
 
 private theorem latchMachineStep_settles : latchMachineStep.OneState ∧ latchMachineStep.Settles :=
   ⟨fun _ _ _ _ => rfl, fun g _ => MHist.next_settles .latching g _ _ _ _⟩
@@ -1373,9 +1364,9 @@ private theorem passStep_settles : passStep.OneState ∧ passStep.Settles :=
 ghost sees no event. -/
 macro "quiet" : tactic =>
   `(tactic| (intro g s _; simp [hist, engineHist, TimingPart.hist, latchStep, filterStep,
-    passStep, latchMachineStep, filterMachineStep, Hist.next, Hist.called, Hist.returned,
-    Hist.ticked, Calls.next, Calls.called, Calls.returned, Pass.next, Pass.called, MHist.next,
-    MHist.called]))
+    passStep, latchMachineStep, filterMachineStep, Hist.next, Edge.called, Wires.returned,
+    Hist.ticked, Calls.next, Edge.called, Wires.returned, Pass.next, Edge.called, MHist.next,
+    Edge.called]))
 
 /-- Proves that a statement with a ghost is closed under stuttering, from
 the two facts about its ghost. -/

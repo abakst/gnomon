@@ -38,7 +38,9 @@ The elaborator calculates three fields:
   is one value for each constructor.
 
 A statement has one ghost. To have more than one value, make the ghost a
-structure: each field is then a ghost with its own name. Or make a `GStep` for
+structure: each field is then a ghost with its own name. If the structure
+extends a structure, a field of the parent is a field of the ghost, with the
+same name: two ghosts can share some fields and the functions that read them. Or make a `GStep` for
 each one, and use `GStep.prod`.
 
 If the translation needs the content of a definition, a field or a parameter,
@@ -236,6 +238,12 @@ def definitionName? (c : Name) : MetaM (Option String) := do
   let full := c.toString
   return if reservedOps.contains full then none else some full
 
+/-- The name of the field `f` of the value with the name `x`, in a structure
+`S`. If `S` extends a structure, the field of `S` for that structure has no
+name of its own: a field of the parent is a field of `S`. -/
+def fieldPath (env : Environment) (S : Name) (x : String) (f : Name) : String :=
+  if (isSubobjectField? env S f).isSome then x else s!"{x}.{f}"
+
 /-- Translate the body. Fail if the body uses an operator that is not known.
 A read of a phenomenon is `readMark` with the constant: its name is given
 later. -/
@@ -314,12 +322,13 @@ partial def toIR (m : Mode) (s s' : FVarId) (e : Expr) : MetaM IR := do
       if e' != e then return ← toIR m s s' e'
     if let .proj S i x := e then
       if let .var x ← toIR m s s' x then
-        return .var s!"{x}.{(getStructureFields (← getEnv) S)[i]!}"
+        return .var (fieldPath (← getEnv) S x (getStructureFields (← getEnv) S)[i]!)
     if let .const c _ := e.getAppFn then
       -- a field of a variable, such as a field of the ghost
       if let some proj ← getProjectionFnInfo? c then
         if !proj.fromClass && e.getAppNumArgs == proj.numParams + 1 then
-          if let .var x ← toIR m s s' e.appArg! then return .var s!"{x}.{c.getString!}"
+          if let .var x ← toIR m s s' e.appArg! then
+            return .var (fieldPath (← getEnv) c.getPrefix x (.mkSimple c.getString!))
         -- a field that is a function, with its arguments
         if m.logic && !proj.fromClass && e.getAppNumArgs > proj.numParams + 1 then
           let args := e.getAppArgs
@@ -534,7 +543,7 @@ partial def withLeaves {α : Type} (name : String) (ty : Expr) (get : Expr → M
     | [] => k made leaves
     | f :: fs =>
       let .forallE _ fieldTy _ _ ← whnf (← inferType made) | throwError "cannot export the type {ty}"
-      withLeaves s!"{name}.{f}" fieldTy (fun e => do mkProjection (← get e) f) fun x more =>
+      withLeaves (fieldPath env S name f) fieldTy (fun e => do mkProjection (← get e) f) fun x more =>
         go fs (mkApp made x) (leaves ++ more)
   go (getStructureFields env S).toList made #[]
 
