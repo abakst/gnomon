@@ -48,7 +48,7 @@ roots = ["DarkCorners.Report"]
 
 [[lean_lib]]
 name = "DarkCorners-Alloy"
-roots = ["DarkCorners.Alloy", "DarkCorners.Alloy.Run", "DarkCorners.Alloy.Witness"]
+roots = ["DarkCorners.Alloy", "DarkCorners.Alloy.Bridge", "DarkCorners.Alloy.Run", "DarkCorners.Alloy.Witness"]
 
 # [[lean_exe]]
 # name = "dark-corners"
@@ -56,16 +56,16 @@ roots = ["DarkCorners.Alloy", "DarkCorners.Alloy.Run", "DarkCorners.Alloy.Witnes
 
 [[lean_lib]]
 name = "Examples"
-roots = ["Examples.Entries", "Examples.Entries.Header", "Examples.LanderSteps.Headers", "Examples.HelloWorld", "Examples.HelloWorld.Report", "Examples.HelloWorld.Alloy",
+roots = ["Examples.Entries", "Examples.Entries.Header", "Examples.LanderSteps.Headers", "Examples.HelloWorld", "Examples.HelloWorld.Report", "Examples.HelloWorld.Alloy.Modules", "Examples.HelloWorld.Alloy", "Examples.HelloWorld.AlloyWitnesses",
          "Examples.Join", "Examples.Join.Report",
          "Examples.Game",
          "Examples.LanderSteps.System.Statements", "Examples.LanderSteps.System.Adequacy", "Examples.LanderSteps.System.Consistency", "Examples.LanderSteps.System.NonVacuity",
          "Examples.LanderSteps.Architecture.Model", "Examples.LanderSteps.Architecture.Statements", "Examples.LanderSteps.Architecture.Common", "Examples.LanderSteps.Architecture.Adequacy", "Examples.LanderSteps.Architecture.Consistency.Programs", "Examples.LanderSteps.Architecture.Consistency", "Examples.LanderSteps.Architecture.NonVacuity", "Examples.LanderSteps.Claims",
-         "Examples.LanderSteps.Architecture.Witnesses.Lasso", "Examples.LanderSteps.Architecture.Witnesses.Descent", "Examples.LanderSteps.Architecture.Witnesses.Calm", "Examples.LanderSteps.Alloy.Modules", "Examples.LanderSteps.Alloy", "Examples.LanderSteps.Findings.AlloyWitnesses", "Examples.LanderSteps.Generated", "Examples.LanderSteps.Gen",
+         "Examples.LanderSteps.Architecture.Witnesses.Lasso", "Examples.LanderSteps.Architecture.Witnesses.Descent", "Examples.LanderSteps.Architecture.Witnesses.Calm", "Examples.LanderSteps.Alloy.Modules", "Examples.LanderSteps.Alloy", "Examples.LanderSteps.Findings.AlloyWitnesses", "Examples.LanderSteps.Findings.AlloyWitnessesArchitecture", "Examples.LanderSteps.Generated", "Examples.LanderSteps.Gen",
          "Examples.LanderSteps.Shared", "Examples.LanderSteps.Reviewed", "Examples.LanderSteps.Reviewed.Consequences",
          "Examples.LanderSteps.Naive", "Examples.LanderSteps.Naive.Consequences",
          "Examples.LanderSteps", "Examples.LanderSteps.Report",
          "Examples.LanderSteps.Findings.Counterexamples", "Examples.LanderSteps.Findings.NaiveVsReviewed", "Examples.LanderSteps.Findings.Imported",
-         "Examples.Lander", "Examples.Lander.Report", "Examples.Lander.Alloy",
+         "Examples.Lander", "Examples.Lander.Report", "Examples.Lander.Alloy.Modules", "Examples.Lander.Alloy", "Examples.Lander.Findings.AlloyWitnesses", "Examples.Lander.Findings.AlloyWitnessesSoftware",
          "Examples.Lander.Findings.Counterexamples", "Examples.Lander.Findings.NaiveVsReviewed",
          "Examples.Lander.Ghost"]

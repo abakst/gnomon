@@ -69,28 +69,94 @@ The export must know the type of each phenomenon: give an instance of
 | `Char` | `one Char`: one atom for each character in the statements, and `C_other` |
 | `Option α` | `lone` of the sort of `α` |
 | `List α` | `seq` of the sort of `α` |
+| an enumeration `E` | `one E`: one atom `E_c` for each constructor `c` |
 
-`α` in `Option α` and `List α` must be `Bool`, `Nat` or `Char`.
+`α` in `Option α` and `List α` must be `Bool`, `Nat`, `Char` or an
+enumeration. For an enumeration, give an instance of `Alloy.HasTy` with
+`Ty.enum`: `alloy_enum% E` (`DarkCorners.Alloy.Witness`) writes it. A ghost
+can use an enumeration that is the type of a phenomenon.
 
 ## Limits
 
-- Alloy looks at behaviors that are a finite sequence of states with a loop
-  back. A statement such as "the counter increases at each instant" has no
-  such behavior if integers do not overflow, and Alloy then finds nothing.
-  A `check` then finds no counterexample, for an empty reason. So each module
-  with a `check` has the command `run possible`: read its result first.
-- An integer has a bit width, a list has a maximum length, and `Char` has
-  only the atoms of the module. These are the bounds of each command.
-- The names of the phenomena in the terms are the names of the constructors.
-  `Signature.phenomenonName` must give the same names.
-- A term with an operator that the export does not know gives an error.
-- A ghost can have the types of the table, or be a structure of them. Its update
-  can use definitions, `if`, `match` on a Boolean or an option, and the
-  operations of `Bool`. For something else, such as an enumeration, the export
-  gives an error.
-- A behavior in which a ghost goes out of the bounds of an integer is not looked
-  at. If a ghost counts with no maximum, Alloy can find nothing, because the
-  behavior has no loop back.
+This section has each known limit of the export and of the check of an
+instance in Lean (`DarkCorners.Alloy.Witness`, `lasso_check`). A limit of one
+example is in the file of that example, with a reference to this section.
+
+### What a result says
+
+1. The export is not evidence. Nothing proves that the Alloy text and the
+   Lean formulas have the same meaning.
+2. A result "Alloy found a behavior" becomes a theorem, after Lean checks the
+   behavior. A result "Alloy found nothing" does not: it is true within the
+   bounds only, and only if the export is correct.
+3. Each command has bounds (`Alloy.Bounds`): a bit width for an integer, a
+   maximum length for a list, a maximum number of states. `Char` has only the
+   atoms of the module.
+4. Alloy looks at behaviors. It can check "adequate". It cannot check the
+   game form of "consistent": that claim is about strategies.
+
+### Which behaviors Alloy finds
+
+5. Alloy finds only a behavior that repeats: a finite sequence of states with
+   a loop back. A statement such as "the counter increases at each instant"
+   has no such behavior, and Alloy finds nothing. The same is true for a
+   ghost that counts with no maximum. A `check` then finds no counterexample,
+   for an empty reason. So each module with a `check` has the command
+   `run possible`: read its result first.
+6. A start of a behavior with no loop back is not sufficient for a theorem.
+   The theorems are about a behavior with no end, and Lean must show that the
+   statements with "always" are true for all of it. A way to remove this limit,
+   not built: Alloy finds the start with a counter that stops at a maximum, a
+   rule gives the rest (the counter adds a fixed number in each turn of the
+   loop), and Lean proves the statements by induction.
+7. A behavior in which an integer or a ghost goes out of the bit width is
+   not looked at.
+8. The number of states is a bound that matters. If the shortest behavior of
+   a problem is longer than the bound, `run possible` finds nothing, and the
+   time of Alloy increases quickly with the bound. See the lander with steps
+   for a measured case.
+
+### What the export can print
+
+9. The type of each phenomenon must be in the table of types. An option or a
+   list has only `Bool`, `Nat`, `Char` or an enumeration inside.
+10. A term with an operator that the export does not know gives an error. No
+    module is written with a part left out.
+11. A ghost can have the types of the table, or be a structure of them. Its
+    update can use definitions, `if`, `match` on a Boolean or an option, and
+    the operations of `Bool`. An update that is a calculation on a list, such
+    as a state machine that runs on a list of events, gives an error.
+12. A ghost can use an enumeration only if that enumeration is the type of a
+    phenomenon: the export collects the enumerations from the phenomena.
+13. If two enumerations have a constructor with the same name, the export
+    uses the first enumeration for that name. Give different names.
+14. The names of the phenomena in the terms are the names of the
+    constructors. `Signature.phenomenonName` must give the same names.
+15. An informal statement is one Boolean that Alloy selects. Its meaning is
+    not exported.
+
+### What Lean can check
+
+16. The statements must be formulas of `Ltl` or `Temporal`: `lasso_check`
+    has no check for a different meaning.
+17. Lean does not read a ghost from the instance. It calculates the history
+    of the ghost from the behavior. The type of the ghost must have a
+    decidable equality, and the ghost must have the same value at the start
+    of the loop and after one turn.
+18. The informal statements get the interpretation that the generator gives
+    (in the examples: all true). Alloy's selection for them is not read.
+19. Each action must be decidable for a given state. A quantifier on a type
+    with no end, such as `Char`, is checked only in the form "for each `c`,
+    if the option is `some c`, then …" (`forall_eq_some_iff`). A different
+    form does not end or gives an error.
+20. The number of instants that the check reads is `N` to the power of the
+    depth of the temporal operators, where `N` is the number of states and
+    the period of the loop together. A long instance with a deep formula can
+    take minutes or not end.
+21. The reader of an instance reads the text output of Alloy 6.2. The JSON
+    output does not give the state of the loop back.
+22. The generator must give the Lean pattern of each phenomenon.
+    `Alloy.domainPattern` is for names of the form `domain_phenomenon` only.
 -/
 
 @[expose] public section
@@ -110,6 +176,8 @@ inductive Ty where
   | char
   | option (t : Ty)
   | list (t : Ty)
+  /-- An enumeration: its name, and the names of its constructors. -/
+  | enum (name : String) (constructors : List String)
 
 /-- A Lean type that the export knows. -/
 class HasTy (α : Type) where
@@ -133,6 +201,7 @@ def sort : Ty → Except String String
   | .bool => pure "Bool"
   | .nat => pure "Int"
   | .char => pure "Char"
+  | .enum n _ => pure n
   | .option _ => throw "the export does not know an option inside a different type"
   | .list _ => throw "the export does not know a list inside a different type"
 
@@ -196,16 +265,36 @@ bound variables. -/
 structure Ctx where
   phenomena : List String
   bound : List String := []
+  /-- The enumerations: the name of each one, and its constructors. -/
+  enums : List (String × List String) := []
+
+/-- The enumerations in a type. -/
+def Ty.enums : Ty → List (String × List String)
+  | .enum n cs => [(n, cs)]
+  | .option t | .list t => t.enums
+  | _ => []
+
+/-- The atom of a constructor of an enumeration. -/
+def enumAtom (enum constructor : String) : String :=
+  s!"{enum}_{constructor}"
+
+/-- The atom of a name, if it is a constructor of an enumeration. -/
+def Ctx.constructor? (ctx : Ctx) (c : String) : Option String :=
+  (ctx.enums.find? (·.2.contains c)).map fun (n, _) => enumAtom n c
 
 /-! ### Ghosts -/
 
 /-- The type of a field of a ghost. -/
-def tyOf : IR → Except String Ty
+def tyOf (enums : List (String × List String)) : IR → Except String Ty
   | .app "Bool" [] => pure .bool
   | .app "Nat" [] => pure .nat
   | .app "Char" [] => pure .char
-  | .app "Option" [t] => .option <$> tyOf t
-  | .app "List" [t] => .list <$> tyOf t
+  | .app "Option" [t] => .option <$> tyOf enums t
+  | .app "List" [t] => .list <$> tyOf enums t
+  | t@(.app n []) | t@(.lit n) =>
+    match enums.find? (·.1 == n) with
+    | some (n, cs) => pure (.enum n cs)
+    | none => throw s!"the export does not know the type {t.render}"
   | t => throw s!"the export does not know the type {t.render}"
 
 /-- A field of a ghost: its name in Alloy, its type, its first value and its next
@@ -249,10 +338,11 @@ partial def rename (parts : List (String × String)) : IR → Except String IR
 
 /-- The signatures of a ghost with the name `path`, one for each part. A part that
 is in the state already is not made again. -/
-partial def signatures (statement path : String) :
+partial def signatures (enums : List (String × List String)) (statement path : String) :
     IR → StateT (Array Ghost) (Except String) (List (String × String))
   | .app "prod" [a, b] => do
-    return (← signatures statement (path ++ ".fst") a) ++ (← signatures statement (path ++ ".snd") b)
+    return (← signatures enums statement (path ++ ".fst") a) ++
+      (← signatures enums statement (path ++ ".snd") b)
   | .app "unknown" [.lit reason] =>
     throw s!"the export does not know the update of the ghost: {reason}"
   | source@(.app "fields" fields) => do
@@ -271,7 +361,7 @@ partial def signatures (statement path : String) :
     let fields ← fields.mapM fun
       | .app "field" [x, ty, init, next] => do
         let .app _ [.lit field] ← rename parts x | throw "a ghost with no name"
-        return { name := field, ty := ← tyOf ty
+        return { name := field, ty := ← tyOf enums ty
                  init := ← rename parts init, next := ← rename parts next }
       | f => throw s!"the export does not know the ghost {f.render}"
     modify (·.push { name, source := key, users := [statement], fields })
@@ -280,12 +370,13 @@ partial def signatures (statement path : String) :
 
 /-- Replace the ghosts of a statement by the fields of their signatures. The state
 has the ghosts of all the statements. -/
-partial def separate (statement : String) : IR → StateT (Array Ghost) (Except String) IR
+partial def separate (enums : List (String × List String)) (statement : String) :
+    IR → StateT (Array Ghost) (Except String) IR
   | .app "ghosted" [.app "ghost" [_, _, source], body] => do
-    rename (← signatures statement ghostName source) body
-  | .app "as" [_, full] => separate statement full
-  | .app "with" (t :: _) => separate statement t
-  | .app op args => return .app op (← args.mapM (separate statement))
+    rename (← signatures enums statement ghostName source) body
+  | .app "as" [_, full] => separate enums statement full
+  | .app "with" (t :: _) => separate enums statement t
+  | .app op args => return .app op (← args.mapM (separate enums statement))
   | t => return t
 
 /-- A term that is a value. `cond` translates the condition of an `if`. -/
@@ -303,6 +394,7 @@ partial def exprWith (cond : IR → Except String String) (ctx : Ctx) :
     | some c => pure (charAtom c)
     | none =>
       if !t.isEmpty && t.all Char.isDigit then pure t
+      else if let some atom := ctx.constructor? t then pure atom
       else throw s!"the export does not know the literal {t}"
   | .app "true" [] => pure "True"
   | .app "false" [] => pure "False"
@@ -343,6 +435,7 @@ partial def exprWith (cond : IR → Except String String) (ctx : Ctx) :
       | [.lit f] => pure f
       | _ => throw "a ghost with no name"
     else
+    if let (some atom, true) := (ctx.constructor? op, args.isEmpty) then pure atom else
     match e.listElems? with
     | some [] => pure "(none -> none)"
     | some xs => do
@@ -356,6 +449,11 @@ def binder (x : String) : IR → Except String (String × Option String)
   | .app "Bool" [] => pure ("Bool", none)
   | .app "Nat" [] => pure ("Int", some s!"{x} >= 0")
   | t => throw s!"the export does not know a quantifier over {t.render}"
+
+/-- The same, with the enumerations. -/
+def Ctx.binder (ctx : Ctx) (x : String) : IR → Except String (String × Option String)
+  | t@(.app n []) => if ctx.enums.any (·.1 == n) then pure (n, none) else Alloy.binder x t
+  | t => Alloy.binder x t
 
 /-- A term that is a formula. -/
 partial def prop (ctx : Ctx) : IR → Except String String
@@ -380,7 +478,7 @@ partial def prop (ctx : Ctx) : IR → Except String String
   | .app "informal" (.var n :: _) => pure s!"(Inf.{sanitize n} = True)"
   | .app "forall" [.var x, ty, body] => do
     let x' := sanitize x
-    let (sort, cond) ← binder x' ty
+    let (sort, cond) ← ctx.binder x' ty
     let body ← prop { ctx with bound := x :: ctx.bound } body
     match cond with
     | none => return s!"(all {x'} : {sort} | {body})"
@@ -438,11 +536,13 @@ each statement of `ks`, the lines `extra`, and the commands. -/
 def moduleText (stmts : Table K (Stmt Sig A)) (title : String) (ks : List K)
     (extra : List String) (commands : List Command) (bounds : Bounds) : Except String String := do
   let phenomena := Report.phenomena Sig
-  let ctx : Ctx := { phenomena := phenomena.map Sig.phenomenonName }
+  let enums := (phenomena.flatMap fun p => (Typed.hasTy p).ty.enums).foldl
+    (fun acc e => if acc.any (·.1 == e.1) then acc else acc ++ [e]) []
+  let ctx : Ctx := { phenomena := phenomena.map Sig.phenomenonName, enums }
   let (terms, ghosts) ← StateT.run (s := (#[] : Array Ghost)) <| ks.mapM fun k => do
     let term := Report.Render.ir (stmts k).statement
     let name := KeyName.name k
-    let t ← fun gs => (separate name term gs).mapError fun e => s!"statement {name}: {e}"
+    let t ← fun gs => (separate enums name term gs).mapError fun e => s!"statement {name}: {e}"
     return (k, t)
   let ghosts := ghosts.toList
   -- the signatures
@@ -473,7 +573,10 @@ def moduleText (stmts : Table K (Stmt Sig A)) (title : String) (ks : List K)
   let lines : List String :=
     [s!"// {title}", "// Generated by DarkCorners. Do not edit.", "",
      "abstract sig Bool {}", "one sig True, False extends Bool {}", "",
-     "abstract sig Char {}", s!"one sig {charSigs} extends Char \{}", "",
+     "abstract sig Char {}", s!"one sig {charSigs} extends Char \{}", ""] ++
+    enums.flatMap (fun (n, cs) =>
+      [s!"abstract sig {n} \{}",
+       s!"one sig {", ".intercalate (cs.map (enumAtom n))} extends {n} \{}", ""]) ++ [
      "// The phenomena. A behavior gives a value to each one at each instant.",
      "one sig World {", ",\n".intercalate fields, "}"] ++
     (if natFacts.isEmpty then [] else "" :: "// Natural numbers are not negative." :: natFacts) ++

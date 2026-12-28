@@ -9,6 +9,10 @@
 # "instance" is a behavior within the bounds. For a `check`, an instance is a
 # counterexample. "none" shows nothing outside the bounds.
 #
+# The script also writes the Lean files of the instances
+# (`AlloyWitnesses.lean` of each example) or compares them. `lake build`
+# checks them.
+#
 # The script fails if a module has `run possible` with the result "none":
 # each `check` of that module passes for an empty reason.
 set -euo pipefail
@@ -40,11 +44,28 @@ if [ -n "$empty" ]; then
   exit 1
 fi
 
+# The files of the instances: the files in the repository are the files that
+# the generators write now.
+mkdir -p "$tmp/w/lander" "$tmp/w/steps"
+lake env lean --run Examples/HelloWorld/Alloy.lean witnesses "$ALLOY_JAR" "$tmp/w/hello.lean" > /dev/null
+lake env lean --run Examples/LanderSteps/Alloy.lean witnesses "$ALLOY_JAR" "$tmp/w/steps" > /dev/null
+lake env lean --run Examples/Lander/Alloy.lean witnesses "$ALLOY_JAR" "$tmp/w/lander" > /dev/null
+witnesses() {
+  "$1" "$tmp/w/hello.lean" Examples/HelloWorld/AlloyWitnesses.lean &&
+  "$1" "$tmp/w/steps/AlloyWitnesses.lean" Examples/LanderSteps/Findings/AlloyWitnesses.lean &&
+  "$1" "$tmp/w/steps/AlloyWitnessesArchitecture.lean" Examples/LanderSteps/Findings/AlloyWitnessesArchitecture.lean &&
+  "$1" "$tmp/w/lander/AlloyWitnesses.lean" Examples/Lander/Findings/AlloyWitnesses.lean &&
+  "$1" "$tmp/w/lander/AlloyWitnessesSoftware.lean" Examples/Lander/Findings/AlloyWitnessesSoftware.lean
+}
+
 if [ "${1:-}" = "--record" ]; then
+  witnesses cp
+  echo "wrote the files of the instances: run lake build to check them"
   { echo "# Results of scripts/alloy-check.sh with $(basename "$ALLOY_JAR")."
     echo "# module, command, result, bounds. Do not edit: record again."
     cat "$tmp/results"; } > "$results"
   echo "wrote $results"
 else
   diff <(grep -v '^#' "$results") "$tmp/results" && echo "The results are the recorded results."
+  witnesses "diff" && echo "The files of the instances are the files that the generators write."
 fi

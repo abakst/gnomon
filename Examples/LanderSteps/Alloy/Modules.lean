@@ -1,10 +1,23 @@
 import DarkCorners.Alloy.Witness
 import Examples.LanderSteps.System.Model
+import Examples.LanderSteps.Architecture.Model
 
 /-!
 # lander with steps: the Alloy modules
 
-The queries of the system level, as values. `Examples/LanderSteps/Alloy.lean`
+The queries of the system level, as values, and the two parts of the
+software at the architecture level (`architectureModules`). The architecture
+level has an enumeration (`Fn`), ghosts, and statements of the system level
+with the phenomena of the architecture level in place.
+
+The statements `latch_machine` and `filter_machine` are not in a module: the
+update of their ghost runs a state machine on a list of events, and the
+export has no form for it. The joined problem `software` is not here: Alloy
+finds its behaviors only with 20 states or more, and that takes a minute or
+more. `Examples/LanderSteps/Alloy.lean` has the numbers, and "Limits" in
+`DarkCorners.Alloy` has each limit of the export.
+
+The queries of the system level: `Examples/LanderSteps/Alloy.lean`
 writes them as Alloy text, and
 `Examples/LanderSteps/Findings/AlloyWitnesses.lean` has a theorem for each
 query with an instance.
@@ -47,14 +60,43 @@ def modules : List (String × Alloy.Module ctx.K × String) :=
    ("needs_filter_naive", alloy_module% (Alloy.Module.dependence filterNaive design)),
    ("needs_reviewed", alloy_module% (Alloy.Module.dependence endToEnd design))]
 
-/-- How the generator writes Lean text for the signature. -/
-def names : Alloy.Names Sig where
-  sig := "Sig"
-  pattern := fun p =>
-    match (Alloy.sanitize (Sig.phenomenonName p)).splitOn "_" with
-    | [d, q] => s!"⟨.{d}, .{q}⟩"
-    | _ => "_"
-  stmts := "ctx.stmts"
-  interpretation := "allTrue"
+/-- The generator of the example. -/
+def «example» : Alloy.Example Sig ctx.K where
+  title := "lander with steps"
+  command := "lake env lean --run Examples/LanderSteps/Alloy.lean witnesses alloy.jar"
+  imports := ["Examples.LanderSteps.Alloy.Modules"]
+  opens := "LanderSteps LanderSteps.AlloyModules"
+  «namespace» := "LanderSteps.AlloyWitnesses"
+  names :=
+    { sig := "Sig"
+      pattern := Alloy.domainPattern
+      stmts := "ctx.stmts"
+      interpretation := "allTrue" }
+  modules := modules
+
+instance : Alloy.HasTy Architecture.Fn := ⟨alloy_enum% Architecture.Fn⟩
+
+instance : Alloy.Typed Architecture.Sig :=
+  ⟨fun p => by obtain ⟨d, q⟩ := p; cases d <;> cases q <;> infer_instance⟩
+
+/-- The modules of the architecture level: the function part and the timing
+part of the software. -/
+def architectureModules : List (String × Alloy.Module Architecture.ctx.K × String) :=
+  [("function", alloy_module% (Alloy.Module.problem LanderSteps.function
+      LanderSteps.function.solution)),
+   ("timing", alloy_module% (Alloy.Module.problem LanderSteps.timing
+      LanderSteps.timing.solution))]
+
+/-- The generator of the architecture level. -/
+def architectureExample : Alloy.Example Architecture.Sig Architecture.ctx.K where
+  title := "lander with steps, the architecture level"
+  command := "lake env lean --run Examples/LanderSteps/Alloy.lean witnesses alloy.jar"
+  imports := ["Examples.LanderSteps.Alloy.Modules"]
+  opens := "LanderSteps LanderSteps.AlloyModules"
+  «namespace» := "LanderSteps.AlloyWitnessesArchitecture"
+  names :=
+    { sig := "Architecture.Sig", pattern := Alloy.domainPattern, stmts := "Architecture.ctx.stmts"
+      interpretation := "allTrue" }
+  modules := architectureModules
 
 end LanderSteps.AlloyModules

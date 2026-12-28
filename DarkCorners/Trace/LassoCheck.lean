@@ -25,6 +25,9 @@ The tactic has three steps:
    same value at the start of the loop and after one turn. So the type of the
    ghost must have a decidable equality. If the condition is false, the lasso
    is not sufficient for the ghost: write one more turn of the loop in `pre`.
+   Before this step, a statement of a different signature (`Stmt.subst`)
+   becomes the first statement for the lasso with the phenomena of that
+   signature only (`Lasso.restrict`).
 3. `decide` for each part of the conjunction that is left. For a part "not
    all of these are true", `decide` for the first one that is false.
 
@@ -101,6 +104,16 @@ syntax (name := lassoCheck) "lasso_check" (" [" Lean.Parser.Tactic.simpLemma,* "
   for c in names.toList do
     let id := mkCIdent c
     lemmas := lemmas.push (← `(Lean.Parser.Tactic.simpLemma| $id:ident))
+  -- the statements of a different signature: before the formulas are read
+  evalTactic (← `(tactic|
+    set_option linter.unusedSimpArgs false in
+      try simp only [
+        holds_union, holds_insert, holds_singleton,
+        Stmt.formal, Stmt.informal, Stmt.ofLtl,
+        Lasso.stmt_satisfies, satisfies_formula, Lasso.formal_satisfies, Lasso.informal_satisfies,
+        KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr, Table.sum,
+        Function.comp_apply, Stmt.subst, Formula.map, Statement.subst, Lasso.satisfies_subst,
+        and_assoc, $lemmas,*]))
   evalTactic (← `(tactic|
     set_option linter.unusedSimpArgs false in
       simp (disch := decide) only [
@@ -110,6 +123,7 @@ syntax (name := lassoCheck) "lasso_check" (" [" Lean.Parser.Tactic.simpLemma,* "
         KeyIn.lift_left, KeyIn.lift_right, KeyIn.lift_refl, Sum.elim_inl, Sum.elim_inr, Table.sum,
         Temporal.ofLtl_holds, Lasso.satisfies_iff, Lasso.ghosted_iff,
         Ltl.within_or, Ltl.within_implies, Ltl.within,
+        forall_eq_some_iff, forall_some_eq_iff,
         and_assoc, $lemmas,*]))
   for g in ← getUnsolvedGoals do
     let t ← instantiateMVars (← g.getType)

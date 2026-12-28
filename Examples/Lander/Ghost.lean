@@ -135,6 +135,7 @@ reads no trace: it gets the values of the phenomena. -/
 structure Watch where
   idle : Nat := 0
   seen : Bool := false
+  deriving DecidableEq
 
 def Watch.next (limit : Nat) (w : Watch) (contact : Bool) : Watch :=
   ⟨if contact then 0 else min (w.idle + 1) limit, w.seen || contact⟩

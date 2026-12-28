@@ -1,5 +1,4 @@
-import DarkCorners.Alloy
-import Examples.Lander
+import Examples.Lander.Alloy.Modules
 
 /-!
 # lander: export to Alloy
@@ -39,57 +38,30 @@ What to look for:
 `scripts/alloy-check.sh` runs each command of each module and compares the
 results with `Examples/alloy-results.txt`.
 
-The modules are a tool to look at behaviors. They are not evidence.
+This command runs Alloy on each module and writes
+`Examples/Lander/Findings/AlloyWitnesses.lean` and
+`AlloyWitnessesSoftware.lean`: each behavior that Alloy found, as a lasso,
+with a theorem that Lean checks:
+
+    lake env lean --run Examples/Lander/Alloy.lean witnesses alloy.jar
+
+The modules are a tool to look at behaviors. A result "no behavior" is not
+evidence.
 -/
 
-open Lander
+open Lander Lander.AlloyModules
 
-instance : Alloy.Typed Sig := ⟨fun _ => inferInstanceAs (Alloy.HasTy Bool)⟩
-instance : Alloy.Typed Architecture.Sig := ⟨fun _ => inferInstanceAs (Alloy.HasTy Bool)⟩
-
-/-- The problems of the system level to export, each with the name of its
-file. -/
-def problems : List (String × AdequacyClaim ctx) :=
-  [("naive", ⟨Naive.endToEnd, Naive.design⟩),
-   ("reviewed", ⟨Reviewed.endToEnd, Reviewed.design⟩),
-   ("latch_reviewed", ⟨Candidate.latchReviewed, Candidate.latchReviewed.solution⟩),
-   ("filter_naive", ⟨Candidate.filterNaive, Candidate.filterNaive.solution⟩)]
-
-/-- The problems of the architecture level to export. -/
-def softwareProblems : List (String × AdequacyClaim Architecture.ctx) :=
-  [("naive_software", ⟨Naive.software, Naive.software.solution⟩),
-   ("reviewed_software", ⟨Reviewed.software, Reviewed.software.solution⟩)]
-
+/-- With no argument, or with a directory: write the Alloy modules. With
+`witnesses`, the jar of Alloy, and a directory or none: run Alloy and write
+the two files of the instances to `Examples/Lander/Findings` or to the
+directory. -/
 def main (args : List String) : IO UInt32 := do
-  let dir := System.FilePath.mk (args.headD "alloy/lander")
-  IO.FS.createDirAll dir
-  let mut failed := false
-  let modules : List (String × Except String String) :=
-    problems.map (fun (name, P) => (name, Alloy.problem P.problem P.solution)) ++
-    softwareProblems.map (fun (name, P) => (name, Alloy.problem P.problem P.solution)) ++
-    [("test_naive", Alloy.statements ctx.stmts "The naive W and the test of the legs"
-        (Naive.endToEnd.W ∪ {↑Observation.deploy_test})),
-     ("test_reviewed", Alloy.statements ctx.stmts "The reviewed W and the test of the legs"
-        (Reviewed.endToEnd.W ∪ {↑Observation.deploy_test})),
-     ("naive_vs_reviewed", Alloy.difference ctx.stmts "The naive W and the reviewed W"
-        "naive" "reviewed" Naive.endToEnd.W Reviewed.endToEnd.W),
-     ("blame_naive", Alloy.blame ctx.stmts "The statement of the naive W that the test refutes"
-        {↑Observation.deploy_test} Naive.endToEnd.W),
-     ("derived_reviewed", Alloy.derived ctx.stmts "The statements of the reviewed W that the others give"
-        Reviewed.endToEnd.W),
-     ("spec_naive", Alloy.specDependence Naive.endToEnd Naive.design),
-     ("spec_reviewed", Alloy.specDependence Reviewed.endToEnd Reviewed.design)] ++
-    [("naive", Naive.endToEnd, Naive.design),
-     ("filter_naive", Candidate.filterNaive, Candidate.filterNaive.solution),
-     ("reviewed", Reviewed.endToEnd, Reviewed.design)].map (fun (name, P, S) =>
-      (s!"needs_{name}", Alloy.dependence P S))
-  for (name, m) in modules do
-    match m with
-    | .ok text =>
-      let file := dir / s!"{name}.als"
-      IO.FS.writeFile file text
-      IO.println s!"wrote {file}"
-    | .error e =>
-      failed := true
-      IO.eprintln s!"{name}: {e}"
-  return if failed then 1 else 0
+  if let "witnesses" :: jar :: rest := args then
+    let dir := System.FilePath.mk (rest.headD "Examples/Lander/Findings")
+    let a ← «example».main ctx.stmts "alloy/lander" "" ["witnesses", jar, (dir / "AlloyWitnesses.lean").toString]
+    let b ← softwareExample.main Architecture.ctx.stmts "alloy/lander" ""
+      ["witnesses", jar, (dir / "AlloyWitnessesSoftware.lean").toString]
+    return max a b
+  let a ← «example».main ctx.stmts "alloy/lander" "" args
+  let b ← softwareExample.main Architecture.ctx.stmts "alloy/lander" "" args
+  return max a b

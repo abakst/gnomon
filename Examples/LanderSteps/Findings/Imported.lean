@@ -1,89 +1,81 @@
-module
-
-public import Examples.LanderSteps.System.Model
-public import DarkCorners.Trace.LassoCheck
+import DarkCorners.Alloy.Bridge
+import Examples.LanderSteps.Findings.AlloyWitnesses
 
 /-!
-# lander with steps: a behavior from a model finder, checked by Lean
+# lander with steps: what the instances of Alloy show
 
 Findings about the model. No development uses a theorem of this file.
 
-Alloy gave the behavior `nonvacuous` for the command `run nonvacuous` of
-`alloy/lander_steps/reviewed.als`: one state, with a loop to itself. This
-file has the behavior as a lasso (`DarkCorners.Trace.Lasso`), and Lean
-checks what Alloy says about it.
+`Findings/AlloyWitnesses.lean` has each behavior that Alloy found, with a
+theorem that Lean checks. This file says some of those theorems again with
+the words of the library (`DarkCorners.Alloy.Bridge`). No person wrote a
+behavior or a proof about a behavior for these results.
 
-- `endToEnd_nonVacuous`: the reviewed domain knowledge is true for the
-  behavior, and the requirements are false. So the end-to-end problem is not
-  vacuous.
+- `endToEnd_nonVacuous`, `naive_nonVacuous`: the end-to-end problems are not
+  vacuous. `System/NonVacuity.lean` has the same results with a behavior that
+  a person wrote.
+- `latch_not_adequate`: the latching design is not adequate with the
+  reviewed domain knowledge. The behavior is the loss.
+- `test_fits_reviewed`: the test of the legs and the reviewed domain
+  knowledge are true together.
+- `test_blames`: the test of the legs and the naive domain knowledge without
+  `reads_only_on_contact` are true together.
+- `review_permits`: a behavior that the reviewed domain knowledge permits
+  and the naive one does not.
+- `filter_needs_spurious_at_deploy`: without `spurious_at_deploy`, the
+  reviewed domain knowledge and the filtering design do not give the
+  requirements.
+- `requirements_need_cuts_later`: without `cuts_later`, the reviewed domain
+  knowledge and the filtering design do not give the requirements.
 
-Alloy gave the behavior `loss` for the command `check adequate` of
-`alloy/lander_steps/latch_reviewed.als`: two states, with a loop at the
-second one.
-
-- `latch_loss`: the reviewed domain knowledge and the latching design are
-  true for the behavior, and the requirements are false. It is the loss at
-  the system level: a report of the sensor while the legs deploy, and then a
-  shutdown below 40 m with the lander above the surface.
-
-The proof does not use the export to Alloy and does not trust it. The tactic
-`lasso_check` unfolds each statement of the table to a check of a finite
-number of instants, and `decide` does the check.
-
-The behavior is the same as `onSurface` of `System/NonVacuity.lean`, which a
-person wrote.
+These results do not depend on Alloy, on the export, or on the bounds of
+Alloy. Results of the form "Alloy found no behavior" are not here.
 -/
 
-@[expose] public section
-
-open DarkCorners
+open DarkCorners LanderSteps LanderSteps.AlloyModules LanderSteps.AlloyWitnesses
 
 namespace LanderSteps.Imported
 
-/-- The interpretation of the informal statements in which each one is
-true. The statements of this file are formal: the proofs do not read it. -/
-def allTrue : Interpretation Sig (Trace Sig) :=
-  fun _ => ⟨fun _ => True, fun _ _ _ => Iff.rfl⟩
+/-- A model from a lasso. -/
+abbrev model (l : Lasso Sig) : Structure Sig (Trace Sig) := ⟨allTrue, l.trace⟩
 
-local notation "T" => true
-local notation "F" => false
+theorem endToEnd_nonVacuous : endToEnd.NonVacuous (B := Trace Sig) :=
+  Alloy.Module.problem_nonvacuous reviewed_nonvacuous_found
 
-/-- A state from its six values. -/
-def st (landed' deploying' sensor' low' cutoff' period' : Bool) : State Sig := fun p =>
-  match p with
-  | landed => landed'
-  | deploying => deploying'
-  | sensor => sensor'
-  | low => low'
-  | cutoff => cutoff'
-  | period => period'
+theorem naive_nonVacuous : Naive.endToEnd.NonVacuous (B := Trace Sig) :=
+  Alloy.Module.problem_nonvacuous naive_nonvacuous_found
 
-/-- The behavior from Alloy: the lander is on the surface, the sensor reports
-contact, the radar has sensed 40 m, and the engines run. -/
-def nonvacuous : Lasso Sig where
-  pre := []
-  --          landed deploying sensor low cutoff period
-  first := st T      F         T      T   F      T
-  rest := []
+/-- **The loss.** -/
+theorem latch_not_adequate : ¬ Naive.design.Adequate (B := Trace Sig) latchReviewed :=
+  Alloy.Module.problem_not_adequate latch_reviewed_adequate_found
 
-/-- **`W` alone does not give `R`.** -/
-theorem endToEnd_nonVacuous : endToEnd.NonVacuous (B := Trace Sig) := by
-  refine ⟨⟨allTrue, nonvacuous.trace⟩, ?_⟩
-  lasso_check
+theorem test_fits_reviewed :
+    Holds (model test_reviewed_all_true) ctx.stmts (endToEnd.W ∪ {↑Observation.deploy_test}) :=
+  (Alloy.Module.statements_all_true _ _ _ _).mp test_reviewed_all_true_found
 
-/-- The counterexample from Alloy. -/
-def loss : Lasso Sig where
-  --        landed deploying sensor low cutoff period
-  pre := [st F      T         T      F   F      T]
-  first := st F     F         F      T   T      F
-  rest := []
+theorem test_blames :
+    Holds (model blame_naive_without_reads_only_on_contact) ctx.stmts {↑Observation.deploy_test} ∧
+    Holds (model blame_naive_without_reads_only_on_contact) ctx.stmts
+      (Naive.endToEnd.W.filter (· ≠ ↑Landing.reads_only_on_contact)) :=
+  (Alloy.Module.blame_without _ _ _ _ _ (j := 4) rfl).mp
+    blame_naive_without_reads_only_on_contact_found
 
-/-- **The loss.** The latching design is not adequate with the reviewed
-domain knowledge. -/
-theorem latch_loss :
-    let m : Structure Sig (Trace Sig) := ⟨allTrue, loss.trace⟩
-    Holds m ctx.stmts endToEnd.W ∧ Holds m ctx.stmts Naive.design.S ∧
-      ¬ Holds m ctx.stmts endToEnd.R := by
-  lasso_check
+theorem review_permits :
+    Holds (model naive_vs_reviewed_only_reviewed) ctx.stmts endToEnd.W ∧
+    ¬ Holds (model naive_vs_reviewed_only_reviewed) ctx.stmts Naive.endToEnd.W :=
+  (Alloy.Module.difference_second _ _ _ _ _ _ _).mp naive_vs_reviewed_only_reviewed_found
+
+theorem filter_needs_spurious_at_deploy :
+    Holds (model needs_reviewed_needs_spurious_at_deploy) ctx.stmts
+      (endToEnd.W.filter (· ≠ ↑Landing.spurious_at_deploy)) ∧
+    Holds (model needs_reviewed_needs_spurious_at_deploy) ctx.stmts design.S ∧
+    ¬ Holds (model needs_reviewed_needs_spurious_at_deploy) ctx.stmts endToEnd.R :=
+  (Alloy.Module.dependence_needs _ _ _ (j := 4) rfl).mp needs_reviewed_needs_spurious_at_deploy_found
+
+theorem requirements_need_cuts_later :
+    Holds (model spec_reviewed_needs_cuts_later) ctx.stmts endToEnd.W ∧
+    Holds (model spec_reviewed_needs_cuts_later) ctx.stmts (design.S.filter (· ≠ ↑Design.cuts_later)) ∧
+    ¬ Holds (model spec_reviewed_needs_cuts_later) ctx.stmts endToEnd.R :=
+  (Alloy.Module.specDependence_needs _ _ _ (j := 1) rfl).mp spec_reviewed_needs_cuts_later_found
 
 end LanderSteps.Imported

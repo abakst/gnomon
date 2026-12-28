@@ -39,6 +39,10 @@ with the two theorems, unfolds the check and the definitions `d₁, d₂, …`
   depth of the temporal operators. For `N = 20` and depth 3, it is 8000.
 - The check is for a formula. A statement that is not a formula
   (`Temporal` has no syntax) has no check.
+- Each action must be decidable for a given state, and the type of a ghost
+  must have a decidable equality.
+- A behavior that does not repeat is not a lasso. A start of a behavior is
+  not sufficient: see "Limits" in `DarkCorners.Alloy`, 5 and 6.
 -/
 
 @[expose] public section
@@ -149,6 +153,21 @@ theorem Ltl.sat_iff_within {pre p : Nat} {h : Nat → G} {t : Trace Sig} (r : Re
 
 /-! ## Lassos -/
 
+/-! ## A quantifier over the value of an option
+
+An action can say "for each `c`, if the request is `some c`, then …". The
+type of `c` can have no end (a character, a number), so Lean cannot decide
+the statement from its form. These theorems give a form that Lean
+calculates: look at the value of the option. -/
+
+theorem forall_eq_some_iff {α : Type} (o : Option α) (p : α → Prop) [DecidablePred p] :
+    (∀ c, o = some c → p c) ↔ o.all (fun c => decide (p c)) = true := by
+  cases o <;> simp
+
+theorem forall_some_eq_iff {α : Type} (o : Option α) (p : α → Prop) [DecidablePred p] :
+    (∀ c, some c = o → p c) ↔ o.all (fun c => decide (p c)) = true := by
+  cases o <;> simp
+
 /-- A list of states, then a loop of states. The loop is `first` and then
 `rest`: it has one state or more. -/
 structure Lasso (Sig : Signature) where
@@ -217,6 +236,58 @@ theorem ghosted_iff (st : GStep Sig G) (body : Ltl Sig G)
   rwa [hdrop_zero, Trace.drop_zero] at a
 
 end Lasso
+
+/-! ## A lasso in a signature with more phenomena
+
+A context can have the statements of a different context, with the
+phenomena of the first one in place (`Stmt.subst`). Such a statement is true
+for a behavior, if the first statement is true for the behavior with the
+phenomena of its signature only. For a lasso, that behavior is a lasso
+also. -/
+
+/-- The lasso with the phenomena of `S` only. -/
+def Lasso.restrict {S S' : Signature} (f : S.Hom S') (l : Lasso S') : Lasso S where
+  pre := l.pre.map (·.restrict f)
+  first := l.first.restrict f
+  rest := l.rest.map (·.restrict f)
+
+theorem Lasso.restrict_trace {S S' : Signature} (f : S.Hom S') (l : Lasso S') :
+    Restrict.restrict f l.trace = (l.restrict f).trace := by
+  funext n
+  show (l.trace n).restrict f = _
+  have place : (l.restrict f).place n = l.place n := by
+    simp [Lasso.restrict, Lasso.place, Lasso.period]
+  simp only [Lasso.trace, place, List.getD_eq_getElem?_getD]
+  simp only [Lasso.restrict, ← List.map_cons, ← List.map_append, List.getElem?_map]
+  generalize (l.pre ++ l.first :: l.rest)[l.place n]? = x
+  cases x <;> rfl
+
+/-- A statement of a different signature, for the behavior of a lasso. -/
+theorem Lasso.satisfies_subst {A : Signature → Type} [∀ S, Models (Trace S) (A S)]
+    [∀ S, Scope S (A S)] [Subst A Trace] {S S' : Signature} (f : S.Hom S') (a : A S)
+    (l : Lasso S') :
+    Models.satisfies l.trace (Subst.subst f a) ↔ Models.satisfies (l.restrict f).trace a := by
+  rw [Subst.satisfies, Lasso.restrict_trace]
+
+/-! The meaning of a statement in a model, one step at a time. The tactic
+`lasso_check` uses these to come to the statement of a different signature
+before it reads the formula. -/
+
+theorem Lasso.stmt_satisfies {Sig : Signature} {B A : Type} [Scope Sig A]
+    [Models B (Statement Sig A)] (b : B) (s : Stmt Sig A) :
+    Models.satisfies b s ↔ satisfies_formula b s.statement :=
+  Iff.rfl
+
+theorem Lasso.formal_satisfies {S : Signature} {B A : Type} [Scope S A] [Behavior S B] [Models B A]
+    (m : Structure S B) (a : A) :
+    Models.satisfies m (Statement.formal a : Statement S A) ↔ Models.satisfies m.behavior a :=
+  Iff.rfl
+
+theorem Lasso.informal_satisfies {S : Signature} {B A : Type} [Scope S A] [Behavior S B]
+    [Models B A] (m : Structure S B) (i : Informal S) :
+    Models.satisfies m (Statement.informal i : Statement S A) ↔
+      (m.interpretation i).val m.behavior :=
+  Iff.rfl
 
 theorem Ltl.within_or (N : Nat) (h : Nat → G) (t : Trace Sig) (φ ψ : Ltl Sig G) (i : Nat) :
     (Ltl.or φ ψ).within N h t i ↔ φ.within N h t i ∨ ψ.within N h t i := by
