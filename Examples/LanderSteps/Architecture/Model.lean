@@ -633,7 +633,7 @@ The program has one entry function after `init`, so the type of the entry
 functions is `Unit`.
 
 - At the return of an entry function, the pass ends (`leave`) and the next
-  pass starts (`MachineState.nextPass`): the filtering design forgets `seen` and
+  pass starts (`MachineState.nextPass`): the filtering design forgets `sawContact` and
   `sawLow`. The context has no phenomenon for the call of `step`, so the
   machine has this update at the return, and no update at the call
   (`enter`).
@@ -722,15 +722,15 @@ end MachineHistory
 
 open DarkCorners.ContractVerifier in
 /-- **The machine for the printer.** The ghost of VeriFast has Booleans
-only: `seen`, `low` and `cut`, and two for each read (the pass needs no
+only: `sawContact`, `sawLow` and `cutThisPass`, and two for each read (the pass needs no
 return of it, the pass has a call of it). Each expression has a proof
 that it has the value of the function of `machine`. The header
 `vf/gen_latch.h` or `vf/gen_filter.h` is printed from this value, and the
 certificate of VeriFast is made from it. -/
 def presentation (kind : DesignKind) : Presentation (machine kind) where
   module := match kind with | .latching => "latch" | .filtering => "filter"
-  fields := [("seen", .bool), ("low", .bool), ("readSensor", .bool), ("readRadar", .bool),
-    ("cut", .bool), ("calledSensor", .bool), ("calledRadar", .bool)]
+  fields := [("sawContact", .bool), ("sawLow", .bool), ("readSensor", .bool), ("readRadar", .bool),
+    ("cutThisPass", .bool), ("calledSensor", .bool), ("calledRadar", .bool)]
   values g := [g.sawContact, g.sawLow, g.sensor.complete, g.radar.complete, g.cutThisPass,
     g.sensor.called, g.radar.called]
   result r := .bool r
