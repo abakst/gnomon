@@ -617,32 +617,28 @@ instance {T : Type} [Trusted T] : Trusted (InEachBehavior T) where
   lines := fun t => Trusted.lines t.item
   json := fun t => Trusted.json t.item
 
-/-- The certificate of a contract verifier, with the readings of each
-function. -/
+/-- The certificate of a contract verifier: the functions that the tool
+verified, the functions that it assumed, and the statements. -/
 instance : Detailed VerifierCertificate where
   detail := fun {K} stmt c =>
     let list (ks : List K) : Json := Json.arr (ks.map stmt).toArray
-    let reading (r : FunctionReading K) : Json := Json.mkObj [
-      ("function", r.function),
-      ("atCall", list r.atCall),
-      ("afterCall", list r.afterCall)]
     Json.mkObj [
       ("kind", "contract-verifier"),
       ("context", list c.context),
-      ("entryProved", Json.arr (c.entry_proved.map reading).toArray),
-      ("externAssumed", Json.arr (c.extern_assumed.map reading).toArray),
+      ("verified", Json.arr (c.verified.map Json.str).toArray),
+      ("assumedFunctions", Json.arr (c.assumed_functions.map Json.str).toArray),
+      ("proves", list c.proves),
       ("other", Json.arr (c.other.map fun (label, k) =>
         Json.mkObj [("label", label), ("statement", stmt k)]).toArray),
       ("given", list c.given)]
   lines := fun {K} name c =>
     let list (ks : List K) : String := "[" ++ ", ".intercalate (ks.map name) ++ "]"
-    (c.entry_proved.map fun r =>
-      s!"{r.function} (the tool proved its body): assumed at its call {list r.atCall}, proved at its return {list r.afterCall}") ++
-    (c.extern_assumed.map fun r =>
-      s!"{r.function} (no body: the tool used its contract): proved at each call {list r.atCall}, assumed at its return {list r.afterCall}") ++
+    (if c.verified.isEmpty then [] else [s!"Verified: {", ".intercalate c.verified}"]) ++
+    (if c.assumed_functions.isEmpty then [] else [s!"Assumed: {", ".intercalate c.assumed_functions}"]) ++
+    (if c.proves.isEmpty then [] else [s!"Proves: {list c.proves}"]) ++
     (c.other.map fun (label, k) => s!"{label}: assumed {name k}") ++
-    (if c.context.isEmpty then [] else [s!"assumed about the platform: {list c.context}"]) ++
-    (if c.given.isEmpty then [] else [s!"given by the platform, with no tool: {list c.given}"])
+    (if c.context.isEmpty then [] else [s!"Platform assumptions: {list c.context}"]) ++
+    (if c.given.isEmpty then [] else [s!"Given by the platform, with no tool: {list c.given}"])
 
 end
 

@@ -213,22 +213,18 @@ def program.solution : Solution Architecture.ctx.K where
 
 /-! # The certificate -/
 
-/-- The certificate of the verifier for `hello.c`. A person writes the
-readings: what each contract means for a behavior.
+/-- The certificate of the verifier for `hello.c`. A person writes it.
 
-- `hello` is the entry point. The tool assumed its precondition.
-- `putchar` has no body. The tool proved its precondition at each call, and
-  assumed its postcondition. -/
+- `hello` is the entry point. The tool proved its body.
+- `putchar` has no body. The tool used its contract.
+- The tool proved that each call is one that the specification permits.
+- The tool needs that the program counter is at the start, and that it moves
+  by one at each call. -/
 def vfHello : Cert Architecture.ctx.K where
-  entry_proved := [
-    -- The precondition: the program counter is at the start.
-    ⟨"hello", [Platform.starts_at_zero], []⟩]
-  extern_assumed := [
-    -- The precondition: the call is one that the specification permits.
-    -- The postcondition: the program counter moves by one.
-    ⟨"putchar", [Steps.statement_0, Steps.statement_1, Steps.no_more_calls], [Platform.advances]⟩]
-  other := []
-  context := [Tool.harness, Tool.c_semantics]
+  verified := ["hello"]
+  assumed_functions := ["putchar"]
+  proves := [Steps.statement_0, Steps.statement_1, Steps.no_more_calls]
+  context := [Tool.harness, Tool.c_semantics, Platform.starts_at_zero, Platform.advances]
   description := "VeriFast 26.10 on hello.c, with harness.h, stop.gh and spec.gh"
 
 /-- The platform `M`: what the verifier assumed about what the program runs

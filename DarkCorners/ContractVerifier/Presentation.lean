@@ -386,9 +386,9 @@ sound for the C of the platform, and that the contracts of the header say
 the machine statement. `description` is the output of the tool. -/
 def certificate {K : Type} (p : Presentation m) (key : K) (context : List K)
     (description : String) : VerifierCertificate K where
-  entry_proved := p.entryNames.map fun f => ⟨f, [], [key]⟩
-  extern_assumed := p.driverNames.map fun f => ⟨f, [key], []⟩
-  other := []
+  verified := p.entryNames
+  assumed_functions := p.driverNames
+  proves := [key]
   context := context
   description := description
 
@@ -397,9 +397,7 @@ theorem certificate_proved {K : Type} [DecidableEq K] (p : Presentation m) (key 
     (context : List K) (description : String) :
     ∀ k ∈ (p.certificate key context description).proved, k = key := by
   intro k hk
-  simp only [VerifierCertificate.proved, certificate, List.append_nil, List.mem_append,
-    List.mem_flatMap, List.mem_map] at hk
-  rcases hk with ⟨_, ⟨_, _, rfl⟩, h⟩ | ⟨_, ⟨_, _, rfl⟩, h⟩ <;> simpa using h
+  simpa [VerifierCertificate.proved, certificate] using hk
 
 /-- The certificate assumes the platform statements of `context`, and
 nothing else. -/

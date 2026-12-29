@@ -146,9 +146,9 @@ abbrev timingOpen : List TimingPart.ctx.K := {↑Timing.passes_recur}
 /-- The certificate for `Timing.legal_caller`: no tool. The platform gives
 the statement. -/
 def sequential : Cert TimingPart.ctx.K where
-  entry_proved := []
-  extern_assumed := []
-  other := []
+  verified := []
+  assumed_functions := []
+  proves := []
   context := []
   description := "No tool. The platform runs one sequential C program: a call does not return before the step of its return, and the program issues no call before that."
   given := [Timing.legal_caller]

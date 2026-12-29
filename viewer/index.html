@@ -155,23 +155,10 @@ function stmtList(title, list) {
   return f.details;
 }
 
-function reading(r) {
-  const f = fold([span("name", r.function)], false);
-  const at = fold([span("kind", "at the call"), span("count", "(" + r.atCall.length + ")")], true);
-  for (const s of r.atCall) at.body.append(statement(s));
-  if (r.atCall.length === 0) at.body.append(el("div", "note", "(none)"));
-  const after = fold([span("kind", "after the call"), span("count", "(" + r.afterCall.length + ")")], true);
-  for (const s of r.afterCall) after.body.append(statement(s));
-  if (r.afterCall.length === 0) after.body.append(el("div", "note", "(none)"));
-  f.body.append(at.details, after.details);
-  return f.details;
-}
-
-function readings(title, note, list) {
-  const f = fold([span("kind", title), span("count", "(" + list.length + ")")], false);
-  f.body.append(el("div", "note", note));
-  for (const r of list) f.body.append(reading(r));
-  return f.details;
+// A list of the names of functions, on one line.
+function functionList(title, list) {
+  const d = el("div", "note", title + ": " + list.join(", "));
+  return d;
 }
 
 // The detail of a certificate. Only the contract verifier is known.
@@ -179,13 +166,11 @@ function certificateDetail(d) {
   const frag = document.createDocumentFragment();
   if (!d) return frag;
   if (d.kind === "contract-verifier") {
-    const f = fold([span("kind", "readings"), span("text", "what each contract means for a behavior")], false);
-    const ctx = fold([span("kind", "context"), span("count", "(" + d.context.length + ")")], false);
-    ctx.body.append(el("div", "note", "The tool assumed these statements."));
-    for (const s of d.context) ctx.body.append(statement(s));
-    f.body.append(ctx.details);
-    f.body.append(readings("functions proved", "The tool assumed “at the call” and proved “after the call”.", d.entryProved));
-    f.body.append(readings("functions assumed", "The tool proved “at the call” and assumed “after the call”.", d.externAssumed));
+    const f = fold([span("kind", "certificate"), span("text", "what the tool verified and what it assumed")], false);
+    if (d.verified.length > 0) f.body.append(functionList("Verified", d.verified));
+    if (d.assumedFunctions.length > 0) f.body.append(functionList("Assumed", d.assumedFunctions));
+    f.body.append(stmtList("Proves", d.proves));
+    f.body.append(stmtList("Platform assumptions", d.context));
     if (d.other.length > 0) {
       const o = fold([span("kind", "other trusted items"), span("count", "(" + d.other.length + ")")], false);
       for (const x of d.other) {

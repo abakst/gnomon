@@ -308,20 +308,14 @@ def software.solution : Solution Architecture.ctx.K where
   S := {↑Contract.latch_after_reading, ↑Contract.latch_only_low,
     ↑Contract.latch_waits_for_reading}
 
-/-- The certificate of VeriFast for `latch.c`, with the contract as the
-reading of `step`. What the tool proved is the postcondition, not a
-consequence of it. -/
+/-- The certificate of VeriFast for `latch.c`. What the tool proved is the
+contract of `step`, not a consequence of it. -/
 def vf : Cert Architecture.ctx.K where
-  entry_proved := [
-    ⟨"step", [Tool.latch_init],
-      [Contract.latch_after_reading, Contract.latch_only_low,
-        Contract.latch_waits_for_reading]⟩]
-  extern_assumed := [
-    ⟨"read_sensor", [], [Tool.drivers]⟩,
-    ⟨"below_40m", [], [Tool.drivers]⟩,
-    ⟨"engine_cutoff", [], []⟩]
-  other := []
-  context := [Tool.harness, Tool.c_semantics]
+  verified := ["step"]
+  assumed_functions := ["read_sensor", "below_40m", "engine_cutoff"]
+  proves := [Contract.latch_after_reading, Contract.latch_only_low,
+    Contract.latch_waits_for_reading]
+  context := [Tool.harness, Tool.c_semantics, Tool.latch_init, Tool.drivers]
   description := "VeriFast 26.10 on latch.c, with harness.h and spec.gh"
 
 end Naive
@@ -342,17 +336,13 @@ def software.solution : Solution Architecture.ctx.K where
   name := "reviewed_software"
   S := {↑Contract.filter_cmd}
 
-/-- The certificate of VeriFast for `filter.c`, with the contract as the
-reading of `step`. -/
+/-- The certificate of VeriFast for `filter.c`. What the tool proved is the
+contract of `step`. -/
 def vf : Cert Architecture.ctx.K where
-  entry_proved := [
-    ⟨"step", [], [Contract.filter_cmd]⟩]
-  extern_assumed := [
-    ⟨"read_sensor", [], [Tool.drivers]⟩,
-    ⟨"below_40m", [], [Tool.drivers]⟩,
-    ⟨"engine_cutoff", [], []⟩]
-  other := []
-  context := [Tool.harness, Tool.c_semantics]
+  verified := ["step"]
+  assumed_functions := ["read_sensor", "below_40m", "engine_cutoff"]
+  proves := [Contract.filter_cmd]
+  context := [Tool.harness, Tool.c_semantics, Tool.drivers]
   description := "VeriFast 26.10 on filter.c, with harness.h and spec.gh"
 
 end Reviewed
