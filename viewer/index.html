@@ -131,6 +131,9 @@ function statement(s, tag) {
     d.body.append(el("pre", "formula", s.definitions.join("\n")));
     f.body.append(d.details);
   }
+  // the definitions of the library: their names only
+  if (s.library && s.library.length > 0)
+    f.body.append(el("div", "note", "and the definitions of the library (see Vocabulary): " + s.library.join(", ")));
   return f.details;
 }
 

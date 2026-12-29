@@ -206,10 +206,22 @@ partial def IR.definitions (e : IR) : List IR :=
   (go e).foldl (fun acc d =>
     if acc.any (fun d' => (d' : IR).render == d.render) then acc else acc ++ [d]) []
 
+/-- The definition is a definition of this library (`DarkCorners`): the part
+`library` of a term. It is the same for each development. -/
+def IR.isLibrary : IR → Bool
+  | .app "library" _ => true
+  | _ => false
+
+/-- The name of a definition. -/
+def IR.definitionName : IR → String
+  | .app _ (.lit name :: _) => name
+  | _ => ""
+
 /-- A definition as text for a reviewer: `name x y := body`. -/
 def IR.definitionText (d : IR) (width : Nat := 100) : String :=
   match d with
-  | .app "define" [.lit name, .app "params" params, body] =>
+  | .app "define" [.lit name, .app "params" params, body]
+  | .app "library" [.lit name, .app "params" params, body] =>
     let head := " ".intercalate (name :: params.map IR.render)
     (Format.group (Format.nest 2 (head ++ " :=" ++ Format.line ++ body.fmt 0))).pretty width
   | d => d.pretty width

@@ -79,13 +79,28 @@ def pretty {A : Type} [Render A] (a : A) : String :=
 text. Nothing proves that the text and the definition of Lean have the same
 meaning. -/
 def definitionTexts {A : Type} [Render A] (a : A) : List String :=
-  (Render.ir a).definitions.map (·.definitionText width)
+  ((Render.ir a).definitions.filter (!·.isLibrary)).map (·.definitionText width)
+
+/-- The definitions of the library that a formula names, each one with its
+content as text. -/
+def libraryTexts {A : Type} [Render A] (a : A) : List String :=
+  ((Render.ir a).definitions.filter (·.isLibrary)).map (·.definitionText width)
 
 /-- The lines of a report for the definitions of a formula, below the
 formula. -/
 def definitionBlock (defs : List String) : List String :=
   if defs.isEmpty then []
   else "with the definitions" :: (defs.flatMap (·.splitOn "\n")).map ("  " ++ ·)
+
+/-- The name of a definition, from its text `name x y := body`. -/
+def definitionHead (text : String) : String :=
+  ((text.splitOn " ").headD "").trimAscii.toString
+
+/-- The line of a report for the definitions of the library that a formula
+names: their names. The part `Vocabulary` has their content. -/
+def libraryLine (library : List String) : List String :=
+  if library.isEmpty then []
+  else [s!"and the definitions of the library (see Vocabulary): {", ".intercalate (library.map definitionHead)}"]
 
 instance {Sig : Signature} : Render (Ltl Sig) where
   ir := fun φ => φ.term Sig.phenomenonName
@@ -119,7 +134,12 @@ inductive Doc where
   the title, and it opens the part at the start if `opened` is true. -/
   | part (title subtitle tag : String) (count : Option Nat) (opened : Bool) (body : List Doc)
   | note (text : String)
+  /-- A statement. `definitions` has the content of each definition that the
+  formula names. `library` has the content of each definition of the library
+  that it names: a report shows these one time, in the part `Vocabulary`,
+  and only their names with the statement. -/
   | statement (tag name text formula : String) (definitions : List String)
+      (library : List String := [])
   /-- Rows of a name and a text. -/
   | table (rows : List (String × String))
   /-- What became of each item of one context in a second context: the item
@@ -134,6 +154,13 @@ inductive Doc where
   /-- A picture of a graph. The text form has its edges. -/
   | diagram (d : Diagram)
 
+/-- The definitions of the library that the statements of a document name,
+each one time. -/
+partial def Doc.library : Doc → List String
+  | .part _ _ _ _ _ body => (body.flatMap Doc.library).eraseDups
+  | .statement _ _ _ _ _ library => library
+  | _ => []
+
 /-- A document as lines of text. A part at depth 0, 1 or 2 has an empty line
 before it. -/
 partial def Doc.lines (depth : Nat) : Doc → List String
@@ -146,9 +173,9 @@ partial def Doc.lines (depth : Nat) : Doc → List String
       if l.isEmpty then l else "  " ++ l
     (if depth ≤ 2 then [""] else []) ++ head :: below
   | .note text => [text]
-  | .statement _ name text formula definitions =>
+  | .statement _ name text formula definitions library =>
     (if text.isEmpty then name else s!"{name}: {text}") ::
-      (formula.splitOn "\n" ++ definitionBlock definitions).map ("    " ++ ·)
+      (formula.splitOn "\n" ++ definitionBlock definitions ++ libraryLine library).map ("    " ++ ·)
   | .table rows => rows.map fun (a, b) => s!"{a}: {b}"
   | .mapping rows new =>
     (rows.map fun (a, images) =>
@@ -168,9 +195,10 @@ partial def Doc.json : Doc → Json
         | none => Json.null),
       ("open", opened), ("body", Json.arr (body.map Doc.json).toArray)]
   | .note text => Json.mkObj [("t", "note"), ("text", text)]
-  | .statement tag name text formula definitions => Json.mkObj [
+  | .statement tag name text formula definitions library => Json.mkObj [
       ("t", "statement"), ("tag", tag), ("name", name), ("text", text), ("formula", formula),
-      ("definitions", Json.arr (definitions.map Json.str).toArray)]
+      ("definitions", Json.arr (definitions.map Json.str).toArray),
+      ("library", Json.arr ((library.map definitionHead).map Json.str).toArray)]
   | .table rows => Json.mkObj [
       ("t", "table"),
       ("rows", Json.arr (rows.map fun (a, b) => Json.arr #[(a : Json), (b : Json)]).toArray)]
@@ -297,11 +325,19 @@ def stmtDefinitions (k : Γ.K) : List String :=
   | .atom (.informal _) => []
   | _ => definitionTexts (Γ.stmts k).statement
 
+/-- The definitions of the library that the formula of a statement names,
+each one with its content. -/
+def stmtLibrary (k : Γ.K) : List String :=
+  match (Γ.stmts k).statement with
+  | .atom (.informal _) => []
+  | _ => libraryTexts (Γ.stmts k).statement
+
 /-- A statement: its name and text, then its body. -/
 def stmtLines (k : Γ.K) : List String :=
   let head := stmtHead Γ k
   (if head.isEmpty then KeyName.name k else s!"{KeyName.name k}: {head}") ::
-    ((stmtBody Γ k).splitOn "\n" ++ definitionBlock (stmtDefinitions Γ k)).map ("    " ++ ·)
+    ((stmtBody Γ k).splitOn "\n" ++ definitionBlock (stmtDefinitions Γ k) ++
+      libraryLine (stmtLibrary Γ k)).map ("    " ++ ·)
 
 variable {Γ}
 
@@ -398,7 +434,7 @@ def problemDiagram (P : Problem Γ) : Diagram :=
 variable (Γ) in
 /-- A statement, with a label for the viewer. -/
 def stmtDoc (tag : String) (k : Γ.K) : Doc :=
-  .statement tag (KeyName.name k) (stmtHead Γ k) (stmtBody Γ k) (stmtDefinitions Γ k)
+  .statement tag (KeyName.name k) (stmtHead Γ k) (stmtBody Γ k) (stmtDefinitions Γ k) (stmtLibrary Γ k)
 
 variable (Γ) in
 /-- A list of statements with a title. `empty` is the text for an empty
@@ -429,6 +465,7 @@ def stmtJson (k : Γ.K) : Json :=
     ("text", stmtHead Γ k),
     ("formula", stmtBody Γ k),
     ("definitions", Json.arr ((stmtDefinitions Γ k).map Json.str).toArray),
+    ("library", Json.arr (((stmtLibrary Γ k).map definitionHead).map Json.str).toArray),
     ("sexpr", (Render.ir (Γ.stmts k).statement).render)]
 
 variable (Γ) in
@@ -919,15 +956,19 @@ interfaces.
 
 The problems are not here. The part `Development` has each problem with its
 diagram, at its rule. -/
-def vocabularyDoc (X : CompletedDevelopment N T J C P) : Doc :=
+def vocabularyDoc (X : CompletedDevelopment N T J C P) (library : List String := []) : Doc :=
   let context (Δ : Context F) : List Doc := [
     domainsDoc Δ.diagram,
     .part "Interfaces" "" "" (some (interfaceRows Δ.diagram).length) true
       [.table (interfaceRows Δ.diagram)]]
   .part "Vocabulary" "" "" none true (
-    if !X.many then context Γ
+    (if !X.many then context Γ
     else X.contexts.zipIdx.map fun (Δ, i) =>
-      .part s!"Context {i + 1}" "" "" none true (context Δ))
+      .part s!"Context {i + 1}" "" "" none true (context Δ)) ++
+    (if library.isEmpty then [] else
+      [.part "Library" "" "" (some library.length) true (
+        .note "The definitions of the library DarkCorners that the statements of this report name. They are the same for each development. A statement shows only their names." ::
+        library.map fun text => .statement "" (definitionHead text) "" text [])]))
 
 /-- **The implementations: what was proved about each program.** For each
 one: the open problem that the program is the machine of, the statements of
@@ -972,13 +1013,13 @@ titles and the order of the parts are here, and only here:
 - `Development`: the tree of rules, with each problem, its diagram and its
   statements;
 - `Vocabulary`: for each context, its domains, its phenomena and its
-  interfaces. -/
+  interfaces, and each definition of the library that a statement names. -/
 def doc (X : CompletedDevelopment N T J C P) : List Doc :=
-  [X.resultDoc,
-   X.implementationDoc,
-   .part "Development" "" "" none true
-     [X.development.docs T X.solutions X.evidence],
-   X.vocabularyDoc]
+  let parts := [X.resultDoc,
+    X.implementationDoc,
+    .part "Development" "" "" none true
+      [X.development.docs T X.solutions X.evidence]]
+  parts ++ [X.vocabularyDoc (parts.flatMap Doc.library).eraseDups]
 
 open Lean in
 /-- A completed development as JSON, for `viewer/index.html`. -/

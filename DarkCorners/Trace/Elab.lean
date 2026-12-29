@@ -120,7 +120,7 @@ def reservedOps : List String :=
   ["forall", "iff", "=>", "unless", "or", "and", "not", "always", "eventually", "next",
    "=", "<=", "<", "++", "+", "ite", "min", "max", "mk", "cons", "nil", "some", "none",
    "true", "false", "Char", "Nat", "Bool", "List", "Option", "informal", "ghost", "ghosted",
-   "-", "as", "the", "fields", "field", "unknown", "prod", "with", "define", "params",
+   "-", "as", "the", "fields", "field", "unknown", "prod", "with", "define", "library", "params",
    "struct", "update", ":=", "let", "match", "case", "==", "!=", "fun", readMark]
 
 /-- The operator that marks a value of a parameter in the result of `toIR`. Its
@@ -668,6 +668,11 @@ partial def definitionsOf (values : IO.Ref (Array Expr)) (start : Array Name) :
     if let some i := env.getModuleIdxFor? c then
       if [`Init, `Lean, `Std, `Mathlib, `Batteries].contains env.header.moduleNames[i.toNat]!.getRoot then
         continue
+    -- a definition of this library is the same for each development: a report
+    -- shows it one time
+    let library := match env.getModuleIdxFor? c with
+      | some i => env.header.moduleNames[i.toNat]!.getRoot == `DarkCorners
+      | .none => false
     let helpers ← IO.mkRef #[]
     let mode : Mode := { values, logic := true, helpers := some helpers }
     -- the variables of the place of the statement are not variables of the definition
@@ -680,7 +685,8 @@ partial def definitionsOf (values : IO.Ref (Array Expr)) (start : Array Name) :
           toIR mode none none body
         catch _ =>
           pure (.lit (oneLine (toString (← ppExpr body))))
-      return IR.app "define" [.lit (definitionMark ++ c.toString), .app "params" params.toList, body]
+      return IR.app (if library then "library" else "define")
+        [.lit (definitionMark ++ c.toString), .app "params" params.toList, body]
     out := out.push d
     todo := todo ++ (← helpers.get).toList
   return (out.toList, done)
