@@ -16,7 +16,7 @@ use it.
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps.Architecture
 

@@ -18,7 +18,7 @@ A reviewer does not need to read this file.
 `Architecture/NonVacuity.lean` use them.
 -/
 
-open DarkCorners Instant
+open Gnomon Instant
 
 namespace LanderSteps.Architecture
 

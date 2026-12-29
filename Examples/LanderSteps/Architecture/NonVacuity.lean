@@ -1,7 +1,7 @@
 module
 
 public import Examples.LanderSteps.Architecture.Common
-import DarkCorners.Alloy.Bridge
+import Gnomon.Alloy.Bridge
 import Examples.LanderSteps.Findings.AlloyWitnessesArchitecture
 
 /-!
@@ -19,7 +19,7 @@ is false in it.
   problems, from the function parts.
 -/
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps.Architecture
 

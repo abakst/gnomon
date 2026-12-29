@@ -1,7 +1,7 @@
 module
 
-public import DarkCorners.Problems
-public import DarkCorners.Trace
+public import Gnomon.Problems
+public import Gnomon.Trace
 
 /-!
 # lander: the system level
@@ -88,7 +88,7 @@ This file has the definitions that a reviewer must read. It has no proofs.
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace Lander
 

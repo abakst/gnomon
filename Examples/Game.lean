@@ -1,8 +1,8 @@
 module
 
-public import DarkCorners.Trace
-public import DarkCorners.Trace.GameConsistency
-public import DarkCorners.Problems
+public import Gnomon.Trace
+public import Gnomon.Trace.GameConsistency
+public import Gnomon.Problems
 
 /-!
 # Two notions of "consistent": where they differ
@@ -39,7 +39,7 @@ two answers.
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace GameExample
 

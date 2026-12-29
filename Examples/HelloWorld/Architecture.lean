@@ -1,6 +1,6 @@
 module
 
-public import DarkCorners.ContractVerifier
+public import Gnomon.ContractVerifier
 public import Examples.HelloWorld.Model
 
 /-!
@@ -33,7 +33,7 @@ This file has the definitions that a reviewer must read. It has no proofs.
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace HelloWorld.Architecture
 

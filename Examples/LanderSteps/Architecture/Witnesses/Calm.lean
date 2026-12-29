@@ -18,7 +18,7 @@ The naive domain knowledge permits no false report of the sensor. So this
 behavior is `descent` (`Architecture/Witnesses/Descent.lean`) with no deployment of the legs.
 -/
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps.Architecture
 

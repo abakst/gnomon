@@ -23,7 +23,7 @@ The programs of `Architecture/Consistency/Programs.lean` are the strategies.
   `latchMachine_consistent`: the same for the naive development.
 -/
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps.Architecture
 

@@ -149,7 +149,7 @@ which each pass is shorter than one period (10 ms).
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps.Architecture
 
@@ -581,7 +581,7 @@ def FunctionPart.toolStmt : Table Tool (Stmt FunctionPart.Sig (Temporal Function
       {FunctionPart.call, FunctionPart.cbit}
   | .contracts => .informal
       (cited "The contracts of the generated header say the machine statement: if a program has these contracts and the platform calls its entry functions as the harness statement says, then each call of an entry function returns, and at each call of a driver function and at each return of an entry function the guard of the machine is true, for the ghost of the machine after the events before."
-      "Not from the report: it is the trust in the printer of the header (DarkCorners.ContractVerifier.Presentation.traceHeader) and in the form of the contracts. The header has the guards in the postcondition of each entry function, for the list of the events of its pass, and each function must terminate. Lean proves that each printed expression has the value of the function of the machine (the presentation of the design), and that the postcondition, on the calls of a pass, is true exactly when the machine accepts them (Presentation.listPassOk_eq). No proof connects the text of the header and the machine.")
+      "Not from the report: it is the trust in the printer of the header (Gnomon.ContractVerifier.Presentation.traceHeader) and in the form of the contracts. The header has the guards in the postcondition of each entry function, for the list of the events of its pass, and each function must terminate. Lean proves that each printed expression has the value of the function of the machine (the presentation of the design), and that the postcondition, on the calls of a pass, is true exactly when the machine accepts them (Presentation.listPassOk_eq). No proof connects the text of the header and the machine.")
       "contracts" "the generated header gen_latch.h or gen_filter.h, and the presentation of the design (Filtering.presentation, Latching.presentation)"
       {FunctionPart.call, FunctionPart.cbit, FunctionPart.result, FunctionPart.rbit}
 
@@ -677,7 +677,7 @@ abbrev TimingPart.refinement : Context.Refinement TimingPart.ctx Architecture.ct
 
 /-! # Closed under stuttering
 
-`DarkCorners.Trace.StutterClosed` has the condition and the theorems. Each
+`Gnomon.Trace.StutterClosed` has the condition and the theorems. Each
 statement with a ghost has one of two forms:
 
 - `□ a`, where `a` says something only at a call, a return, a tick or a

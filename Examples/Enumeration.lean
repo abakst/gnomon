@@ -1,6 +1,6 @@
-import DarkCorners.Trace
-import DarkCorners.Alloy
-import DarkCorners.Alloy.Witness
+import Gnomon.Trace
+import Gnomon.Alloy
+import Gnomon.Alloy.Witness
 
 /-!
 # A test of the Alloy export: an enumeration whose constructors have arguments
@@ -12,7 +12,7 @@ value. A statement can have a value as a constant, and a `match` on a value.
 No development uses these statements.
 -/
 
-open DarkCorners
+open Gnomon
 
 namespace Enumeration
 

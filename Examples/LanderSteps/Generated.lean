@@ -9,7 +9,7 @@ and the result of VeriFast (`vf/verify.sh`). Do not edit. -/
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps.Generated
 

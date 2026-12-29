@@ -15,7 +15,7 @@ The proofs of the obligations of the system level use them:
 `System/Adequacy.lean`, `System/Consistency.lean` and `System/NonVacuity.lean`.
 -/
 
-open DarkCorners Instant
+open Gnomon Instant
 
 namespace LanderSteps
 

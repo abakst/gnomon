@@ -1,9 +1,9 @@
-import DarkCorners.ContractVerifier.Presentation
+import Gnomon.ContractVerifier.Presentation
 
 /-!
 # A program with two entry functions
 
-A small machine of `DarkCorners.ContractVerifier.Machine`, to show the form
+A small machine of `Gnomon.ContractVerifier.Machine`, to show the form
 with more than one entry function after `init`, and a ghost with a number.
 It is an assumption of the example, with no source. It has no development.
 
@@ -24,7 +24,7 @@ on three wrong programs (rejected), and the test of the printer.
 
 namespace Examples.Entries
 
-open DarkCorners.ContractVerifier
+open Gnomon.ContractVerifier
 
 inductive Driver where
   | actuate

@@ -12,7 +12,7 @@ A reviewer does not need to read this file.
   domain knowledge.
 -/
 
-open DarkCorners Instant
+open Gnomon Instant
 
 namespace LanderSteps
 

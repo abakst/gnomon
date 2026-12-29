@@ -1,7 +1,7 @@
 module
 
-public import DarkCorners.Problems
-public import DarkCorners.Trace
+public import Gnomon.Problems
+public import Gnomon.Trace
 
 /-!
 # hello_world: the system level
@@ -26,7 +26,7 @@ its name. The table of the system level is the join of these tables
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace HelloWorld
 

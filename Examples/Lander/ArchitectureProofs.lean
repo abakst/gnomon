@@ -2,7 +2,7 @@ module
 
 public import Examples.Lander.Architecture
 public import Examples.Lander.Proofs
-import DarkCorners.Alloy.Bridge
+import Gnomon.Alloy.Bridge
 import Examples.Lander.Findings.AlloyWitnessesSoftware
 
 /-!
@@ -17,7 +17,7 @@ when it is true of the restriction of the behavior (`lifted_iff`). So the
 proofs use the theorems of the system level, with no change.
 -/
 
-open DarkCorners
+open Gnomon
 
 namespace Lander.Architecture
 

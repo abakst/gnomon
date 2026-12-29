@@ -9,7 +9,7 @@ A reviewer does not need to read this file.
 
 - `knowledge_frozen`: each statement of the domain knowledge stays true when
   the lander, the legs and the radar stop to change. The library has this
-  from the form of each formula (`DarkCorners/Trace/Stop.lean`), but for
+  from the form of each formula (`Gnomon/Trace/Stop.lean`), but for
   `World.slow_descent` (`slow_frozen`). It gives the claim of the game form
   about the environment: the descent control cannot make the domain knowledge
   false (`knowledge_receptive`).
@@ -17,7 +17,7 @@ A reviewer does not need to read this file.
 - `knowledge_side`: the claim of `refineNarrow` about the goal.
 -/
 
-open DarkCorners Instant
+open Gnomon Instant
 
 namespace LanderSteps
 

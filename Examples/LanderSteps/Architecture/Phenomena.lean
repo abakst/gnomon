@@ -1,6 +1,6 @@
 module
 
-public import DarkCorners.ContractVerifier.Presentation
+public import Gnomon.ContractVerifier.Presentation
 public import Examples.LanderSteps.System.Model
 public import Mathlib.Data.Fintype.Sum
 
@@ -13,7 +13,7 @@ The domains, the phenomena and the diagram of the architecture level. See
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps.Architecture
 

@@ -13,7 +13,7 @@ A reviewer does not need to read this file.
   the statements in ordinary Lean.
 -/
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps.Architecture
 
@@ -346,14 +346,14 @@ theorem machRun_eq (design : Design) (t : Trace Sig) (n : Nat) :
         cases (callsRun design t n).driverReturned (t n rbit) <;>
         rcases t n call with _ | (_ | _ | _) <;>
         rcases hf : (callsRun design t n).lastAction with _ | (_ | _ | _) <;>
-        simp [DarkCorners.ContractVerifier.Machine.steps,
-          DarkCorners.ContractVerifier.Machine.step, MachineHistory.machineEvent, machine,
+        simp [Gnomon.ContractVerifier.Machine.steps,
+          Gnomon.ContractVerifier.Machine.step, MachineHistory.machineEvent, machine,
           SoftwareMemory.afterCall, SoftwareMemory.afterReturn]
 
 theorem allows_act (design : Design) (g : MachineHistory) (f : SoftwareAction) :
     (machine design).allows g.state (g.machineEvent f) = allowed g.state f := by
   rcases f with _ | (_ | _ | _) <;>
-    simp [MachineHistory.machineEvent, DarkCorners.ContractVerifier.Machine.allows, machine, allowed]
+    simp [MachineHistory.machineEvent, Gnomon.ContractVerifier.Machine.allows, machine, allowed]
 
 /-- **The machine implements the specification.** A behavior follows the
 machine exactly when it satisfies the statements of the function part. -/

@@ -1,7 +1,7 @@
 module
 
 public import Examples.LanderSteps.System.Statements
-import DarkCorners.Alloy.Bridge
+import Gnomon.Alloy.Bridge
 import Examples.LanderSteps.Findings.AlloyWitnesses
 
 /-!
@@ -17,7 +17,7 @@ A reviewer does not need to read this file.
   to Alloy does not have it.
 -/
 
-open DarkCorners Instant
+open Gnomon Instant
 
 namespace LanderSteps
 

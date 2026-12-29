@@ -1,4 +1,4 @@
-import DarkCorners.Alloy.Bridge
+import Gnomon.Alloy.Bridge
 import Examples.LanderSteps.Findings.AlloyWitnesses
 
 /-!
@@ -8,7 +8,7 @@ Findings about the model. No development uses a theorem of this file.
 
 `Findings/AlloyWitnesses.lean` has each behavior that Alloy found, with a
 theorem that Lean checks. This file says some of those theorems again with
-the words of the library (`DarkCorners.Alloy.Bridge`). No person wrote a
+the words of the library (`Gnomon.Alloy.Bridge`). No person wrote a
 behavior or a proof about a behavior for these results.
 
 The proofs that a problem is not vacuous use the instances directly:
@@ -32,7 +32,7 @@ These results do not depend on Alloy, on the export, or on the bounds of
 Alloy. Results of the form "Alloy found no behavior" are not here.
 -/
 
-open DarkCorners LanderSteps LanderSteps.AlloyModules LanderSteps.AlloyWitnesses
+open Gnomon LanderSteps LanderSteps.AlloyModules LanderSteps.AlloyWitnesses
 
 namespace LanderSteps.Imported
 

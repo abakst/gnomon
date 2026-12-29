@@ -48,7 +48,7 @@ not need `deploys_high`, `slow_descent`, `stays_landed`, `low_stays` and
 `engines_run`. `deploys_high` follows from `slow_descent`
 (`SlowDescent.high`). The architecture level needs the other four.
 
-Limits ("Limits" in `DarkCorners.Alloy` has the full list):
+Limits ("Limits" in `Gnomon.Alloy` has the full list):
 
 - The modules are a tool to look at behaviors. They are not evidence.
 - Alloy looks at behaviors. It can check "adequate". It cannot check the
@@ -65,7 +65,7 @@ Limits ("Limits" in `DarkCorners.Alloy` has the full list):
   minutes (limit 8).
 -/
 
-open DarkCorners LanderSteps LanderSteps.AlloyModules
+open Gnomon LanderSteps LanderSteps.AlloyModules
 
 /-- With no argument, or with a directory: write the Alloy modules. With
 `witnesses`, the jar of Alloy, and a directory or none: run Alloy and write

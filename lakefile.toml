@@ -1,4 +1,4 @@
-name = "dark-corners"
+name = "gnomon"
 version = "0.1.0"
 # The files of this package are modules. The exceptions are plain files, which
 # can import a module with each definition and its compiled code:
@@ -8,13 +8,13 @@ version = "0.1.0"
 #   kernel calculates a text, and needs each definition of the library;
 # - Examples/Lander/Ghost.lean: it prints statements with `#eval`.
 allowNonModules = true
-defaultTargets = [ "DarkCorners-Core"
-                 , "DarkCorners-Problems"
-                 , "DarkCorners-Trace"
-                 , "DarkCorners-Evidence"
-                 , "DarkCorners-ContractVerifier"
-                 , "DarkCorners-Report"
-                 , "DarkCorners-Alloy"
+defaultTargets = [ "Gnomon-Core"
+                 , "Gnomon-Problems"
+                 , "Gnomon-Trace"
+                 , "Gnomon-Evidence"
+                 , "Gnomon-ContractVerifier"
+                 , "Gnomon-Report"
+                 , "Gnomon-Alloy"
                  , "Examples"]
 
 [[require]]
@@ -23,35 +23,35 @@ git = "https://github.com/leanprover-community/mathlib4"
 rev = "v4.37.1"
 
 [[lean_lib]]
-name = "DarkCorners-Core"
-roots = ["DarkCorners.Core"]
+name = "Gnomon-Core"
+roots = ["Gnomon.Core"]
 
 [[lean_lib]]
-name = "DarkCorners-Problems"
-roots = ["DarkCorners.Problems"]
+name = "Gnomon-Problems"
+roots = ["Gnomon.Problems"]
 
 [[lean_lib]]
-name = "DarkCorners-Trace"
-roots = ["DarkCorners.Trace"]
+name = "Gnomon-Trace"
+roots = ["Gnomon.Trace"]
 
 [[lean_lib]]
-name = "DarkCorners-Evidence"
-roots = ["DarkCorners.Evidence"]
+name = "Gnomon-Evidence"
+roots = ["Gnomon.Evidence"]
 
 [[lean_lib]]
-name = "DarkCorners-ContractVerifier"
-roots = ["DarkCorners.ContractVerifier", "DarkCorners.ContractVerifier.Presentation", "DarkCorners.ContractVerifier.TraceHeader"]
+name = "Gnomon-ContractVerifier"
+roots = ["Gnomon.ContractVerifier", "Gnomon.ContractVerifier.Presentation", "Gnomon.ContractVerifier.TraceHeader"]
 
 [[lean_lib]]
-name = "DarkCorners-Report"
-roots = ["DarkCorners.Report"]
+name = "Gnomon-Report"
+roots = ["Gnomon.Report"]
 
 [[lean_lib]]
-name = "DarkCorners-Alloy"
-roots = ["DarkCorners.Alloy", "DarkCorners.Alloy.Bridge", "DarkCorners.Alloy.Run", "DarkCorners.Alloy.Witness"]
+name = "Gnomon-Alloy"
+roots = ["Gnomon.Alloy", "Gnomon.Alloy.Bridge", "Gnomon.Alloy.Run", "Gnomon.Alloy.Witness"]
 
 # [[lean_exe]]
-# name = "dark-corners"
+# name = "gnomon"
 # root = "Main"
 
 [[lean_lib]]

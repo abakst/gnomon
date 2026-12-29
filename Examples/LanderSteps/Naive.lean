@@ -16,7 +16,7 @@ in Lean: with the naive domain knowledge, the design that flew is correct.
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps
 

@@ -1,6 +1,6 @@
 module
 
-public import DarkCorners.Alloy.Witness
+public import Gnomon.Alloy.Witness
 public import Examples.HelloWorld.Model
 
 /-!
@@ -15,10 +15,10 @@ Only the problem of the first level has a module. The problem of the program
 increases at each instant. Alloy looks at behaviors that are a finite
 sequence of states with a loop back, and no such behavior satisfies that
 statement. Each command of such a module finds nothing, and `check adequate`
-passes for an empty reason. See "Limits" in `DarkCorners.Alloy`, 5 and 6.
+passes for an empty reason. See "Limits" in `Gnomon.Alloy`, 5 and 6.
 -/
 
-open DarkCorners HelloWorld
+open Gnomon HelloWorld
 
 @[expose] public section
 

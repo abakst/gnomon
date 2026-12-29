@@ -1,6 +1,6 @@
 module
 
-public import DarkCorners.Evidence
+public import Gnomon.Evidence
 public import Examples.Lander.Model
 public import Examples.Lander.Proofs
 public import Examples.Lander.Architecture
@@ -61,7 +61,7 @@ architecture level.
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace Lander
 

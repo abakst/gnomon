@@ -17,7 +17,7 @@ reads the table of `descent` and the two theorems at the end.
 `descent_story` and `deploy_test_fits_reviewed`.
 -/
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps.Architecture
 

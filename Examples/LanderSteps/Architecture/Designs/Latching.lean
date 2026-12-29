@@ -18,7 +18,7 @@ proofs use those.
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps.Architecture.Latching
 
@@ -49,7 +49,7 @@ def functionNext (g : FunctionHistory) (call : SoftwareAction) (cbit result rbit
     memory := if g.driverReturned rbit then st.afterReturn fn result else st }
 
 set_option linter.unusedVariables false in
-open DarkCorners.ContractVerifier in
+open Gnomon.ContractVerifier in
 /-- **The machine of the program.** The program has one entry function after
 `init`, so the type of the entry functions is `Unit`.
 
@@ -86,7 +86,7 @@ def machineNext (g : MachineHistory) (call : SoftwareAction) (cbit result rbit :
     entry := if g.softwareActed cbit && decide (call = .endPass) then .step else g.entry
     state := machine.steps g.state (g.events call cbit result rbit) }
 
-open DarkCorners.ContractVerifier in
+open Gnomon.ContractVerifier in
 /-- **The machine for the printer.** The header has the five fields of
 `SoftwareMemory` as properties of a pass: functions of the list of the events
 of the pass. Each expression has a proof that it has the value of the

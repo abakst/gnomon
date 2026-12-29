@@ -27,7 +27,7 @@ machine, and as the strategy with which the environment of the software
 keeps its domain knowledge true.
 -/
 
-open DarkCorners Instant
+open Gnomon Instant
 
 namespace LanderSteps.Architecture
 

@@ -1,7 +1,7 @@
 module
 
 public import Examples.Lander
-import DarkCorners.Alloy.Bridge
+import Gnomon.Alloy.Bridge
 import Examples.Lander.Findings.AlloyWitnesses
 
 /-!
@@ -24,7 +24,7 @@ Findings about the model. No development uses a theorem of this file.
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace Lander
 

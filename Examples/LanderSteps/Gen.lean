@@ -6,7 +6,7 @@ import Examples.LanderSteps.Header
 
 A person wrote the machine of the program (`Architecture.machine`) and its
 form for the printer (`Architecture.Latching.presentation`, `Architecture.Filtering.presentation`). This program prints
-what `DarkCorners.ContractVerifier.Presentation` makes from them, for each
+what `Gnomon.ContractVerifier.Presentation` makes from them, for each
 design:
 
 - the header `vf/gen_latch.h`, `vf/gen_filter.h`: the contracts of the entry
@@ -45,12 +45,12 @@ from a run of VeriFast on these files is outside Lean: `vf/verify.sh` does
 it.
 -/
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps.Gen
 
 open Architecture
-open DarkCorners.ContractVerifier
+open Gnomon.ContractVerifier
 
 /-- A design for this program: the name in the names of the files, the name
 of the definitions in Lean, and the presentation. The machines of the two
@@ -134,7 +134,7 @@ and the result of VeriFast (`vf/verify.sh`). Do not edit. -/
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps.Generated
 

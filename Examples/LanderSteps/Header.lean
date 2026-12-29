@@ -1,7 +1,7 @@
 module
 
 public import Examples.LanderSteps.Architecture.Model
-public import DarkCorners.ContractVerifier.TraceHeader
+public import Gnomon.ContractVerifier.TraceHeader
 
 /-!
 # lander with steps: the headers of VeriFast, as the reading of an implementation
@@ -23,7 +23,7 @@ two before it writes a report.
 
 @[expose] public section
 
-open DarkCorners DarkCorners.ContractVerifier
+open Gnomon Gnomon.ContractVerifier
 
 namespace LanderSteps.Header
 

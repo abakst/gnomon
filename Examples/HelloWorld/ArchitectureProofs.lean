@@ -15,7 +15,7 @@ level exactly when it is true of the restriction of the behavior
 (`lifted_iff`).
 -/
 
-open DarkCorners
+open Gnomon
 
 namespace HelloWorld.Architecture
 

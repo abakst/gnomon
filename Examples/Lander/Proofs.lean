@@ -1,7 +1,7 @@
 module
 
 public import Examples.Lander.Model
-import DarkCorners.Alloy.Bridge
+import Gnomon.Alloy.Bridge
 import Examples.Lander.Findings.AlloyWitnesses
 
 /-!
@@ -19,7 +19,7 @@ The proofs that a problem is not vacuous use an instance of Alloy that Lean
 checks (`Examples/Lander/Findings/AlloyWitnesses.lean`).
 -/
 
-open DarkCorners
+open Gnomon
 
 namespace Lander
 

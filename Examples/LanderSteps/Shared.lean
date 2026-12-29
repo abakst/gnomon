@@ -1,6 +1,6 @@
 module
 
-public import DarkCorners.Evidence
+public import Gnomon.Evidence
 public import Examples.LanderSteps.System.Model
 public import Examples.LanderSteps.Architecture.Model
 public import Examples.LanderSteps.Claims
@@ -23,7 +23,7 @@ public import Examples.LanderSteps.Header
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps
 

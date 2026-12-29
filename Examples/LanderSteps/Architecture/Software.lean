@@ -1,6 +1,6 @@
 module
 
-public import DarkCorners.ContractVerifier.Presentation
+public import Gnomon.ContractVerifier.Presentation
 public import Examples.LanderSteps.Architecture.Phenomena
 
 /-!
@@ -16,7 +16,7 @@ one design for each statement.
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps.Architecture
 
@@ -182,13 +182,13 @@ end TimingHistory
 /-! # The machine of the program
 
 The specification of the C program as a `Machine` of
-`DarkCorners.ContractVerifier.Machine`: an automaton on the calls and returns
+`Gnomon.ContractVerifier.Machine`: an automaton on the calls and returns
 of the program. A person wrote it. The header for VeriFast is printed from
 it, and `Architecture/Statements.lean` proves that a program that follows the machine
 satisfies the statements of the function part. -/
 
 set_option linter.unusedVariables false in
-open DarkCorners.ContractVerifier in
+open Gnomon.ContractVerifier in
 /-- **The machine of the program**, for a design. The proofs use it. The
 machine that a reviewer reads is `Filtering.machine` or `Latching.machine`.
 The program has one entry function after `init`, so the type of the entry
@@ -249,7 +249,7 @@ structure MachineHistory extends PrevWireBits where
 
 namespace MachineHistory
 
-open DarkCorners.ContractVerifier
+open Gnomon.ContractVerifier
 
 /-- The event of the machine for an action of the software: a call of a
 driver function, or the return of the open entry function. -/

@@ -18,7 +18,7 @@ development uses a theorem of this file.
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace Lander
 

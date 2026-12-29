@@ -1,6 +1,6 @@
 module
 
-public import DarkCorners.Alloy.Witness
+public import Gnomon.Alloy.Witness
 public import Examples.Lander.Model
 public import Examples.Lander.Architecture
 
@@ -13,7 +13,7 @@ them as Alloy text. `Examples/Lander/Findings/AlloyWitnesses.lean` and
 each query with an instance.
 -/
 
-open DarkCorners Lander
+open Gnomon Lander
 
 @[expose] public section
 

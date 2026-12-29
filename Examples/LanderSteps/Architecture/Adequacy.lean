@@ -18,7 +18,7 @@ A reviewer does not need to read this file.
   development.
 -/
 
-open DarkCorners Instant
+open Gnomon Instant
 
 namespace LanderSteps.Architecture
 

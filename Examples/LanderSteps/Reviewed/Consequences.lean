@@ -12,7 +12,7 @@ claim (`final`, `informal_final`, `final_of_items`).
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps
 

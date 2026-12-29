@@ -31,7 +31,7 @@ states with no end.
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps.Architecture
 

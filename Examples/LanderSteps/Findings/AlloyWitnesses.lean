@@ -1,6 +1,6 @@
 module
 
-public import DarkCorners.Alloy.Witness
+public import Gnomon.Alloy.Witness
 public import Examples.LanderSteps.Alloy.Modules
 
 /-!
@@ -17,7 +17,7 @@ A query with no instance has no theorem here: that result is true within the
 bounds only.
 -/
 
-open DarkCorners LanderSteps LanderSteps.AlloyModules
+open Gnomon LanderSteps LanderSteps.AlloyModules
 
 @[expose] public section
 

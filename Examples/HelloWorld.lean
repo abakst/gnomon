@@ -1,6 +1,6 @@
 module
 
-public import DarkCorners.Evidence
+public import Gnomon.Evidence
 public import Examples.HelloWorld.Model
 public import Examples.HelloWorld.Proofs
 public import Examples.HelloWorld.Architecture
@@ -31,7 +31,7 @@ Read in this order:
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace HelloWorld
 

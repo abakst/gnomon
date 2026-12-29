@@ -1,6 +1,6 @@
 module
 
-public import DarkCorners.Alloy.Witness
+public import Gnomon.Alloy.Witness
 public import Examples.LanderSteps.System.Model
 public import Examples.LanderSteps.Architecture.Model
 
@@ -17,7 +17,7 @@ update of their ghost runs a state machine on a list of events, and the
 export has no form for it. The joined problem `software` is not here: Alloy
 finds its behaviors only with 20 states or more, and that takes a minute or
 more. `Examples/LanderSteps/Alloy.lean` has the numbers, and "Limits" in
-`DarkCorners.Alloy` has each limit of the export.
+`Gnomon.Alloy` has each limit of the export.
 
 The queries of the system level: `Examples/LanderSteps/Alloy.lean`
 writes them as Alloy text, and
@@ -25,7 +25,7 @@ writes them as Alloy text, and
 query with an instance.
 -/
 
-open DarkCorners LanderSteps
+open Gnomon LanderSteps
 
 @[expose] public section
 

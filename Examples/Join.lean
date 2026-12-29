@@ -1,8 +1,8 @@
 module
 
-public import DarkCorners.Evidence
-public import DarkCorners.Trace
-public import DarkCorners.ContractVerifier
+public import Gnomon.Evidence
+public import Gnomon.Trace
+public import Gnomon.ContractVerifier
 
 /-!
 # join: a test of the rule
@@ -24,7 +24,7 @@ The file has two uses of `Rule.join`.
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace JoinExample
 

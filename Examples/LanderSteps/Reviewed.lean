@@ -15,7 +15,7 @@ statements: one more rule above it, `formalize`.
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps
 

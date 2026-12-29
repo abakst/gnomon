@@ -1,9 +1,9 @@
 module
 
 public import Mathlib.Data.Fintype.Sum
-public import DarkCorners.Problems
-public import DarkCorners.Trace
-public import DarkCorners.Report
+public import Gnomon.Problems
+public import Gnomon.Trace
+public import Gnomon.Report
 
 /-!
 # lander with steps: the system level
@@ -56,7 +56,7 @@ control. The architecture level (`Architecture/Model.lean`) does.
 
 A trace is a sequence of moments. One step of a trace is one move of one
 side: the machine or its environment. No statement counts moments. The
-example uses the game form of "consistent" (`DarkCorners.Trace.GameConsistency`),
+example uses the game form of "consistent" (`Gnomon.Trace.GameConsistency`),
 so the architecture level can have the value that a call returns as a
 phenomenon that the drivers control.
 
@@ -67,7 +67,7 @@ the condition of Abadi and Lamport on a property. Without it, a side could
 lose the game only because the other side steps two times. The game form of
 "consistent" asks for it: each proof of the game form in this example uses
 these two theorems. The theorems of the library are in
-`DarkCorners.Trace.StutterClosed`.
+`Gnomon.Trace.StutterClosed`.
 
 ## Three points that a reviewer must know
 
@@ -142,7 +142,7 @@ This file has the definitions that a reviewer must read. It has no proofs.
 
 @[expose] public section
 
-open DarkCorners
+open Gnomon
 
 namespace LanderSteps
 

@@ -1,5 +1,5 @@
-import DarkCorners.Trace
-import DarkCorners.Alloy
+import Gnomon.Trace
+import Gnomon.Alloy
 import Examples.Lander.Model
 
 /-!
@@ -12,7 +12,7 @@ it: below 40 m, the sensor read contact within the last 3 instants.
 No development uses these statements.
 -/
 
-open DarkCorners
+open Gnomon
 
 namespace Lander.Ghost
 

@@ -1,7 +1,7 @@
 module
 
 public import Examples.HelloWorld.Model
-import DarkCorners.Alloy.Bridge
+import Gnomon.Alloy.Bridge
 import Examples.HelloWorld.AlloyWitnesses
 
 /-!
@@ -16,7 +16,7 @@ The theorem `run_iff` proves that the structure and the formulas are
 equivalent.
 -/
 
-open DarkCorners
+open Gnomon
 
 namespace HelloWorld
 
