@@ -137,8 +137,11 @@ inductive Doc where
 /-- A document as lines of text. A part at depth 0, 1 or 2 has an empty line
 before it. -/
 partial def Doc.lines (depth : Nat) : Doc → List String
-  | .part title subtitle _ _ _ body =>
-    let head := if subtitle.isEmpty then title else s!"{title}: {subtitle}"
+  | .part title subtitle _ count _ body =>
+    let head := (if subtitle.isEmpty then title else s!"{title}: {subtitle}") ++
+      match count with
+      | some n => s!" ({n})"
+      | none => ""
     let below := (body.flatMap (Doc.lines (depth + 1))).map fun l =>
       if l.isEmpty then l else "  " ++ l
     (if depth ≤ 2 then [""] else []) ++ head :: below
@@ -930,153 +933,114 @@ private def groupNames {cs : List (Context F)} (g : Groups (fun Γ => List Γ.K)
 private def trustedDoc {T' : Type} [Trusted T'] (t : T') : Doc :=
   .widget "trusted" (Trusted.lines t) (Trusted.json t)
 
-/-- A list of names on one line, with a title. With more than one context,
-there is a line for each context that has a name in the list. -/
-private def namesDoc (X : CompletedDevelopment N T J C P) (title tag : String)
-    (groups : List (Nat × List String)) : Doc :=
-  let line (names : List String) := ", ".intercalate names
-  let full := groups.filter fun g => !g.2.isEmpty
-  .part title "" tag (some (groups.map (·.2.length)).sum) true
-    (if full.isEmpty then [.note "(none)"]
-      else if X.many then full.map fun (n, names) => .note s!"{contextName n}: {line names}"
-      else [.note (line (full.flatMap (·.2)))])
-
 /-- The programs implement the specification of the problem: no rule changed
 it, and no rule went to another context. -/
 private def sameSpecification (X : CompletedDevelopment N T J C P) : Bool :=
   X.contexts.length = 1 && X.solution.S = X.specification.head
 
-/-- The specification in each context, with the part that no program
-implements. -/
-private def specificationAndOpen (X : CompletedDevelopment N T J C P) :
-    Groups (fun Γ => List Γ.K × List Γ.K) X.contexts :=
-  .map₂ (fun _ all open_ => (all, open_)) X.specification X.unimplemented
+/-- **Each assumption of the result, in full, in five groups.** The part
+shows each element of the list `CompletedDevelopment.assumptionItems`, and
+nothing else selects what it shows. Lean proves that the list has each
+assumption (`mem_assumptionItems`) and that the requirements follow from its
+items (`sound_of_items`).
 
-/-- The end-to-end claim, by name: the five artifacts of the reference model
-(`W, S ⊢ R` and `M, P ⊢ S`), and what is trusted. A statement of a
-specification that no program implements has the mark "(no program)".
-"Not empty" is the field `consistent`, and "Not vacuous" is the field
-`nonvacuous`: each is always a proof in Lean.
+The groups say what an assumption is about. They do not say how the
+development got it: the part `Development` shows that.
 
-If a rule moved a part of the machine to the environment, the claim has two
-more lines: what the rules say about the inside of the machine, and the
-specification of the smaller machine, which the programs implement. The claim
-also has these lines if a rule went to another context. -/
-def claimDoc (X : CompletedDevelopment N T J C P) : Doc :=
-  let items : List (Nat × String) :=
-    ((X.allImplementations.filter fun ⟨_, _, I⟩ => !decide I.NoTool).map fun ⟨n, _, I⟩ =>
-      (n, Trusted.name I.result)) ++
-      (numbered X.trusted).flatMap fun ⟨n, _, ts⟩ => ts.map fun t => (n, Trusted.name t)
-  let trusted := items.map fun (n, name) => if X.many then s!"{contextName n}: {name}" else name
-  let mark {Γ : Context F} (open_ : List Γ.K) (k : Γ.K) : String :=
-    if k ∈ open_ then s!"{KeyName.name k} (no program)" else KeyName.name k
-  let introduced := groupNames X.introduced
-  let assumed := groupNames X.assumed
-  .part "Claim" "" "" none true ([
-    X.namesDoc "Requirements" "R" [(1, P.R.map KeyName.name)],
-    X.namesDoc "Environment" "W" [(1, P.W.map KeyName.name)],
-    X.namesDoc "Specification" "S" [(1, X.solution.S.map (mark X.unimplemented.head))]] ++
-    (if X.sameSpecification ∧ introduced.all (·.2.isEmpty) then [] else [
-      X.namesDoc "Inside the machine" "" (groupNames X.inside)] ++
-    (if assumed.all (·.2.isEmpty) then [] else [
-      X.namesDoc "Environment, added by a rule" "W" assumed]) ++ [
-      X.namesDoc (if X.many then "Specification that the programs implement"
-          else "Specification of the smaller machine") "S"
-        ((numbered X.specificationAndOpen).map fun ⟨n, _, all, open_⟩ =>
-          (n, all.map (mark open_)))]) ++ [
-    X.namesDoc "Program" "" (X.allImplementations.map fun ⟨n, _, I⟩ => (n, [I.program])),
-    X.namesDoc "Platform" "" (groupNames X.platform),
-    .part "Not empty" "" "" none true
-      [.note (if X.many
-        then "proof in Lean: one behavior for each context, which agree along each step, satisfies the result of each tool, the environment, the inside of the machine, the platform, and the part of the specification that has no program"
-        else "proof in Lean: one behavior satisfies the result of each tool, the environment, the inside of the machine, the platform, and the part of the specification that has no program")],
-    .part "Not vacuous" "" "" none true
-      [.note "proof in Lean: one behavior satisfies the environment and not the requirements"],
-    .part "Trusted" "" "trust" (some trusted.length) true
-      (if trusted.isEmpty then [.note "(none)"] else trusted.map Doc.note)])
-
-/-- **Each assumption of the end-to-end claim, in full.** The part shows each
-element of the list `CompletedDevelopment.assumptionItems`, and nothing else
-selects what it shows. Lean proves that the list has each assumption
-(`mem_assumptionItems`) and that the requirements follow from its items
-(`sound_of_items`).
-
-After the items: what the claim needs and the development cannot have as a
-value. This list is the same for each development.
+- `Environment`: the domain knowledge of the problem, and each statement
+  that a rule introduced.
+- `Program`: what a program must do and no tool proved: a statement of a
+  specification with no program, and a platform statement that only an
+  implementation with no tool has.
+- `Platform`: what a tool assumed about what a program runs on.
+- `Tools`: the result of each tool.
+- `Readings`: each claim of the development that a text or a reading
+  supports, and no proof in Lean.
 
 The result says if the part shows each element of the list. -/
 def assumptionsShown (X : CompletedDevelopment N T J C P) : Bool × Doc :=
   let items := X.assumptionItems
-  let none_ (ds : List Doc) := if ds.isEmpty then [Doc.note "(none)"] else ds
-  -- Statements, under the number of their context if there is more than one.
-  let grouped (ps : List (Nat × Doc)) : List Doc :=
-    if !X.many then ps.map (·.2)
-    else (ps.splitBy (·.1 == ·.1)).filterMap fun g =>
-      match g with
-      | [] => none
-      | (n, _) :: _ => some (.part (contextName n) "" "" (some g.length) true (g.map (·.2)))
-  let part (title tag text : String) (ds : List Doc) (n : Nat) : Doc :=
-    .part title "" tag (some n) true (.note text :: none_ ds)
-  let trusted := items.filterMap fun
-    | (n, .trusted _ t) => some (Doc.part (Trusted.name t) (X.place n) "" none true [trustedDoc t])
+  let group (title tag text : String) (ds : List Doc) : Doc :=
+    .part title "" tag (some ds.length) true
+      (if ds.isEmpty then [.note "(none)"] else .note text :: ds)
+  -- The platform statements of the implementations with a tool, by the number
+  -- of the context and the name.
+  let toolPlatform : List (Nat × String) := X.allImplementations.flatMap fun ⟨n, _, I⟩ =>
+    if decide I.NoTool then [] else I.platform.map fun k => (n, KeyName.name k)
+  let environment := items.filterMap fun
+    | (_, .knowledge k) => some (stmtDoc Γ "" k)
+    | (_, .introduced Δ k) => some (stmtDoc Δ "" k)
     | _ => none
-  let tools := items.filterMap fun
-    | (n, .tool Δ r) => some (Doc.part (Trusted.name r) (X.place n) "" none true
-        [trustedDoc r,
-         .widget "certificate" (Detailed.lines KeyName.name r.certificate)
-           (Detailed.detail (stmtJson Δ) r.certificate)])
+  let program := items.filterMap fun
+    | (_, .unimplemented Δ k) => some (stmtDoc Δ "" k)
+    | (n, .platform Δ k) =>
+      if (n, KeyName.name k) ∈ toolPlatform then none else some (stmtDoc Δ "" k)
     | _ => none
   let platform := items.filterMap fun
-    | (n, .platform Δ k) => some (n, stmtDoc Δ "" k)
+    | (n, .platform Δ k) =>
+      if (n, KeyName.name k) ∈ toolPlatform then some (stmtDoc Δ "" k) else none
     | _ => none
-  let knowledge := items.filterMap fun
-    | (_, .knowledge k) => some (stmtDoc Γ "" k)
+  let tools := items.filterMap fun
+    | (_, .tool _ r) => some (trustedDoc r)
     | _ => none
-  let introduced := items.filterMap fun
-    | (n, .introduced Δ k) => some (n, stmtDoc Δ "" k)
+  let readings := items.filterMap fun
+    | (_, .trusted _ t) => some (trustedDoc t)
     | _ => none
-  let open_ := items.filterMap fun
-    | (n, .unimplemented Δ k) => some (n, stmtDoc Δ "" k)
-    | _ => none
-  let shown := trusted.length + tools.length + platform.length + knowledge.length +
-    introduced.length + open_.length
+  let shown := environment.length + program.length + platform.length + tools.length +
+    readings.length
   let complete := shown == items.length
-  let source : List Doc := [
-    .note s!"This part shows the {items.length} items of the list CompletedDevelopment.assumptionItems.",
-    .note "Lean proves that the list has each assumption of the completed development and no other item (mem_assumptionItems)."]
   (complete, .part "Assumptions" "" "" (some shown) true ([
-    .note "The end-to-end claim: if each item of this part is true, the requirements are true (CompletedDevelopment.sound_of_items).",
-    .part "Environment" (X.place 1) "W" (some knowledge.length) true
-      (.note "The domain knowledge of the problem." :: none_ knowledge),
-    part "Introduced by a rule" ""
-      "What a rule says about a part that it moved from the machine to the environment, or about the environment."
-      (grouped introduced) introduced.length,
-    part "Platform" ""
-      "What a tool assumed about what a program runs on, and what the platform gives with no tool."
-      (grouped platform) platform.length,
-    part "Specification with no program" ""
-      "Statements of a specification that no program implements."
-      (grouped open_) open_.length,
-    part "Results of tools" "trust"
-      "For each result: if the statements that the tool assumed are true, the statements that it proved are true. A person wrote each reading of a function, or a program made it."
-      tools tools.length,
-    part "Evidence that is not a proof in Lean" "trust"
-      "Claims of the development that a text or a reading supports."
-      trusted trusted.length] ++ source ++
+    .note "Complete: Lean proves that this list has each assumption of the result (mem_assumptionItems)."] ++
     (if complete then [] else [.note "ERROR: this part does not show each item of the list."]) ++ [
-    .part "Outside the development" "" "" (some 5) true [
-      .note "These are needed for the claim, and they are not values of the development.",
+    group "Environment" "W"
+      "What is true of the environment of the machine."
+      environment,
+    group "Program" "S"
+      "What a program must do, and no tool proved."
+      program,
+    group "Platform" ""
+      "What a tool assumed about what a program runs on."
+      platform,
+    group "Tools" "trust"
+      "For each result: if the statements that the tool assumed are true, the statements that it proved are true."
+      tools,
+    group "Readings" "trust"
+      "Claims of the development that a text or a reading supports, and no proof in Lean."
+      readings]))
+
+/-- **The result.** The first part of a report:
+
+- the end-to-end theorem in one sentence (`sound_of_items`);
+- `Requirements`: the requirements of the problem, in full;
+- `Implementation`: each program;
+- `Consistent`: the field `consistent`, always a proof in Lean;
+- `Problem is not vacuous`: the field `nonvacuous`, always a proof in Lean;
+- `Assumptions`: each assumption in full (`assumptionsShown`);
+- `Also trusted`: what the result needs and the development cannot have as a
+  value. This list is the same for each development. -/
+def resultDoc (X : CompletedDevelopment N T J C P) : Doc :=
+  let programs := (X.allImplementations.map fun ⟨_, _, I⟩ => I.program).eraseDups
+  .part "Result" "" "" none true [
+    .note s!"The requirements are true in each behavior in which the {X.assumptionItems.length} assumptions are true. Proof in Lean (CompletedDevelopment.sound_of_items).",
+    stmtsDoc Γ "Requirements" "" "R" true P.R,
+    .part "Implementation" "" "" (some programs.length) true
+      (if programs.isEmpty then [.note "(none)"] else programs.map Doc.note),
+    .part "Consistent" "" "" none true
+      [.note (if X.many
+        then "Proof in Lean: one behavior for each context, which agree along each step, satisfies all the assumptions."
+        else "Proof in Lean: one behavior satisfies all the assumptions.")],
+    .part "Problem is not vacuous" "" "" none true
+      [.note "Proof in Lean: one behavior satisfies the environment of the problem and not the requirements."],
+    X.assumptionsShown.2,
+    .part "Also trusted" "" "trust" (some 5) false [
+      .note "The result needs these, and they are not values of the development. The list of the assumptions does not have them.",
       .note "1. Lean: its kernel checks each proof. The axioms of a theorem are in the Lean file, after the theorem.",
       .note (if X.many then
           "2. The models of the contexts agree along each step of the development: the contexts describe one system."
         else "2. The model is a model of the system that the context describes."),
       .note "3. The designation of each phenomenon and the text of each statement say what a person means (Review, Model).",
       .note "4. Each result of a tool is from a run of the tool on the named files, and the program that runs is the program that the tool read.",
-      .note "5. The program that prints this report: it must print each element of the list. Lean does not verify it."]]))
-
-/-- Each assumption of the end-to-end claim, in full: see
-`assumptionsShown`. -/
-def assumptionsDoc (X : CompletedDevelopment N T J C P) : Doc := X.assumptionsShown.2
+      .note "5. The program that prints this report: it must print each element of the list. Lean does not verify it."]]
 
 /-- The part `Assumptions` shows each element of the list of the assumptions.
 A program that writes a report can stop if this is false. -/
@@ -1089,7 +1053,7 @@ private def contextDocs (Γ : Context F) : List Doc := [
   .part "Interfaces" "" "" (some (interfaceRows Γ.diagram).length) true
     [.table (interfaceRows Γ.diagram)]]
 
-/-- The review: each line of the claim in full, in the same order. -/
+/-- The review: the model, the implementations and the trusted items, in full. -/
 def reviewDoc (X : CompletedDevelopment N T J C P) : Doc :=
   let uses := X.development.trustUses T X.solutions X.evidence
   let none_ (ds : List Doc) := if ds.isEmpty then [Doc.note "(none)"] else ds
@@ -1148,15 +1112,12 @@ def reviewDoc (X : CompletedDevelopment N T J C P) : Doc :=
 /-- **The report of a completed development**, as a document. All the
 titles and the order of the parts are here, and only here:
 
-- `Claim`: the requirements, the environment, the specification, the
-  program and the platform, by name, and what is trusted;
-- `Assumptions`: each assumption of the end-to-end claim in full, and what
-  is outside the development;
-- `Review`: each line of the claim in full;
+- `Result`: the theorem, the requirements in full, the programs, and each
+  assumption in full, in five groups;
+- `Review`: the model, the implementations and the trusted items in full;
 - `Development`: the tree of rules. -/
 def doc (X : CompletedDevelopment N T J C P) : List Doc :=
-  [X.claimDoc,
-   X.assumptionsDoc,
+  [X.resultDoc,
    X.reviewDoc,
    .part "Development" "" "" none true
      [.widget "development" (X.development.tree T X.solutions X.evidence).lines
