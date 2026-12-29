@@ -117,10 +117,6 @@ function fold(head, open) {
 }
 function span(cls, text) { return el("span", cls, text); }
 function names(stmts) { return "[" + stmts.map(s => s.name).join(", ") + "]"; }
-// A problem with no specification is shown as `W ⊢ R`.
-function sequent(p) {
-  return names(p.W) + (p.S.length > 0 ? ", " + names(p.S) : "") + " ⊢ " + names(p.R);
-}
 
 // ---- the parts of a report ----
 function statement(s, tag) {
@@ -138,13 +134,6 @@ function statement(s, tag) {
   return f.details;
 }
 
-function statements(title, tag, stmts, open) {
-  const f = fold([span("tag " + tag, tag), span("kind", title), span("count", "(" + stmts.length + ")")], open);
-  if (stmts.length === 0) f.body.append(el("div", "note", "(none)"));
-  for (const s of stmts) f.body.append(statement(s));
-  return f.details;
-}
-
 function classes(p) {
   const c = el("div", "chips");
   for (const x of p.classes) {
@@ -153,15 +142,6 @@ function classes(p) {
     c.append(chip);
   }
   return c;
-}
-
-function problem(p, open) {
-  const frag = document.createDocumentFragment();
-  frag.append(classes(p));
-  frag.append(statements("domain knowledge", "W", p.W, open));
-  if (p.S.length > 0) frag.append(statements("specification", "S", p.S, open));
-  frag.append(statements("requirements", "R", p.R, open));
-  return frag;
 }
 
 // A list of statements with a title and no tag.
@@ -268,133 +248,12 @@ function trustedItem(x) {
   return f.details;
 }
 
-// One obligation of a rule with its evidence. `what` is the kind of the claim.
-function evidence(what, e) {
-  const ev = e.evidence;
-  let label = ev.source;
-  if (ev.source === "proof") label = "proof in Lean";
-  if (ev.source === "certificate") label = "certificate: " + ev.description;
-  if (ev.source === "text") label = "text";
-  const head = [span("tag ev", what)];
-  if (e.claim && e.claim.problem) head.push(span("kind", claimLabel(e.claim)));
-  // An obligation in another context than the problem of its rule.
-  if (e.context) head.push(span("text", "in " + e.context));
-  head.push(span(null, label));
-  const f = fold(head, false);
-  if (ev.source === "text") f.body.append(el("div", "note", ev.text));
-  f.body.append(claimBody(e.claim));
-  if (ev.source === "proof") f.body.append(el("div", "note", "Lean checked the proof. It trusts nothing."));
-  if (ev.source === "certificate") {
-    if (!ev.complete) f.body.append(el("div", "note", "The certificate is not complete."));
-    f.body.append(stmtList("the tool assumed", ev.assumed));
-    f.body.append(stmtList("the tool proved", ev.proved));
-    f.body.append(certificateDetail(ev.detail));
-  }
-  if (e.trusted.length > 0) {
-    const t = fold([span("tag trust", "trusts"), span("count", "(" + e.trusted.length + ")")], true);
-    for (const x of e.trusted) t.body.append(trustedItem(x));
-    f.body.append(t.details);
-  }
-  return f.details;
-}
-
-// The part "Obligations" of a node: each claim that the rule or the open
-// problem needs, with its evidence. It is apart from the problem.
-function obligations(n) {
-  const f = fold([span("kind", "Obligations"), span("count", "(" + n.obligations.length + ")")], true);
-  if (n.obligations.length === 0) f.body.append(el("div", "note", "(none)"));
-  for (const o of n.obligations) f.body.append(evidence(o.claim.kind || o.name, o));
-  return f.details;
-}
-
-// What became of the domains and the phenomena, for a rule that goes to
-// another context. The report has it as documents.
-function steps(n) {
-  const frag = document.createDocumentFragment();
-  for (const s of n.steps || []) frag.append(doc(s, 3));
-  return frag;
-}
-
-// A node is one use of a rule. A node with no children is a leaf.
-function isLeaf(n) { return n.children.length === 0; }
-
-function node(n, depth) {
-  if (isLeaf(n)) {
-    const f = fold([span("tag ev", n.kind), span("text", n.context), span("kind", n.problem.name), span("seq", sequent(n.problem))], false);
-    f.body.append(problem(n.problem, false));
-    f.body.append(obligations(n));
-    return f.details;
-  }
-  const f = fold([span("tag ev", n.kind), span("text", n.context), span("kind", n.problem.name), span("text", "on " + names(n.children[0].problem.R)), span("seq", sequent(n.problem))], depth < 2);
-  const p = fold([span("kind", "the problem of this rule")], false);
-  p.body.append(problem(n.problem, false));
-  f.body.append(p.details);
-  f.body.append(obligations(n));
-  f.body.append(steps(n));
-  for (const c of n.children) f.body.append(node(c, depth + 1));
-  return f.details;
-}
-
-// ---- the top-down view ----
-// The tree from its root. A rule shows its goal first, then what the rule
-// needs, then the problems below it. A leaf is an open problem with its
-// specification. `count` gives a number to each step that has a proof that
-// its statements give its requirements.
-function topDown(n, count) {
-  count = count || { level: 0 };
-  if (isLeaf(n)) {
-    count.level++;
-    const f = fold([span("tag ev", "level " + count.level), span("text", n.context), span("kind", n.problem.name), span("seq", sequent(n.problem))], false);
-    f.body.append(el("div", "note", "An open problem, with its specification."));
-    f.body.append(problem(n.problem, false));
-    f.body.append(obligations(n));
-    return f.details;
-  }
-  // A rule: the goal with its specification is a level. Its obligations
-  // follow, and then the problems below it. The form is the same for each
-  // rule.
-  count.level++;
-  const narrow = n.kind === "narrow";
-  const f = fold([span("tag ev", "level " + count.level), span("text", n.context), span("kind", n.problem.name), span("seq", sequent(n.problem))], true);
-  f.body.append(el("div", "note", narrow
-    ? "The problem with its specification. Rule: narrow. A part of this machine moves to the environment, and this specification is the requirement of the problem below."
-    : "The problem with its specification. Rule: " + n.kind + "."));
-  f.body.append(problem(n.problem, false));
-  f.body.append(obligations(n));
-  f.body.append(steps(n));
-  for (const c of n.children) {
-    if (narrow) f.body.append(el("div", "note", "The smaller machine must give " + names(c.problem.R) + ", with what is known about the part that moved: " + names(c.problem.W) + "."));
-    f.body.append(topDown(c, count));
-  }
-  return f.details;
-}
-
 // ---- the document ----
 // The report is a document. Lean makes it, with all its headings and notes.
 // This code only shows it. A widget is a part that has its own code here.
-function developmentView(tree) {
-  const frag = document.createDocumentFragment();
-  const sw = el("div", "switch");
-  const bTop = el("button", null, "Top down"), bCut = el("button", null, "By rule");
-  const view = el("div");
-  const select = (top) => {
-    bTop.className = top ? "on" : "";
-    bCut.className = top ? "" : "on";
-    view.textContent = "";
-    view.append(top ? topDown(tree) : node(tree, 0));
-  };
-  bTop.onclick = () => select(true);
-  bCut.onclick = () => select(false);
-  sw.append(el("span", null, "View:"), bTop, bCut);
-  frag.append(sw, view);
-  select(true);
-  return frag;
-}
-
 function widget(n) {
   if (n.kind === "trusted") return trustedItem(n.data);
   if (n.kind === "certificate") return certificateDetail(n.data);
-  if (n.kind === "development") return developmentView(n.data);
   return el("pre", "formula", JSON.stringify(n.data, null, 2));
 }
 
