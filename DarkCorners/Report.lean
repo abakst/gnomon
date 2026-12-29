@@ -376,7 +376,8 @@ def interfaceRows (ctx : ContextDiagram) : List (String × String) :=
       ", ".intercalate ((keys I.phenomena).map fun p => ctx.signature.phenomenonName p))
 
 /-- The context as a diagram, in the notation of problem frames. Each domain
-is a box. The domains of `machine` are one box, with two lines on its left
+is a box. The columns are: the machine, the points of the interfaces, the
+domains, the requirement. The domains of `machine` are one box, with two lines on its left
 side and the label `machine: {d1, d2, ...}`. An interface between two domains
 of the machine is not in the diagram. Each other interface is a line with its
 phenomena: `d!p` says that the domain `d` controls `p`. If `requirement` has a
@@ -393,10 +394,10 @@ def contextDiagram (ctx : ContextDiagram) (machine : Finset ctx.Dom)
     if inMachine.isEmpty then [] else
       [{ id := "machine",
          label := "machine: {" ++ ", ".intercalate (inMachine.map KeyName.name) ++ "}",
-         shape := .striped }]
+         shape := .striped, rank := some 0 }]
   let domains : List Diagram.Node := machineBox ++
     (all.filter (· ∉ machine)).map fun d =>
-      { id := KeyName.name d, label := KeyName.name d, shape := .box }
+      { id := KeyName.name d, label := KeyName.name d, shape := .box, rank := some 2 }
   let interfaces : List (List Diagram.Node × List Diagram.Edge) :=
     ctx.interfaces.zipIdx.map fun (I, i) =>
       let labels := (keys I.phenomena).map fun p => s!"{KeyName.name p.1}!{short p}"
@@ -406,15 +407,15 @@ def contextDiagram (ctx : ContextDiagram) (machine : Finset ctx.Dom)
       | ds =>
         -- An interface of three boxes or more has a point in the middle.
         let id := s!"interface {i}"
-        ([{ id := id, label := "", shape := .point }],
-          ds.zipIdx.map fun (d, j) =>
-            { source := d, target := id, labels := if j = 0 then labels else [] })
+        -- The point has the phenomena as its label.
+        ([{ id := id, label := "\n".intercalate labels, shape := .point, rank := some 1 }],
+          ds.map fun d => { source := d, target := id })
   let reads : List (List Diagram.Node × List Diagram.Edge) :=
     match requirement with
     | none => []
     | some scope =>
       let ps := keys scope
-      [([{ id := "requirement", label := "requirement", shape := .oval }],
+      [([{ id := "requirement", label := "requirement", shape := .oval, rank := some 3 }],
         (domains.map (·.id)).filterMap fun b =>
           match ps.filter fun p => box p.1 = b with
           | [] => none

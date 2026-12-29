@@ -10,9 +10,10 @@ edges with labels. It says nothing about positions. A renderer calculates
 them.
 
 - `Diagram.lines`: the edges as text.
-- `Diagram.svg`: a picture in SVG. The nodes are in columns. The node with
-  the most edges is in the first column, and each other node is in the
-  column after its nearest neighbor.
+- `Diagram.svg`: a picture in SVG. The nodes are in columns. If each node
+  has a `rank`, that is its column. If not, the node with the most edges is
+  in the first column, and each other node is in the column after its
+  nearest neighbor.
 - `Diagram.json`: the nodes, the edges and the picture.
 
 The picture uses `currentColor` for lines and text, and the CSS variable
@@ -33,7 +34,8 @@ inductive Diagram.Shape where
   | striped
   /-- An ellipse with a dashed border. -/
   | oval
-  /-- A small filled circle, with no label. -/
+  /-- A small filled circle. Its label, if it has one, is on its left side,
+  with one line for each line of the label. -/
   | point
   deriving DecidableEq, Repr, Inhabited
 
@@ -45,6 +47,9 @@ structure Diagram.Node where
   id : String
   label : String
   shape : Diagram.Shape := .box
+  /-- The column of the node, if the diagram gives it. The renderer uses the
+  columns of the diagram only if each node has one. -/
+  rank : Option Nat := none
   deriving Inhabited
 
 /-- An edge between two nodes. It has no direction. Each label is one line. -/
@@ -68,7 +73,7 @@ namespace Diagram
 label is empty. -/
 def labelOf (d : Diagram) (id : String) : String :=
   match d.nodes.find? (·.id == id) with
-  | some n => if n.label.isEmpty then id else n.label
+  | some n => if n.label.isEmpty then id else n.label.replace "\n" ", "
   | none => id
 
 /-- A diagram as text: one line for each edge. -/
@@ -114,6 +119,12 @@ partial def assign (n : Nat) (es : List (Nat × Nat)) (layer : Array (Option Nat
 each other node is one column after its nearest neighbor. A node with no
 edge that ranks is in a last column of its own. -/
 def columns (d : Diagram) : Array Nat :=
+  if d.nodes.all (·.rank.isSome) then
+    -- The columns of the diagram, with no empty column between.
+    let ranks := d.nodes.map fun x => x.rank.getD 0
+    let used := ranks.eraseDups.mergeSort
+    (ranks.map fun r => (used.findIdx? (· = r)).getD 0).toArray
+  else
   let n := d.nodes.length
   let es := d.indexed.filterMap fun (a, b, e) => if e.ranks then some (a, b) else none
   let layer := assign n es (Array.replicate n none)
@@ -152,7 +163,9 @@ def order (d : Diagram) (col : Array Nat) : List (List Nat) :=
     let members := (List.range n).filter fun i => col[i]! = k
     let key (i : Nat) : Float :=
       let before := (neighbors es i).filter fun j => col[j]! < k
-      if before.isEmpty then 0.5
+      -- a node with no edge is after the other nodes
+      if (neighbors es i).isEmpty then 2.0
+      else if before.isEmpty then 0.5
       else (before.foldl (fun s j => s + pos[j]!) 0.0) / before.length.toFloat
     let sorted := (members.map fun i => (key i, i)).mergeSort (fun a b => a.1 ≤ b.1)
     let m := sorted.length
@@ -201,7 +214,14 @@ def layout (d : Diagram) : Layout :=
   let gap (k : Nat) : Int :=
     es.foldl (fun m (a, b, e) =>
       let (ka, kb) := (min col[a]! col[b]!, max col[a]! col[b]!)
+      -- a point of the next column has its label on its left side
+      let m := (ord.getD (k + 1) []).foldl (fun m i =>
+        if nodes[i]!.shape == .point ∧ !nodes[i]!.label.isEmpty then
+          max m (((nodes[i]!.label.splitOn "\n").foldl (fun w l => max w (textWidth l)) 0) + 70)
+        else m) m
       if ka = k ∧ kb = k + 1 then max m (labelWidth e + 44)
+      -- an edge over more than one column has its labels in its last space
+      else if ka < k ∧ kb = k + 1 then max m (labelWidth e + 100)
       else if ka = k ∧ kb = k ∧ (rowOf a + 1 != rowOf b ∧ rowOf b + 1 != rowOf a) then
         max m (labelWidth e + 90)
       else m) 80
@@ -216,7 +236,55 @@ def layout (d : Diagram) : Layout :=
     let offset := (height - (members * slot - (slot - 40))) / 2
     { node := nodes[i]!, column := k, row := r,
       cx := left k + colWidth k / 2, cy := offset + r * slot + 20, w := w, h := h }
+  let grid := (List.range nodes.size).map place
+  -- A point is at the mean height of its neighbors in the next column, so
+  -- that its lines do not cross the lines of the other points. If it has no
+  -- such neighbor, it is at the mean height of all its neighbors.
+  let pairs := es.map fun (a, b, _) => (a, b)
+  let isPoint (i : Nat) : Bool := nodes[i]!.shape == .point
+  let mean (i : Nat) : Int :=
+    let all := (neighbors pairs i).filter (!isPoint ·)
+    let next := all.filter fun j => col[j]! = col[i]! + 1
+    let use := if next.isEmpty then all else next
+    if use.isEmpty then (place i).cy
+    else (use.foldl (fun s j => s + (place j).cy) (0 : Int)) / use.length
+  -- The lines over more than one column, between two nodes that are not points.
+  let long : List (Placed × Placed) := es.filterMap fun (a, b, _) =>
+    let (p, q) := (place a, place b)
+    let (p, q) := if q.column < p.column then (q, p) else (p, q)
+    if p.column + 1 < q.column ∧ !isPoint a ∧ !isPoint b then some (p, q) else none
+  let lineY (p q : Placed) (x : Int) : Int :=
+    let (x₁, x₂) := (p.cx + p.w / 2, q.cx - q.w / 2)
+    p.cy + (q.cy - p.cy) * (x - x₁) / (max 1 (x₂ - x₁))
+  -- A point is not on a long line and not near a point before it. If it is,
+  -- it moves down.
+  let settle (fixed : List Placed) (o : Placed) : Placed := Id.run do
+    let mut o := o
+    for _ in [0:40] do
+      -- the labels of two points have room
+      let room (f : Placed) : Nat :=
+        7 * ((f.node.label.splitOn "\n").length + (o.node.label.splitOn "\n").length) + 6
+      let bad := fixed.any (fun f => f.column = o.column ∧ (f.cy - o.cy).natAbs < room f) ||
+        long.any (fun (p, q) => p.column < o.column ∧ o.column < q.column ∧
+          (lineY p q o.cx - o.cy).natAbs < 14)
+      if bad then o := { o with cy := o.cy + 8 } else break
+    return o
+  let points : List Placed :=
+    (((List.range nodes.size).filter isPoint).map fun i => { place i with cy := mean i })
+      |>.mergeSort (fun a b => a.cy ≤ b.cy)
+      |>.foldl (fun fixed o => fixed ++ [settle fixed o]) []
+  let place (i : Nat) : Placed :=
+    if isPoint i then (points.find? (·.node.id == nodes[i]!.id)).getD (place i) else place i
   let placed := (List.range nodes.size).map place
+  let _ := grid
+  -- No node of a column between `p` and `q` is near the line from `p` to `q`.
+  let clear (p q : Placed) : Bool :=
+    let (x₁, x₂) := (p.cx + p.w / 2, q.cx - q.w / 2)
+    placed.all fun o =>
+      !(p.column < o.column ∧ o.column < q.column) ||
+        (let y := p.cy + (q.cy - p.cy) * (o.cx - x₁) / (max 1 (x₂ - x₁))
+         let slope := (q.cy - p.cy).natAbs * (o.w / 2 + 6) / (max 1 (x₂ - x₁)).natAbs
+         (y - o.cy).natAbs > o.h / 2 + 8 + slope)
   let step (acc : List Routed × Nat × Nat) (x : Nat × Nat × Edge) : List Routed × Nat × Nat :=
     let (done, above, below) := acc
     let (a, b, e) := x
@@ -237,6 +305,10 @@ def layout (d : Diagram) : Layout :=
       let (x₁, x₂) := (p.cx + p.w / 2, q.cx - q.w / 2)
       if p.column + 1 = q.column then
         (done ++ [⟨e, .line x₁ p.cy x₂ q.cy, (x₁ + x₂) / 2, (p.cy + q.cy) / 2⟩], above, below)
+      else if clear p q then
+        -- No node is in the way: a line, with the labels near its end.
+        (done ++ [⟨e, .line x₁ p.cy x₂ q.cy, (x₁ + 3 * x₂) / 4, (p.cy + 3 * q.cy) / 4⟩],
+          above, below)
       else
         -- The edge goes around the columns between, above or below them.
         let up := decide ((p.cy + q.cy) / 2 ≤ height / 2)
@@ -277,7 +349,14 @@ def nodeSvg (p : Placed) : List String :=
   | .oval =>
     [s!"<ellipse cx=\"{p.cx}\" cy=\"{p.cy}\" rx=\"{p.w / 2}\" ry=\"{p.h / 2}\" stroke-dasharray=\"5 4\" {frame}/>",
      text p.cx]
-  | .point => [s!"<circle cx=\"{p.cx}\" cy=\"{p.cy}\" r=\"3\" fill=\"currentColor\"/>"]
+  | .point =>
+    s!"<circle cx=\"{p.cx}\" cy=\"{p.cy}\" r=\"3\" fill=\"currentColor\"/>" ::
+    -- the label of a point is on its left side, one line for each part
+    (if p.node.label.isEmpty then [] else
+      let parts := p.node.label.splitOn "\n"
+      let first : Int := p.cy - 7 * ((parts.length : Int) - 1) + 4
+      parts.zipIdx.map fun (l, i) =>
+        s!"<text x=\"{p.cx - 9}\" y=\"{first + 14 * (i : Int)}\" text-anchor=\"end\" font-size=\"11\" fill=\"currentColor\" stroke=\"var(--diagram-bg, #fff)\" stroke-width=\"5\" stroke-linejoin=\"round\" paint-order=\"stroke\">{escape l}</text>")
 
 /-- The point at the distance `r` from `a` in the direction of `b`, for two
 points on one horizontal or vertical line. -/
