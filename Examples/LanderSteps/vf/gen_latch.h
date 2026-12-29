@@ -1,5 +1,5 @@
 // gen_latch.h: the contracts of the entry functions and of the driver
-// functions, for the latch design, from Architecture.presentation
+// functions, for the latch design, from Architecture.Latching.presentation
 // (Examples/LanderSteps/Gen.lean).
 // Generated. Do not edit.
 #ifndef GEN_LATCH_H

@@ -6,7 +6,7 @@ import Examples.LanderSteps.Gen
 VeriFast reads the files `vf/gen_latch.h` and `vf/gen_filter.h`. Each theorem
 here says that the file, as it was when Lean compiled this module, is the
 text of `Header.latch` or `Header.filter`: what `Presentation.traceHeader`
-prints for `Architecture.presentation`, and what a report shows. The
+prints for the presentation of the design, and what a report shows. The
 kernel of Lean calculates the text (`decide +kernel`): the proof has no
 axiom for a compiled program.
 

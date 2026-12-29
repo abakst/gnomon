@@ -111,39 +111,39 @@ public theorem called_iff (t : Trace Sig) (n : Nat) :
 
 /-! ## The history of the function part -/
 
-public theorem called_eq (kind : DesignKind) (t : Trace Sig) (n : Nat) (b : Bool) :
-    (callsRun kind t n).softwareActed b = (histRun t n).softwareActed b := by
+public theorem called_eq (design : Design) (t : Trace Sig) (n : Nat) (b : Bool) :
+    (callsRun design t n).softwareActed b = (histRun t n).softwareActed b := by
   cases n <;> rfl
 
-theorem returned_eq (kind : DesignKind) (t : Trace Sig) (n : Nat) (b : Bool) :
-    (callsRun kind t n).driverReturned b = (histRun t n).driverReturned b := by
+theorem returned_eq (design : Design) (t : Trace Sig) (n : Nat) (b : Bool) :
+    (callsRun design t n).driverReturned b = (histRun t n).driverReturned b := by
   cases n <;> rfl
 
-theorem calls_fn (kind : DesignKind) (t : Trace Sig) : ∀ n, (callsRun kind t n).lastAction = (histRun t n).lastAction := by
+theorem calls_fn (design : Design) (t : Trace Sig) : ∀ n, (callsRun design t n).lastAction = (histRun t n).lastAction := by
   intro n
   induction n with
   | zero => rfl
   | succ n ih =>
-    show (if (callsRun kind t n).softwareActed (t n cbit) then t n call else (callsRun kind t n).lastAction) = _
+    show (if (callsRun design t n).softwareActed (t n cbit) then t n call else (callsRun design t n).lastAction) = _
     rw [called_eq, ih]
     rfl
 
 /-- One step of the ghost `SoftwareMemory`: a call, then a return. -/
-@[expose] public def SoftwareMemory.step (kind : DesignKind) (g : SoftwareMemory) (called : Bool) (call : SoftwareAction) (returned : Bool) (fn : SoftwareAction)
+@[expose] public def SoftwareMemory.step (design : Design) (g : SoftwareMemory) (called : Bool) (call : SoftwareAction) (returned : Bool) (fn : SoftwareAction)
     (result : Bool) : SoftwareMemory :=
-  let st := if called then g.afterCall kind call else g
+  let st := if called then g.afterCall design call else g
   if returned then st.afterReturn fn result else st
 
-public theorem st_succ (kind : DesignKind) (t : Trace Sig) (n : Nat) : (callsRun kind t (n + 1)).memory =
-    SoftwareMemory.step kind (callsRun kind t n).memory ((histRun t n).softwareActed (t n cbit)) (t n call)
+public theorem st_succ (design : Design) (t : Trace Sig) (n : Nat) : (callsRun design t (n + 1)).memory =
+    SoftwareMemory.step design (callsRun design t n).memory ((histRun t n).softwareActed (t n cbit)) (t n call)
       ((histRun t n).driverReturned (t n rbit)) (histRun t (n + 1)).lastAction (t n result) := by
-  show (if (callsRun kind t n).driverReturned (t n rbit) then
-      (if (callsRun kind t n).softwareActed (t n cbit) then (callsRun kind t n).memory.afterCall kind (t n call)
-        else (callsRun kind t n).memory).afterReturn
-        (if (callsRun kind t n).softwareActed (t n cbit) then t n call else (callsRun kind t n).lastAction)
+  show (if (callsRun design t n).driverReturned (t n rbit) then
+      (if (callsRun design t n).softwareActed (t n cbit) then (callsRun design t n).memory.afterCall design (t n call)
+        else (callsRun design t n).memory).afterReturn
+        (if (callsRun design t n).softwareActed (t n cbit) then t n call else (callsRun design t n).lastAction)
         (t n result)
-      else (if (callsRun kind t n).softwareActed (t n cbit) then (callsRun kind t n).memory.afterCall kind (t n call)
-        else (callsRun kind t n).memory)) = _
+      else (if (callsRun design t n).softwareActed (t n cbit) then (callsRun design t n).memory.afterCall design (t n call)
+        else (callsRun design t n).memory)) = _
   rw [called_eq, returned_eq, calls_fn]
   rfl
 
@@ -192,12 +192,12 @@ public theorem still_not_pending (n : Nat) : (histRun still n).pending = false :
 /-- In `still` the domain knowledge of the software is true, and the software
 issues no call. -/
 public theorem still_spec : WorldW (system still) ∧ DriversW still ∧ EngineW still ∧ ClockW still ∧
-    ReplyW still ∧ FunctionB .filtering still := by
+    ReplyW still ∧ FunctionB Filtering.design still := by
   have nr : ∀ n, ¬Returned still n := fun n => by
     cases n with
     | zero => simp [Returned, histRun, PrevWireBits.driverReturned]
     | succ n => simp [Returned, histRun, PrevWireBits.driverReturned, TimingHistory.next, still]
-  have nc : ∀ n, ¬(callsRun .filtering still n).softwareActed (still n cbit) = true := fun n h =>
+  have nc : ∀ n, ¬(callsRun Filtering.design still n).softwareActed (still n cbit) = true := fun n h =>
     still_no_call n (by rw [called_eq] at h; exact h)
   refine ⟨⟨⟨⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩,
       fun n h => ?_, fun n h => ?_⟩, fun n h => ?_, rfl⟩,

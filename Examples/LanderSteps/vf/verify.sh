@@ -1,5 +1,5 @@
 #!/bin/sh
-# Print the headers from Architecture.presentation, run VeriFast 26.10 on the
+# Print the headers from the presentation of each design, run VeriFast 26.10 on the
 # eleven programs, generate the certificates, and test the printed
 # expressions. Set VERIFAST to the binary.
 #

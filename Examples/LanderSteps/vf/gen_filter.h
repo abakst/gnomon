@@ -1,5 +1,5 @@
 // gen_filter.h: the contracts of the entry functions and of the driver
-// functions, for the filter design, from Architecture.presentation
+// functions, for the filter design, from Architecture.Filtering.presentation
 // (Examples/LanderSteps/Gen.lean).
 // Generated. Do not edit.
 #ifndef GEN_FILTER_H

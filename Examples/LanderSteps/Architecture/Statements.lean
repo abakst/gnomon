@@ -39,14 +39,14 @@ public abbrev timingView (t : Trace Sig) : Trace TimingPart.Sig :=
   | n + 1 => TimingHistory.next (histRun t n) (t n call) (t n cbit) (t n rbit) (t n period)
 
 /-- The history of the function part before the state `n`. -/
-@[expose] public def callsRun (kind : DesignKind) (t : Trace Sig) : Nat → FunctionHistory
+@[expose] public def callsRun (design : Design) (t : Trace Sig) : Nat → FunctionHistory
   | 0 => {}
-  | n + 1 => FunctionHistory.next kind (callsRun kind t n) (t n call) (t n cbit) (t n result) (t n rbit)
+  | n + 1 => FunctionHistory.next design (callsRun design t n) (t n call) (t n cbit) (t n result) (t n rbit)
 
 /-- The history of the machine statement before the state `n`. -/
-@[expose] public def machRun (kind : DesignKind) (t : Trace Sig) : Nat → MachineHistory
+@[expose] public def machRun (design : Design) (t : Trace Sig) : Nat → MachineHistory
   | 0 => {}
-  | n + 1 => MachineHistory.next kind (machRun kind t n) (t n call) (t n cbit) (t n result) (t n rbit)
+  | n + 1 => MachineHistory.next design (machRun design t n) (t n call) (t n cbit) (t n result) (t n rbit)
 
 /-- `cutoff` in the state before the state `n`. -/
 @[expose] public def cutRun (t : Trace Sig) : Nat → Bool
@@ -72,27 +72,27 @@ theorem ghist_timing (t : Trace Sig) : ghist TimingPart.hist (timingView t) = hi
   | zero => rfl
   | succ n ih => rw [ghist_succ, ih]; rfl
 
-theorem ghist_latch (t : Trace Sig) : ghist latchStep (functionView t) = callsRun .latching t := by
+theorem ghist_latch (t : Trace Sig) : ghist latchStep (functionView t) = callsRun Latching.design t := by
   funext n
   induction n with
   | zero => rfl
   | succ n ih => rw [ghist_succ, ih]; rfl
 
-theorem ghist_filter (t : Trace Sig) : ghist filterStep (functionView t) = callsRun .filtering t := by
+theorem ghist_filter (t : Trace Sig) : ghist filterStep (functionView t) = callsRun Filtering.design t := by
   funext n
   induction n with
   | zero => rfl
   | succ n ih => rw [ghist_succ, ih]; rfl
 
 theorem ghist_latchMachine (t : Trace Sig) :
-    ghist latchMachineStep (functionView t) = machRun .latching t := by
+    ghist latchMachineStep (functionView t) = machRun Latching.design t := by
   funext n
   induction n with
   | zero => rfl
   | succ n ih => rw [ghist_succ, ih]; rfl
 
 theorem ghist_filterMachine (t : Trace Sig) :
-    ghist filterMachineStep (functionView t) = machRun .filtering t := by
+    ghist filterMachineStep (functionView t) = machRun Filtering.design t := by
   funext n
   induction n with
   | zero => rfl
@@ -126,13 +126,13 @@ public structure ClockW (t : Trace Sig) : Prop where
   ∀ n, ∃ k, (histRun t (n + k)).busy = false
 
 /-- The function part, for a design: what a call needs from the ghost. -/
-public structure FunctionB (kind : DesignKind) (t : Trace Sig) : Prop where
-  cutNeeds : ∀ n, (callsRun kind t n).softwareActed (t n cbit) = true ∧ t n call = SoftwareAction.engine_cutoff →
-    (callsRun kind t n).memory.sawContact = true ∧ (callsRun kind t n).memory.sawLow = true
-  pass : ∀ n, (callsRun kind t n).softwareActed (t n cbit) = true ∧ t n call = SoftwareAction.endPass →
-    (callsRun kind t n).memory.readSensor = true ∧ (callsRun kind t n).memory.readRadar = true ∧
-      ((callsRun kind t n).memory.sawContact = true ∧ (callsRun kind t n).memory.sawLow = true →
-        (callsRun kind t n).memory.cutThisPass = true)
+public structure FunctionB (design : Design) (t : Trace Sig) : Prop where
+  cutNeeds : ∀ n, (callsRun design t n).softwareActed (t n cbit) = true ∧ t n call = SoftwareAction.engine_cutoff →
+    (callsRun design t n).memory.sawContact = true ∧ (callsRun design t n).memory.sawLow = true
+  pass : ∀ n, (callsRun design t n).softwareActed (t n cbit) = true ∧ t n call = SoftwareAction.endPass →
+    (callsRun design t n).memory.readSensor = true ∧ (callsRun design t n).memory.readRadar = true ∧
+      ((callsRun design t n).memory.sawContact = true ∧ (callsRun design t n).memory.sawLow = true →
+        (callsRun design t n).memory.cutThisPass = true)
 
 /-- The specification of the timing part. -/
 public structure TimingP (t : Trace Sig) : Prop where
@@ -265,7 +265,7 @@ public theorem timingP_iff : Holds m ctx.stmts timing.solution.S ↔ TimingP m.b
   simp only [ghist_timing]
   exact ⟨fun ⟨a, b⟩ => ⟨a, b⟩, fun ⟨a, b⟩ => ⟨a, b⟩⟩
 
-public theorem filter_iff : Holds m ctx.stmts function.R ↔ FunctionB .filtering m.behavior := by
+public theorem filter_iff : Holds m ctx.stmts function.R ↔ FunctionB Filtering.design m.behavior := by
   refine (function_lifted m FunctionPart.reviewed.R).trans ?_
   unfold FunctionPart.reviewed
   unfold_function
@@ -281,9 +281,9 @@ part. -/
 
 /-- The machine statement: each action of the software has the guard of the
 machine. -/
-@[expose] public def MachineB (kind : DesignKind) (t : Trace Sig) : Prop :=
-  ∀ n, (machRun kind t n).softwareActed (t n cbit) = true →
-    (machine kind).allows (machRun kind t n).state ((machRun kind t n).machineEvent (t n call)) = true
+@[expose] public def MachineB (design : Design) (t : Trace Sig) : Prop :=
+  ∀ n, (machRun design t n).softwareActed (t n cbit) = true →
+    (machine design).allows (machRun design t n).state ((machRun design t n).machineEvent (t n call)) = true
 
 /-- An action is allowed with the ghost `g`: the guards of the machine. -/
 @[expose] public def allowed (g : SoftwareMemory) : SoftwareAction → Bool
@@ -293,16 +293,16 @@ machine. -/
   | .below_40m => true
 
 /-- **The function part is true exactly when each action is allowed.** -/
-theorem allowed_iff (kind : DesignKind) (t : Trace Sig) :
-    FunctionB kind t ↔ ∀ n, (callsRun kind t n).softwareActed (t n cbit) = true →
-      allowed (callsRun kind t n).memory (t n call) = true := by
+theorem allowed_iff (design : Design) (t : Trace Sig) :
+    FunctionB design t ↔ ∀ n, (callsRun design t n).softwareActed (t n cbit) = true →
+      allowed (callsRun design t n).memory (t n call) = true := by
   constructor
   · intro h n hn
     generalize hc : t n call = c
     cases c
     · have := h.pass n ⟨hn, hc⟩
       simp only [allowed]
-      cases hs : (callsRun kind t n).memory.sawContact <;> cases hl : (callsRun kind t n).memory.sawLow <;>
+      cases hs : (callsRun design t n).memory.sawContact <;> cases hl : (callsRun design t n).memory.sawLow <;>
         simp_all
     · rfl
     · rfl
@@ -323,45 +323,45 @@ theorem allowed_iff (kind : DesignKind) (t : Trace Sig) :
 
 /-- **The ghost of the machine is the ghost of the function part**, at each
 instant. -/
-theorem machRun_eq (kind : DesignKind) (t : Trace Sig) (n : Nat) :
-    (machRun kind t n).hasPrev = (callsRun kind t n).hasPrev ∧
-      (machRun kind t n).prevCbit = (callsRun kind t n).prevCbit ∧
-      (machRun kind t n).prevRbit = (callsRun kind t n).prevRbit ∧
-      (machRun kind t n).lastAction = (callsRun kind t n).lastAction ∧
-      (machRun kind t n).state = (callsRun kind t n).memory := by
+theorem machRun_eq (design : Design) (t : Trace Sig) (n : Nat) :
+    (machRun design t n).hasPrev = (callsRun design t n).hasPrev ∧
+      (machRun design t n).prevCbit = (callsRun design t n).prevCbit ∧
+      (machRun design t n).prevRbit = (callsRun design t n).prevRbit ∧
+      (machRun design t n).lastAction = (callsRun design t n).lastAction ∧
+      (machRun design t n).state = (callsRun design t n).memory := by
   induction n with
   | zero => exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   | succ n ih =>
     obtain ⟨a, b, c, d, e⟩ := ih
-    have mc : (machRun kind t n).softwareActed (t n cbit) = (callsRun kind t n).softwareActed (t n cbit) := by
+    have mc : (machRun design t n).softwareActed (t n cbit) = (callsRun design t n).softwareActed (t n cbit) := by
       simp only [PrevCallBit.softwareActed, a, b]
-    have mr : (machRun kind t n).driverReturned (t n rbit) =
-        (callsRun kind t n).driverReturned (t n rbit) := by
+    have mr : (machRun design t n).driverReturned (t n rbit) =
+        (callsRun design t n).driverReturned (t n rbit) := by
       simp only [PrevWireBits.driverReturned, a, c]
     refine ⟨rfl, rfl, rfl, ?_, ?_⟩
     · simp only [machRun, callsRun, MachineHistory.next, FunctionHistory.next, mc, d]
     · simp only [machRun, callsRun, MachineHistory.next, FunctionHistory.next, MachineHistory.events,
         mc, mr, d, e]
-      cases (callsRun kind t n).softwareActed (t n cbit) <;>
-        cases (callsRun kind t n).driverReturned (t n rbit) <;>
-        cases t n call <;> cases hf : (callsRun kind t n).lastAction <;>
+      cases (callsRun design t n).softwareActed (t n cbit) <;>
+        cases (callsRun design t n).driverReturned (t n rbit) <;>
+        cases t n call <;> cases hf : (callsRun design t n).lastAction <;>
         simp [DarkCorners.ContractVerifier.Machine.steps,
           DarkCorners.ContractVerifier.Machine.step, MachineHistory.machineEvent, SoftwareAction.driver?, machine,
           SoftwareMemory.afterCall, SoftwareMemory.afterReturn, Driver.action]
 
-theorem allows_act (kind : DesignKind) (g : MachineHistory) (f : SoftwareAction) :
-    (machine kind).allows g.state (g.machineEvent f) = allowed g.state f := by
+theorem allows_act (design : Design) (g : MachineHistory) (f : SoftwareAction) :
+    (machine design).allows g.state (g.machineEvent f) = allowed g.state f := by
   cases f <;> simp [MachineHistory.machineEvent, SoftwareAction.driver?, DarkCorners.ContractVerifier.Machine.allows, machine,
     allowed]
 
 /-- **The machine implements the specification.** A behavior follows the
 machine exactly when it satisfies the statements of the function part. -/
-public theorem machineB_iff (kind : DesignKind) (t : Trace Sig) :
-    MachineB kind t ↔ FunctionB kind t := by
+public theorem machineB_iff (design : Design) (t : Trace Sig) :
+    MachineB design t ↔ FunctionB design t := by
   rw [allowed_iff]
   refine forall_congr' fun n => ?_
-  obtain ⟨a, b, -, -, e⟩ := machRun_eq kind t n
-  have mc : (machRun kind t n).softwareActed (t n cbit) = (callsRun kind t n).softwareActed (t n cbit) := by
+  obtain ⟨a, b, -, -, e⟩ := machRun_eq design t n
+  have mc : (machRun design t n).softwareActed (t n cbit) = (callsRun design t n).softwareActed (t n cbit) := by
     simp only [PrevCallBit.softwareActed, a, b]
   rw [mc, allows_act, e]
 
@@ -373,13 +373,13 @@ public abbrev filterMachineOnly : List ctx.K :=
 public abbrev latchMachineOnly : List ctx.K :=
   ({↑Function.latch_machine} : List FunctionPart.ctx.K).map FunctionPart.refinement.key
 
-public theorem filterMachine_iff : Holds m ctx.stmts filterMachineOnly ↔ MachineB .filtering m.behavior := by
+public theorem filterMachine_iff : Holds m ctx.stmts filterMachineOnly ↔ MachineB Filtering.design m.behavior := by
   refine (function_lifted m _).trans ?_
   unfold_function
   simp only [ghist_filterMachine]
   exact Iff.rfl
 
-public theorem latchMachine_iff : Holds m ctx.stmts latchMachineOnly ↔ MachineB .latching m.behavior := by
+public theorem latchMachine_iff : Holds m ctx.stmts latchMachineOnly ↔ MachineB Latching.design m.behavior := by
   refine (function_lifted m _).trans ?_
   unfold_function
   simp only [ghist_latchMachine]
@@ -387,7 +387,7 @@ public theorem latchMachine_iff : Holds m ctx.stmts latchMachineOnly ↔ Machine
 
 public theorem latch_iff :
     Holds m ctx.stmts (FunctionPart.latch.lift FunctionPart.refinement).R ↔
-      FunctionB .latching m.behavior := by
+      FunctionB Latching.design m.behavior := by
   refine (function_lifted m FunctionPart.latch.R).trans ?_
   unfold FunctionPart.latch
   unfold_function
