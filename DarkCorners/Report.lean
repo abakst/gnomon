@@ -933,11 +933,6 @@ private def groupNames {cs : List (Context F)} (g : Groups (fun Γ => List Γ.K)
 private def trustedDoc {T' : Type} [Trusted T'] (t : T') : Doc :=
   .widget "trusted" (Trusted.lines t) (Trusted.json t)
 
-/-- The programs implement the specification of the problem: no rule changed
-it, and no rule went to another context. -/
-private def sameSpecification (X : CompletedDevelopment N T J C P) : Bool :=
-  X.contexts.length = 1 && X.solution.S = X.specification.head
-
 /-- **Each assumption of the result, in full, in five groups.** The part
 shows each element of the list `CompletedDevelopment.assumptionItems`, and
 nothing else selects what it shows. Lean proves that the list has each
@@ -1038,7 +1033,7 @@ def resultDoc (X : CompletedDevelopment N T J C P) : Doc :=
       .note (if X.many then
           "2. The models of the contexts agree along each step of the development: the contexts describe one system."
         else "2. The model is a model of the system that the context describes."),
-      .note "3. The designation of each phenomenon and the text of each statement say what a person means (Review, Model).",
+      .note "3. The designation of each phenomenon and the text of each statement say what a person means (Model).",
       .note "4. Each result of a tool is from a run of the tool on the named files, and the program that runs is the program that the tool read.",
       .note "5. The program that prints this report: it must print each element of the list. Lean does not verify it."]]
 
@@ -1046,43 +1041,55 @@ def resultDoc (X : CompletedDevelopment N T J C P) : Doc :=
 A program that writes a report can stop if this is false. -/
 def reportComplete (X : CompletedDevelopment N T J C P) : Bool := X.assumptionsShown.1
 
-/-- A context: its diagram, its domains and its interfaces. -/
-private def contextDocs (Γ : Context F) : List Doc := [
-  .part "Diagram" "" "" none true [.diagram (contextDiagram Γ.diagram ∅ none)],
-  domainsDoc Γ.diagram,
-  .part "Interfaces" "" "" (some (interfaceRows Γ.diagram).length) true
-    [.table (interfaceRows Γ.diagram)]]
+/-- **The model: what the words of the statements mean.** For each context:
+the step that goes to it, its domains with their phenomena, its interfaces,
+and its problems.
 
-/-- The review: the model, the implementations and the trusted items, in full. -/
-def reviewDoc (X : CompletedDevelopment N T J C P) : Doc :=
-  let uses := X.development.trustUses T X.solutions X.evidence
-  let none_ (ds : List Doc) := if ds.isEmpty then [Doc.note "(none)"] else ds
+A problem has its machine, the class of each phenomenon, and its diagram: the
+domains and the interfaces of the context, the machine as one box, and the
+requirement. Problems of one context that have the same three are one part,
+with the names of all of them.
+
+The statements of a problem are not here. The part `Result` has each
+assumption, and the part `Development` has each problem with its statements. -/
+def modelDoc (X : CompletedDevelopment N T J C P) : Doc :=
   let steps := X.development.steps
-  let model : Doc := .part "Model" "" "" none true (
-    [.part "Context" "" "" none true (
-       if !X.many then contextDocs Γ
-       else X.contexts.zipIdx.map fun (Γ, i) =>
-         .part s!"Context {i + 1}" "" "" none true
-           ((steps.filter (·.1 = i + 1)).map (·.2) ++ contextDocs Γ)),
-     stmtsDoc Γ "Requirements" (X.place 1) "R" true P.R] ++
-    ((X.development.levelKnowledge X.solutions ∅).1.map fun ⟨n, Γ, L, W⟩ =>
-      stmtsDoc Γ "Environment" (X.place n L.name) "W" true W "(none)"
-        [.note (machineLine L), classesDoc L,
-         .part "Diagram" "" "" none true [.diagram (problemDiagram L)]]) ++
-    -- The specification of the problem, if the programs implement a different one.
-    (if X.sameSpecification then [] else
-      [stmtsDoc Γ "Specification" (X.place 1 X.solution.name) "S" true X.solution.S "(none)"
-        [.note (if X.many then "The specification of the problem, in the words of its context. The programs implement a specification of a problem below it." else "The specification of the problem. A rule moved a part of the machine to the environment: these statements are the requirements of the smaller machine.")]]))
-  let specification : Doc :=
-    .part "Specification" "" "S" (some ((groupNames X.specification).map (·.2.length)).sum) true (
-      (X.allImplementations.map fun ⟨n, Γ, I⟩ =>
-        stmtsDoc Γ I.program (X.place n) "" true I.specification) ++
-      (numbered X.unimplemented).filterMap fun ⟨n, Γ, ks⟩ =>
-        if ks.isEmpty then none
-        else some (stmtsDoc Γ "No program" (X.place n) "" true ks))
-  let implementation : Doc := .part "Implementation" "" "" none true (
-    specification ::
+  -- Each problem: the number of its context, its name, and what the part shows.
+  let levels : List (Nat × String × List Doc) :=
+    (X.development.levelKnowledge X.solutions ∅).1.map fun ⟨n, _, L, _⟩ =>
+      (n, L.name, [.note (machineLine L), classesDoc L,
+        .part "Diagram" "" "" none true [.diagram (problemDiagram L)]])
+  let same (a b : List Doc) : Bool := a.flatMap (Doc.lines 0) == b.flatMap (Doc.lines 0)
+  -- The problems of one context, with the problems that show the same as one part.
+  let problems (n : Nat) : List Doc :=
+    let here := levels.filter (·.1 == n)
+    let groups := here.foldl (fun (acc : List (List String × List Doc)) (_, name, ds) =>
+      if acc.any (fun g => same g.2 ds) then
+        acc.map fun g => if same g.2 ds && !g.1.contains name then (g.1 ++ [name], g.2) else g
+      else acc ++ [([name], ds)]) []
+    groups.map fun (names, ds) =>
+      .part (if names.length == 1 then "Problem" else "Problems") (", ".intercalate names) "" none true ds
+  let context (Δ : Context F) (n : Nat) : List Doc :=
+    (steps.filter (·.1 = n)).map (·.2) ++ [
+      domainsDoc Δ.diagram,
+      .part "Interfaces" "" "" (some (interfaceRows Δ.diagram).length) true
+        [.table (interfaceRows Δ.diagram)]] ++ problems n
+  .part "Model" "" "" none true (
+    if !X.many then context Γ 1
+    else X.contexts.zipIdx.map fun (Δ, i) =>
+      .part s!"Context {i + 1}" "" "" none true (context Δ (i + 1)))
+
+/-- **The implementations: what was proved about each program.** For each
+one: the statements of the specification that the program implements, the
+specification as the tool read it, and the certificate of the tool.
+
+The platform statements are not here as a list: the part `Result` has each
+one, and the certificate names them. -/
+def implementationDoc (X : CompletedDevelopment N T J C P) : Doc :=
+  .part "Implementation" "" "" (some X.allImplementations.length) true (
+    if X.allImplementations.isEmpty then [.note "(none)"] else
     X.allImplementations.map fun ⟨n, Γ, I⟩ => .part "Program" (X.place n I.program) "" none true (
+      [stmtsDoc Γ "Specification" "" "S" true I.specification] ++
       -- The specification as the tool read it.
       (match I.reading with
         | none => []
@@ -1094,31 +1101,22 @@ def reviewDoc (X : CompletedDevelopment N T J C P) : Doc :=
             (if r.fileCheck.isEmpty then [] else [.note r.fileCheck]) ++
             [.note "That this text says the statements of the specification is not proved: it is a platform statement, or the reading of the certificate.",
              .statement "" r.file "" r.text []])]) ++ [
-      stmtsDoc Γ "Platform" "" "" true I.platform,
-      .widget "certificate" [] (Detailed.detail (stmtJson Γ) I.certificate)]))
-  let trusted : Doc := .part "Trusted" "" "" none true [
-    -- An implementation with no tool has a result that is true in each
-    -- behavior: it is not a trusted item.
-    .part "Tools" "" "trust"
-        (some (X.allImplementations.filter fun ⟨_, _, I⟩ => !decide I.NoTool).length) true
-      (none_ ((X.allImplementations.filter fun ⟨_, _, I⟩ => !decide I.NoTool).map
-        fun ⟨n, _, I⟩ => .part I.program (X.place n) "" none true [trustedDoc I.result])),
-    .part "Claims" "" "trust" (some (uses.map fun (_, _, ts) => ts.length).sum) true
-      (none_ (uses.filterMap fun (n, name, ts) =>
-        if ts.isEmpty then none
-        else some (.part (X.place n name) "" "" none true (ts.map fun t => trustedDoc t.2))))]
-  .part "Review" "" "" none true [model, implementation, trusted]
+      .widget "certificate" (Detailed.lines KeyName.name I.certificate)
+        (Detailed.detail (stmtJson Γ) I.certificate)]))
 
 /-- **The report of a completed development**, as a document. All the
 titles and the order of the parts are here, and only here:
 
 - `Result`: the theorem, the requirements in full, the programs, and each
   assumption in full, in five groups;
-- `Review`: the model, the implementations and the trusted items in full;
+- `Model`: for each context, its domains, its interfaces and its problems;
+- `Implementation`: for each program, its specification, the specification
+  as the tool read it, and the certificate;
 - `Development`: the tree of rules. -/
 def doc (X : CompletedDevelopment N T J C P) : List Doc :=
   [X.resultDoc,
-   X.reviewDoc,
+   X.modelDoc,
+   X.implementationDoc,
    .part "Development" "" "" none true
      [.widget "development" (X.development.tree T X.solutions X.evidence).lines
        (X.development.treeJson T X.solutions X.evidence)]]
