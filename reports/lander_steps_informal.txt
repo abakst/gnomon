@@ -1,0 +1,2323 @@
+lander with steps (from the informal statements)
+
+Result
+  The requirements are true in each behavior in which the 32 assumptions are true. Proof in Lean (CompletedDevelopment.sound_of_items).
+
+  Requirements (2)
+    informal_no_early_cutoff
+        The descent engines are not shut down before the lander is on the surface. [Source: JPL D-18709, p. 114: 'The flight software is also required to protect against a premature touchdown signal or a failed sensor in any of the landing legs.' After a premature shutdown the lander 'would free fall to the surface ... and be destroyed'.]
+    informal_cutoff_after_landing
+        When the lander is on the surface, the descent engines are shut down at that moment or later. [Source: JPL D-18709, p. 114: 'It is important to get the engine thrust terminated within 50 milliseconds after touchdown to avoid overturning the lander.' This statement is weaker: it has no time limit.]
+
+  Implementation (1)
+    Examples/LanderSteps/vf/filter.c
+
+  Consistent
+    Proof in Lean: one behavior for each context, which agree along each step, satisfies all the assumptions.
+
+  Problem is not vacuous
+    Proof in Lean: one behavior satisfies the environment of the problem and not the requirements.
+
+  Assumptions (32)
+    Complete: Lean proves that this list has each assumption of the result (mem_assumptionItems).
+
+    Environment (16)
+      What is true of the environment of the machine.
+      informal_contact_reads
+          When the lander is on the surface, the touchdown sensor reports contact. [Source: JPL D-18709, p. 114: 'Each leg is fitted with a Hall Effect magnetic sensor that generates a voltage when its leg contacts the surface of Mars.' The report also permits a sensor that 'fails to detect the touchdown'; this statement excludes it.]
+      informal_landed_is_low
+          When the lander is on the surface, the radar has sensed 40 m. [Source: JPL D-18709, p. 116: the enable flag 'is set to Enabled when the Radar senses 40 meters altitude'. The report does not say this statement directly: a lander on the surface has passed 40 m, and the statement assumes that the radar sensed it.]
+      informal_stays_landed
+          When the lander is on the surface, it is on the surface at each later moment. [Source: Not from the report: an assumption of the example. The report does not discuss a lander that leaves the surface after contact.]
+      informal_low_stays
+          When the radar has sensed 40 m, it has sensed 40 m at each later moment. [Source: JPL D-18709, p. 116: the enable flag 'is initially set at Disabled when the sequence begins and then is set to Enabled when the Radar senses 40 meters altitude'. The logic that the report describes does not clear it.]
+      informal_spurious_at_deploy
+          If the touchdown sensor reports contact and the lander is not on the surface, the legs are deploying. [Source: JPL D-18709, p. 114: 'The touchdown sensors characteristically generate a false momentary signal at leg deployment.' p. 117: 'When the transient dynamics have damped out ... the sensor will not provide an indication of True.' The report also names failed sensors; this statement excludes them.]
+      informal_deploys_high
+          While the legs deploy, the radar has not sensed 40 m. [Source: JPL D-18709, p. 114: the legs deploy 'at an altitude of about 1500 meters while the lander is still attached to the parachute'. p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'.]
+      informal_slow_descent
+          From a moment in which the landing legs deploy, the radar does not sense 40 m before the next tick. [Source: JPL D-18709, p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'. The statement needs much less than the report gives: not in the same period of 10 ms. It is a requirement on the part of the system that deploys the legs, which this example does not specify. The period is its unit (p. 118: 'sampled at 100-Hz rate').]
+      informal_engines_run
+          At the first moment, the descent engines are not shut down. [Source: Not from the report: an assumption of the example. The descent that the report describes starts with the engines in operation (p. 114).]
+      legal_returner: The drivers return only when a call of read_sensor, below_40m or engine_cutoff is pending. [Source: Not from the report: it describes the driver functions. It is LegalReturner of Abadi, Lamport and Merz (1996).]
+          where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+            period := false, pending := false, lastAction := endPass },
+            then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+          □ (driverReturned $ghosts drivers.rbit → busy $ghosts)
+          with the definitions
+            TimingHistory.next g call cbit rbit period :=
+              { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                pending :=
+                  if softwareActed g cbit then
+                    true
+                    else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                      ticked g period ∧ g.lastAction = endPass then
+                      false
+                      else g.pending,
+                lastAction := if softwareActed g cbit then call else g.lastAction }
+            softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+            driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+            ticked g period := g.hasPrev ∧ period ≠ g.period
+            busy g := g.pending ∧ g.lastAction ≠ endPass
+      returns_sensor: A return of read_sensor has the value of sensor in the moment of the return. [Source: Not from the report: it describes the driver function. The report says that the software reads the sensors from the input/output card (p. 116).]
+          where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+            period := false, pending := false, lastAction := endPass },
+            then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+          □ (driverReturned $ghosts drivers.rbit ∧ $ghosts.lastAction = call read_sensor →
+               drivers.result = legs.sensor)
+          with the definitions
+            TimingHistory.next g call cbit rbit period :=
+              { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                pending :=
+                  if softwareActed g cbit then
+                    true
+                    else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                      ticked g period ∧ g.lastAction = endPass then
+                      false
+                      else g.pending,
+                lastAction := if softwareActed g cbit then call else g.lastAction }
+            softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+            driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+            ticked g period := g.hasPrev ∧ period ≠ g.period
+      returns_low: A return of below_40m has the value of low in the moment of the return. [Source: Not from the report: it describes the driver function.]
+          where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+            period := false, pending := false, lastAction := endPass },
+            then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+          □ (driverReturned $ghosts drivers.rbit ∧ $ghosts.lastAction = call below_40m →
+               drivers.result = radar.low)
+          with the definitions
+            TimingHistory.next g call cbit rbit period :=
+              { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                pending :=
+                  if softwareActed g cbit then
+                    true
+                    else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                      ticked g period ∧ g.lastAction = endPass then
+                      false
+                      else g.pending,
+                lastAction := if softwareActed g cbit then call else g.lastAction }
+            softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+            driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+            ticked g period := g.hasPrev ∧ period ≠ g.period
+      returns_after_cutoff: At a return of engine_cutoff, the engines are shut down. [Source: JPL D-18709, p. 114: 'The descent engines are shut down by a command initiated by the flight software'. That the function returns after the shutdown is an assumption of the example.]
+          where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+            period := false, pending := false, lastAction := endPass },
+            then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+          □ (driverReturned $ghosts drivers.rbit ∧ $ghosts.lastAction = call engine_cutoff →
+               engine.cutoff)
+          with the definitions
+            TimingHistory.next g call cbit rbit period :=
+              { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                pending :=
+                  if softwareActed g cbit then
+                    true
+                    else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                      ticked g period ∧ g.lastAction = endPass then
+                      false
+                      else g.pending,
+                lastAction := if softwareActed g cbit then call else g.lastAction }
+            softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+            driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+            ticked g period := g.hasPrev ∧ period ≠ g.period
+      cutoff_only_on_call: The engines shut down only while a call of engine_cutoff is pending. [Source: Not from the report: an assumption of the example. The report names other ways to lose thrust; this statement excludes them.]
+          where $ghosts starts ⟨{ hasPrev := false, prevCbit := false, prevRbit := false,
+             period := false, pending := false, lastAction := endPass },
+           false⟩,
+            then ⟨TimingHistory.next
+               $ghosts.fst
+               software.call
+               software.cbit
+               drivers.rbit
+               clock.period,
+             engine.cutoff⟩
+          □ ($ghosts.fst.hasPrev ∧ ¬$ghosts.snd ∧ engine.cutoff →
+               $ghosts.fst.pending ∧ $ghosts.fst.lastAction = call engine_cutoff)
+          with the definitions
+            TimingHistory.next g call cbit rbit period :=
+              { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                pending :=
+                  if softwareActed g cbit then
+                    true
+                    else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                      ticked g period ∧ g.lastAction = endPass then
+                      false
+                      else g.pending,
+                lastAction := if softwareActed g cbit then call else g.lastAction }
+            softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+            driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+            ticked g period := g.hasPrev ∧ period ≠ g.period
+      pass_fits: A period ends only while no entry function is open: each pass is inside one period. [Source: Not from the report: an assumption of the example. It is the synchrony hypothesis of Benveniste and Berry (1991): a pass is inside one cycle of the clock. The period is 10 ms (JPL D-18709, p. 118: 'sampled at 100-Hz rate'). A timing analysis of the binary supports it.]
+          where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+            period := false, pending := false, lastAction := endPass },
+            then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+          □ (ticked $ghosts clock.period → waiting $ghosts)
+          with the definitions
+            TimingHistory.next g call cbit rbit period :=
+              { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                pending :=
+                  if softwareActed g cbit then
+                    true
+                    else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                      ticked g period ∧ g.lastAction = endPass then
+                      false
+                      else g.pending,
+                lastAction := if softwareActed g cbit then call else g.lastAction }
+            softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+            driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+            ticked g period := g.hasPrev ∧ period ≠ g.period
+            waiting g := g.pending ∧ g.lastAction = endPass
+      clock_runs: The time with no open entry function has an end: the period ends, and the platform calls step. [Source: JPL D-18709, p. 118: 'The touchdown sensors shall be sampled at 100-Hz rate.' The statement says only that the cycle does not stop.]
+          where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+            period := false, pending := false, lastAction := endPass },
+            then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+          □ ◇ ¬waiting $ghosts
+          with the definitions
+            TimingHistory.next g call cbit rbit period :=
+              { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                pending :=
+                  if softwareActed g cbit then
+                    true
+                    else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                      ticked g period ∧ g.lastAction = endPass then
+                      false
+                      else g.pending,
+                lastAction := if softwareActed g cbit then call else g.lastAction }
+            softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+            driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+            ticked g period := g.hasPrev ∧ period ≠ g.period
+            waiting g := g.pending ∧ g.lastAction = endPass
+      drivers_return: A call of read_sensor, below_40m or engine_cutoff does not stay pending: the drivers return. [Source: Not from the report: it describes the driver functions.]
+          where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+            period := false, pending := false, lastAction := endPass },
+            then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+          □ ◇ ¬busy $ghosts
+          with the definitions
+            TimingHistory.next g call cbit rbit period :=
+              { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                pending :=
+                  if softwareActed g cbit then
+                    true
+                    else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                      ticked g period ∧ g.lastAction = endPass then
+                      false
+                      else g.pending,
+                lastAction := if softwareActed g cbit then call else g.lastAction }
+            softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+            driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+            ticked g period := g.hasPrev ∧ period ≠ g.period
+            busy g := g.pending ∧ g.lastAction ≠ endPass
+
+    Program (2)
+      What a program must do, and no tool proved.
+      legal_caller: The software issues no call of a driver function and no return of an entry function while a call of a driver function is pending or no entry function is open: the history of the calls is well-formed. [Source: Not from the report. It is LegalCaller of Abadi, Lamport and Merz (1996), and a well-formed history of Herlihy and Wing (1990). A sequential C program satisfies it, on a platform that runs one call at a time: a call does not return before the step of its return. So it is a platform statement of the implementation (timingImplementation), and no tool proves it.]
+          where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+            period := false, pending := false, lastAction := endPass },
+            then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+          □ (softwareActed $ghosts software.cbit → ¬$ghosts.pending)
+          with the definitions
+            TimingHistory.next g call cbit rbit period :=
+              { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                pending :=
+                  if softwareActed g cbit then
+                    true
+                    else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                      ticked g period ∧ g.lastAction = endPass then
+                      false
+                      else g.pending,
+                lastAction := if softwareActed g cbit then call else g.lastAction }
+            softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+            driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+            ticked g period := g.hasPrev ∧ period ≠ g.period
+      passes_recur: After each moment, no entry function is open again: each call of an entry function returns.
+          where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+            period := false, pending := false, lastAction := endPass },
+            then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+          □ ◇ waiting $ghosts
+          with the definitions
+            TimingHistory.next g call cbit rbit period :=
+              { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                pending :=
+                  if softwareActed g cbit then
+                    true
+                    else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                      ticked g period ∧ g.lastAction = endPass then
+                      false
+                      else g.pending,
+                lastAction := if softwareActed g cbit then call else g.lastAction }
+            softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+            driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+            ticked g period := g.hasPrev ∧ period ≠ g.period
+            waiting g := g.pending ∧ g.lastAction = endPass
+
+    Platform (3)
+      What a tool assumed about what a program runs on.
+      harness
+          The platform calls the function init of the generated header one time, with the global variables of the program at their first values. This call is the first state. After the return of init, the platform calls the function step again and again, each call after the return of the call before. Nothing changes the variables of the program from a return of an entry function to the next call. The return of an entry function by the program is one step that changes cbit, with endPass as call. Each call of a driver function by the program is one step that changes cbit, with that function as call, in the order of the program. The value that the call returns in the program is result at the step that changes rbit. The software changes cbit in no other step. At each call of an entry function, the ghost list trace of the generated header is empty. Each call of a driver function adds one event to the list: the function, and the value that the call returns. Each call of a driver function returns. [Source: Not from the report: it describes the generated header of this example. The form init, then step again and again, is that of Erbsen and others (PLDI 2021), section 5.2.]
+      c_semantics
+          The platform runs C as VeriFast models it. [Source: Not from the report: it is the trust in VeriFast.]
+      contracts
+          The contracts of the generated header say the machine statement: if a program has these contracts and the platform calls its entry functions as the harness statement says, then each call of an entry function returns, and at each call of a driver function and at each return of an entry function the guard of the machine is true, for the ghost of the machine after the events before. [Source: Not from the report: it is the trust in the printer of the header (Gnomon.ContractVerifier.Presentation.traceHeader) and in the form of the contracts. The header has the guards in the postcondition of each entry function, for the list of the events of its pass, and each function must terminate. Lean proves that each printed expression has the value of the function of the machine (the presentation of the design), and that the postcondition, on the calls of a pass, is true exactly when the machine accepts them (Presentation.listPassOk_eq). No proof connects the text of the header and the machine.]
+
+    Tools (1)
+      For each result: if the statements that the tool assumed are true, the statements that it proved are true.
+      result of the tool: VeriFast 26.10 on filter.c with gen_filter.h: 0 errors found (6 statements verified)
+          [harness, c_semantics, contracts] ⊢ [filter_machine]
+
+    Readings (10)
+      Claims of the development that a text or a reading supports, and no proof in Lean.
+      reading: reviewed_informal: [informal_contact_reads, contact_reads]
+          sentence: in each behavior: ([informal_contact_reads] ⇒ [contact_reads]) ∧ ([contact_reads] ⇒ [informal_contact_reads])
+          informal_contact_reads
+              When the lander is on the surface, the touchdown sensor reports contact. [Source: JPL D-18709, p. 114: 'Each leg is fitted with a Hall Effect magnetic sensor that generates a voltage when its leg contacts the surface of Mars.' The report also permits a sensor that 'fails to detect the touchdown'; this statement excludes it.]
+          contact_reads: When the lander is on the surface, the touchdown sensor reports contact. [Source: JPL D-18709, p. 114: 'Each leg is fitted with a Hall Effect magnetic sensor that generates a voltage when its leg contacts the surface of Mars.' The report also permits a sensor that 'fails to detect the touchdown'; this statement excludes it.]
+              □ (body.landed → legs.sensor)
+      reading: reviewed_informal: [informal_landed_is_low, landed_is_low]
+          sentence: in each behavior: ([informal_landed_is_low] ⇒ [landed_is_low]) ∧ ([landed_is_low] ⇒ [informal_landed_is_low])
+          informal_landed_is_low
+              When the lander is on the surface, the radar has sensed 40 m. [Source: JPL D-18709, p. 116: the enable flag 'is set to Enabled when the Radar senses 40 meters altitude'. The report does not say this statement directly: a lander on the surface has passed 40 m, and the statement assumes that the radar sensed it.]
+          landed_is_low: When the lander is on the surface, the radar has sensed 40 m. [Source: JPL D-18709, p. 116: the enable flag 'is set to Enabled when the Radar senses 40 meters altitude'. The report does not say this statement directly: a lander on the surface has passed 40 m, and the statement assumes that the radar sensed it.]
+              □ (body.landed → radar.low)
+      reading: reviewed_informal: [informal_stays_landed, stays_landed]
+          sentence: in each behavior: ([informal_stays_landed] ⇒ [stays_landed]) ∧ ([stays_landed] ⇒ [informal_stays_landed])
+          informal_stays_landed
+              When the lander is on the surface, it is on the surface at each later moment. [Source: Not from the report: an assumption of the example. The report does not discuss a lander that leaves the surface after contact.]
+          stays_landed: When the lander is on the surface, it is on the surface at each later moment. [Source: Not from the report: an assumption of the example. The report does not discuss a lander that leaves the surface after contact.]
+              □ (body.landed → □ body.landed)
+      reading: reviewed_informal: [informal_low_stays, low_stays]
+          sentence: in each behavior: ([informal_low_stays] ⇒ [low_stays]) ∧ ([low_stays] ⇒ [informal_low_stays])
+          informal_low_stays
+              When the radar has sensed 40 m, it has sensed 40 m at each later moment. [Source: JPL D-18709, p. 116: the enable flag 'is initially set at Disabled when the sequence begins and then is set to Enabled when the Radar senses 40 meters altitude'. The logic that the report describes does not clear it.]
+          low_stays: When the radar has sensed 40 m, it has sensed 40 m at each later moment. [Source: JPL D-18709, p. 116: the enable flag 'is initially set at Disabled when the sequence begins and then is set to Enabled when the Radar senses 40 meters altitude'. The logic that the report describes does not clear it.]
+              □ (radar.low → □ radar.low)
+      reading: reviewed_informal: [informal_spurious_at_deploy, spurious_at_deploy]
+          sentence: in each behavior: ([informal_spurious_at_deploy] ⇒ [spurious_at_deploy]) ∧ ([spurious_at_deploy] ⇒ [informal_spurious_at_deploy])
+          informal_spurious_at_deploy
+              If the touchdown sensor reports contact and the lander is not on the surface, the legs are deploying. [Source: JPL D-18709, p. 114: 'The touchdown sensors characteristically generate a false momentary signal at leg deployment.' p. 117: 'When the transient dynamics have damped out ... the sensor will not provide an indication of True.' The report also names failed sensors; this statement excludes them.]
+          spurious_at_deploy: If the touchdown sensor reports contact and the lander is not on the surface, the legs are deploying. [Source: JPL D-18709, p. 114: 'The touchdown sensors characteristically generate a false momentary signal at leg deployment.' p. 117: 'When the transient dynamics have damped out ... the sensor will not provide an indication of True.' The report also names failed sensors; this statement excludes them.]
+              □ (legs.sensor ∧ ¬body.landed → legs.deploying)
+      reading: reviewed_informal: [informal_deploys_high, deploys_high]
+          sentence: in each behavior: ([informal_deploys_high] ⇒ [deploys_high]) ∧ ([deploys_high] ⇒ [informal_deploys_high])
+          informal_deploys_high
+              While the legs deploy, the radar has not sensed 40 m. [Source: JPL D-18709, p. 114: the legs deploy 'at an altitude of about 1500 meters while the lander is still attached to the parachute'. p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'.]
+          deploys_high: While the legs deploy, the radar has not sensed 40 m. [Source: JPL D-18709, p. 114: the legs deploy 'at an altitude of about 1500 meters while the lander is still attached to the parachute'. p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'.]
+              □ (legs.deploying → ¬radar.low)
+      reading: reviewed_informal: [informal_slow_descent, slow_descent]
+          sentence: in each behavior: ([informal_slow_descent] ⇒ [slow_descent]) ∧ ([slow_descent] ⇒ [informal_slow_descent])
+          informal_slow_descent
+              From a moment in which the landing legs deploy, the radar does not sense 40 m before the next tick. [Source: JPL D-18709, p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'. The statement needs much less than the report gives: not in the same period of 10 ms. It is a requirement on the part of the system that deploys the legs, which this example does not specify. The period is its unit (p. 118: 'sampled at 100-Hz rate').]
+          slow_descent: From a moment in which the landing legs deploy, the radar does not sense 40 m before the next tick. [Source: JPL D-18709, p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'. The statement needs much less than the report gives: not in the same period of 10 ms. It is a requirement on the part of the system that deploys the legs, which this example does not specify. The period is its unit (p. 118: 'sampled at 100-Hz rate').]
+              □ (legs.deploying ∧ control.period → ¬radar.low W ¬control.period) ∧
+              □ (legs.deploying ∧ ¬control.period → ¬radar.low W control.period)
+      reading: reviewed_informal: [informal_engines_run, engines_run]
+          sentence: in each behavior: ([informal_engines_run] ⇒ [engines_run]) ∧ ([engines_run] ⇒ [informal_engines_run])
+          informal_engines_run
+              At the first moment, the descent engines are not shut down. [Source: Not from the report: an assumption of the example. The descent that the report describes starts with the engines in operation (p. 114).]
+          engines_run: At the first moment, the descent engines are not shut down. [Source: Not from the report: an assumption of the example. The descent that the report describes starts with the engines in operation (p. 114).]
+              ¬control.cutoff
+      reading: reviewed_informal: [informal_no_early_cutoff, no_early_cutoff]
+          sentence: in each behavior: ([informal_no_early_cutoff] ⇒ [no_early_cutoff]) ∧ ([no_early_cutoff] ⇒ [informal_no_early_cutoff])
+          informal_no_early_cutoff
+              The descent engines are not shut down before the lander is on the surface. [Source: JPL D-18709, p. 114: 'The flight software is also required to protect against a premature touchdown signal or a failed sensor in any of the landing legs.' After a premature shutdown the lander 'would free fall to the surface ... and be destroyed'.]
+          no_early_cutoff: The descent engines are not shut down before the lander is on the surface. [Source: JPL D-18709, p. 114: 'The flight software is also required to protect against a premature touchdown signal or a failed sensor in any of the landing legs.' After a premature shutdown the lander 'would free fall to the surface ... and be destroyed'.]
+              □ (control.cutoff → body.landed)
+      reading: reviewed_informal: [informal_cutoff_after_landing, cutoff_after_landing]
+          sentence: in each behavior: ([informal_cutoff_after_landing] ⇒ [cutoff_after_landing]) ∧ ([cutoff_after_landing] ⇒ [informal_cutoff_after_landing])
+          informal_cutoff_after_landing
+              When the lander is on the surface, the descent engines are shut down at that moment or later. [Source: JPL D-18709, p. 114: 'It is important to get the engine thrust terminated within 50 milliseconds after touchdown to avoid overturning the lander.' This statement is weaker: it has no time limit.]
+          cutoff_after_landing: When the lander is on the surface, the descent engines are shut down at that moment or later. [Source: JPL D-18709, p. 114: 'It is important to get the engine thrust terminated within 50 milliseconds after touchdown to avoid overturning the lander.' This statement is weaker: it has no time limit.]
+              □ (body.landed → ◇ control.cutoff)
+
+  Also trusted (5)
+    The result needs these, and they are not values of the development. The list of the assumptions does not have them.
+    1. Lean: its kernel checks each proof. The axioms of a theorem are in the Lean file, after the theorem.
+    2. The models of the contexts agree along each step of the development: the contexts describe one system.
+    3. The designation of each phenomenon and the text of each statement say what a person means (Vocabulary).
+    4. Each result of a tool is from a run of the tool on the named files, and the program that runs is the program that the tool read.
+    5. The program that prints this report: it must print each element of the list. Lean does not verify it.
+
+Implementation (2)
+
+  Program: Examples/LanderSteps/vf/filter.c (context 3)
+
+    Problem: reviewed_machine
+      machine: software
+      phenomena: drivers.result ev, drivers.rbit ev, software.call sv, software.cbit sv
+      Diagram
+        machine: {software} — software!call, software!cbit
+        drivers — software!call, software!cbit
+        clock — software!call, software!cbit
+        engine — software!call, software!cbit
+        drivers — machine: {software}: drivers!result
+        drivers — drivers!rbit
+        machine: {software} — drivers!rbit
+        clock — drivers!rbit
+        engine — drivers!rbit
+        machine: {software} - - requirement: cbit, call
+        drivers - - requirement: result, rbit
+
+    Specification (1)
+      filter_machine: The program follows the machine of the filtering design (Filtering.machine): each call of a driver function and each return of an entry function has the guard of the machine, for the ghost of the machine after the events before. [Source: Not from the report: it is the specification of the C program filter.c. The header gen_filter.h has it in the contracts of the entry functions.]
+          where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+            lastAction := endPass, entry := init,
+            state :=
+              { sawContact := false, sawLow := false, readSensor := true, readRadar := true,
+                cutThisPass := false } },
+            then machineNext $ghosts software.call software.cbit drivers.result drivers.rbit
+          □ (softwareActed $ghosts software.cbit →
+               allows machine $ghosts.state (machineEvent $ghosts software.call))
+          with the definitions
+            machineNext g call cbit result rbit :=
+              { hasPrev := true, prevCbit := cbit, prevRbit := rbit,
+                lastAction := if softwareActed g cbit then call else g.lastAction,
+                entry := if softwareActed g cbit ∧ call = endPass then step else g.entry,
+                state := steps machine g.state (events g call cbit result rbit) }
+            softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+            machine :=
+              { first :=
+                  { sawContact := false, sawLow := false, readSensor := true, readRadar := true,
+                    cutThisPass := false },
+                enter := fun x g => g, leave := fun g => nextPass g,
+                call := fun d g => afterCall g (call d), ret := fun d r g => afterReturn g (call d) r,
+                pre :=
+                  fun driver g =>
+                    match driver with
+                    | read_sensor => true
+                    | below_40m => true
+                    | engine_cutoff => g.sawContact ∧ g.sawLow,
+                done :=
+                  fun entry g =>
+                    g.readSensor ∧ g.readRadar ∧ (¬(g.sawContact ∧ g.sawLow) ∨ g.cutThisPass) }
+            events g call cbit result rbit :=
+              let fn := if softwareActed g cbit then call else g.lastAction
+              (if softwareActed g cbit then [machineEvent g call] else []) ++
+                (if driverReturned g rbit then
+                   (match fn with
+                    | endPass => []
+                    | call d => [ret d result])
+                   else [])
+            nextPass x :=
+              { sawContact := false, sawLow := false, readSensor := false, readRadar := false,
+                cutThisPass := false }
+            afterCall g x :=
+              match x with
+              | endPass => nextPass g
+              | call read_sensor => g
+              | call below_40m => g
+              | call engine_cutoff => { g with cutThisPass := true }
+            afterReturn g f result :=
+              match f with
+              | endPass => g
+              | call read_sensor => { g with sawContact := g.sawContact ∨ result, readSensor := true }
+              | call below_40m => { g with sawLow := result, readRadar := true }
+              | call engine_cutoff => g
+            machineEvent g call :=
+              match call with
+              | endPass =>
+                  leave
+                    (match g.entry with
+                     | init => none
+                     | step => some unit)
+              | call d => call d
+            driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+          and the definitions of the library (see Vocabulary): steps, Machine.step, allows
+
+    The specification as the tool read it: Examples/LanderSteps/vf/gen_filter.h
+      Printed from LanderSteps.Architecture.Filtering.presentation by Gnomon.ContractVerifier.Presentation.traceHeader. Lean calculated this text for the report.
+      Proved in Lean (2)
+        Each printed expression has the value of the function of the machine, for each ghost and each result (the proofs of the presentation).
+        The postcondition of an entry function, calculated on the calls of a pass, is true exactly when the machine accepts these calls and then the return of the entry function (Presentation.listPassOk_eq).
+      That the file has this text: Examples/LanderSteps/Headers.lean proves it with the kernel of Lean, vf/verify.sh runs that proof after it writes the file, and the program that makes this report compares the two.
+      That this text says the statements of the specification is not proved: it is a platform statement, or the reading of the certificate.
+      Examples/LanderSteps/vf/gen_filter.h
+          // gen_filter.h: the contracts of the entry functions and of the driver
+          // functions, for the filter design, from Architecture.Filtering.presentation
+          // (Examples/LanderSteps/Gen.lean).
+          // Generated. Do not edit.
+          #ifndef GEN_FILTER_H
+          #define GEN_FILTER_H
+          
+          #include <stdbool.h>
+          
+          /*@
+          // An event of a pass: the call of a driver function, with its result.
+          inductive event = read_sensor(bool) | below_40m(bool) | engine_cutoff;
+          
+          // The events of the pass that is open. The last event is the first of the list.
+          predicate trace(list<event> es);
+          
+          // The properties of a pass. Each one is a function of the events of the pass
+          // and of its value at the start of the pass.
+          
+          fixpoint bool sawContact_after(event e, bool sawContact) {
+            switch (e) {
+              case read_sensor(result): return (sawContact || result);
+              case below_40m(result): return sawContact;
+              case engine_cutoff: return sawContact;
+            }
+          }
+          // A call of read_sensor returned true.
+          fixpoint bool sawContact(bool start, list<event> es) {
+            switch (es) { case nil: return start; case cons(e, t): return sawContact_after(e, sawContact(start, t)); }
+          }
+          
+          fixpoint bool sawLow_after(event e, bool sawLow) {
+            switch (e) {
+              case read_sensor(result): return sawLow;
+              case below_40m(result): return result;
+              case engine_cutoff: return sawLow;
+            }
+          }
+          // The last call of below_40m returned true.
+          fixpoint bool sawLow(bool start, list<event> es) {
+            switch (es) { case nil: return start; case cons(e, t): return sawLow_after(e, sawLow(start, t)); }
+          }
+          
+          fixpoint bool readSensor_after(event e, bool readSensor) {
+            switch (e) {
+              case read_sensor(result): return true;
+              case below_40m(result): return readSensor;
+              case engine_cutoff: return readSensor;
+            }
+          }
+          // The pass has a return of read_sensor.
+          fixpoint bool readSensor(bool start, list<event> es) {
+            switch (es) { case nil: return start; case cons(e, t): return readSensor_after(e, readSensor(start, t)); }
+          }
+          
+          fixpoint bool readRadar_after(event e, bool readRadar) {
+            switch (e) {
+              case read_sensor(result): return readRadar;
+              case below_40m(result): return true;
+              case engine_cutoff: return readRadar;
+            }
+          }
+          // The pass has a return of below_40m.
+          fixpoint bool readRadar(bool start, list<event> es) {
+            switch (es) { case nil: return start; case cons(e, t): return readRadar_after(e, readRadar(start, t)); }
+          }
+          
+          fixpoint bool cutThisPass_after(event e, bool cutThisPass) {
+            switch (e) {
+              case read_sensor(result): return cutThisPass;
+              case below_40m(result): return cutThisPass;
+              case engine_cutoff: return true;
+            }
+          }
+          // The pass has a call of engine_cutoff.
+          fixpoint bool cutThisPass(bool start, list<event> es) {
+            switch (es) { case nil: return start; case cons(e, t): return cutThisPass_after(e, cutThisPass(start, t)); }
+          }
+          
+          // The guard of a call, for the properties of the events before it.
+          fixpoint bool allowed(event e, bool sawContact, bool sawLow) {
+            switch (e) {
+              case read_sensor(result): return true;
+              case below_40m(result): return true;
+              case engine_cutoff: return (sawContact && sawLow);
+            }
+          }
+          
+          // Each call of the pass has its guard.
+          fixpoint bool calls_ok(bool sawContact0, bool sawLow0, list<event> es) {
+            switch (es) { case nil: return true; case cons(e, t): return calls_ok(sawContact0, sawLow0, t) && allowed(e, sawContact(sawContact0, t), sawLow(sawLow0, t)); }
+          }
+          
+          // The invariant of the variables of the program, for the properties that the
+          // next pass reads. The C file has its definition.
+          predicate inv();
+          @*/
+          
+          // A driver function. The call adds one event to the list.
+          bool read_sensor(void);
+              //@ requires trace(?es);
+              //@ ensures trace(cons(read_sensor(result), es));
+              //@ terminates;
+          
+          // A driver function. The call adds one event to the list.
+          bool below_40m(void);
+              //@ requires trace(?es);
+              //@ ensures trace(cons(below_40m(result), es));
+              //@ terminates;
+          
+          // A driver function. The call adds one event to the list.
+          void engine_cutoff(void);
+              //@ requires trace(?es);
+              //@ ensures trace(cons(engine_cutoff, es));
+              //@ terminates;
+          
+          // The platform calls init one time, with no event and the global
+          // variables of the program. At the return: each call of the pass has its
+          // guard, and the pass has the two reads, and it has a call of engine_cutoff if sawContact and sawLow.
+          void init(void);
+              //@ requires trace(nil) &*& module(filter, true);
+              //@ ensures trace(?es) &*& calls_ok(false, false, es) == true &*& (readSensor(true, es) && (readRadar(true, es) && (!(sawContact(false, es) && sawLow(false, es)) || cutThisPass(false, es)))) &*& inv();
+              //@ terminates;
+          
+          // An entry function. The platform calls it after the return of the entry
+          // function before, with no event. At the return: each call of the pass has
+          // its guard, and the pass has the two reads, and it has a call of engine_cutoff if sawContact and sawLow.
+          void step(void);
+              //@ requires inv() &*& trace(nil);
+              //@ ensures trace(?es) &*& calls_ok(false, false, es) == true &*& (readSensor(false, es) && (readRadar(false, es) && (!(sawContact(false, es) && sawLow(false, es)) || cutThisPass(false, es)))) &*& inv();
+              //@ terminates;
+          
+          #endif
+          
+    Verified: init, step
+    Assumed: read_sensor, below_40m, engine_cutoff
+    Proves: [filter_machine]
+    Platform assumptions: [harness, c_semantics, contracts]
+
+  Program: Examples/LanderSteps/vf/filter.c (context 4)
+
+    Problem: timing
+      machine: software
+      phenomena: drivers.rbit ev, clock.period ev, software.call sv, software.cbit sv
+      Diagram
+        machine: {software} — software!call, software!cbit
+        drivers — software!call, software!cbit
+        clock — software!call, software!cbit
+        engine — software!call, software!cbit
+        drivers — drivers!rbit
+        machine: {software} — drivers!rbit
+        clock — drivers!rbit
+        engine — drivers!rbit
+        clock — clock!period
+        machine: {software} — clock!period
+        drivers — clock!period
+        engine — clock!period
+        legs — clock!period
+        radar — clock!period
+        machine: {software} - - requirement: call, cbit
+        drivers - - requirement: rbit
+        clock - - requirement: period
+
+    Specification (1)
+      legal_caller: The software issues no call of a driver function and no return of an entry function while a call of a driver function is pending or no entry function is open: the history of the calls is well-formed. [Source: Not from the report. It is LegalCaller of Abadi, Lamport and Merz (1996), and a well-formed history of Herlihy and Wing (1990). A sequential C program satisfies it, on a platform that runs one call at a time: a call does not return before the step of its return. So it is a platform statement of the implementation (timingImplementation), and no tool proves it.]
+          where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+            period := false, pending := false, lastAction := endPass },
+            then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+          □ (softwareActed $ghosts software.cbit → ¬$ghosts.pending)
+          with the definitions
+            TimingHistory.next g call cbit rbit period :=
+              { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                pending :=
+                  if softwareActed g cbit then
+                    true
+                    else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                      ticked g period ∧ g.lastAction = endPass then
+                      false
+                      else g.pending,
+                lastAction := if softwareActed g cbit then call else g.lastAction }
+            softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+            driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+            ticked g period := g.hasPrev ∧ period ≠ g.period
+    Given by the platform, with no tool: [legal_caller]
+
+Development
+
+  formalize reviewed_informal (context 1): [informal_contact_reads, informal_landed_is_low, informal_stays_landed, informal_low_stays, informal_spurious_at_deploy, informal_deploys_high, informal_slow_descent, informal_engines_run], [cuts_only_on_reading, cuts_later] ⊢ [informal_no_early_cutoff, informal_cutoff_after_landing]
+
+    Problem
+      machine: control
+      phenomena: body.landed eh, legs.deploying eh, legs.sensor ev, radar.low ev, control.cutoff sv, control.period sv
+      Diagram
+        legs — machine: {control}: legs!sensor
+        radar — machine: {control}: radar!low
+        machine: {control} — body: control!cutoff
+        machine: {control} — control!period
+        legs — control!period
+        radar — control!period
+        machine: {control} - - requirement: cutoff
+        body - - requirement: landed
+
+    Environment (8)
+      informal_contact_reads
+          When the lander is on the surface, the touchdown sensor reports contact. [Source: JPL D-18709, p. 114: 'Each leg is fitted with a Hall Effect magnetic sensor that generates a voltage when its leg contacts the surface of Mars.' The report also permits a sensor that 'fails to detect the touchdown'; this statement excludes it.]
+      informal_landed_is_low
+          When the lander is on the surface, the radar has sensed 40 m. [Source: JPL D-18709, p. 116: the enable flag 'is set to Enabled when the Radar senses 40 meters altitude'. The report does not say this statement directly: a lander on the surface has passed 40 m, and the statement assumes that the radar sensed it.]
+      informal_stays_landed
+          When the lander is on the surface, it is on the surface at each later moment. [Source: Not from the report: an assumption of the example. The report does not discuss a lander that leaves the surface after contact.]
+      informal_low_stays
+          When the radar has sensed 40 m, it has sensed 40 m at each later moment. [Source: JPL D-18709, p. 116: the enable flag 'is initially set at Disabled when the sequence begins and then is set to Enabled when the Radar senses 40 meters altitude'. The logic that the report describes does not clear it.]
+      informal_spurious_at_deploy
+          If the touchdown sensor reports contact and the lander is not on the surface, the legs are deploying. [Source: JPL D-18709, p. 114: 'The touchdown sensors characteristically generate a false momentary signal at leg deployment.' p. 117: 'When the transient dynamics have damped out ... the sensor will not provide an indication of True.' The report also names failed sensors; this statement excludes them.]
+      informal_deploys_high
+          While the legs deploy, the radar has not sensed 40 m. [Source: JPL D-18709, p. 114: the legs deploy 'at an altitude of about 1500 meters while the lander is still attached to the parachute'. p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'.]
+      informal_slow_descent
+          From a moment in which the landing legs deploy, the radar does not sense 40 m before the next tick. [Source: JPL D-18709, p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'. The statement needs much less than the report gives: not in the same period of 10 ms. It is a requirement on the part of the system that deploys the legs, which this example does not specify. The period is its unit (p. 118: 'sampled at 100-Hz rate').]
+      informal_engines_run
+          At the first moment, the descent engines are not shut down. [Source: Not from the report: an assumption of the example. The descent that the report describes starts with the engines in operation (p. 114).]
+
+    Specification (2)
+      cuts_only_on_reading: The engines are shut down only when the radar has sensed 40 m and the touchdown sensor reports contact. [Source: JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.' p. 118: 'Touchdown determination shall be based on two sequential reads of a single sensor indicating touchdown.']
+          □ (control.cutoff → radar.low ∧ legs.sensor)
+      cuts_later: When the touchdown sensor reports contact and the radar has sensed 40 m, the engines are shut down at that moment or later. [Source: JPL D-18709, p. 114: thrust must end 'within 50 milliseconds after touchdown'. This statement is weaker: it has no time limit. The software needs more than one moment to answer.]
+          □ (legs.sensor ∧ radar.low → ◇ control.cutoff)
+
+    Requirements (2)
+      informal_no_early_cutoff
+          The descent engines are not shut down before the lander is on the surface. [Source: JPL D-18709, p. 114: 'The flight software is also required to protect against a premature touchdown signal or a failed sensor in any of the landing legs.' After a premature shutdown the lander 'would free fall to the surface ... and be destroyed'.]
+      informal_cutoff_after_landing
+          When the lander is on the surface, the descent engines are shut down at that moment or later. [Source: JPL D-18709, p. 114: 'It is important to get the engine thrust terminated within 50 milliseconds after touchdown to avoid overturning the lander.' This statement is weaker: it has no time limit.]
+
+    Obligations (10)
+      reading: reviewed_informal: [informal_contact_reads, contact_reads]: text: accepted in the review of the model: the formula says what the sentence says
+        sentence
+            in each behavior: ([informal_contact_reads] ⇒ [contact_reads]) ∧ ([contact_reads] ⇒ [informal_contact_reads])
+        contact_reads: When the lander is on the surface, the touchdown sensor reports contact. [Source: JPL D-18709, p. 114: 'Each leg is fitted with a Hall Effect magnetic sensor that generates a voltage when its leg contacts the surface of Mars.' The report also permits a sensor that 'fails to detect the touchdown'; this statement excludes it.]
+            □ (body.landed → legs.sensor)
+        Trusts (1)
+          reading: reviewed_informal: [informal_contact_reads, contact_reads]
+      reading: reviewed_informal: [informal_landed_is_low, landed_is_low]: text: accepted in the review of the model: the formula says what the sentence says
+        sentence
+            in each behavior: ([informal_landed_is_low] ⇒ [landed_is_low]) ∧ ([landed_is_low] ⇒ [informal_landed_is_low])
+        landed_is_low: When the lander is on the surface, the radar has sensed 40 m. [Source: JPL D-18709, p. 116: the enable flag 'is set to Enabled when the Radar senses 40 meters altitude'. The report does not say this statement directly: a lander on the surface has passed 40 m, and the statement assumes that the radar sensed it.]
+            □ (body.landed → radar.low)
+        Trusts (1)
+          reading: reviewed_informal: [informal_landed_is_low, landed_is_low]
+      reading: reviewed_informal: [informal_stays_landed, stays_landed]: text: accepted in the review of the model: the formula says what the sentence says
+        sentence
+            in each behavior: ([informal_stays_landed] ⇒ [stays_landed]) ∧ ([stays_landed] ⇒ [informal_stays_landed])
+        stays_landed: When the lander is on the surface, it is on the surface at each later moment. [Source: Not from the report: an assumption of the example. The report does not discuss a lander that leaves the surface after contact.]
+            □ (body.landed → □ body.landed)
+        Trusts (1)
+          reading: reviewed_informal: [informal_stays_landed, stays_landed]
+      reading: reviewed_informal: [informal_low_stays, low_stays]: text: accepted in the review of the model: the formula says what the sentence says
+        sentence
+            in each behavior: ([informal_low_stays] ⇒ [low_stays]) ∧ ([low_stays] ⇒ [informal_low_stays])
+        low_stays: When the radar has sensed 40 m, it has sensed 40 m at each later moment. [Source: JPL D-18709, p. 116: the enable flag 'is initially set at Disabled when the sequence begins and then is set to Enabled when the Radar senses 40 meters altitude'. The logic that the report describes does not clear it.]
+            □ (radar.low → □ radar.low)
+        Trusts (1)
+          reading: reviewed_informal: [informal_low_stays, low_stays]
+      reading: reviewed_informal: [informal_spurious_at_deploy, spurious_at_deploy]: text: accepted in the review of the model: the formula says what the sentence says
+        sentence
+            in each behavior: ([informal_spurious_at_deploy] ⇒ [spurious_at_deploy]) ∧ ([spurious_at_deploy] ⇒ [informal_spurious_at_deploy])
+        spurious_at_deploy: If the touchdown sensor reports contact and the lander is not on the surface, the legs are deploying. [Source: JPL D-18709, p. 114: 'The touchdown sensors characteristically generate a false momentary signal at leg deployment.' p. 117: 'When the transient dynamics have damped out ... the sensor will not provide an indication of True.' The report also names failed sensors; this statement excludes them.]
+            □ (legs.sensor ∧ ¬body.landed → legs.deploying)
+        Trusts (1)
+          reading: reviewed_informal: [informal_spurious_at_deploy, spurious_at_deploy]
+      reading: reviewed_informal: [informal_deploys_high, deploys_high]: text: accepted in the review of the model: the formula says what the sentence says
+        sentence
+            in each behavior: ([informal_deploys_high] ⇒ [deploys_high]) ∧ ([deploys_high] ⇒ [informal_deploys_high])
+        deploys_high: While the legs deploy, the radar has not sensed 40 m. [Source: JPL D-18709, p. 114: the legs deploy 'at an altitude of about 1500 meters while the lander is still attached to the parachute'. p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'.]
+            □ (legs.deploying → ¬radar.low)
+        Trusts (1)
+          reading: reviewed_informal: [informal_deploys_high, deploys_high]
+      reading: reviewed_informal: [informal_slow_descent, slow_descent]: text: accepted in the review of the model: the formula says what the sentence says
+        sentence
+            in each behavior: ([informal_slow_descent] ⇒ [slow_descent]) ∧ ([slow_descent] ⇒ [informal_slow_descent])
+        slow_descent: From a moment in which the landing legs deploy, the radar does not sense 40 m before the next tick. [Source: JPL D-18709, p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'. The statement needs much less than the report gives: not in the same period of 10 ms. It is a requirement on the part of the system that deploys the legs, which this example does not specify. The period is its unit (p. 118: 'sampled at 100-Hz rate').]
+            □ (legs.deploying ∧ control.period → ¬radar.low W ¬control.period) ∧
+            □ (legs.deploying ∧ ¬control.period → ¬radar.low W control.period)
+        Trusts (1)
+          reading: reviewed_informal: [informal_slow_descent, slow_descent]
+      reading: reviewed_informal: [informal_engines_run, engines_run]: text: accepted in the review of the model: the formula says what the sentence says
+        sentence
+            in each behavior: ([informal_engines_run] ⇒ [engines_run]) ∧ ([engines_run] ⇒ [informal_engines_run])
+        engines_run: At the first moment, the descent engines are not shut down. [Source: Not from the report: an assumption of the example. The descent that the report describes starts with the engines in operation (p. 114).]
+            ¬control.cutoff
+        Trusts (1)
+          reading: reviewed_informal: [informal_engines_run, engines_run]
+      reading: reviewed_informal: [informal_no_early_cutoff, no_early_cutoff]: text: accepted in the review of the model: the formula says what the sentence says
+        sentence
+            in each behavior: ([informal_no_early_cutoff] ⇒ [no_early_cutoff]) ∧ ([no_early_cutoff] ⇒ [informal_no_early_cutoff])
+        no_early_cutoff: The descent engines are not shut down before the lander is on the surface. [Source: JPL D-18709, p. 114: 'The flight software is also required to protect against a premature touchdown signal or a failed sensor in any of the landing legs.' After a premature shutdown the lander 'would free fall to the surface ... and be destroyed'.]
+            □ (control.cutoff → body.landed)
+        Trusts (1)
+          reading: reviewed_informal: [informal_no_early_cutoff, no_early_cutoff]
+      reading: reviewed_informal: [informal_cutoff_after_landing, cutoff_after_landing]: text: accepted in the review of the model: the formula says what the sentence says
+        sentence
+            in each behavior: ([informal_cutoff_after_landing] ⇒ [cutoff_after_landing]) ∧ ([cutoff_after_landing] ⇒ [informal_cutoff_after_landing])
+        cutoff_after_landing: When the lander is on the surface, the descent engines are shut down at that moment or later. [Source: JPL D-18709, p. 114: 'It is important to get the engine thrust terminated within 50 milliseconds after touchdown to avoid overturning the lander.' This statement is weaker: it has no time limit.]
+            □ (body.landed → ◇ control.cutoff)
+        Trusts (1)
+          reading: reviewed_informal: [informal_cutoff_after_landing, cutoff_after_landing]
+
+    refine and narrow reviewed (context 1): [contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high, slow_descent, engines_run], [cuts_only_on_reading, cuts_later] ⊢ [no_early_cutoff, cutoff_after_landing]
+      Problem
+        machine: control
+        phenomena: body.landed eh, legs.deploying eh, legs.sensor ev, radar.low ev, control.cutoff sv, control.period sv
+        Diagram
+          legs — machine: {control}: legs!sensor
+          radar — machine: {control}: radar!low
+          machine: {control} — body: control!cutoff
+          machine: {control} — control!period
+          legs — control!period
+          radar — control!period
+          machine: {control} - - requirement: cutoff
+          body - - requirement: landed
+      Environment (8)
+        contact_reads: When the lander is on the surface, the touchdown sensor reports contact. [Source: JPL D-18709, p. 114: 'Each leg is fitted with a Hall Effect magnetic sensor that generates a voltage when its leg contacts the surface of Mars.' The report also permits a sensor that 'fails to detect the touchdown'; this statement excludes it.]
+            □ (body.landed → legs.sensor)
+        landed_is_low: When the lander is on the surface, the radar has sensed 40 m. [Source: JPL D-18709, p. 116: the enable flag 'is set to Enabled when the Radar senses 40 meters altitude'. The report does not say this statement directly: a lander on the surface has passed 40 m, and the statement assumes that the radar sensed it.]
+            □ (body.landed → radar.low)
+        stays_landed: When the lander is on the surface, it is on the surface at each later moment. [Source: Not from the report: an assumption of the example. The report does not discuss a lander that leaves the surface after contact.]
+            □ (body.landed → □ body.landed)
+        low_stays: When the radar has sensed 40 m, it has sensed 40 m at each later moment. [Source: JPL D-18709, p. 116: the enable flag 'is initially set at Disabled when the sequence begins and then is set to Enabled when the Radar senses 40 meters altitude'. The logic that the report describes does not clear it.]
+            □ (radar.low → □ radar.low)
+        spurious_at_deploy: If the touchdown sensor reports contact and the lander is not on the surface, the legs are deploying. [Source: JPL D-18709, p. 114: 'The touchdown sensors characteristically generate a false momentary signal at leg deployment.' p. 117: 'When the transient dynamics have damped out ... the sensor will not provide an indication of True.' The report also names failed sensors; this statement excludes them.]
+            □ (legs.sensor ∧ ¬body.landed → legs.deploying)
+        deploys_high: While the legs deploy, the radar has not sensed 40 m. [Source: JPL D-18709, p. 114: the legs deploy 'at an altitude of about 1500 meters while the lander is still attached to the parachute'. p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'.]
+            □ (legs.deploying → ¬radar.low)
+        slow_descent: From a moment in which the landing legs deploy, the radar does not sense 40 m before the next tick. [Source: JPL D-18709, p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'. The statement needs much less than the report gives: not in the same period of 10 ms. It is a requirement on the part of the system that deploys the legs, which this example does not specify. The period is its unit (p. 118: 'sampled at 100-Hz rate').]
+            □ (legs.deploying ∧ control.period → ¬radar.low W ¬control.period) ∧
+            □ (legs.deploying ∧ ¬control.period → ¬radar.low W control.period)
+        engines_run: At the first moment, the descent engines are not shut down. [Source: Not from the report: an assumption of the example. The descent that the report describes starts with the engines in operation (p. 114).]
+            ¬control.cutoff
+      Specification (2)
+        cuts_only_on_reading: The engines are shut down only when the radar has sensed 40 m and the touchdown sensor reports contact. [Source: JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.' p. 118: 'Touchdown determination shall be based on two sequential reads of a single sensor indicating touchdown.']
+            □ (control.cutoff → radar.low ∧ legs.sensor)
+        cuts_later: When the touchdown sensor reports contact and the radar has sensed 40 m, the engines are shut down at that moment or later. [Source: JPL D-18709, p. 114: thrust must end 'within 50 milliseconds after touchdown'. This statement is weaker: it has no time limit. The software needs more than one moment to answer.]
+            □ (legs.sensor ∧ radar.low → ◇ control.cutoff)
+      Requirements (2)
+        no_early_cutoff: The descent engines are not shut down before the lander is on the surface. [Source: JPL D-18709, p. 114: 'The flight software is also required to protect against a premature touchdown signal or a failed sensor in any of the landing legs.' After a premature shutdown the lander 'would free fall to the surface ... and be destroyed'.]
+            □ (control.cutoff → body.landed)
+        cutoff_after_landing: When the lander is on the surface, the descent engines are shut down at that moment or later. [Source: JPL D-18709, p. 114: 'It is important to get the engine thrust terminated within 50 milliseconds after touchdown to avoid overturning the lander.' This statement is weaker: it has no time limit.]
+            □ (body.landed → ◇ control.cutoff)
+      Obligations (3)
+        adequate: reviewed: proof in Lean
+          sentence
+              in each behavior: [contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high, slow_descent, engines_run] ⇒ [cuts_only_on_reading, cuts_later] ⇒ [no_early_cutoff, cutoff_after_landing]
+        receptive for the environment, with a play, and closed under stuttering: reviewed: proof in Lean
+          sentence
+              receptive for the environment of the machine [control]: fromInit([contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high, slow_descent, engines_run])
+              and the environment of the machine [control] has a play in: [contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high, slow_descent, engines_run]
+              and closed under stuttering: [contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high, slow_descent, engines_run]
+              and closed under stuttering: [cuts_only_on_reading, cuts_later]
+        In context 2 (1)
+          realizable for the parts: reviewed: [contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high, slow_descent, engines_run, legal_returner, returns_sensor, returns_low, returns_after_cutoff, cutoff_only_on_call, pass_fits, clock_runs, drivers_return]: proof in Lean
+            sentence
+                the machine [engine, drivers, clock] has a strategy for: [contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high, slow_descent, engines_run] ⇒ [contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high, slow_descent, engines_run, legal_returner, returns_sensor, returns_low, returns_after_cutoff, cutoff_only_on_call, pass_fits, clock_runs, drivers_return]
+            contact_reads: When the lander is on the surface, the touchdown sensor reports contact. [Source: JPL D-18709, p. 114: 'Each leg is fitted with a Hall Effect magnetic sensor that generates a voltage when its leg contacts the surface of Mars.' The report also permits a sensor that 'fails to detect the touchdown'; this statement excludes it.]
+                □ (body.landed → legs.sensor)
+            landed_is_low: When the lander is on the surface, the radar has sensed 40 m. [Source: JPL D-18709, p. 116: the enable flag 'is set to Enabled when the Radar senses 40 meters altitude'. The report does not say this statement directly: a lander on the surface has passed 40 m, and the statement assumes that the radar sensed it.]
+                □ (body.landed → radar.low)
+            stays_landed: When the lander is on the surface, it is on the surface at each later moment. [Source: Not from the report: an assumption of the example. The report does not discuss a lander that leaves the surface after contact.]
+                □ (body.landed → □ body.landed)
+            low_stays: When the radar has sensed 40 m, it has sensed 40 m at each later moment. [Source: JPL D-18709, p. 116: the enable flag 'is initially set at Disabled when the sequence begins and then is set to Enabled when the Radar senses 40 meters altitude'. The logic that the report describes does not clear it.]
+                □ (radar.low → □ radar.low)
+            spurious_at_deploy: If the touchdown sensor reports contact and the lander is not on the surface, the legs are deploying. [Source: JPL D-18709, p. 114: 'The touchdown sensors characteristically generate a false momentary signal at leg deployment.' p. 117: 'When the transient dynamics have damped out ... the sensor will not provide an indication of True.' The report also names failed sensors; this statement excludes them.]
+                □ (legs.sensor ∧ ¬body.landed → legs.deploying)
+            deploys_high: While the legs deploy, the radar has not sensed 40 m. [Source: JPL D-18709, p. 114: the legs deploy 'at an altitude of about 1500 meters while the lander is still attached to the parachute'. p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'.]
+                □ (legs.deploying → ¬radar.low)
+            slow_descent: From a moment in which the landing legs deploy, the radar does not sense 40 m before the next tick. [Source: JPL D-18709, p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'. The statement needs much less than the report gives: not in the same period of 10 ms. It is a requirement on the part of the system that deploys the legs, which this example does not specify. The period is its unit (p. 118: 'sampled at 100-Hz rate').]
+                □ (legs.deploying ∧ clock.period → ¬radar.low W ¬clock.period) ∧
+                □ (legs.deploying ∧ ¬clock.period → ¬radar.low W clock.period)
+            engines_run: At the first moment, the descent engines are not shut down. [Source: Not from the report: an assumption of the example. The descent that the report describes starts with the engines in operation (p. 114).]
+                ¬engine.cutoff
+            legal_returner: The drivers return only when a call of read_sensor, below_40m or engine_cutoff is pending. [Source: Not from the report: it describes the driver functions. It is LegalReturner of Abadi, Lamport and Merz (1996).]
+                where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                  period := false, pending := false, lastAction := endPass },
+                  then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                □ (driverReturned $ghosts drivers.rbit → busy $ghosts)
+                with the definitions
+                  TimingHistory.next g call cbit rbit period :=
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                      pending :=
+                        if softwareActed g cbit then
+                          true
+                          else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                            ticked g period ∧ g.lastAction = endPass then
+                            false
+                            else g.pending,
+                      lastAction := if softwareActed g cbit then call else g.lastAction }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  ticked g period := g.hasPrev ∧ period ≠ g.period
+                  busy g := g.pending ∧ g.lastAction ≠ endPass
+            returns_sensor: A return of read_sensor has the value of sensor in the moment of the return. [Source: Not from the report: it describes the driver function. The report says that the software reads the sensors from the input/output card (p. 116).]
+                where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                  period := false, pending := false, lastAction := endPass },
+                  then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                □ (driverReturned $ghosts drivers.rbit ∧ $ghosts.lastAction = call read_sensor →
+                     drivers.result = legs.sensor)
+                with the definitions
+                  TimingHistory.next g call cbit rbit period :=
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                      pending :=
+                        if softwareActed g cbit then
+                          true
+                          else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                            ticked g period ∧ g.lastAction = endPass then
+                            false
+                            else g.pending,
+                      lastAction := if softwareActed g cbit then call else g.lastAction }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  ticked g period := g.hasPrev ∧ period ≠ g.period
+            returns_low: A return of below_40m has the value of low in the moment of the return. [Source: Not from the report: it describes the driver function.]
+                where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                  period := false, pending := false, lastAction := endPass },
+                  then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                □ (driverReturned $ghosts drivers.rbit ∧ $ghosts.lastAction = call below_40m →
+                     drivers.result = radar.low)
+                with the definitions
+                  TimingHistory.next g call cbit rbit period :=
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                      pending :=
+                        if softwareActed g cbit then
+                          true
+                          else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                            ticked g period ∧ g.lastAction = endPass then
+                            false
+                            else g.pending,
+                      lastAction := if softwareActed g cbit then call else g.lastAction }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  ticked g period := g.hasPrev ∧ period ≠ g.period
+            returns_after_cutoff: At a return of engine_cutoff, the engines are shut down. [Source: JPL D-18709, p. 114: 'The descent engines are shut down by a command initiated by the flight software'. That the function returns after the shutdown is an assumption of the example.]
+                where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                  period := false, pending := false, lastAction := endPass },
+                  then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                □ (driverReturned $ghosts drivers.rbit ∧ $ghosts.lastAction = call engine_cutoff →
+                     engine.cutoff)
+                with the definitions
+                  TimingHistory.next g call cbit rbit period :=
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                      pending :=
+                        if softwareActed g cbit then
+                          true
+                          else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                            ticked g period ∧ g.lastAction = endPass then
+                            false
+                            else g.pending,
+                      lastAction := if softwareActed g cbit then call else g.lastAction }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  ticked g period := g.hasPrev ∧ period ≠ g.period
+            cutoff_only_on_call: The engines shut down only while a call of engine_cutoff is pending. [Source: Not from the report: an assumption of the example. The report names other ways to lose thrust; this statement excludes them.]
+                where $ghosts starts ⟨{ hasPrev := false, prevCbit := false, prevRbit := false,
+                   period := false, pending := false, lastAction := endPass },
+                 false⟩,
+                  then ⟨TimingHistory.next
+                     $ghosts.fst
+                     software.call
+                     software.cbit
+                     drivers.rbit
+                     clock.period,
+                   engine.cutoff⟩
+                □ ($ghosts.fst.hasPrev ∧ ¬$ghosts.snd ∧ engine.cutoff →
+                     $ghosts.fst.pending ∧ $ghosts.fst.lastAction = call engine_cutoff)
+                with the definitions
+                  TimingHistory.next g call cbit rbit period :=
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                      pending :=
+                        if softwareActed g cbit then
+                          true
+                          else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                            ticked g period ∧ g.lastAction = endPass then
+                            false
+                            else g.pending,
+                      lastAction := if softwareActed g cbit then call else g.lastAction }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  ticked g period := g.hasPrev ∧ period ≠ g.period
+            pass_fits: A period ends only while no entry function is open: each pass is inside one period. [Source: Not from the report: an assumption of the example. It is the synchrony hypothesis of Benveniste and Berry (1991): a pass is inside one cycle of the clock. The period is 10 ms (JPL D-18709, p. 118: 'sampled at 100-Hz rate'). A timing analysis of the binary supports it.]
+                where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                  period := false, pending := false, lastAction := endPass },
+                  then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                □ (ticked $ghosts clock.period → waiting $ghosts)
+                with the definitions
+                  TimingHistory.next g call cbit rbit period :=
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                      pending :=
+                        if softwareActed g cbit then
+                          true
+                          else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                            ticked g period ∧ g.lastAction = endPass then
+                            false
+                            else g.pending,
+                      lastAction := if softwareActed g cbit then call else g.lastAction }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  ticked g period := g.hasPrev ∧ period ≠ g.period
+                  waiting g := g.pending ∧ g.lastAction = endPass
+            clock_runs: The time with no open entry function has an end: the period ends, and the platform calls step. [Source: JPL D-18709, p. 118: 'The touchdown sensors shall be sampled at 100-Hz rate.' The statement says only that the cycle does not stop.]
+                where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                  period := false, pending := false, lastAction := endPass },
+                  then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                □ ◇ ¬waiting $ghosts
+                with the definitions
+                  TimingHistory.next g call cbit rbit period :=
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                      pending :=
+                        if softwareActed g cbit then
+                          true
+                          else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                            ticked g period ∧ g.lastAction = endPass then
+                            false
+                            else g.pending,
+                      lastAction := if softwareActed g cbit then call else g.lastAction }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  ticked g period := g.hasPrev ∧ period ≠ g.period
+                  waiting g := g.pending ∧ g.lastAction = endPass
+            drivers_return: A call of read_sensor, below_40m or engine_cutoff does not stay pending: the drivers return. [Source: Not from the report: it describes the driver functions.]
+                where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                  period := false, pending := false, lastAction := endPass },
+                  then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                □ ◇ ¬busy $ghosts
+                with the definitions
+                  TimingHistory.next g call cbit rbit period :=
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                      pending :=
+                        if softwareActed g cbit then
+                          true
+                          else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                            ticked g period ∧ g.lastAction = endPass then
+                            false
+                            else g.pending,
+                      lastAction := if softwareActed g cbit then call else g.lastAction }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  ticked g period := g.hasPrev ∧ period ≠ g.period
+                  busy g := g.pending ∧ g.lastAction ≠ endPass
+      From context 1 to context 2
+        Rule: refine and narrow. The end-to-end claim is about interpretations and behaviors of the two contexts that agree along this step.
+        Domains
+          body ↦ body
+          legs ↦ legs
+          radar ↦ radar
+          control ↦ engine, drivers, clock, software
+        Phenomena
+          body.landed ↦ body.landed
+          legs.deploying ↦ legs.deploying
+          legs.sensor ↦ legs.sensor
+          radar.low ↦ radar.low
+          control.cutoff ↦ engine.cutoff
+          control.period ↦ clock.period
+          (new): drivers.result, drivers.rbit, software.call, software.cbit
+      join software (context 2): [contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high, slow_descent, engines_run, legal_returner, returns_sensor, returns_low, returns_after_cutoff, cutoff_only_on_call, pass_fits, clock_runs, drivers_return], [filter_cut_needs_reading, filter_pass_complete, legal_caller, passes_recur] ⊢ [cuts_only_on_reading, cuts_later]
+        Problem
+          machine: software
+          phenomena: body.landed eh, legs.deploying eh, legs.sensor eh, radar.low eh, engine.cutoff eh, drivers.result ev, drivers.rbit ev, clock.period ev, software.call sv, software.cbit sv
+          Diagram
+            legs — drivers: legs!sensor
+            radar — drivers: radar!low
+            machine: {software} — software!call, software!cbit
+            drivers — software!call, software!cbit
+            clock — software!call, software!cbit
+            engine — software!call, software!cbit
+            drivers — machine: {software}: drivers!result
+            drivers — drivers!rbit
+            machine: {software} — drivers!rbit
+            clock — drivers!rbit
+            engine — drivers!rbit
+            clock — clock!period
+            machine: {software} — clock!period
+            drivers — clock!period
+            engine — clock!period
+            legs — clock!period
+            radar — clock!period
+            engine — engine!cutoff
+            drivers — engine!cutoff
+            body — engine!cutoff
+            legs - - requirement: sensor
+            radar - - requirement: low
+            engine - - requirement: cutoff
+        Environment (16)
+          contact_reads: When the lander is on the surface, the touchdown sensor reports contact. [Source: JPL D-18709, p. 114: 'Each leg is fitted with a Hall Effect magnetic sensor that generates a voltage when its leg contacts the surface of Mars.' The report also permits a sensor that 'fails to detect the touchdown'; this statement excludes it.]
+              □ (body.landed → legs.sensor)
+          landed_is_low: When the lander is on the surface, the radar has sensed 40 m. [Source: JPL D-18709, p. 116: the enable flag 'is set to Enabled when the Radar senses 40 meters altitude'. The report does not say this statement directly: a lander on the surface has passed 40 m, and the statement assumes that the radar sensed it.]
+              □ (body.landed → radar.low)
+          stays_landed: When the lander is on the surface, it is on the surface at each later moment. [Source: Not from the report: an assumption of the example. The report does not discuss a lander that leaves the surface after contact.]
+              □ (body.landed → □ body.landed)
+          low_stays: When the radar has sensed 40 m, it has sensed 40 m at each later moment. [Source: JPL D-18709, p. 116: the enable flag 'is initially set at Disabled when the sequence begins and then is set to Enabled when the Radar senses 40 meters altitude'. The logic that the report describes does not clear it.]
+              □ (radar.low → □ radar.low)
+          spurious_at_deploy: If the touchdown sensor reports contact and the lander is not on the surface, the legs are deploying. [Source: JPL D-18709, p. 114: 'The touchdown sensors characteristically generate a false momentary signal at leg deployment.' p. 117: 'When the transient dynamics have damped out ... the sensor will not provide an indication of True.' The report also names failed sensors; this statement excludes them.]
+              □ (legs.sensor ∧ ¬body.landed → legs.deploying)
+          deploys_high: While the legs deploy, the radar has not sensed 40 m. [Source: JPL D-18709, p. 114: the legs deploy 'at an altitude of about 1500 meters while the lander is still attached to the parachute'. p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'.]
+              □ (legs.deploying → ¬radar.low)
+          slow_descent: From a moment in which the landing legs deploy, the radar does not sense 40 m before the next tick. [Source: JPL D-18709, p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'. The statement needs much less than the report gives: not in the same period of 10 ms. It is a requirement on the part of the system that deploys the legs, which this example does not specify. The period is its unit (p. 118: 'sampled at 100-Hz rate').]
+              □ (legs.deploying ∧ clock.period → ¬radar.low W ¬clock.period) ∧
+              □ (legs.deploying ∧ ¬clock.period → ¬radar.low W clock.period)
+          engines_run: At the first moment, the descent engines are not shut down. [Source: Not from the report: an assumption of the example. The descent that the report describes starts with the engines in operation (p. 114).]
+              ¬engine.cutoff
+          legal_returner: The drivers return only when a call of read_sensor, below_40m or engine_cutoff is pending. [Source: Not from the report: it describes the driver functions. It is LegalReturner of Abadi, Lamport and Merz (1996).]
+              where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                period := false, pending := false, lastAction := endPass },
+                then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+              □ (driverReturned $ghosts drivers.rbit → busy $ghosts)
+              with the definitions
+                TimingHistory.next g call cbit rbit period :=
+                  { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                    pending :=
+                      if softwareActed g cbit then
+                        true
+                        else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                          ticked g period ∧ g.lastAction = endPass then
+                          false
+                          else g.pending,
+                    lastAction := if softwareActed g cbit then call else g.lastAction }
+                softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                ticked g period := g.hasPrev ∧ period ≠ g.period
+                busy g := g.pending ∧ g.lastAction ≠ endPass
+          returns_sensor: A return of read_sensor has the value of sensor in the moment of the return. [Source: Not from the report: it describes the driver function. The report says that the software reads the sensors from the input/output card (p. 116).]
+              where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                period := false, pending := false, lastAction := endPass },
+                then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+              □ (driverReturned $ghosts drivers.rbit ∧ $ghosts.lastAction = call read_sensor →
+                   drivers.result = legs.sensor)
+              with the definitions
+                TimingHistory.next g call cbit rbit period :=
+                  { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                    pending :=
+                      if softwareActed g cbit then
+                        true
+                        else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                          ticked g period ∧ g.lastAction = endPass then
+                          false
+                          else g.pending,
+                    lastAction := if softwareActed g cbit then call else g.lastAction }
+                softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                ticked g period := g.hasPrev ∧ period ≠ g.period
+          returns_low: A return of below_40m has the value of low in the moment of the return. [Source: Not from the report: it describes the driver function.]
+              where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                period := false, pending := false, lastAction := endPass },
+                then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+              □ (driverReturned $ghosts drivers.rbit ∧ $ghosts.lastAction = call below_40m →
+                   drivers.result = radar.low)
+              with the definitions
+                TimingHistory.next g call cbit rbit period :=
+                  { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                    pending :=
+                      if softwareActed g cbit then
+                        true
+                        else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                          ticked g period ∧ g.lastAction = endPass then
+                          false
+                          else g.pending,
+                    lastAction := if softwareActed g cbit then call else g.lastAction }
+                softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                ticked g period := g.hasPrev ∧ period ≠ g.period
+          returns_after_cutoff: At a return of engine_cutoff, the engines are shut down. [Source: JPL D-18709, p. 114: 'The descent engines are shut down by a command initiated by the flight software'. That the function returns after the shutdown is an assumption of the example.]
+              where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                period := false, pending := false, lastAction := endPass },
+                then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+              □ (driverReturned $ghosts drivers.rbit ∧ $ghosts.lastAction = call engine_cutoff →
+                   engine.cutoff)
+              with the definitions
+                TimingHistory.next g call cbit rbit period :=
+                  { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                    pending :=
+                      if softwareActed g cbit then
+                        true
+                        else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                          ticked g period ∧ g.lastAction = endPass then
+                          false
+                          else g.pending,
+                    lastAction := if softwareActed g cbit then call else g.lastAction }
+                softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                ticked g period := g.hasPrev ∧ period ≠ g.period
+          cutoff_only_on_call: The engines shut down only while a call of engine_cutoff is pending. [Source: Not from the report: an assumption of the example. The report names other ways to lose thrust; this statement excludes them.]
+              where $ghosts starts ⟨{ hasPrev := false, prevCbit := false, prevRbit := false,
+                 period := false, pending := false, lastAction := endPass },
+               false⟩,
+                then ⟨TimingHistory.next
+                   $ghosts.fst
+                   software.call
+                   software.cbit
+                   drivers.rbit
+                   clock.period,
+                 engine.cutoff⟩
+              □ ($ghosts.fst.hasPrev ∧ ¬$ghosts.snd ∧ engine.cutoff →
+                   $ghosts.fst.pending ∧ $ghosts.fst.lastAction = call engine_cutoff)
+              with the definitions
+                TimingHistory.next g call cbit rbit period :=
+                  { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                    pending :=
+                      if softwareActed g cbit then
+                        true
+                        else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                          ticked g period ∧ g.lastAction = endPass then
+                          false
+                          else g.pending,
+                    lastAction := if softwareActed g cbit then call else g.lastAction }
+                softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                ticked g period := g.hasPrev ∧ period ≠ g.period
+          pass_fits: A period ends only while no entry function is open: each pass is inside one period. [Source: Not from the report: an assumption of the example. It is the synchrony hypothesis of Benveniste and Berry (1991): a pass is inside one cycle of the clock. The period is 10 ms (JPL D-18709, p. 118: 'sampled at 100-Hz rate'). A timing analysis of the binary supports it.]
+              where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                period := false, pending := false, lastAction := endPass },
+                then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+              □ (ticked $ghosts clock.period → waiting $ghosts)
+              with the definitions
+                TimingHistory.next g call cbit rbit period :=
+                  { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                    pending :=
+                      if softwareActed g cbit then
+                        true
+                        else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                          ticked g period ∧ g.lastAction = endPass then
+                          false
+                          else g.pending,
+                    lastAction := if softwareActed g cbit then call else g.lastAction }
+                softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                ticked g period := g.hasPrev ∧ period ≠ g.period
+                waiting g := g.pending ∧ g.lastAction = endPass
+          clock_runs: The time with no open entry function has an end: the period ends, and the platform calls step. [Source: JPL D-18709, p. 118: 'The touchdown sensors shall be sampled at 100-Hz rate.' The statement says only that the cycle does not stop.]
+              where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                period := false, pending := false, lastAction := endPass },
+                then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+              □ ◇ ¬waiting $ghosts
+              with the definitions
+                TimingHistory.next g call cbit rbit period :=
+                  { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                    pending :=
+                      if softwareActed g cbit then
+                        true
+                        else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                          ticked g period ∧ g.lastAction = endPass then
+                          false
+                          else g.pending,
+                    lastAction := if softwareActed g cbit then call else g.lastAction }
+                softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                ticked g period := g.hasPrev ∧ period ≠ g.period
+                waiting g := g.pending ∧ g.lastAction = endPass
+          drivers_return: A call of read_sensor, below_40m or engine_cutoff does not stay pending: the drivers return. [Source: Not from the report: it describes the driver functions.]
+              where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                period := false, pending := false, lastAction := endPass },
+                then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+              □ ◇ ¬busy $ghosts
+              with the definitions
+                TimingHistory.next g call cbit rbit period :=
+                  { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                    pending :=
+                      if softwareActed g cbit then
+                        true
+                        else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                          ticked g period ∧ g.lastAction = endPass then
+                          false
+                          else g.pending,
+                    lastAction := if softwareActed g cbit then call else g.lastAction }
+                softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                ticked g period := g.hasPrev ∧ period ≠ g.period
+                busy g := g.pending ∧ g.lastAction ≠ endPass
+        Specification (4)
+          filter_cut_needs_reading: The software calls engine_cutoff only if a call of read_sensor returned true in this pass, and the last call of below_40m in this pass returned true. [Source: JPL D-18709, p. 116: 'a line of code (Indicator State = False) that the Mars 2001 program added to correct the logic'. With that line, the Indicator State is from the samples of the current cycle.]
+              where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                lastAction := endPass,
+                memory :=
+                  { sawContact := false, sawLow := false, readSensor := true, readRadar := true,
+                    cutThisPass := false } },
+                then functionNext $ghosts software.call software.cbit drivers.result drivers.rbit
+              □ (softwareActed $ghosts software.cbit ∧ software.call = call engine_cutoff →
+                   $ghosts.memory.sawContact ∧ $ghosts.memory.sawLow)
+              with the definitions
+                functionNext g call cbit result rbit :=
+                  let fn := if softwareActed g cbit then call else g.lastAction
+                  let st := if softwareActed g cbit then afterCall g.memory call else g.memory
+                  { hasPrev := true, prevCbit := cbit, prevRbit := rbit, lastAction := fn,
+                    memory := if driverReturned g rbit then afterReturn st fn result else st }
+                softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                afterCall g x :=
+                  match x with
+                  | endPass => nextPass g
+                  | call read_sensor => g
+                  | call below_40m => g
+                  | call engine_cutoff => { g with cutThisPass := true }
+                driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                afterReturn g f result :=
+                  match f with
+                  | endPass => g
+                  | call read_sensor => { g with sawContact := g.sawContact ∨ result, readSensor := true }
+                  | call below_40m => { g with sawLow := result, readRadar := true }
+                  | call engine_cutoff => g
+                nextPass x :=
+                  { sawContact := false, sawLow := false, readSensor := false, readRadar := false,
+                    cutThisPass := false }
+          filter_pass_complete: At the return of step, this pass has a return of read_sensor and a return of below_40m. At the return of init or of step: if a call of read_sensor returned true in this pass and the last call of below_40m in this pass returned true, this pass has a call of engine_cutoff. The function init needs no call of read_sensor or below_40m. [Source: JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.']
+              where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                lastAction := endPass,
+                memory :=
+                  { sawContact := false, sawLow := false, readSensor := true, readRadar := true,
+                    cutThisPass := false } },
+                then functionNext $ghosts software.call software.cbit drivers.result drivers.rbit
+              □ (softwareActed $ghosts software.cbit ∧ software.call = endPass →
+                   $ghosts.memory.readSensor ∧
+                   $ghosts.memory.readRadar ∧
+                   ($ghosts.memory.sawContact ∧ $ghosts.memory.sawLow → $ghosts.memory.cutThisPass))
+              with the definitions
+                functionNext g call cbit result rbit :=
+                  let fn := if softwareActed g cbit then call else g.lastAction
+                  let st := if softwareActed g cbit then afterCall g.memory call else g.memory
+                  { hasPrev := true, prevCbit := cbit, prevRbit := rbit, lastAction := fn,
+                    memory := if driverReturned g rbit then afterReturn st fn result else st }
+                softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                afterCall g x :=
+                  match x with
+                  | endPass => nextPass g
+                  | call read_sensor => g
+                  | call below_40m => g
+                  | call engine_cutoff => { g with cutThisPass := true }
+                driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                afterReturn g f result :=
+                  match f with
+                  | endPass => g
+                  | call read_sensor => { g with sawContact := g.sawContact ∨ result, readSensor := true }
+                  | call below_40m => { g with sawLow := result, readRadar := true }
+                  | call engine_cutoff => g
+                nextPass x :=
+                  { sawContact := false, sawLow := false, readSensor := false, readRadar := false,
+                    cutThisPass := false }
+          legal_caller: The software issues no call of a driver function and no return of an entry function while a call of a driver function is pending or no entry function is open: the history of the calls is well-formed. [Source: Not from the report. It is LegalCaller of Abadi, Lamport and Merz (1996), and a well-formed history of Herlihy and Wing (1990). A sequential C program satisfies it, on a platform that runs one call at a time: a call does not return before the step of its return. So it is a platform statement of the implementation (timingImplementation), and no tool proves it.]
+              where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                period := false, pending := false, lastAction := endPass },
+                then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+              □ (softwareActed $ghosts software.cbit → ¬$ghosts.pending)
+              with the definitions
+                TimingHistory.next g call cbit rbit period :=
+                  { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                    pending :=
+                      if softwareActed g cbit then
+                        true
+                        else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                          ticked g period ∧ g.lastAction = endPass then
+                          false
+                          else g.pending,
+                    lastAction := if softwareActed g cbit then call else g.lastAction }
+                softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                ticked g period := g.hasPrev ∧ period ≠ g.period
+          passes_recur: After each moment, no entry function is open again: each call of an entry function returns.
+              where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                period := false, pending := false, lastAction := endPass },
+                then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+              □ ◇ waiting $ghosts
+              with the definitions
+                TimingHistory.next g call cbit rbit period :=
+                  { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                    pending :=
+                      if softwareActed g cbit then
+                        true
+                        else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                          ticked g period ∧ g.lastAction = endPass then
+                          false
+                          else g.pending,
+                    lastAction := if softwareActed g cbit then call else g.lastAction }
+                softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                ticked g period := g.hasPrev ∧ period ≠ g.period
+                waiting g := g.pending ∧ g.lastAction = endPass
+        Requirements (2)
+          cuts_only_on_reading: The engines are shut down only when the radar has sensed 40 m and the touchdown sensor reports contact. [Source: JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.' p. 118: 'Touchdown determination shall be based on two sequential reads of a single sensor indicating touchdown.']
+              □ (engine.cutoff → radar.low ∧ legs.sensor)
+          cuts_later: When the touchdown sensor reports contact and the radar has sensed 40 m, the engines are shut down at that moment or later. [Source: JPL D-18709, p. 114: thrust must end 'within 50 milliseconds after touchdown'. This statement is weaker: it has no time limit. The software needs more than one moment to answer.]
+              □ (legs.sensor ∧ radar.low → ◇ engine.cutoff)
+        Obligations (2)
+          adequate: software: proof in Lean
+            sentence
+                in each behavior: [contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high, slow_descent, engines_run, legal_returner, returns_sensor, returns_low, returns_after_cutoff, cutoff_only_on_call, pass_fits, clock_runs, drivers_return] ⇒ [filter_cut_needs_reading, filter_pass_complete, legal_caller, passes_recur] ⇒ [cuts_only_on_reading, cuts_later]
+          consistent in the game form: software: proof in Lean
+            sentence
+                the machine [software] has a strategy for: [contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high, slow_descent, engines_run, legal_returner, returns_sensor, returns_low, returns_after_cutoff, cutoff_only_on_call, pass_fits, clock_runs, drivers_return] ⇒ [filter_cut_needs_reading, filter_pass_complete, legal_caller, passes_recur]
+                and receptive for the environment of the machine [software]: fromInit([contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high, slow_descent, engines_run, legal_returner, returns_sensor, returns_low, returns_after_cutoff, cutoff_only_on_call, pass_fits, clock_runs, drivers_return])
+                and the environment of the machine [software] has a play in: [contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high, slow_descent, engines_run, legal_returner, returns_sensor, returns_low, returns_after_cutoff, cutoff_only_on_call, pass_fits, clock_runs, drivers_return]
+                and closed under stuttering: [contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high, slow_descent, engines_run, legal_returner, returns_sensor, returns_low, returns_after_cutoff, cutoff_only_on_call, pass_fits, clock_runs, drivers_return]
+                and closed under stuttering: [filter_cut_needs_reading, filter_pass_complete, legal_caller, passes_recur]
+        project reviewed_function (context 2): [], [filter_cut_needs_reading, filter_pass_complete] ⊢ [filter_cut_needs_reading, filter_pass_complete]
+          Problem
+            machine: software
+            phenomena: body.landed eh, legs.deploying eh, legs.sensor eh, radar.low eh, engine.cutoff eh, drivers.result ev, drivers.rbit ev, clock.period ev, software.call sv, software.cbit sv
+            Diagram
+              legs — drivers: legs!sensor
+              radar — drivers: radar!low
+              machine: {software} — software!call, software!cbit
+              drivers — software!call, software!cbit
+              clock — software!call, software!cbit
+              engine — software!call, software!cbit
+              drivers — machine: {software}: drivers!result
+              drivers — drivers!rbit
+              machine: {software} — drivers!rbit
+              clock — drivers!rbit
+              engine — drivers!rbit
+              clock — clock!period
+              machine: {software} — clock!period
+              drivers — clock!period
+              engine — clock!period
+              legs — clock!period
+              radar — clock!period
+              engine — engine!cutoff
+              drivers — engine!cutoff
+              body — engine!cutoff
+              machine: {software} - - requirement: cbit, call
+              drivers - - requirement: result, rbit
+          Environment (0)
+            (none)
+          Specification (2)
+            filter_cut_needs_reading: The software calls engine_cutoff only if a call of read_sensor returned true in this pass, and the last call of below_40m in this pass returned true. [Source: JPL D-18709, p. 116: 'a line of code (Indicator State = False) that the Mars 2001 program added to correct the logic'. With that line, the Indicator State is from the samples of the current cycle.]
+                where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                  lastAction := endPass,
+                  memory :=
+                    { sawContact := false, sawLow := false, readSensor := true, readRadar := true,
+                      cutThisPass := false } },
+                  then functionNext $ghosts software.call software.cbit drivers.result drivers.rbit
+                □ (softwareActed $ghosts software.cbit ∧ software.call = call engine_cutoff →
+                     $ghosts.memory.sawContact ∧ $ghosts.memory.sawLow)
+                with the definitions
+                  functionNext g call cbit result rbit :=
+                    let fn := if softwareActed g cbit then call else g.lastAction
+                    let st := if softwareActed g cbit then afterCall g.memory call else g.memory
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, lastAction := fn,
+                      memory := if driverReturned g rbit then afterReturn st fn result else st }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  afterCall g x :=
+                    match x with
+                    | endPass => nextPass g
+                    | call read_sensor => g
+                    | call below_40m => g
+                    | call engine_cutoff => { g with cutThisPass := true }
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  afterReturn g f result :=
+                    match f with
+                    | endPass => g
+                    | call read_sensor => { g with sawContact := g.sawContact ∨ result, readSensor := true }
+                    | call below_40m => { g with sawLow := result, readRadar := true }
+                    | call engine_cutoff => g
+                  nextPass x :=
+                    { sawContact := false, sawLow := false, readSensor := false, readRadar := false,
+                      cutThisPass := false }
+            filter_pass_complete: At the return of step, this pass has a return of read_sensor and a return of below_40m. At the return of init or of step: if a call of read_sensor returned true in this pass and the last call of below_40m in this pass returned true, this pass has a call of engine_cutoff. The function init needs no call of read_sensor or below_40m. [Source: JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.']
+                where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                  lastAction := endPass,
+                  memory :=
+                    { sawContact := false, sawLow := false, readSensor := true, readRadar := true,
+                      cutThisPass := false } },
+                  then functionNext $ghosts software.call software.cbit drivers.result drivers.rbit
+                □ (softwareActed $ghosts software.cbit ∧ software.call = endPass →
+                     $ghosts.memory.readSensor ∧
+                     $ghosts.memory.readRadar ∧
+                     ($ghosts.memory.sawContact ∧ $ghosts.memory.sawLow → $ghosts.memory.cutThisPass))
+                with the definitions
+                  functionNext g call cbit result rbit :=
+                    let fn := if softwareActed g cbit then call else g.lastAction
+                    let st := if softwareActed g cbit then afterCall g.memory call else g.memory
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, lastAction := fn,
+                      memory := if driverReturned g rbit then afterReturn st fn result else st }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  afterCall g x :=
+                    match x with
+                    | endPass => nextPass g
+                    | call read_sensor => g
+                    | call below_40m => g
+                    | call engine_cutoff => { g with cutThisPass := true }
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  afterReturn g f result :=
+                    match f with
+                    | endPass => g
+                    | call read_sensor => { g with sawContact := g.sawContact ∨ result, readSensor := true }
+                    | call below_40m => { g with sawLow := result, readRadar := true }
+                    | call engine_cutoff => g
+                  nextPass x :=
+                    { sawContact := false, sawLow := false, readSensor := false, readRadar := false,
+                      cutThisPass := false }
+          Requirements (2)
+            filter_cut_needs_reading: The software calls engine_cutoff only if a call of read_sensor returned true in this pass, and the last call of below_40m in this pass returned true. [Source: JPL D-18709, p. 116: 'a line of code (Indicator State = False) that the Mars 2001 program added to correct the logic'. With that line, the Indicator State is from the samples of the current cycle.]
+                where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                  lastAction := endPass,
+                  memory :=
+                    { sawContact := false, sawLow := false, readSensor := true, readRadar := true,
+                      cutThisPass := false } },
+                  then functionNext $ghosts software.call software.cbit drivers.result drivers.rbit
+                □ (softwareActed $ghosts software.cbit ∧ software.call = call engine_cutoff →
+                     $ghosts.memory.sawContact ∧ $ghosts.memory.sawLow)
+                with the definitions
+                  functionNext g call cbit result rbit :=
+                    let fn := if softwareActed g cbit then call else g.lastAction
+                    let st := if softwareActed g cbit then afterCall g.memory call else g.memory
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, lastAction := fn,
+                      memory := if driverReturned g rbit then afterReturn st fn result else st }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  afterCall g x :=
+                    match x with
+                    | endPass => nextPass g
+                    | call read_sensor => g
+                    | call below_40m => g
+                    | call engine_cutoff => { g with cutThisPass := true }
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  afterReturn g f result :=
+                    match f with
+                    | endPass => g
+                    | call read_sensor => { g with sawContact := g.sawContact ∨ result, readSensor := true }
+                    | call below_40m => { g with sawLow := result, readRadar := true }
+                    | call engine_cutoff => g
+                  nextPass x :=
+                    { sawContact := false, sawLow := false, readSensor := false, readRadar := false,
+                      cutThisPass := false }
+            filter_pass_complete: At the return of step, this pass has a return of read_sensor and a return of below_40m. At the return of init or of step: if a call of read_sensor returned true in this pass and the last call of below_40m in this pass returned true, this pass has a call of engine_cutoff. The function init needs no call of read_sensor or below_40m. [Source: JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.']
+                where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                  lastAction := endPass,
+                  memory :=
+                    { sawContact := false, sawLow := false, readSensor := true, readRadar := true,
+                      cutThisPass := false } },
+                  then functionNext $ghosts software.call software.cbit drivers.result drivers.rbit
+                □ (softwareActed $ghosts software.cbit ∧ software.call = endPass →
+                     $ghosts.memory.readSensor ∧
+                     $ghosts.memory.readRadar ∧
+                     ($ghosts.memory.sawContact ∧ $ghosts.memory.sawLow → $ghosts.memory.cutThisPass))
+                with the definitions
+                  functionNext g call cbit result rbit :=
+                    let fn := if softwareActed g cbit then call else g.lastAction
+                    let st := if softwareActed g cbit then afterCall g.memory call else g.memory
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, lastAction := fn,
+                      memory := if driverReturned g rbit then afterReturn st fn result else st }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  afterCall g x :=
+                    match x with
+                    | endPass => nextPass g
+                    | call read_sensor => g
+                    | call below_40m => g
+                    | call engine_cutoff => { g with cutThisPass := true }
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  afterReturn g f result :=
+                    match f with
+                    | endPass => g
+                    | call read_sensor => { g with sawContact := g.sawContact ∨ result, readSensor := true }
+                    | call below_40m => { g with sawLow := result, readRadar := true }
+                    | call engine_cutoff => g
+                  nextPass x :=
+                    { sawContact := false, sawLow := false, readSensor := false, readRadar := false,
+                      cutThisPass := false }
+          Obligations (0)
+            (none)
+          From context 2 to context 3
+            Rule: project. The end-to-end claim is about interpretations and behaviors of the two contexts that agree along this step.
+            Domains
+              body ↦ body
+              legs ↦ legs
+              radar ↦ radar
+              engine ↦ engine
+              drivers ↦ drivers
+              clock ↦ clock
+              software ↦ software
+            Phenomena
+              body.landed ↦ (dropped)
+              legs.deploying ↦ (dropped)
+              legs.sensor ↦ (dropped)
+              radar.low ↦ (dropped)
+              engine.cutoff ↦ (dropped)
+              drivers.result ↦ drivers.result
+              drivers.rbit ↦ drivers.rbit
+              clock.period ↦ (dropped)
+              software.call ↦ software.call
+              software.cbit ↦ software.cbit
+          narrow reviewed_function (context 3): [], [filter_cut_needs_reading, filter_pass_complete] ⊢ [filter_cut_needs_reading, filter_pass_complete]
+            Problem
+              machine: software
+              phenomena: drivers.result ev, drivers.rbit ev, software.call sv, software.cbit sv
+              Diagram
+                machine: {software} — software!call, software!cbit
+                drivers — software!call, software!cbit
+                clock — software!call, software!cbit
+                engine — software!call, software!cbit
+                drivers — machine: {software}: drivers!result
+                drivers — drivers!rbit
+                machine: {software} — drivers!rbit
+                clock — drivers!rbit
+                engine — drivers!rbit
+                machine: {software} - - requirement: cbit, call
+                drivers - - requirement: result, rbit
+            Environment (0)
+              (none)
+            Specification (2)
+              filter_cut_needs_reading: The software calls engine_cutoff only if a call of read_sensor returned true in this pass, and the last call of below_40m in this pass returned true. [Source: JPL D-18709, p. 116: 'a line of code (Indicator State = False) that the Mars 2001 program added to correct the logic'. With that line, the Indicator State is from the samples of the current cycle.]
+                  where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                    lastAction := endPass,
+                    memory :=
+                      { sawContact := false, sawLow := false, readSensor := true, readRadar := true,
+                        cutThisPass := false } },
+                    then functionNext $ghosts software.call software.cbit drivers.result drivers.rbit
+                  □ (softwareActed $ghosts software.cbit ∧ software.call = call engine_cutoff →
+                       $ghosts.memory.sawContact ∧ $ghosts.memory.sawLow)
+                  with the definitions
+                    functionNext g call cbit result rbit :=
+                      let fn := if softwareActed g cbit then call else g.lastAction
+                      let st := if softwareActed g cbit then afterCall g.memory call else g.memory
+                      { hasPrev := true, prevCbit := cbit, prevRbit := rbit, lastAction := fn,
+                        memory := if driverReturned g rbit then afterReturn st fn result else st }
+                    softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                    afterCall g x :=
+                      match x with
+                      | endPass => nextPass g
+                      | call read_sensor => g
+                      | call below_40m => g
+                      | call engine_cutoff => { g with cutThisPass := true }
+                    driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                    afterReturn g f result :=
+                      match f with
+                      | endPass => g
+                      | call read_sensor => { g with sawContact := g.sawContact ∨ result, readSensor := true }
+                      | call below_40m => { g with sawLow := result, readRadar := true }
+                      | call engine_cutoff => g
+                    nextPass x :=
+                      { sawContact := false, sawLow := false, readSensor := false, readRadar := false,
+                        cutThisPass := false }
+              filter_pass_complete: At the return of step, this pass has a return of read_sensor and a return of below_40m. At the return of init or of step: if a call of read_sensor returned true in this pass and the last call of below_40m in this pass returned true, this pass has a call of engine_cutoff. The function init needs no call of read_sensor or below_40m. [Source: JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.']
+                  where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                    lastAction := endPass,
+                    memory :=
+                      { sawContact := false, sawLow := false, readSensor := true, readRadar := true,
+                        cutThisPass := false } },
+                    then functionNext $ghosts software.call software.cbit drivers.result drivers.rbit
+                  □ (softwareActed $ghosts software.cbit ∧ software.call = endPass →
+                       $ghosts.memory.readSensor ∧
+                       $ghosts.memory.readRadar ∧
+                       ($ghosts.memory.sawContact ∧ $ghosts.memory.sawLow → $ghosts.memory.cutThisPass))
+                  with the definitions
+                    functionNext g call cbit result rbit :=
+                      let fn := if softwareActed g cbit then call else g.lastAction
+                      let st := if softwareActed g cbit then afterCall g.memory call else g.memory
+                      { hasPrev := true, prevCbit := cbit, prevRbit := rbit, lastAction := fn,
+                        memory := if driverReturned g rbit then afterReturn st fn result else st }
+                    softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                    afterCall g x :=
+                      match x with
+                      | endPass => nextPass g
+                      | call read_sensor => g
+                      | call below_40m => g
+                      | call engine_cutoff => { g with cutThisPass := true }
+                    driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                    afterReturn g f result :=
+                      match f with
+                      | endPass => g
+                      | call read_sensor => { g with sawContact := g.sawContact ∨ result, readSensor := true }
+                      | call below_40m => { g with sawLow := result, readRadar := true }
+                      | call engine_cutoff => g
+                    nextPass x :=
+                      { sawContact := false, sawLow := false, readSensor := false, readRadar := false,
+                        cutThisPass := false }
+            Requirements (2)
+              filter_cut_needs_reading: The software calls engine_cutoff only if a call of read_sensor returned true in this pass, and the last call of below_40m in this pass returned true. [Source: JPL D-18709, p. 116: 'a line of code (Indicator State = False) that the Mars 2001 program added to correct the logic'. With that line, the Indicator State is from the samples of the current cycle.]
+                  where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                    lastAction := endPass,
+                    memory :=
+                      { sawContact := false, sawLow := false, readSensor := true, readRadar := true,
+                        cutThisPass := false } },
+                    then functionNext $ghosts software.call software.cbit drivers.result drivers.rbit
+                  □ (softwareActed $ghosts software.cbit ∧ software.call = call engine_cutoff →
+                       $ghosts.memory.sawContact ∧ $ghosts.memory.sawLow)
+                  with the definitions
+                    functionNext g call cbit result rbit :=
+                      let fn := if softwareActed g cbit then call else g.lastAction
+                      let st := if softwareActed g cbit then afterCall g.memory call else g.memory
+                      { hasPrev := true, prevCbit := cbit, prevRbit := rbit, lastAction := fn,
+                        memory := if driverReturned g rbit then afterReturn st fn result else st }
+                    softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                    afterCall g x :=
+                      match x with
+                      | endPass => nextPass g
+                      | call read_sensor => g
+                      | call below_40m => g
+                      | call engine_cutoff => { g with cutThisPass := true }
+                    driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                    afterReturn g f result :=
+                      match f with
+                      | endPass => g
+                      | call read_sensor => { g with sawContact := g.sawContact ∨ result, readSensor := true }
+                      | call below_40m => { g with sawLow := result, readRadar := true }
+                      | call engine_cutoff => g
+                    nextPass x :=
+                      { sawContact := false, sawLow := false, readSensor := false, readRadar := false,
+                        cutThisPass := false }
+              filter_pass_complete: At the return of step, this pass has a return of read_sensor and a return of below_40m. At the return of init or of step: if a call of read_sensor returned true in this pass and the last call of below_40m in this pass returned true, this pass has a call of engine_cutoff. The function init needs no call of read_sensor or below_40m. [Source: JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.']
+                  where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                    lastAction := endPass,
+                    memory :=
+                      { sawContact := false, sawLow := false, readSensor := true, readRadar := true,
+                        cutThisPass := false } },
+                    then functionNext $ghosts software.call software.cbit drivers.result drivers.rbit
+                  □ (softwareActed $ghosts software.cbit ∧ software.call = endPass →
+                       $ghosts.memory.readSensor ∧
+                       $ghosts.memory.readRadar ∧
+                       ($ghosts.memory.sawContact ∧ $ghosts.memory.sawLow → $ghosts.memory.cutThisPass))
+                  with the definitions
+                    functionNext g call cbit result rbit :=
+                      let fn := if softwareActed g cbit then call else g.lastAction
+                      let st := if softwareActed g cbit then afterCall g.memory call else g.memory
+                      { hasPrev := true, prevCbit := cbit, prevRbit := rbit, lastAction := fn,
+                        memory := if driverReturned g rbit then afterReturn st fn result else st }
+                    softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                    afterCall g x :=
+                      match x with
+                      | endPass => nextPass g
+                      | call read_sensor => g
+                      | call below_40m => g
+                      | call engine_cutoff => { g with cutThisPass := true }
+                    driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                    afterReturn g f result :=
+                      match f with
+                      | endPass => g
+                      | call read_sensor => { g with sawContact := g.sawContact ∨ result, readSensor := true }
+                      | call below_40m => { g with sawLow := result, readRadar := true }
+                      | call engine_cutoff => g
+                    nextPass x :=
+                      { sawContact := false, sawLow := false, readSensor := false, readRadar := false,
+                        cutThisPass := false }
+            Obligations (3)
+              adequate: reviewed_function: proof in Lean
+                sentence
+                    in each behavior: [] ⇒ [filter_cut_needs_reading, filter_pass_complete] ⇒ [filter_cut_needs_reading, filter_pass_complete]
+              realizable for the parts: reviewed_function: proof in Lean
+                sentence
+                    the machine [] has a strategy for: [] ⇒ []
+              receptive for the environment, with a play, and closed under stuttering: reviewed_function: proof in Lean
+                sentence
+                    receptive for the environment of the machine [software]: fromInit([])
+                    and the environment of the machine [software] has a play in: []
+                    and closed under stuttering: []
+                    and closed under stuttering: [filter_cut_needs_reading, filter_pass_complete]
+            open reviewed_machine (context 3): [], [filter_machine] ⊢ [filter_cut_needs_reading, filter_pass_complete]
+              Problem
+                machine: software
+                phenomena: drivers.result ev, drivers.rbit ev, software.call sv, software.cbit sv
+                Diagram
+                  machine: {software} — software!call, software!cbit
+                  drivers — software!call, software!cbit
+                  clock — software!call, software!cbit
+                  engine — software!call, software!cbit
+                  drivers — machine: {software}: drivers!result
+                  drivers — drivers!rbit
+                  machine: {software} — drivers!rbit
+                  clock — drivers!rbit
+                  engine — drivers!rbit
+                  machine: {software} - - requirement: cbit, call
+                  drivers - - requirement: result, rbit
+              Environment (0)
+                (none)
+              Specification (1)
+                filter_machine: The program follows the machine of the filtering design (Filtering.machine): each call of a driver function and each return of an entry function has the guard of the machine, for the ghost of the machine after the events before. [Source: Not from the report: it is the specification of the C program filter.c. The header gen_filter.h has it in the contracts of the entry functions.]
+                    where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                      lastAction := endPass, entry := init,
+                      state :=
+                        { sawContact := false, sawLow := false, readSensor := true, readRadar := true,
+                          cutThisPass := false } },
+                      then machineNext $ghosts software.call software.cbit drivers.result drivers.rbit
+                    □ (softwareActed $ghosts software.cbit →
+                         allows machine $ghosts.state (machineEvent $ghosts software.call))
+                    with the definitions
+                      machineNext g call cbit result rbit :=
+                        { hasPrev := true, prevCbit := cbit, prevRbit := rbit,
+                          lastAction := if softwareActed g cbit then call else g.lastAction,
+                          entry := if softwareActed g cbit ∧ call = endPass then step else g.entry,
+                          state := steps machine g.state (events g call cbit result rbit) }
+                      softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                      machine :=
+                        { first :=
+                            { sawContact := false, sawLow := false, readSensor := true, readRadar := true,
+                              cutThisPass := false },
+                          enter := fun x g => g, leave := fun g => nextPass g,
+                          call := fun d g => afterCall g (call d), ret := fun d r g => afterReturn g (call d) r,
+                          pre :=
+                            fun driver g =>
+                              match driver with
+                              | read_sensor => true
+                              | below_40m => true
+                              | engine_cutoff => g.sawContact ∧ g.sawLow,
+                          done :=
+                            fun entry g =>
+                              g.readSensor ∧ g.readRadar ∧ (¬(g.sawContact ∧ g.sawLow) ∨ g.cutThisPass) }
+                      events g call cbit result rbit :=
+                        let fn := if softwareActed g cbit then call else g.lastAction
+                        (if softwareActed g cbit then [machineEvent g call] else []) ++
+                          (if driverReturned g rbit then
+                             (match fn with
+                              | endPass => []
+                              | call d => [ret d result])
+                             else [])
+                      nextPass x :=
+                        { sawContact := false, sawLow := false, readSensor := false, readRadar := false,
+                          cutThisPass := false }
+                      afterCall g x :=
+                        match x with
+                        | endPass => nextPass g
+                        | call read_sensor => g
+                        | call below_40m => g
+                        | call engine_cutoff => { g with cutThisPass := true }
+                      afterReturn g f result :=
+                        match f with
+                        | endPass => g
+                        | call read_sensor => { g with sawContact := g.sawContact ∨ result, readSensor := true }
+                        | call below_40m => { g with sawLow := result, readRadar := true }
+                        | call engine_cutoff => g
+                      machineEvent g call :=
+                        match call with
+                        | endPass =>
+                            leave
+                              (match g.entry with
+                               | init => none
+                               | step => some unit)
+                        | call d => call d
+                      driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                    and the definitions of the library (see Vocabulary): steps, Machine.step, allows
+              Requirements (2)
+                filter_cut_needs_reading: The software calls engine_cutoff only if a call of read_sensor returned true in this pass, and the last call of below_40m in this pass returned true. [Source: JPL D-18709, p. 116: 'a line of code (Indicator State = False) that the Mars 2001 program added to correct the logic'. With that line, the Indicator State is from the samples of the current cycle.]
+                    where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                      lastAction := endPass,
+                      memory :=
+                        { sawContact := false, sawLow := false, readSensor := true, readRadar := true,
+                          cutThisPass := false } },
+                      then functionNext $ghosts software.call software.cbit drivers.result drivers.rbit
+                    □ (softwareActed $ghosts software.cbit ∧ software.call = call engine_cutoff →
+                         $ghosts.memory.sawContact ∧ $ghosts.memory.sawLow)
+                    with the definitions
+                      functionNext g call cbit result rbit :=
+                        let fn := if softwareActed g cbit then call else g.lastAction
+                        let st := if softwareActed g cbit then afterCall g.memory call else g.memory
+                        { hasPrev := true, prevCbit := cbit, prevRbit := rbit, lastAction := fn,
+                          memory := if driverReturned g rbit then afterReturn st fn result else st }
+                      softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                      afterCall g x :=
+                        match x with
+                        | endPass => nextPass g
+                        | call read_sensor => g
+                        | call below_40m => g
+                        | call engine_cutoff => { g with cutThisPass := true }
+                      driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                      afterReturn g f result :=
+                        match f with
+                        | endPass => g
+                        | call read_sensor => { g with sawContact := g.sawContact ∨ result, readSensor := true }
+                        | call below_40m => { g with sawLow := result, readRadar := true }
+                        | call engine_cutoff => g
+                      nextPass x :=
+                        { sawContact := false, sawLow := false, readSensor := false, readRadar := false,
+                          cutThisPass := false }
+                filter_pass_complete: At the return of step, this pass has a return of read_sensor and a return of below_40m. At the return of init or of step: if a call of read_sensor returned true in this pass and the last call of below_40m in this pass returned true, this pass has a call of engine_cutoff. The function init needs no call of read_sensor or below_40m. [Source: JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.']
+                    where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                      lastAction := endPass,
+                      memory :=
+                        { sawContact := false, sawLow := false, readSensor := true, readRadar := true,
+                          cutThisPass := false } },
+                      then functionNext $ghosts software.call software.cbit drivers.result drivers.rbit
+                    □ (softwareActed $ghosts software.cbit ∧ software.call = endPass →
+                         $ghosts.memory.readSensor ∧
+                         $ghosts.memory.readRadar ∧
+                         ($ghosts.memory.sawContact ∧ $ghosts.memory.sawLow → $ghosts.memory.cutThisPass))
+                    with the definitions
+                      functionNext g call cbit result rbit :=
+                        let fn := if softwareActed g cbit then call else g.lastAction
+                        let st := if softwareActed g cbit then afterCall g.memory call else g.memory
+                        { hasPrev := true, prevCbit := cbit, prevRbit := rbit, lastAction := fn,
+                          memory := if driverReturned g rbit then afterReturn st fn result else st }
+                      softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                      afterCall g x :=
+                        match x with
+                        | endPass => nextPass g
+                        | call read_sensor => g
+                        | call below_40m => g
+                        | call engine_cutoff => { g with cutThisPass := true }
+                      driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                      afterReturn g f result :=
+                        match f with
+                        | endPass => g
+                        | call read_sensor => { g with sawContact := g.sawContact ∨ result, readSensor := true }
+                        | call below_40m => { g with sawLow := result, readRadar := true }
+                        | call engine_cutoff => g
+                      nextPass x :=
+                        { sawContact := false, sawLow := false, readSensor := false, readRadar := false,
+                          cutThisPass := false }
+              Obligations (2)
+                adequate: reviewed_machine: proof in Lean
+                  sentence
+                      in each behavior: [] ⇒ [filter_machine] ⇒ [filter_cut_needs_reading, filter_pass_complete]
+                consistent in the game form: reviewed_machine: proof in Lean
+                  sentence
+                      the machine [software] has a strategy for: [] ⇒ [filter_machine]
+                      and receptive for the environment of the machine [software]: fromInit([])
+                      and the environment of the machine [software] has a play in: []
+                      and closed under stuttering: []
+                      and closed under stuttering: [filter_machine]
+        project timing (context 2): [pass_fits, clock_runs, drivers_return], [legal_caller, passes_recur] ⊢ [legal_caller, passes_recur]
+          Problem
+            machine: software
+            phenomena: body.landed eh, legs.deploying eh, legs.sensor eh, radar.low eh, engine.cutoff eh, drivers.result ev, drivers.rbit ev, clock.period ev, software.call sv, software.cbit sv
+            Diagram
+              legs — drivers: legs!sensor
+              radar — drivers: radar!low
+              machine: {software} — software!call, software!cbit
+              drivers — software!call, software!cbit
+              clock — software!call, software!cbit
+              engine — software!call, software!cbit
+              drivers — machine: {software}: drivers!result
+              drivers — drivers!rbit
+              machine: {software} — drivers!rbit
+              clock — drivers!rbit
+              engine — drivers!rbit
+              clock — clock!period
+              machine: {software} — clock!period
+              drivers — clock!period
+              engine — clock!period
+              legs — clock!period
+              radar — clock!period
+              engine — engine!cutoff
+              drivers — engine!cutoff
+              body — engine!cutoff
+              machine: {software} - - requirement: call, cbit
+              drivers - - requirement: rbit
+              clock - - requirement: period
+          Environment (3)
+            pass_fits: A period ends only while no entry function is open: each pass is inside one period. [Source: Not from the report: an assumption of the example. It is the synchrony hypothesis of Benveniste and Berry (1991): a pass is inside one cycle of the clock. The period is 10 ms (JPL D-18709, p. 118: 'sampled at 100-Hz rate'). A timing analysis of the binary supports it.]
+                where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                  period := false, pending := false, lastAction := endPass },
+                  then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                □ (ticked $ghosts clock.period → waiting $ghosts)
+                with the definitions
+                  TimingHistory.next g call cbit rbit period :=
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                      pending :=
+                        if softwareActed g cbit then
+                          true
+                          else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                            ticked g period ∧ g.lastAction = endPass then
+                            false
+                            else g.pending,
+                      lastAction := if softwareActed g cbit then call else g.lastAction }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  ticked g period := g.hasPrev ∧ period ≠ g.period
+                  waiting g := g.pending ∧ g.lastAction = endPass
+            clock_runs: The time with no open entry function has an end: the period ends, and the platform calls step. [Source: JPL D-18709, p. 118: 'The touchdown sensors shall be sampled at 100-Hz rate.' The statement says only that the cycle does not stop.]
+                where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                  period := false, pending := false, lastAction := endPass },
+                  then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                □ ◇ ¬waiting $ghosts
+                with the definitions
+                  TimingHistory.next g call cbit rbit period :=
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                      pending :=
+                        if softwareActed g cbit then
+                          true
+                          else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                            ticked g period ∧ g.lastAction = endPass then
+                            false
+                            else g.pending,
+                      lastAction := if softwareActed g cbit then call else g.lastAction }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  ticked g period := g.hasPrev ∧ period ≠ g.period
+                  waiting g := g.pending ∧ g.lastAction = endPass
+            drivers_return: A call of read_sensor, below_40m or engine_cutoff does not stay pending: the drivers return. [Source: Not from the report: it describes the driver functions.]
+                where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                  period := false, pending := false, lastAction := endPass },
+                  then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                □ ◇ ¬busy $ghosts
+                with the definitions
+                  TimingHistory.next g call cbit rbit period :=
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                      pending :=
+                        if softwareActed g cbit then
+                          true
+                          else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                            ticked g period ∧ g.lastAction = endPass then
+                            false
+                            else g.pending,
+                      lastAction := if softwareActed g cbit then call else g.lastAction }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  ticked g period := g.hasPrev ∧ period ≠ g.period
+                  busy g := g.pending ∧ g.lastAction ≠ endPass
+          Specification (2)
+            legal_caller: The software issues no call of a driver function and no return of an entry function while a call of a driver function is pending or no entry function is open: the history of the calls is well-formed. [Source: Not from the report. It is LegalCaller of Abadi, Lamport and Merz (1996), and a well-formed history of Herlihy and Wing (1990). A sequential C program satisfies it, on a platform that runs one call at a time: a call does not return before the step of its return. So it is a platform statement of the implementation (timingImplementation), and no tool proves it.]
+                where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                  period := false, pending := false, lastAction := endPass },
+                  then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                □ (softwareActed $ghosts software.cbit → ¬$ghosts.pending)
+                with the definitions
+                  TimingHistory.next g call cbit rbit period :=
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                      pending :=
+                        if softwareActed g cbit then
+                          true
+                          else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                            ticked g period ∧ g.lastAction = endPass then
+                            false
+                            else g.pending,
+                      lastAction := if softwareActed g cbit then call else g.lastAction }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  ticked g period := g.hasPrev ∧ period ≠ g.period
+            passes_recur: After each moment, no entry function is open again: each call of an entry function returns.
+                where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                  period := false, pending := false, lastAction := endPass },
+                  then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                □ ◇ waiting $ghosts
+                with the definitions
+                  TimingHistory.next g call cbit rbit period :=
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                      pending :=
+                        if softwareActed g cbit then
+                          true
+                          else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                            ticked g period ∧ g.lastAction = endPass then
+                            false
+                            else g.pending,
+                      lastAction := if softwareActed g cbit then call else g.lastAction }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  ticked g period := g.hasPrev ∧ period ≠ g.period
+                  waiting g := g.pending ∧ g.lastAction = endPass
+          Requirements (2)
+            legal_caller: The software issues no call of a driver function and no return of an entry function while a call of a driver function is pending or no entry function is open: the history of the calls is well-formed. [Source: Not from the report. It is LegalCaller of Abadi, Lamport and Merz (1996), and a well-formed history of Herlihy and Wing (1990). A sequential C program satisfies it, on a platform that runs one call at a time: a call does not return before the step of its return. So it is a platform statement of the implementation (timingImplementation), and no tool proves it.]
+                where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                  period := false, pending := false, lastAction := endPass },
+                  then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                □ (softwareActed $ghosts software.cbit → ¬$ghosts.pending)
+                with the definitions
+                  TimingHistory.next g call cbit rbit period :=
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                      pending :=
+                        if softwareActed g cbit then
+                          true
+                          else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                            ticked g period ∧ g.lastAction = endPass then
+                            false
+                            else g.pending,
+                      lastAction := if softwareActed g cbit then call else g.lastAction }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  ticked g period := g.hasPrev ∧ period ≠ g.period
+            passes_recur: After each moment, no entry function is open again: each call of an entry function returns.
+                where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                  period := false, pending := false, lastAction := endPass },
+                  then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                □ ◇ waiting $ghosts
+                with the definitions
+                  TimingHistory.next g call cbit rbit period :=
+                    { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                      pending :=
+                        if softwareActed g cbit then
+                          true
+                          else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                            ticked g period ∧ g.lastAction = endPass then
+                            false
+                            else g.pending,
+                      lastAction := if softwareActed g cbit then call else g.lastAction }
+                  softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                  driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                  ticked g period := g.hasPrev ∧ period ≠ g.period
+                  waiting g := g.pending ∧ g.lastAction = endPass
+          Obligations (0)
+            (none)
+          From context 2 to context 4
+            Rule: project. The end-to-end claim is about interpretations and behaviors of the two contexts that agree along this step.
+            Domains
+              body ↦ body
+              legs ↦ legs
+              radar ↦ radar
+              engine ↦ engine
+              drivers ↦ drivers
+              clock ↦ clock
+              software ↦ software
+            Phenomena
+              body.landed ↦ (dropped)
+              legs.deploying ↦ (dropped)
+              legs.sensor ↦ (dropped)
+              radar.low ↦ (dropped)
+              engine.cutoff ↦ (dropped)
+              drivers.result ↦ (dropped)
+              drivers.rbit ↦ drivers.rbit
+              clock.period ↦ clock.period
+              software.call ↦ software.call
+              software.cbit ↦ software.cbit
+          open timing (context 4): [pass_fits, clock_runs, drivers_return], [legal_caller, passes_recur] ⊢ [legal_caller, passes_recur]
+            Problem
+              machine: software
+              phenomena: drivers.rbit ev, clock.period ev, software.call sv, software.cbit sv
+              Diagram
+                machine: {software} — software!call, software!cbit
+                drivers — software!call, software!cbit
+                clock — software!call, software!cbit
+                engine — software!call, software!cbit
+                drivers — drivers!rbit
+                machine: {software} — drivers!rbit
+                clock — drivers!rbit
+                engine — drivers!rbit
+                clock — clock!period
+                machine: {software} — clock!period
+                drivers — clock!period
+                engine — clock!period
+                legs — clock!period
+                radar — clock!period
+                machine: {software} - - requirement: call, cbit
+                drivers - - requirement: rbit
+                clock - - requirement: period
+            Environment (3)
+              pass_fits: A period ends only while no entry function is open: each pass is inside one period. [Source: Not from the report: an assumption of the example. It is the synchrony hypothesis of Benveniste and Berry (1991): a pass is inside one cycle of the clock. The period is 10 ms (JPL D-18709, p. 118: 'sampled at 100-Hz rate'). A timing analysis of the binary supports it.]
+                  where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                    period := false, pending := false, lastAction := endPass },
+                    then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                  □ (ticked $ghosts clock.period → waiting $ghosts)
+                  with the definitions
+                    TimingHistory.next g call cbit rbit period :=
+                      { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                        pending :=
+                          if softwareActed g cbit then
+                            true
+                            else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                              ticked g period ∧ g.lastAction = endPass then
+                              false
+                              else g.pending,
+                        lastAction := if softwareActed g cbit then call else g.lastAction }
+                    softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                    driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                    ticked g period := g.hasPrev ∧ period ≠ g.period
+                    waiting g := g.pending ∧ g.lastAction = endPass
+              clock_runs: The time with no open entry function has an end: the period ends, and the platform calls step. [Source: JPL D-18709, p. 118: 'The touchdown sensors shall be sampled at 100-Hz rate.' The statement says only that the cycle does not stop.]
+                  where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                    period := false, pending := false, lastAction := endPass },
+                    then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                  □ ◇ ¬waiting $ghosts
+                  with the definitions
+                    TimingHistory.next g call cbit rbit period :=
+                      { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                        pending :=
+                          if softwareActed g cbit then
+                            true
+                            else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                              ticked g period ∧ g.lastAction = endPass then
+                              false
+                              else g.pending,
+                        lastAction := if softwareActed g cbit then call else g.lastAction }
+                    softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                    driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                    ticked g period := g.hasPrev ∧ period ≠ g.period
+                    waiting g := g.pending ∧ g.lastAction = endPass
+              drivers_return: A call of read_sensor, below_40m or engine_cutoff does not stay pending: the drivers return. [Source: Not from the report: it describes the driver functions.]
+                  where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                    period := false, pending := false, lastAction := endPass },
+                    then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                  □ ◇ ¬busy $ghosts
+                  with the definitions
+                    TimingHistory.next g call cbit rbit period :=
+                      { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                        pending :=
+                          if softwareActed g cbit then
+                            true
+                            else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                              ticked g period ∧ g.lastAction = endPass then
+                              false
+                              else g.pending,
+                        lastAction := if softwareActed g cbit then call else g.lastAction }
+                    softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                    driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                    ticked g period := g.hasPrev ∧ period ≠ g.period
+                    busy g := g.pending ∧ g.lastAction ≠ endPass
+            Specification (2)
+              legal_caller: The software issues no call of a driver function and no return of an entry function while a call of a driver function is pending or no entry function is open: the history of the calls is well-formed. [Source: Not from the report. It is LegalCaller of Abadi, Lamport and Merz (1996), and a well-formed history of Herlihy and Wing (1990). A sequential C program satisfies it, on a platform that runs one call at a time: a call does not return before the step of its return. So it is a platform statement of the implementation (timingImplementation), and no tool proves it.]
+                  where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                    period := false, pending := false, lastAction := endPass },
+                    then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                  □ (softwareActed $ghosts software.cbit → ¬$ghosts.pending)
+                  with the definitions
+                    TimingHistory.next g call cbit rbit period :=
+                      { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                        pending :=
+                          if softwareActed g cbit then
+                            true
+                            else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                              ticked g period ∧ g.lastAction = endPass then
+                              false
+                              else g.pending,
+                        lastAction := if softwareActed g cbit then call else g.lastAction }
+                    softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                    driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                    ticked g period := g.hasPrev ∧ period ≠ g.period
+              passes_recur: After each moment, no entry function is open again: each call of an entry function returns.
+                  where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                    period := false, pending := false, lastAction := endPass },
+                    then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                  □ ◇ waiting $ghosts
+                  with the definitions
+                    TimingHistory.next g call cbit rbit period :=
+                      { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                        pending :=
+                          if softwareActed g cbit then
+                            true
+                            else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                              ticked g period ∧ g.lastAction = endPass then
+                              false
+                              else g.pending,
+                        lastAction := if softwareActed g cbit then call else g.lastAction }
+                    softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                    driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                    ticked g period := g.hasPrev ∧ period ≠ g.period
+                    waiting g := g.pending ∧ g.lastAction = endPass
+            Requirements (2)
+              legal_caller: The software issues no call of a driver function and no return of an entry function while a call of a driver function is pending or no entry function is open: the history of the calls is well-formed. [Source: Not from the report. It is LegalCaller of Abadi, Lamport and Merz (1996), and a well-formed history of Herlihy and Wing (1990). A sequential C program satisfies it, on a platform that runs one call at a time: a call does not return before the step of its return. So it is a platform statement of the implementation (timingImplementation), and no tool proves it.]
+                  where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                    period := false, pending := false, lastAction := endPass },
+                    then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                  □ (softwareActed $ghosts software.cbit → ¬$ghosts.pending)
+                  with the definitions
+                    TimingHistory.next g call cbit rbit period :=
+                      { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                        pending :=
+                          if softwareActed g cbit then
+                            true
+                            else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                              ticked g period ∧ g.lastAction = endPass then
+                              false
+                              else g.pending,
+                        lastAction := if softwareActed g cbit then call else g.lastAction }
+                    softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                    driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                    ticked g period := g.hasPrev ∧ period ≠ g.period
+              passes_recur: After each moment, no entry function is open again: each call of an entry function returns.
+                  where $ghosts starts { hasPrev := false, prevCbit := false, prevRbit := false,
+                    period := false, pending := false, lastAction := endPass },
+                    then TimingHistory.next $ghosts software.call software.cbit drivers.rbit clock.period
+                  □ ◇ waiting $ghosts
+                  with the definitions
+                    TimingHistory.next g call cbit rbit period :=
+                      { hasPrev := true, prevCbit := cbit, prevRbit := rbit, period := period,
+                        pending :=
+                          if softwareActed g cbit then
+                            true
+                            else if driverReturned g rbit ∧ g.lastAction ≠ endPass ∨
+                              ticked g period ∧ g.lastAction = endPass then
+                              false
+                              else g.pending,
+                        lastAction := if softwareActed g cbit then call else g.lastAction }
+                    softwareActed g cbit := g.hasPrev ∧ cbit ≠ g.prevCbit
+                    driverReturned g rbit := g.hasPrev ∧ rbit ≠ g.prevRbit
+                    ticked g period := g.hasPrev ∧ period ≠ g.period
+                    waiting g := g.pending ∧ g.lastAction = endPass
+            Obligations (2)
+              adequate: timing: proof in Lean
+                sentence
+                    in each behavior: [pass_fits, clock_runs, drivers_return] ⇒ [legal_caller, passes_recur] ⇒ [legal_caller, passes_recur]
+              consistent in the game form: timing: proof in Lean
+                sentence
+                    the machine [software] has a strategy for: [pass_fits, clock_runs, drivers_return] ⇒ [legal_caller, passes_recur]
+                    and receptive for the environment of the machine [software]: fromInit([pass_fits, clock_runs, drivers_return])
+                    and the environment of the machine [software] has a play in: [pass_fits, clock_runs, drivers_return]
+                    and closed under stuttering: [pass_fits, clock_runs, drivers_return]
+                    and closed under stuttering: [legal_caller, passes_recur]
+
+Vocabulary
+
+  Context 1
+
+    Domains (4)
+      body (1)
+        landed: the lander rests on the surface of Mars, on its legs
+      legs (2)
+        deploying: the landing legs move from the stowed position to the deployed position
+        sensor: the touchdown sensor of one of the three legs (a Hall-effect switch) reads contact in two consecutive samples
+      radar (1)
+        low: the radar altimeter has sensed an altitude of 40 m, at this moment or before (the radar is powered off then, and the event is kept)
+      control (2)
+        cutoff: the descent engines are shut down
+        period: the period of the control cycle: the value changes when a period ends (a tick). It is the unit of slow_descent
+
+    Interfaces (4)
+      legs — control: legs.sensor
+      radar — control: radar.low
+      control — body: control.cutoff
+      control — legs — radar: control.period
+
+  Context 2
+
+    Domains (7)
+      body (1)
+        landed: the lander rests on the surface of Mars, on its legs
+      legs (2)
+        deploying: the landing legs move from the stowed position to the deployed position
+        sensor: the touchdown sensor of one of the three legs (a Hall-effect switch) reads contact in two consecutive samples
+      radar (1)
+        low: the radar altimeter has sensed an altitude of 40 m, at this moment or before (the radar is powered off then, and the event is kept)
+      engine (1)
+        cutoff: the descent engines are shut down
+      drivers (2)
+        result: the value that the last call of a driver function returned
+        rbit: the return wire: the drivers change the value to return from a call
+      clock (1)
+        period: the period of the control cycle: the value changes when a period ends (a tick). At a tick the platform calls the entry function step
+      software (2)
+        call: the last action of the flight software on the channel: the driver function that it called, or endPass for the return of the entry function
+        cbit: the call wire: the flight software changes the value to call a driver function or to return from the entry function
+
+    Interfaces (7)
+      legs — drivers: legs.sensor
+      radar — drivers: radar.low
+      software — drivers — clock — engine: software.call, software.cbit
+      drivers — software: drivers.result
+      drivers — software — clock — engine: drivers.rbit
+      clock — software — drivers — engine — legs — radar: clock.period
+      engine — drivers — body: engine.cutoff
+
+  Context 3
+
+    Domains (7)
+      body (0)
+        (no phenomena)
+      legs (0)
+        (no phenomena)
+      radar (0)
+        (no phenomena)
+      engine (0)
+        (no phenomena)
+      drivers (2)
+        result: the value that the last call of a driver function returned
+        rbit: the return wire: the drivers change the value to return from a call
+      clock (0)
+        (no phenomena)
+      software (2)
+        call: the last action of the flight software on the channel: the driver function that it called, or endPass for the return of the entry function
+        cbit: the call wire: the flight software changes the value to call a driver function or to return from the entry function
+
+    Interfaces (3)
+      software — drivers — clock — engine: software.call, software.cbit
+      drivers — software: drivers.result
+      drivers — software — clock — engine: drivers.rbit
+
+  Context 4
+
+    Domains (7)
+      body (0)
+        (no phenomena)
+      legs (0)
+        (no phenomena)
+      radar (0)
+        (no phenomena)
+      engine (0)
+        (no phenomena)
+      drivers (1)
+        rbit: the return wire: the drivers change the value to return from a call
+      clock (1)
+        period: the period of the control cycle: the value changes when a period ends (a tick). At a tick the platform calls the entry function step
+      software (2)
+        call: the last action of the flight software on the channel: the driver function that it called, or endPass for the return of the entry function
+        cbit: the call wire: the flight software changes the value to call a driver function or to return from the entry function
+
+    Interfaces (3)
+      software — drivers — clock — engine: software.call, software.cbit
+      drivers — software — clock — engine: drivers.rbit
+      clock — software — drivers — engine — legs — radar: clock.period
+
+  Library (3)
+    The definitions of the library Gnomon that the statements of this report name. They are the same for each development. A statement shows only their names.
+    steps
+        steps m g es := foldl (Machine.step m) g es
+    Machine.step
+        Machine.step m g x :=
+          match x with
+          | enter e => m.enter e g
+          | leave e => m.leave g
+          | call d => m.call d g
+          | ret d r => m.ret d r g
+    allows
+        allows m g x :=
+          match x with
+          | enter e => true
+          | leave e => m.done e g
+          | call d => m.pre d g
+          | ret d r => true

@@ -1,0 +1,145 @@
+join
+
+Result
+  The requirements are true in each behavior in which the 2 assumptions are true. Proof in Lean (CompletedDevelopment.sound_of_items).
+
+  Requirements (1)
+    both_on: The two lamps are on at each instant.
+        □ (panel.a ∧ panel.b)
+
+  Implementation (0)
+    (none)
+
+  Consistent
+    Proof in Lean: one behavior satisfies all the assumptions.
+
+  Problem is not vacuous
+    Proof in Lean: one behavior satisfies the environment of the problem and not the requirements.
+
+  Assumptions (2)
+    Complete: Lean proves that this list has each assumption of the result (mem_assumptionItems).
+
+    Environment (0)
+      (none)
+
+    Program (2)
+      What a program must do, and no tool proved.
+      a_on: Lamp a is on at each instant.
+          □ panel.a
+      b_on: Lamp b is on at each instant.
+          □ panel.b
+
+    Platform (0)
+      (none)
+
+    Tools (0)
+      (none)
+
+    Readings (0)
+      (none)
+
+  Also trusted (5)
+    The result needs these, and they are not values of the development. The list of the assumptions does not have them.
+    1. Lean: its kernel checks each proof. The axioms of a theorem are in the Lean file, after the theorem.
+    2. The model is a model of the system that the context describes.
+    3. The designation of each phenomenon and the text of each statement say what a person means (Vocabulary).
+    4. Each result of a tool is from a run of the tool on the named files, and the program that runs is the program that the tool read.
+    5. The program that prints this report: it must print each element of the list. Lean does not verify it.
+
+Implementation (0)
+  (none)
+
+Development
+
+  join panel (context 1): [], [a_on, b_on] ⊢ [both_on]
+
+    Problem
+      machine: panel
+      phenomena: panel.a sv, panel.b sv
+      Diagram
+        user — machine: {panel}: panel!a, panel!b
+        machine: {panel} - - requirement: a, b
+
+    Environment (0)
+      (none)
+
+    Specification (2)
+      a_on: Lamp a is on at each instant.
+          □ panel.a
+      b_on: Lamp b is on at each instant.
+          □ panel.b
+
+    Requirements (1)
+      both_on: The two lamps are on at each instant.
+          □ (panel.a ∧ panel.b)
+
+    Obligations (2)
+      adequate: panel: proof in Lean
+        sentence
+            in each behavior: [] ⇒ [a_on, b_on] ⇒ [both_on]
+      relatively consistent: panel: proof in Lean
+        sentence
+            in each behavior: [] ⇒ keeping {} ([a_on, b_on])
+            and in each behavior: keeping {} ([]) ⇒ [a_on, b_on] ⇒ keeping {panel.a, panel.b} ([])
+
+    open lamp_a (context 1): [], [a_on] ⊢ [a_on]
+      Problem
+        machine: panel
+        phenomena: panel.a sv, panel.b sv
+        Diagram
+          user — machine: {panel}: panel!a, panel!b
+          machine: {panel} - - requirement: a
+      Environment (0)
+        (none)
+      Specification (1)
+        a_on: Lamp a is on at each instant.
+            □ panel.a
+      Requirements (1)
+        a_on: Lamp a is on at each instant.
+            □ panel.a
+      Obligations (2)
+        adequate: lamp_a: proof in Lean
+          sentence
+              in each behavior: [] ⇒ [a_on] ⇒ [a_on]
+        relatively consistent: lamp_a: proof in Lean
+          sentence
+              in each behavior: [] ⇒ keeping {} ([a_on])
+              and in each behavior: keeping {} ([]) ⇒ [a_on] ⇒ keeping {panel.a, panel.b} ([])
+
+    open lamp_b (context 1): [], [b_on] ⊢ [b_on]
+      Problem
+        machine: panel
+        phenomena: panel.a sv, panel.b sv
+        Diagram
+          user — machine: {panel}: panel!a, panel!b
+          machine: {panel} - - requirement: b
+      Environment (0)
+        (none)
+      Specification (1)
+        b_on: Lamp b is on at each instant.
+            □ panel.b
+      Requirements (1)
+        b_on: Lamp b is on at each instant.
+            □ panel.b
+      Obligations (2)
+        adequate: lamp_b: proof in Lean
+          sentence
+              in each behavior: [] ⇒ [b_on] ⇒ [b_on]
+        relatively consistent: lamp_b: proof in Lean
+          sentence
+              in each behavior: [] ⇒ keeping {} ([b_on])
+              and in each behavior: keeping {} ([]) ⇒ [b_on] ⇒ keeping {panel.a, panel.b} ([])
+
+Vocabulary
+
+  Domains (2)
+
+    user (0)
+      (no phenomena)
+
+    panel (2)
+      a: lamp a is on
+      b: lamp b is on
+
+  Interfaces (1)
+    user — panel: panel.a, panel.b

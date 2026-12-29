@@ -1,0 +1,383 @@
+lander (reviewed, from the informal statements)
+
+Result
+  The requirements are true in each behavior in which the 19 assumptions are true. Proof in Lean (CompletedDevelopment.sound_of_items).
+
+  Requirements (2)
+    informal_no_early_cutoff
+        The descent engines are not shut down before the lander is on the surface. [Source: JPL D-18709, p. 114: 'The flight software is also required to protect against a premature touchdown signal or a failed sensor in any of the landing legs.' After a premature shutdown the lander 'would free fall to the surface ... and be destroyed'.]
+    informal_cutoff_after_landing
+        When the lander is on the surface, the descent engines are shut down at that instant or later. [Source: JPL D-18709, p. 114: 'It is important to get the engine thrust terminated within 50 milliseconds after touchdown to avoid overturning the lander.' This statement is weaker: it has no time limit.]
+
+  Implementation (1)
+    Examples/Lander/vf/filter.c
+
+  Consistent
+    Proof in Lean: one behavior for each context, which agree along each step, satisfies all the assumptions.
+
+  Problem is not vacuous
+    Proof in Lean: one behavior satisfies the environment of the problem and not the requirements.
+
+  Assumptions (19)
+    Complete: Lean proves that this list has each assumption of the result (mem_assumptionItems).
+
+    Environment (7)
+      What is true of the environment of the machine.
+      informal_contact_reads
+          When the lander is on the surface, the touchdown sensor reports contact. [Source: JPL D-18709, p. 114: 'Each leg is fitted with a Hall Effect magnetic sensor that generates a voltage when its leg contacts the surface of Mars.' The report also permits a sensor that 'fails to detect the touchdown'; this statement excludes it.]
+      informal_landed_is_low
+          When the lander is on the surface, the radar has sensed 40 m. [Source: JPL D-18709, p. 116: the enable flag 'is set to Enabled when the Radar senses 40 meters altitude'. The report does not say this statement directly: a lander on the surface has passed 40 m, and the statement assumes that the radar sensed it.]
+      informal_stays_landed
+          When the lander is on the surface, it is on the surface at the next instant. [Source: Not from the report: an assumption of the example. The report does not discuss a lander that leaves the surface after contact.]
+      informal_low_stays
+          When the radar has sensed 40 m, it has sensed 40 m at the next instant. [Source: JPL D-18709, p. 116: the enable flag 'is initially set at Disabled when the sequence begins and then is set to Enabled when the Radar senses 40 meters altitude'. The logic that the report describes does not clear it.]
+      informal_spurious_at_deploy
+          If the touchdown sensor reports contact and the lander is not on the surface, the legs are deploying. [Source: JPL D-18709, p. 114: 'The touchdown sensors characteristically generate a false momentary signal at leg deployment.' p. 117: 'When the transient dynamics have damped out ... the sensor will not provide an indication of True.' The report also names failed sensors; this statement excludes them.]
+      informal_deploys_high
+          While the legs deploy, the radar has not sensed 40 m. [Source: JPL D-18709, p. 114: the legs deploy 'at an altitude of about 1500 meters while the lander is still attached to the parachute'. p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'.]
+      valve: The engines are shut down in a cycle exactly when the software commands the shutdown in that cycle. [Source: JPL D-18709, p. 114: 'The descent engines are shut down by a command initiated by the flight software'. The report does not give the delay of the valves: 'in that cycle' is an assumption of the example.]
+          □ (engine.cutoff ↔ software.cmd)
+
+    Program (0)
+      (none)
+
+    Platform (3)
+      What a tool assumed about what a program runs on.
+      harness
+          The platform calls step one time in each control cycle, and nothing else. In the call for instant n, the ghost predicate cycle(n, c) holds the value c of cmd at instant n, and sensor_at(n) and low_at(n) are the values of sensor and low at instant n. [Source: Not from the report: it describes harness.h of this example. The report gives the rate: p. 118, 'The touchdown sensors shall be sampled at 100-Hz rate.']
+      drivers
+          In a control cycle, read_sensor() returns the value of sensor, and below_40m() returns the value of low. [Source: Not from the report: it describes the two driver functions of harness.h. The report says that the software reads the sensors from the input/output card (p. 116).]
+      c_semantics
+          The platform runs C as VeriFast models it. [Source: Not from the report: it is the trust in VeriFast.]
+
+    Tools (1)
+      For each result: if the statements that the tool assumed are true, the statements that it proved are true.
+      result of the tool: VeriFast 26.10 on filter.c, with harness.h and spec.gh
+          [harness, c_semantics, drivers] ⊢ [filter_cmd]
+
+    Readings (8)
+      Claims of the development that a text or a reading supports, and no proof in Lean.
+      reading: reviewed_informal: [informal_contact_reads, contact_reads]
+          sentence: in each behavior: ([informal_contact_reads] ⇒ [contact_reads]) ∧ ([contact_reads] ⇒ [informal_contact_reads])
+          informal_contact_reads
+              When the lander is on the surface, the touchdown sensor reports contact. [Source: JPL D-18709, p. 114: 'Each leg is fitted with a Hall Effect magnetic sensor that generates a voltage when its leg contacts the surface of Mars.' The report also permits a sensor that 'fails to detect the touchdown'; this statement excludes it.]
+          contact_reads: When the lander is on the surface, the touchdown sensor reports contact. [Source: JPL D-18709, p. 114: 'Each leg is fitted with a Hall Effect magnetic sensor that generates a voltage when its leg contacts the surface of Mars.' The report also permits a sensor that 'fails to detect the touchdown'; this statement excludes it.]
+              □ (body.landed → legs.sensor)
+      reading: reviewed_informal: [informal_landed_is_low, landed_is_low]
+          sentence: in each behavior: ([informal_landed_is_low] ⇒ [landed_is_low]) ∧ ([landed_is_low] ⇒ [informal_landed_is_low])
+          informal_landed_is_low
+              When the lander is on the surface, the radar has sensed 40 m. [Source: JPL D-18709, p. 116: the enable flag 'is set to Enabled when the Radar senses 40 meters altitude'. The report does not say this statement directly: a lander on the surface has passed 40 m, and the statement assumes that the radar sensed it.]
+          landed_is_low: When the lander is on the surface, the radar has sensed 40 m. [Source: JPL D-18709, p. 116: the enable flag 'is set to Enabled when the Radar senses 40 meters altitude'. The report does not say this statement directly: a lander on the surface has passed 40 m, and the statement assumes that the radar sensed it.]
+              □ (body.landed → radar.low)
+      reading: reviewed_informal: [informal_stays_landed, stays_landed]
+          sentence: in each behavior: ([informal_stays_landed] ⇒ [stays_landed]) ∧ ([stays_landed] ⇒ [informal_stays_landed])
+          informal_stays_landed
+              When the lander is on the surface, it is on the surface at the next instant. [Source: Not from the report: an assumption of the example. The report does not discuss a lander that leaves the surface after contact.]
+          stays_landed: When the lander is on the surface, it is on the surface at the next instant. [Source: Not from the report: an assumption of the example. The report does not discuss a lander that leaves the surface after contact.]
+              □ (body.landed → body.landed')
+      reading: reviewed_informal: [informal_low_stays, low_stays]
+          sentence: in each behavior: ([informal_low_stays] ⇒ [low_stays]) ∧ ([low_stays] ⇒ [informal_low_stays])
+          informal_low_stays
+              When the radar has sensed 40 m, it has sensed 40 m at the next instant. [Source: JPL D-18709, p. 116: the enable flag 'is initially set at Disabled when the sequence begins and then is set to Enabled when the Radar senses 40 meters altitude'. The logic that the report describes does not clear it.]
+          low_stays: When the radar has sensed 40 m, it has sensed 40 m at the next instant. [Source: JPL D-18709, p. 116: the enable flag 'is initially set at Disabled when the sequence begins and then is set to Enabled when the Radar senses 40 meters altitude'. The logic that the report describes does not clear it.]
+              □ (radar.low → radar.low')
+      reading: reviewed_informal: [informal_spurious_at_deploy, spurious_at_deploy]
+          sentence: in each behavior: ([informal_spurious_at_deploy] ⇒ [spurious_at_deploy]) ∧ ([spurious_at_deploy] ⇒ [informal_spurious_at_deploy])
+          informal_spurious_at_deploy
+              If the touchdown sensor reports contact and the lander is not on the surface, the legs are deploying. [Source: JPL D-18709, p. 114: 'The touchdown sensors characteristically generate a false momentary signal at leg deployment.' p. 117: 'When the transient dynamics have damped out ... the sensor will not provide an indication of True.' The report also names failed sensors; this statement excludes them.]
+          spurious_at_deploy: If the touchdown sensor reports contact and the lander is not on the surface, the legs are deploying. [Source: JPL D-18709, p. 114: 'The touchdown sensors characteristically generate a false momentary signal at leg deployment.' p. 117: 'When the transient dynamics have damped out ... the sensor will not provide an indication of True.' The report also names failed sensors; this statement excludes them.]
+              □ (legs.sensor ∧ ¬body.landed → legs.deploying)
+      reading: reviewed_informal: [informal_deploys_high, deploys_high]
+          sentence: in each behavior: ([informal_deploys_high] ⇒ [deploys_high]) ∧ ([deploys_high] ⇒ [informal_deploys_high])
+          informal_deploys_high
+              While the legs deploy, the radar has not sensed 40 m. [Source: JPL D-18709, p. 114: the legs deploy 'at an altitude of about 1500 meters while the lander is still attached to the parachute'. p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'.]
+          deploys_high: While the legs deploy, the radar has not sensed 40 m. [Source: JPL D-18709, p. 114: the legs deploy 'at an altitude of about 1500 meters while the lander is still attached to the parachute'. p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'.]
+              □ (legs.deploying → ¬radar.low)
+      reading: reviewed_informal: [informal_no_early_cutoff, no_early_cutoff]
+          sentence: in each behavior: ([informal_no_early_cutoff] ⇒ [no_early_cutoff]) ∧ ([no_early_cutoff] ⇒ [informal_no_early_cutoff])
+          informal_no_early_cutoff
+              The descent engines are not shut down before the lander is on the surface. [Source: JPL D-18709, p. 114: 'The flight software is also required to protect against a premature touchdown signal or a failed sensor in any of the landing legs.' After a premature shutdown the lander 'would free fall to the surface ... and be destroyed'.]
+          no_early_cutoff: The descent engines are not shut down before the lander is on the surface. [Source: JPL D-18709, p. 114: 'The flight software is also required to protect against a premature touchdown signal or a failed sensor in any of the landing legs.' After a premature shutdown the lander 'would free fall to the surface ... and be destroyed'.]
+              □ (control.cutoff → body.landed)
+      reading: reviewed_informal: [informal_cutoff_after_landing, cutoff_after_landing]
+          sentence: in each behavior: ([informal_cutoff_after_landing] ⇒ [cutoff_after_landing]) ∧ ([cutoff_after_landing] ⇒ [informal_cutoff_after_landing])
+          informal_cutoff_after_landing
+              When the lander is on the surface, the descent engines are shut down at that instant or later. [Source: JPL D-18709, p. 114: 'It is important to get the engine thrust terminated within 50 milliseconds after touchdown to avoid overturning the lander.' This statement is weaker: it has no time limit.]
+          cutoff_after_landing: When the lander is on the surface, the descent engines are shut down at that instant or later. [Source: JPL D-18709, p. 114: 'It is important to get the engine thrust terminated within 50 milliseconds after touchdown to avoid overturning the lander.' This statement is weaker: it has no time limit.]
+              □ (body.landed → ◇ control.cutoff)
+
+  Also trusted (5)
+    The result needs these, and they are not values of the development. The list of the assumptions does not have them.
+    1. Lean: its kernel checks each proof. The axioms of a theorem are in the Lean file, after the theorem.
+    2. The models of the contexts agree along each step of the development: the contexts describe one system.
+    3. The designation of each phenomenon and the text of each statement say what a person means (Vocabulary).
+    4. Each result of a tool is from a run of the tool on the named files, and the program that runs is the program that the tool read.
+    5. The program that prints this report: it must print each element of the list. Lean does not verify it.
+
+Implementation (1)
+
+  Program: Examples/Lander/vf/filter.c (context 2)
+
+    Problem: reviewed_software
+      machine: software
+      phenomena: body.landed eh, legs.deploying eh, legs.sensor ev, radar.low ev, engine.cutoff eh, software.cmd sv, software.indicated sh
+      Diagram
+        legs — machine: {software}: legs!sensor
+        radar — machine: {software}: radar!low
+        machine: {software} — engine: software!cmd
+        engine — body: engine!cutoff
+        legs - - requirement: sensor
+        radar - - requirement: low
+        engine - - requirement: cutoff
+
+    Specification (1)
+      filter_cmd: In each cycle, the software commands the shutdown exactly when the radar has sensed 40 m and the touchdown sensor reports contact. (filter.c: cycle(n, filter_cmd(n)))
+          □ (software.cmd ↔ radar.low ∧ legs.sensor)
+    Verified: step
+    Assumed: read_sensor, below_40m, engine_cutoff
+    Proves: [filter_cmd]
+    Platform assumptions: [harness, c_semantics, drivers]
+
+Development
+
+  formalize reviewed_informal (context 1): [informal_contact_reads, informal_landed_is_low, informal_stays_landed, informal_low_stays, informal_spurious_at_deploy, informal_deploys_high], [cuts_on_reading, cuts_only_on_reading] ⊢ [informal_no_early_cutoff, informal_cutoff_after_landing]
+
+    Problem
+      machine: control
+      phenomena: body.landed eh, legs.deploying eh, legs.sensor ev, radar.low ev, control.cutoff sv
+      Diagram
+        legs — machine: {control}: legs!sensor
+        radar — machine: {control}: radar!low
+        machine: {control} — body: control!cutoff
+        machine: {control} - - requirement: cutoff
+        body - - requirement: landed
+
+    Environment (6)
+      informal_contact_reads
+          When the lander is on the surface, the touchdown sensor reports contact. [Source: JPL D-18709, p. 114: 'Each leg is fitted with a Hall Effect magnetic sensor that generates a voltage when its leg contacts the surface of Mars.' The report also permits a sensor that 'fails to detect the touchdown'; this statement excludes it.]
+      informal_landed_is_low
+          When the lander is on the surface, the radar has sensed 40 m. [Source: JPL D-18709, p. 116: the enable flag 'is set to Enabled when the Radar senses 40 meters altitude'. The report does not say this statement directly: a lander on the surface has passed 40 m, and the statement assumes that the radar sensed it.]
+      informal_stays_landed
+          When the lander is on the surface, it is on the surface at the next instant. [Source: Not from the report: an assumption of the example. The report does not discuss a lander that leaves the surface after contact.]
+      informal_low_stays
+          When the radar has sensed 40 m, it has sensed 40 m at the next instant. [Source: JPL D-18709, p. 116: the enable flag 'is initially set at Disabled when the sequence begins and then is set to Enabled when the Radar senses 40 meters altitude'. The logic that the report describes does not clear it.]
+      informal_spurious_at_deploy
+          If the touchdown sensor reports contact and the lander is not on the surface, the legs are deploying. [Source: JPL D-18709, p. 114: 'The touchdown sensors characteristically generate a false momentary signal at leg deployment.' p. 117: 'When the transient dynamics have damped out ... the sensor will not provide an indication of True.' The report also names failed sensors; this statement excludes them.]
+      informal_deploys_high
+          While the legs deploy, the radar has not sensed 40 m. [Source: JPL D-18709, p. 114: the legs deploy 'at an altitude of about 1500 meters while the lander is still attached to the parachute'. p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'.]
+
+    Specification (2)
+      cuts_on_reading: When the radar has sensed 40 m and the touchdown sensor reports contact, the engines are shut down. [Source: JPL D-18709, p. 116: 'a line of code (Indicator State = False) that the Mars 2001 program added to correct the logic'. With that line, the Indicator State is calculated from the samples of the current cycle.]
+          □ (radar.low ∧ legs.sensor → control.cutoff)
+      cuts_only_on_reading: The engines are shut down only when the radar has sensed 40 m and the touchdown sensor reports contact. [Source: JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.' p. 118: 'Touchdown determination shall be based on two sequential reads of a single sensor indicating touchdown.']
+          □ (control.cutoff → radar.low ∧ legs.sensor)
+
+    Requirements (2)
+      informal_no_early_cutoff
+          The descent engines are not shut down before the lander is on the surface. [Source: JPL D-18709, p. 114: 'The flight software is also required to protect against a premature touchdown signal or a failed sensor in any of the landing legs.' After a premature shutdown the lander 'would free fall to the surface ... and be destroyed'.]
+      informal_cutoff_after_landing
+          When the lander is on the surface, the descent engines are shut down at that instant or later. [Source: JPL D-18709, p. 114: 'It is important to get the engine thrust terminated within 50 milliseconds after touchdown to avoid overturning the lander.' This statement is weaker: it has no time limit.]
+
+    Obligations (8)
+      reading: reviewed_informal: [informal_contact_reads, contact_reads]: text: accepted in the review of the model: the formula says what the sentence says
+        sentence
+            in each behavior: ([informal_contact_reads] ⇒ [contact_reads]) ∧ ([contact_reads] ⇒ [informal_contact_reads])
+        contact_reads: When the lander is on the surface, the touchdown sensor reports contact. [Source: JPL D-18709, p. 114: 'Each leg is fitted with a Hall Effect magnetic sensor that generates a voltage when its leg contacts the surface of Mars.' The report also permits a sensor that 'fails to detect the touchdown'; this statement excludes it.]
+            □ (body.landed → legs.sensor)
+        Trusts (1)
+          reading: reviewed_informal: [informal_contact_reads, contact_reads]
+      reading: reviewed_informal: [informal_landed_is_low, landed_is_low]: text: accepted in the review of the model: the formula says what the sentence says
+        sentence
+            in each behavior: ([informal_landed_is_low] ⇒ [landed_is_low]) ∧ ([landed_is_low] ⇒ [informal_landed_is_low])
+        landed_is_low: When the lander is on the surface, the radar has sensed 40 m. [Source: JPL D-18709, p. 116: the enable flag 'is set to Enabled when the Radar senses 40 meters altitude'. The report does not say this statement directly: a lander on the surface has passed 40 m, and the statement assumes that the radar sensed it.]
+            □ (body.landed → radar.low)
+        Trusts (1)
+          reading: reviewed_informal: [informal_landed_is_low, landed_is_low]
+      reading: reviewed_informal: [informal_stays_landed, stays_landed]: text: accepted in the review of the model: the formula says what the sentence says
+        sentence
+            in each behavior: ([informal_stays_landed] ⇒ [stays_landed]) ∧ ([stays_landed] ⇒ [informal_stays_landed])
+        stays_landed: When the lander is on the surface, it is on the surface at the next instant. [Source: Not from the report: an assumption of the example. The report does not discuss a lander that leaves the surface after contact.]
+            □ (body.landed → body.landed')
+        Trusts (1)
+          reading: reviewed_informal: [informal_stays_landed, stays_landed]
+      reading: reviewed_informal: [informal_low_stays, low_stays]: text: accepted in the review of the model: the formula says what the sentence says
+        sentence
+            in each behavior: ([informal_low_stays] ⇒ [low_stays]) ∧ ([low_stays] ⇒ [informal_low_stays])
+        low_stays: When the radar has sensed 40 m, it has sensed 40 m at the next instant. [Source: JPL D-18709, p. 116: the enable flag 'is initially set at Disabled when the sequence begins and then is set to Enabled when the Radar senses 40 meters altitude'. The logic that the report describes does not clear it.]
+            □ (radar.low → radar.low')
+        Trusts (1)
+          reading: reviewed_informal: [informal_low_stays, low_stays]
+      reading: reviewed_informal: [informal_spurious_at_deploy, spurious_at_deploy]: text: accepted in the review of the model: the formula says what the sentence says
+        sentence
+            in each behavior: ([informal_spurious_at_deploy] ⇒ [spurious_at_deploy]) ∧ ([spurious_at_deploy] ⇒ [informal_spurious_at_deploy])
+        spurious_at_deploy: If the touchdown sensor reports contact and the lander is not on the surface, the legs are deploying. [Source: JPL D-18709, p. 114: 'The touchdown sensors characteristically generate a false momentary signal at leg deployment.' p. 117: 'When the transient dynamics have damped out ... the sensor will not provide an indication of True.' The report also names failed sensors; this statement excludes them.]
+            □ (legs.sensor ∧ ¬body.landed → legs.deploying)
+        Trusts (1)
+          reading: reviewed_informal: [informal_spurious_at_deploy, spurious_at_deploy]
+      reading: reviewed_informal: [informal_deploys_high, deploys_high]: text: accepted in the review of the model: the formula says what the sentence says
+        sentence
+            in each behavior: ([informal_deploys_high] ⇒ [deploys_high]) ∧ ([deploys_high] ⇒ [informal_deploys_high])
+        deploys_high: While the legs deploy, the radar has not sensed 40 m. [Source: JPL D-18709, p. 114: the legs deploy 'at an altitude of about 1500 meters while the lander is still attached to the parachute'. p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'.]
+            □ (legs.deploying → ¬radar.low)
+        Trusts (1)
+          reading: reviewed_informal: [informal_deploys_high, deploys_high]
+      reading: reviewed_informal: [informal_no_early_cutoff, no_early_cutoff]: text: accepted in the review of the model: the formula says what the sentence says
+        sentence
+            in each behavior: ([informal_no_early_cutoff] ⇒ [no_early_cutoff]) ∧ ([no_early_cutoff] ⇒ [informal_no_early_cutoff])
+        no_early_cutoff: The descent engines are not shut down before the lander is on the surface. [Source: JPL D-18709, p. 114: 'The flight software is also required to protect against a premature touchdown signal or a failed sensor in any of the landing legs.' After a premature shutdown the lander 'would free fall to the surface ... and be destroyed'.]
+            □ (control.cutoff → body.landed)
+        Trusts (1)
+          reading: reviewed_informal: [informal_no_early_cutoff, no_early_cutoff]
+      reading: reviewed_informal: [informal_cutoff_after_landing, cutoff_after_landing]: text: accepted in the review of the model: the formula says what the sentence says
+        sentence
+            in each behavior: ([informal_cutoff_after_landing] ⇒ [cutoff_after_landing]) ∧ ([cutoff_after_landing] ⇒ [informal_cutoff_after_landing])
+        cutoff_after_landing: When the lander is on the surface, the descent engines are shut down at that instant or later. [Source: JPL D-18709, p. 114: 'It is important to get the engine thrust terminated within 50 milliseconds after touchdown to avoid overturning the lander.' This statement is weaker: it has no time limit.]
+            □ (body.landed → ◇ control.cutoff)
+        Trusts (1)
+          reading: reviewed_informal: [informal_cutoff_after_landing, cutoff_after_landing]
+
+    refine and narrow reviewed (context 1): [contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high], [cuts_on_reading, cuts_only_on_reading] ⊢ [no_early_cutoff, cutoff_after_landing]
+      Problem
+        machine: control
+        phenomena: body.landed eh, legs.deploying eh, legs.sensor ev, radar.low ev, control.cutoff sv
+        Diagram
+          legs — machine: {control}: legs!sensor
+          radar — machine: {control}: radar!low
+          machine: {control} — body: control!cutoff
+          machine: {control} - - requirement: cutoff
+          body - - requirement: landed
+      Environment (6)
+        contact_reads: When the lander is on the surface, the touchdown sensor reports contact. [Source: JPL D-18709, p. 114: 'Each leg is fitted with a Hall Effect magnetic sensor that generates a voltage when its leg contacts the surface of Mars.' The report also permits a sensor that 'fails to detect the touchdown'; this statement excludes it.]
+            □ (body.landed → legs.sensor)
+        landed_is_low: When the lander is on the surface, the radar has sensed 40 m. [Source: JPL D-18709, p. 116: the enable flag 'is set to Enabled when the Radar senses 40 meters altitude'. The report does not say this statement directly: a lander on the surface has passed 40 m, and the statement assumes that the radar sensed it.]
+            □ (body.landed → radar.low)
+        stays_landed: When the lander is on the surface, it is on the surface at the next instant. [Source: Not from the report: an assumption of the example. The report does not discuss a lander that leaves the surface after contact.]
+            □ (body.landed → body.landed')
+        low_stays: When the radar has sensed 40 m, it has sensed 40 m at the next instant. [Source: JPL D-18709, p. 116: the enable flag 'is initially set at Disabled when the sequence begins and then is set to Enabled when the Radar senses 40 meters altitude'. The logic that the report describes does not clear it.]
+            □ (radar.low → radar.low')
+        spurious_at_deploy: If the touchdown sensor reports contact and the lander is not on the surface, the legs are deploying. [Source: JPL D-18709, p. 114: 'The touchdown sensors characteristically generate a false momentary signal at leg deployment.' p. 117: 'When the transient dynamics have damped out ... the sensor will not provide an indication of True.' The report also names failed sensors; this statement excludes them.]
+            □ (legs.sensor ∧ ¬body.landed → legs.deploying)
+        deploys_high: While the legs deploy, the radar has not sensed 40 m. [Source: JPL D-18709, p. 114: the legs deploy 'at an altitude of about 1500 meters while the lander is still attached to the parachute'. p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'.]
+            □ (legs.deploying → ¬radar.low)
+      Specification (2)
+        cuts_on_reading: When the radar has sensed 40 m and the touchdown sensor reports contact, the engines are shut down. [Source: JPL D-18709, p. 116: 'a line of code (Indicator State = False) that the Mars 2001 program added to correct the logic'. With that line, the Indicator State is calculated from the samples of the current cycle.]
+            □ (radar.low ∧ legs.sensor → control.cutoff)
+        cuts_only_on_reading: The engines are shut down only when the radar has sensed 40 m and the touchdown sensor reports contact. [Source: JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.' p. 118: 'Touchdown determination shall be based on two sequential reads of a single sensor indicating touchdown.']
+            □ (control.cutoff → radar.low ∧ legs.sensor)
+      Requirements (2)
+        no_early_cutoff: The descent engines are not shut down before the lander is on the surface. [Source: JPL D-18709, p. 114: 'The flight software is also required to protect against a premature touchdown signal or a failed sensor in any of the landing legs.' After a premature shutdown the lander 'would free fall to the surface ... and be destroyed'.]
+            □ (control.cutoff → body.landed)
+        cutoff_after_landing: When the lander is on the surface, the descent engines are shut down at that instant or later. [Source: JPL D-18709, p. 114: 'It is important to get the engine thrust terminated within 50 milliseconds after touchdown to avoid overturning the lander.' This statement is weaker: it has no time limit.]
+            □ (body.landed → ◇ control.cutoff)
+      Obligations (3)
+        adequate: reviewed: proof in Lean
+          sentence
+              in each behavior: [contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high] ⇒ [cuts_on_reading, cuts_only_on_reading] ⇒ [no_early_cutoff, cutoff_after_landing]
+        environment feasible: reviewed: proof in Lean
+          sentence
+              in each behavior: keeping {legs.sensor, radar.low} ([contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high]) ⇒ [cuts_on_reading, cuts_only_on_reading] ⇒ keeping {legs.sensor, radar.low, control.cutoff} ([contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high])
+        In context 2 (1)
+          can satisfy: reviewed: [valve]: proof in Lean
+            sentence
+                in each behavior: [contact_reads, landed_is_low, stays_landed, low_stays, spurious_at_deploy, deploys_high] ⇒ keeping {legs.sensor, radar.low} ([valve])
+            contact_reads: When the lander is on the surface, the touchdown sensor reports contact. [Source: JPL D-18709, p. 114: 'Each leg is fitted with a Hall Effect magnetic sensor that generates a voltage when its leg contacts the surface of Mars.' The report also permits a sensor that 'fails to detect the touchdown'; this statement excludes it.]
+                □ (body.landed → legs.sensor)
+            landed_is_low: When the lander is on the surface, the radar has sensed 40 m. [Source: JPL D-18709, p. 116: the enable flag 'is set to Enabled when the Radar senses 40 meters altitude'. The report does not say this statement directly: a lander on the surface has passed 40 m, and the statement assumes that the radar sensed it.]
+                □ (body.landed → radar.low)
+            stays_landed: When the lander is on the surface, it is on the surface at the next instant. [Source: Not from the report: an assumption of the example. The report does not discuss a lander that leaves the surface after contact.]
+                □ (body.landed → body.landed')
+            low_stays: When the radar has sensed 40 m, it has sensed 40 m at the next instant. [Source: JPL D-18709, p. 116: the enable flag 'is initially set at Disabled when the sequence begins and then is set to Enabled when the Radar senses 40 meters altitude'. The logic that the report describes does not clear it.]
+                □ (radar.low → radar.low')
+            spurious_at_deploy: If the touchdown sensor reports contact and the lander is not on the surface, the legs are deploying. [Source: JPL D-18709, p. 114: 'The touchdown sensors characteristically generate a false momentary signal at leg deployment.' p. 117: 'When the transient dynamics have damped out ... the sensor will not provide an indication of True.' The report also names failed sensors; this statement excludes them.]
+                □ (legs.sensor ∧ ¬body.landed → legs.deploying)
+            deploys_high: While the legs deploy, the radar has not sensed 40 m. [Source: JPL D-18709, p. 114: the legs deploy 'at an altitude of about 1500 meters while the lander is still attached to the parachute'. p. 117: the deployments 'are complete at entry plus 4 minutes 13 seconds', and the lander is at the 40-meter gate at 'entry plus 5 minutes 16 seconds'.]
+                □ (legs.deploying → ¬radar.low)
+            valve: The engines are shut down in a cycle exactly when the software commands the shutdown in that cycle. [Source: JPL D-18709, p. 114: 'The descent engines are shut down by a command initiated by the flight software'. The report does not give the delay of the valves: 'in that cycle' is an assumption of the example.]
+                □ (engine.cutoff ↔ software.cmd)
+      From context 1 to context 2
+        Rule: refine and narrow. The end-to-end claim is about interpretations and behaviors of the two contexts that agree along this step.
+        Domains
+          body ↦ body
+          legs ↦ legs
+          radar ↦ radar
+          control ↦ engine, software
+        Phenomena
+          body.landed ↦ body.landed
+          legs.deploying ↦ legs.deploying
+          legs.sensor ↦ legs.sensor
+          radar.low ↦ radar.low
+          control.cutoff ↦ engine.cutoff
+          (new): software.cmd, software.indicated
+      open reviewed_software (context 2): [valve], [filter_cmd] ⊢ [cuts_on_reading, cuts_only_on_reading]
+        Problem
+          machine: software
+          phenomena: body.landed eh, legs.deploying eh, legs.sensor ev, radar.low ev, engine.cutoff eh, software.cmd sv, software.indicated sh
+          Diagram
+            legs — machine: {software}: legs!sensor
+            radar — machine: {software}: radar!low
+            machine: {software} — engine: software!cmd
+            engine — body: engine!cutoff
+            legs - - requirement: sensor
+            radar - - requirement: low
+            engine - - requirement: cutoff
+        Environment (1)
+          valve: The engines are shut down in a cycle exactly when the software commands the shutdown in that cycle. [Source: JPL D-18709, p. 114: 'The descent engines are shut down by a command initiated by the flight software'. The report does not give the delay of the valves: 'in that cycle' is an assumption of the example.]
+              □ (engine.cutoff ↔ software.cmd)
+        Specification (1)
+          filter_cmd: In each cycle, the software commands the shutdown exactly when the radar has sensed 40 m and the touchdown sensor reports contact. (filter.c: cycle(n, filter_cmd(n)))
+              □ (software.cmd ↔ radar.low ∧ legs.sensor)
+        Requirements (2)
+          cuts_on_reading: When the radar has sensed 40 m and the touchdown sensor reports contact, the engines are shut down. [Source: JPL D-18709, p. 116: 'a line of code (Indicator State = False) that the Mars 2001 program added to correct the logic'. With that line, the Indicator State is calculated from the samples of the current cycle.]
+              □ (radar.low ∧ legs.sensor → engine.cutoff)
+          cuts_only_on_reading: The engines are shut down only when the radar has sensed 40 m and the touchdown sensor reports contact. [Source: JPL D-18709, p. 117: 'The correction provided by the 2001 flight software would prevent descent engine shutdown until the real touchdown occurs.' p. 118: 'Touchdown determination shall be based on two sequential reads of a single sensor indicating touchdown.']
+              □ (engine.cutoff → radar.low ∧ legs.sensor)
+        Obligations (2)
+          adequate: reviewed_software: proof in Lean
+            sentence
+                in each behavior: [valve] ⇒ [filter_cmd] ⇒ [cuts_on_reading, cuts_only_on_reading]
+          relatively consistent: reviewed_software: proof in Lean
+            sentence
+                in each behavior: [valve] ⇒ keeping {legs.sensor, radar.low} ([filter_cmd])
+                and in each behavior: keeping {legs.sensor, radar.low} ([valve]) ⇒ [filter_cmd] ⇒ keeping {legs.sensor, radar.low, software.cmd, software.indicated} ([valve])
+
+Vocabulary
+
+  Context 1
+
+    Domains (4)
+      body (1)
+        landed: the lander rests on the surface of Mars, on its legs
+      legs (2)
+        deploying: the landing legs move from the stowed position to the deployed position
+        sensor: the touchdown sensor of one of the three legs (a Hall-effect switch) reads contact in this cycle and in the cycle before
+      radar (1)
+        low: the radar altimeter has sensed an altitude of 40 m, in this cycle or before (the radar is powered off then, and the event is kept)
+      control (1)
+        cutoff: the descent engines are shut down
+
+    Interfaces (3)
+      legs — control: legs.sensor
+      radar — control: radar.low
+      control — body: control.cutoff
+
+  Context 2
+
+    Domains (5)
+      body (1)
+        landed: the lander rests on the surface of Mars, on its legs
+      legs (2)
+        deploying: the landing legs move from the stowed position to the deployed position
+        sensor: the touchdown sensor of one of the three legs (a Hall-effect switch) reads contact in this cycle and in the cycle before
+      radar (1)
+        low: the radar altimeter has sensed an altitude of 40 m, in this cycle or before (the radar is powered off then, and the event is kept)
+      engine (1)
+        cutoff: the descent engines are shut down
+      software (2)
+        cmd: the flight software commands the shutdown of the descent engines in this cycle
+        indicated: the global variable indicated of latch.c is true at the end of this cycle
+
+    Interfaces (4)
+      legs — software: legs.sensor
+      radar — software: radar.low
+      software — engine: software.cmd
+      engine — body: engine.cutoff

@@ -95,6 +95,11 @@ compute all of the assumptions and trusted items guaranteering its claims
 (adequacy, realizability, and so on). The information in a development (results,
 assumptions, intermediate steps) can be rendered in an html or text report.
 
+The generated reports of the examples are in [reports/](reports/), each as
+text and as html: for instance
+[reports/hello_world.txt](reports/hello_world.txt) and
+[reports/lander_steps.txt](reports/lander_steps.txt).
+
 Each example has a `Report.lean` with a `main` that prints its report:
 [HelloWorld](Examples/HelloWorld/Report.lean),
 [Join](Examples/Join/Report.lean),

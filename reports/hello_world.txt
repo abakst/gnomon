@@ -1,0 +1,230 @@
+hello_world
+
+Result
+  The requirements are true in each behavior in which the 8 assumptions are true. Proof in Lean (CompletedDevelopment.sound_of_items).
+
+  Requirements (2)
+    subseq_of_hi: The terminal always shows a part of "hi".
+        □ (console.terminal = [] ∨
+           console.terminal = ['h'] ∨
+           console.terminal = ['i'] ∨
+           console.terminal = ['h', 'i'])
+    shows_hi: If each call of putchar succeeds, then from some instant the terminal shows "hi".
+        □ (computer.req ≠ none → console.ok') → ◇ □ (console.terminal = ['h', 'i'])
+
+  Implementation (1)
+    hello.c
+
+  Consistent
+    Proof in Lean: one behavior for each context, which agree along each step, satisfies all the assumptions.
+
+  Problem is not vacuous
+    Proof in Lean: one behavior satisfies the environment of the problem and not the requirements.
+
+  Assumptions (8)
+    Complete: Lean proves that this list has each assumption of the result (mem_assumptionItems).
+
+    Environment (3)
+      What is true of the environment of the machine.
+      stdout: The terminal starts empty. A call of putchar(c) adds c to the terminal and succeeds, or it fails and the terminal does not change. Without a call, the terminal does not change.
+          console.terminal = [] ∧
+          □ ((computer.req = none → console.terminal' = console.terminal) ∧
+             (∀ c : Char,
+                computer.req = some c →
+                  console.ok' ∧ console.terminal' = console.terminal ++ [c] ∨
+                  ¬console.ok' ∧ console.terminal' = console.terminal))
+      starts_at_zero: The program counter starts at 0.
+          platform.pc = 0
+      advances: The program counter increases by 1 at each instant.
+          □ (platform.pc' = platform.pc + 1)
+
+    Program (0)
+      (none)
+
+    Platform (4)
+      What a tool assumed about what a program runs on.
+      starts_at_zero: The program counter starts at 0.
+          platform.pc = 0
+      advances: The program counter increases by 1 at each instant.
+          □ (platform.pc' = platform.pc + 1)
+      harness
+          One instant is one call of putchar. The ghost predicate world holds the program counter of the current instant. After hello returns, the program makes no call.
+      c_semantics
+          The platform runs C as VeriFast models it.
+
+    Tools (1)
+      For each result: if the statements that the tool assumed are true, the statements that it proved are true.
+      result of the tool: VeriFast 26.10 on hello.c, with harness.h, stop.gh and spec.gh
+          [harness, c_semantics, starts_at_zero, advances] ⊢ [statement_0, statement_1, no_more_calls]
+
+    Readings (0)
+      (none)
+
+  Also trusted (5)
+    The result needs these, and they are not values of the development. The list of the assumptions does not have them.
+    1. Lean: its kernel checks each proof. The axioms of a theorem are in the Lean file, after the theorem.
+    2. The models of the contexts agree along each step of the development: the contexts describe one system.
+    3. The designation of each phenomenon and the text of each statement say what a person means (Vocabulary).
+    4. Each result of a tool is from a run of the tool on the named files, and the program that runs is the program that the tool read.
+    5. The program that prints this report: it must print each element of the list. Lean does not verify it.
+
+Implementation (1)
+
+  Program: hello.c (context 2)
+
+    Problem: program
+      machine: program
+      phenomena: console.terminal eh, console.ok ev, program.req sv, platform.pc ev
+      Diagram
+        console — machine: {program}: program!req, console!ok
+        platform — machine: {program}: platform!pc
+        machine: {program} - - requirement: req
+
+    Specification (3)
+      statement_0: When the program counter is 0, the program calls putchar('h').
+          □ (platform.pc = 0 → program.req = some 'h')
+      statement_1: When the program counter is 1, the program calls putchar('i').
+          □ (platform.pc = 1 → program.req = some 'i')
+      no_more_calls: When the program counter is 2 or more, the program makes no call.
+          □ (2 ≤ platform.pc → program.req = none)
+    Verified: hello
+    Assumed: putchar
+    Proves: [statement_0, statement_1, no_more_calls]
+    Platform assumptions: [harness, c_semantics, starts_at_zero, advances]
+
+Development
+
+  refine and narrow hello_world (context 1): [stdout], [writes_h, then_i, then_stops] ⊢ [subseq_of_hi, shows_hi]
+
+    Problem
+      machine: computer
+      phenomena: console.terminal eh, console.ok ev, computer.req sv
+      Diagram
+        console — machine: {computer}: computer!req, console!ok
+        machine: {computer} - - requirement: req
+        console - - requirement: ok, terminal
+
+    Environment (1)
+      stdout: The terminal starts empty. A call of putchar(c) adds c to the terminal and succeeds, or it fails and the terminal does not change. Without a call, the terminal does not change.
+          console.terminal = [] ∧
+          □ ((computer.req = none → console.terminal' = console.terminal) ∧
+             (∀ c : Char,
+                computer.req = some c →
+                  console.ok' ∧ console.terminal' = console.terminal ++ [c] ∨
+                  ¬console.ok' ∧ console.terminal' = console.terminal))
+
+    Specification (3)
+      writes_h: At the first instant, the computer calls putchar('h').
+          computer.req = some 'h'
+      then_i: At the second instant, the computer calls putchar('i').
+          ○ (computer.req = some 'i')
+      then_stops: From the third instant, the computer makes no call.
+          ○ ○ □ (computer.req = none)
+
+    Requirements (2)
+      subseq_of_hi: The terminal always shows a part of "hi".
+          □ (console.terminal = [] ∨
+             console.terminal = ['h'] ∨
+             console.terminal = ['i'] ∨
+             console.terminal = ['h', 'i'])
+      shows_hi: If each call of putchar succeeds, then from some instant the terminal shows "hi".
+          □ (computer.req ≠ none → console.ok') → ◇ □ (console.terminal = ['h', 'i'])
+
+    Obligations (3)
+      adequate: hello_world: proof in Lean
+        sentence
+            in each behavior: [stdout] ⇒ [writes_h, then_i, then_stops] ⇒ [subseq_of_hi, shows_hi]
+      environment feasible: hello_world: proof in Lean
+        sentence
+            in each behavior: keeping {console.ok} ([stdout]) ⇒ [writes_h, then_i, then_stops] ⇒ keeping {console.ok, computer.req} ([stdout])
+      In context 2 (1)
+        can satisfy: hello_world: [starts_at_zero, advances]: proof in Lean
+          sentence
+              in each behavior: [stdout] ⇒ keeping {console.ok} ([starts_at_zero, advances])
+          stdout: The terminal starts empty. A call of putchar(c) adds c to the terminal and succeeds, or it fails and the terminal does not change. Without a call, the terminal does not change.
+              console.terminal = [] ∧
+              □ ((program.req = none → console.terminal' = console.terminal) ∧
+                 (∀ c : Char,
+                    program.req = some c →
+                      console.ok' ∧ console.terminal' = console.terminal ++ [c] ∨
+                      ¬console.ok' ∧ console.terminal' = console.terminal))
+          starts_at_zero: The program counter starts at 0.
+              platform.pc = 0
+          advances: The program counter increases by 1 at each instant.
+              □ (platform.pc' = platform.pc + 1)
+
+    From context 1 to context 2
+      Rule: refine and narrow. The end-to-end claim is about interpretations and behaviors of the two contexts that agree along this step.
+      Domains
+        console ↦ console
+        computer ↦ program, platform
+      Phenomena
+        console.terminal ↦ console.terminal
+        console.ok ↦ console.ok
+        computer.req ↦ program.req
+        (new): platform.pc
+
+    open program (context 2): [starts_at_zero, advances], [statement_0, statement_1, no_more_calls] ⊢ [writes_h, then_i, then_stops]
+      Problem
+        machine: program
+        phenomena: console.terminal eh, console.ok ev, program.req sv, platform.pc ev
+        Diagram
+          console — machine: {program}: program!req, console!ok
+          platform — machine: {program}: platform!pc
+          machine: {program} - - requirement: req
+      Environment (2)
+        starts_at_zero: The program counter starts at 0.
+            platform.pc = 0
+        advances: The program counter increases by 1 at each instant.
+            □ (platform.pc' = platform.pc + 1)
+      Specification (3)
+        statement_0: When the program counter is 0, the program calls putchar('h').
+            □ (platform.pc = 0 → program.req = some 'h')
+        statement_1: When the program counter is 1, the program calls putchar('i').
+            □ (platform.pc = 1 → program.req = some 'i')
+        no_more_calls: When the program counter is 2 or more, the program makes no call.
+            □ (2 ≤ platform.pc → program.req = none)
+      Requirements (3)
+        writes_h: At the first instant, the computer calls putchar('h').
+            program.req = some 'h'
+        then_i: At the second instant, the computer calls putchar('i').
+            ○ (program.req = some 'i')
+        then_stops: From the third instant, the computer makes no call.
+            ○ ○ □ (program.req = none)
+      Obligations (2)
+        adequate: program: proof in Lean
+          sentence
+              in each behavior: [starts_at_zero, advances] ⇒ [statement_0, statement_1, no_more_calls] ⇒ [writes_h, then_i, then_stops]
+        relatively consistent: program: proof in Lean
+          sentence
+              in each behavior: [starts_at_zero, advances] ⇒ keeping {console.ok, platform.pc} ([statement_0, statement_1, no_more_calls])
+              and in each behavior: keeping {console.ok, platform.pc} ([starts_at_zero, advances]) ⇒ [statement_0, statement_1, no_more_calls] ⇒ keeping {console.ok, program.req, platform.pc} ([starts_at_zero, advances])
+
+Vocabulary
+
+  Context 1
+
+    Domains (2)
+      console (2)
+        terminal: the characters that the terminal shows; the computer cannot read them
+        ok: the result of the previous call of putchar, as the caller gets it
+      computer (1)
+        req: the character that the computer gives to putchar at this instant, if there is a call
+
+    Interfaces (1)
+      console — computer: computer.req, console.ok
+
+  Context 2
+
+    Domains (3)
+      console (2)
+        terminal: the characters that the terminal shows; the computer cannot read them
+        ok: the result of the previous call of putchar, as the caller gets it
+      program (1)
+        req: the character that the program gives to putchar at this instant, if there is a call
+      platform (1)
+        pc: the program counter
+
+    Interfaces (2)
+      console — program: program.req, console.ok
+      platform — program: platform.pc
