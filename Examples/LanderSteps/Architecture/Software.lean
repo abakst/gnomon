@@ -187,6 +187,7 @@ of the program. A person wrote it. The header for VeriFast is printed from
 it, and `Architecture/Statements.lean` proves that a program that follows the machine
 satisfies the statements of the function part. -/
 
+set_option linter.unusedVariables false in
 open DarkCorners.ContractVerifier in
 /-- **The machine of the program**, for a design. The proofs use it. The
 machine that a reviewer reads is `Filtering.machine` or `Latching.machine`.
@@ -209,10 +210,12 @@ def machine (design : Design) : Machine Driver Unit Bool SoftwareMemory where
   leave g := design.nextPass g
   call d g := g.afterCall design (.call d)
   ret d r g := g.afterReturn (.call d) r
-  pre
-    | .engine_cutoff, g => g.sawContact && g.sawLow
-    | _, _ => true
-  done _ g := g.readSensor && g.readRadar && (!(g.sawContact && g.sawLow) || g.cutThisPass)
+  pre driver g :=
+    match driver with
+    | .read_sensor => true
+    | .below_40m => true
+    | .engine_cutoff => g.sawContact && g.sawLow
+  done entry g := g.readSensor && g.readRadar && (!(g.sawContact && g.sawLow) || g.cutThisPass)
 
 /-- An entry function of the program. -/
 inductive EntryFunction where

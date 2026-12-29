@@ -48,6 +48,7 @@ def functionNext (g : FunctionHistory) (call : SoftwareAction) (cbit result rbit
     lastAction := fn
     memory := if g.driverReturned rbit then st.afterReturn fn result else st }
 
+set_option linter.unusedVariables false in
 open DarkCorners.ContractVerifier in
 /-- **The machine of the program.** The program has one entry function after
 `init`, so the type of the entry functions is `Unit`.
@@ -67,10 +68,12 @@ def machine : Machine Driver Unit Bool SoftwareMemory where
   leave g := nextPass g
   call d g := afterCall g (.call d)
   ret d r g := g.afterReturn (.call d) r
-  pre
-    | .engine_cutoff, g => g.sawContact && g.sawLow
-    | _, _ => true
-  done _ g := g.readSensor && g.readRadar && (!(g.sawContact && g.sawLow) || g.cutThisPass)
+  pre driver g :=
+    match driver with
+    | .read_sensor => true
+    | .below_40m => true
+    | .engine_cutoff => g.sawContact && g.sawLow
+  done entry g := g.readSensor && g.readRadar && (!(g.sawContact && g.sawLow) || g.cutThisPass)
 
 /-- The history of the machine statement after a state with these values of
 the wires. -/
