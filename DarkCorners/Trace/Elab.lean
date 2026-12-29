@@ -421,13 +421,30 @@ where
         let value ← toIR m s s' d'
         let cases ← info.ctors.mapM fun c => do
           let cty ← instantiateForall (← inferType (mkConst c us)) params
-          forallTelescope cty fun xs _ => withDistinctNames xs do
-            let e ← with' (mkAppN (mkConst c us) (params ++ xs))
+          let one (v : Expr) : MetaM IR := do
+            let e ← with' v
             let t ← match ← branch? e k with
               | some t => pure t
               | none => k e
-            return IR.app "case" [.app c.getString! (← xs.toList.mapM (toIR m s s')), t]
-        return some (.app "match" (value :: cases))
+            return IR.app "case" [← toIR m s s' v, t]
+          -- one case, with names for the arguments of the constructor
+          let named : MetaM (List IR) := forallTelescope cty fun xs _ => withDistinctNames xs do
+            return [← one (mkAppN (mkConst c us) (params ++ xs))]
+          -- the `match` has a pattern inside the pattern (`call read_sensor`):
+          -- one case for each value of the arguments
+          let each : MetaM (Option (List IR)) := forallTelescope cty fun xs _ => do
+            if xs.isEmpty then return none
+            let mut choices : List (List Expr) := [[]]
+            for x in xs do
+              let some vs ← enumeration? (← whnfR (← inferType x)) | return none
+              choices := choices.flatMap fun a => vs.map fun v => a ++ [v]
+            return some (← choices.mapM fun args =>
+              one (mkAppN (mkConst c us) (params ++ args.toArray)))
+          try named catch ex =>
+            match ← each with
+            | some cases => pure cases
+            | none => throw ex
+        return some (.app "match" (value :: cases.flatten))
       match_expr ty with
       | Bool =>
         return some (.app "ite" [truth (← toIR m s s' d'),
