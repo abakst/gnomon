@@ -32,9 +32,9 @@ def nextPass (g : SoftwareMemory) : SoftwareMemory :=
 (`endPass`) the next pass starts. -/
 def afterCall (g : SoftwareMemory) : SoftwareAction → SoftwareMemory
   | .endPass => nextPass g
-  | .read_sensor => g
-  | .below_40m => g
-  | .engine_cutoff => { g with cutThisPass := true }
+  | .call .read_sensor => g
+  | .call .below_40m => g
+  | .call .engine_cutoff => { g with cutThisPass := true }
 
 /-- The history of the function part after a state with these values of the
 wires. -/
@@ -65,8 +65,8 @@ open DarkCorners.ContractVerifier in
 def machine : Machine Driver Unit Bool SoftwareMemory where
   first := {}
   leave g := nextPass g
-  call d g := afterCall g d.action
-  ret d r g := g.afterReturn d.action r
+  call d g := afterCall g (.call d)
+  ret d r g := g.afterReturn (.call d) r
   pre
     | .engine_cutoff, g => g.sawContact && g.sawLow
     | _, _ => true
@@ -140,7 +140,7 @@ def design : Design := ⟨nextPass, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 theorem afterCall_eq (g : SoftwareMemory) (a : SoftwareAction) :
     afterCall g a = g.afterCall design a := by
-  cases a <;> rfl
+  rcases a with _ | (_ | _ | _) <;> rfl
 
 theorem functionNext_eq (g : FunctionHistory) (call : SoftwareAction) (cbit result rbit : Bool) :
     functionNext g call cbit result rbit = FunctionHistory.next design g call cbit result rbit := by

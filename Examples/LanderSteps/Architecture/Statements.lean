@@ -103,17 +103,17 @@ theorem ghist_filterMachine (t : Trace Sig) :
 /-- The drivers: `Drivers`. -/
 public structure DriversW (t : Trace Sig) : Prop where
   legal : ∀ n, (histRun t n).driverReturned (t n rbit) = true → (histRun t n).busy = true
-  sensor : ∀ n, (histRun t n).driverReturned (t n rbit) = true ∧ (histRun t n).lastAction = SoftwareAction.read_sensor →
+  sensor : ∀ n, (histRun t n).driverReturned (t n rbit) = true ∧ (histRun t n).lastAction = SoftwareAction.call .read_sensor →
     t n result = t n sensor
-  low : ∀ n, (histRun t n).driverReturned (t n rbit) = true ∧ (histRun t n).lastAction = SoftwareAction.below_40m →
+  low : ∀ n, (histRun t n).driverReturned (t n rbit) = true ∧ (histRun t n).lastAction = SoftwareAction.call .below_40m →
     t n result = t n low
-  cutoff : ∀ n, (histRun t n).driverReturned (t n rbit) = true ∧ (histRun t n).lastAction = SoftwareAction.engine_cutoff →
+  cutoff : ∀ n, (histRun t n).driverReturned (t n rbit) = true ∧ (histRun t n).lastAction = SoftwareAction.call .engine_cutoff →
     t n cutoff = true
 
 /-- The engines: `Engine`. -/
 @[expose] public def EngineW (t : Trace Sig) : Prop :=
   ∀ n, (histRun t n).hasPrev = true ∧ cutRun t n = false ∧ t n cutoff = true →
-    (histRun t n).pending = true ∧ (histRun t n).lastAction = SoftwareAction.engine_cutoff
+    (histRun t n).pending = true ∧ (histRun t n).lastAction = SoftwareAction.call .engine_cutoff
 
 /-- The clock: `Clock`. -/
 public structure ClockW (t : Trace Sig) : Prop where
@@ -127,7 +127,7 @@ public structure ClockW (t : Trace Sig) : Prop where
 
 /-- The function part, for a design: what a call needs from the ghost. -/
 public structure FunctionB (design : Design) (t : Trace Sig) : Prop where
-  cutNeeds : ∀ n, (callsRun design t n).softwareActed (t n cbit) = true ∧ t n call = SoftwareAction.engine_cutoff →
+  cutNeeds : ∀ n, (callsRun design t n).softwareActed (t n cbit) = true ∧ t n call = SoftwareAction.call .engine_cutoff →
     (callsRun design t n).memory.sawContact = true ∧ (callsRun design t n).memory.sawLow = true
   pass : ∀ n, (callsRun design t n).softwareActed (t n cbit) = true ∧ t n call = SoftwareAction.endPass →
     (callsRun design t n).memory.readSensor = true ∧ (callsRun design t n).memory.readRadar = true ∧
@@ -287,10 +287,10 @@ machine. -/
 
 /-- An action is allowed with the ghost `g`: the guards of the machine. -/
 @[expose] public def allowed (g : SoftwareMemory) : SoftwareAction → Bool
-  | .engine_cutoff => g.sawContact && g.sawLow
+  | .call .engine_cutoff => g.sawContact && g.sawLow
   | .endPass => g.readSensor && g.readRadar && (!(g.sawContact && g.sawLow) || g.cutThisPass)
-  | .read_sensor => true
-  | .below_40m => true
+  | .call .read_sensor => true
+  | .call .below_40m => true
 
 /-- **The function part is true exactly when each action is allowed.** -/
 theorem allowed_iff (design : Design) (t : Trace Sig) :
@@ -299,7 +299,7 @@ theorem allowed_iff (design : Design) (t : Trace Sig) :
   constructor
   · intro h n hn
     generalize hc : t n call = c
-    cases c
+    rcases c with _ | (_ | _ | _)
     · have := h.pass n ⟨hn, hc⟩
       simp only [allowed]
       cases hs : (callsRun design t n).memory.sawContact <;> cases hl : (callsRun design t n).memory.sawLow <;>
@@ -344,15 +344,16 @@ theorem machRun_eq (design : Design) (t : Trace Sig) (n : Nat) :
         mc, mr, d, e]
       cases (callsRun design t n).softwareActed (t n cbit) <;>
         cases (callsRun design t n).driverReturned (t n rbit) <;>
-        cases t n call <;> cases hf : (callsRun design t n).lastAction <;>
+        rcases t n call with _ | (_ | _ | _) <;>
+        rcases hf : (callsRun design t n).lastAction with _ | (_ | _ | _) <;>
         simp [DarkCorners.ContractVerifier.Machine.steps,
-          DarkCorners.ContractVerifier.Machine.step, MachineHistory.machineEvent, SoftwareAction.driver?, machine,
-          SoftwareMemory.afterCall, SoftwareMemory.afterReturn, Driver.action]
+          DarkCorners.ContractVerifier.Machine.step, MachineHistory.machineEvent, machine,
+          SoftwareMemory.afterCall, SoftwareMemory.afterReturn]
 
 theorem allows_act (design : Design) (g : MachineHistory) (f : SoftwareAction) :
     (machine design).allows g.state (g.machineEvent f) = allowed g.state f := by
-  cases f <;> simp [MachineHistory.machineEvent, SoftwareAction.driver?, DarkCorners.ContractVerifier.Machine.allows, machine,
-    allowed]
+  rcases f with _ | (_ | _ | _) <;>
+    simp [MachineHistory.machineEvent, DarkCorners.ContractVerifier.Machine.allows, machine, allowed]
 
 /-- **The machine implements the specification.** A behavior follows the
 machine exactly when it satisfies the statements of the function part. -/

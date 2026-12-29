@@ -2,6 +2,7 @@ module
 
 public import DarkCorners.ContractVerifier.Presentation
 public import Examples.LanderSteps.System.Model
+public import Mathlib.Data.Fintype.Sum
 
 /-!
 # lander with steps: the phenomena of the architecture level
@@ -37,18 +38,24 @@ inductive Dom where
   | software
   deriving DecidableEq, Repr, Fintype
 
-/-- An action of the software on the channel: the return of the open entry
-function (`endPass`), or a call of a driver function. -/
-inductive SoftwareAction where
-  /-- The return of the open entry function, `init` or `step`. The pass
-  ends. The platform answers at the next tick, with a call of `step`. -/
-  | endPass
+/-- The driver functions: the functions of C with no body. -/
+inductive Driver where
   /-- `read_sensor()`: it returns the value of `sensor`. -/
   | read_sensor
   /-- `below_40m()`: it returns the value of `low`. -/
   | below_40m
   /-- `engine_cutoff()`: the command to shut the engines down. -/
   | engine_cutoff
+  deriving DecidableEq, Repr, Fintype
+
+/-- An action of the software on the channel: the return of the open entry
+function (`endPass`), or a call of a driver function. -/
+inductive SoftwareAction where
+  /-- The return of the open entry function, `init` or `step`. The pass
+  ends. The platform answers at the next tick, with a call of `step`. -/
+  | endPass
+  /-- The call of a driver function. -/
+  | call (d : Driver)
   deriving DecidableEq, Repr, Fintype
 
 inductive EnginePhen where

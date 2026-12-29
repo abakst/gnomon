@@ -154,11 +154,11 @@ end Lasso
 part, and the lander, for one step: `h` and `c` are the histories before the
 state `s'`, and `s` is the state before `s'`. -/
 def StepOK (h : TimingHistory) (c : FunctionHistory) (s s' : Snap) : Prop :=
-  (h.driverReturned s'.rbit = true → h.busy = true ∧ (h.lastAction = SoftwareAction.read_sensor → s'.result = s'.sensor) ∧
-      (h.lastAction = SoftwareAction.below_40m → s'.result = s'.low) ∧ (h.lastAction = SoftwareAction.engine_cutoff → s'.cutoff = true)) ∧
-    (s.cutoff = false ∧ s'.cutoff = true → h.pending = true ∧ h.lastAction = SoftwareAction.engine_cutoff) ∧
+  (h.driverReturned s'.rbit = true → h.busy = true ∧ (h.lastAction = SoftwareAction.call .read_sensor → s'.result = s'.sensor) ∧
+      (h.lastAction = SoftwareAction.call .below_40m → s'.result = s'.low) ∧ (h.lastAction = SoftwareAction.call .engine_cutoff → s'.cutoff = true)) ∧
+    (s.cutoff = false ∧ s'.cutoff = true → h.pending = true ∧ h.lastAction = SoftwareAction.call .engine_cutoff) ∧
     (h.ticked s'.period = true → h.waiting = true) ∧
-    (c.softwareActed s'.cbit = true ∧ s'.call = SoftwareAction.engine_cutoff →
+    (c.softwareActed s'.cbit = true ∧ s'.call = SoftwareAction.call .engine_cutoff →
       c.memory.sawContact = true ∧ c.memory.sawLow = true) ∧
     (c.softwareActed s'.cbit = true ∧ s'.call = SoftwareAction.endPass →
       c.memory.readSensor = true ∧ c.memory.readRadar = true ∧

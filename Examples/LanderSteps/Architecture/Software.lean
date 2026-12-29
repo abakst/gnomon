@@ -102,17 +102,17 @@ structure Design where
 (`endPass`) the next pass starts. -/
 def SoftwareMemory.afterCall (design : Design) (g : SoftwareMemory) : SoftwareAction → SoftwareMemory
   | .endPass => design.nextPass g
-  | .read_sensor => g
-  | .below_40m => g
-  | .engine_cutoff => { g with cutThisPass := true }
+  | .call .read_sensor => g
+  | .call .below_40m => g
+  | .call .engine_cutoff => { g with cutThisPass := true }
 
 /-- The ghost after the step of a return, with the returned value. -/
 def SoftwareMemory.afterReturn (g : SoftwareMemory) (f : SoftwareAction) (result : Bool) : SoftwareMemory :=
   match f with
   | .endPass => g
-  | .read_sensor => { g with sawContact := g.sawContact || result, readSensor := true }
-  | .below_40m => { g with sawLow := result, readRadar := true }
-  | .engine_cutoff => g
+  | .call .read_sensor => { g with sawContact := g.sawContact || result, readSensor := true }
+  | .call .below_40m => { g with sawLow := result, readRadar := true }
+  | .call .engine_cutoff => g
 
 /-- The history that the function part keeps: the two wires in the state
 before (`PrevWireBits`), the function of the last call, and the ghost `SoftwareMemory`. -/
@@ -187,27 +187,6 @@ of the program. A person wrote it. The header for VeriFast is printed from
 it, and `Architecture/Statements.lean` proves that a program that follows the machine
 satisfies the statements of the function part. -/
 
-/-- The driver functions: the functions of C with no body. -/
-inductive Driver where
-  | read_sensor
-  | below_40m
-  | engine_cutoff
-  deriving DecidableEq, Repr
-
-/-- The action of the software that is a call of this driver function. -/
-def Driver.action : Driver → SoftwareAction
-  | .read_sensor => .read_sensor
-  | .below_40m => .below_40m
-  | .engine_cutoff => .engine_cutoff
-
-/-- The driver function of an action. `endPass` is the return of an entry
-function, and it has none. -/
-def SoftwareAction.driver? : SoftwareAction → Option Driver
-  | .endPass => none
-  | .read_sensor => some .read_sensor
-  | .below_40m => some .below_40m
-  | .engine_cutoff => some .engine_cutoff
-
 open DarkCorners.ContractVerifier in
 /-- **The machine of the program**, for a design. The proofs use it. The
 machine that a reviewer reads is `Filtering.machine` or `Latching.machine`.
@@ -228,8 +207,8 @@ functions is `Unit`.
 def machine (design : Design) : Machine Driver Unit Bool SoftwareMemory where
   first := {}
   leave g := design.nextPass g
-  call d g := g.afterCall design d.action
-  ret d r g := g.afterReturn d.action r
+  call d g := g.afterCall design (.call d)
+  ret d r g := g.afterReturn (.call d) r
   pre
     | .engine_cutoff, g => g.sawContact && g.sawLow
     | _, _ => true
@@ -272,9 +251,9 @@ open DarkCorners.ContractVerifier
 /-- The event of the machine for an action of the software: a call of a
 driver function, or the return of the open entry function. -/
 def machineEvent (g : MachineHistory) (call : SoftwareAction) : Event Driver Unit Bool :=
-  match call.driver? with
-  | some d => .call d
-  | none => .leave (match g.entry with | .init => none | .step => some ())
+  match call with
+  | .call d => .call d
+  | .endPass => .leave (match g.entry with | .init => none | .step => some ())
 
 /-- The events of the machine in the step to a state with these values of
 the wires. The call of `step` is not here: no wire of this context has it. -/
@@ -282,9 +261,9 @@ def events (g : MachineHistory) (call : SoftwareAction) (cbit result rbit : Bool
   let fn := if g.softwareActed cbit then call else g.lastAction
   (if g.softwareActed cbit then [g.machineEvent call] else []) ++
     (if g.driverReturned rbit then
-      match fn.driver? with
-      | some d => [.ret d result]
-      | none => []
+      match fn with
+      | .call d => [.ret d result]
+      | .endPass => []
     else [])
 
 /-- The history after a state with these values of the wires. -/

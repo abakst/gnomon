@@ -58,16 +58,16 @@ body_landed, legs_deploying, legs_sensor, radar_low, engine_cutoff, drivers_resu
 
 | State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | drivers_result | drivers_rbit | clock_period | software_call | software_cbit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | false | true | true | true | false | false | false | true | .engine_cutoff | true |
-| 1 (loop) | false | true | false | true | true | true | false | true | .engine_cutoff | true |
+| 0 | false | true | true | true | false | false | false | true | (.call .engine_cutoff) | true |
+| 1 (loop) | false | true | false | true | true | true | false | true | (.call .engine_cutoff) | true |
 
 After the last state, the behavior goes back to state 1. -/
 def function_possible : Lasso Architecture.Sig where
-  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call  software_cbit
+  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call          software_cbit
   pre := [
-    st false       true           true        true      false         false          false        true         .engine_cutoff true]
+    st false       true           true        true      false         false          false        true         (.call .engine_cutoff) true]
   first :=
-    st false       true           false       true      true          true           false        true         .engine_cutoff true
+    st false       true           false       true      true          true           false        true         (.call .engine_cutoff) true
   rest := []
 
 theorem function_possible_found :
@@ -81,8 +81,8 @@ theorem function_possible_found :
 | State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | drivers_result | drivers_rbit | clock_period | software_call | software_cbit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0 | false | true | false | true | false | false | true | true | .endPass | false |
-| 1 | false | false | true | true | true | false | false | false | .engine_cutoff | true |
-| 2 (loop) | false | false | true | true | false | true | false | false | .engine_cutoff | true |
+| 1 | false | false | true | true | true | false | false | false | (.call .engine_cutoff) | true |
+| 2 (loop) | false | false | true | true | false | true | false | false | (.call .engine_cutoff) | true |
 
 After the last state, the behavior goes back to state 2.
 
@@ -90,12 +90,12 @@ False in this behavior:
 
 - `filter_cut_needs_reading`: The software calls engine_cutoff only if a call of read_sensor returned true in this pass, and the last call of below_40m in this pass returned true. -/
 def function_nonvacuous : Lasso Architecture.Sig where
-  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call  software_cbit
+  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call          software_cbit
   pre := [
-    st false       true           false       true      false         false          true         true         .endPass       false,
-    st false       false          true        true      true          false          false        false        .engine_cutoff true]
+    st false       true           false       true      false         false          true         true         .endPass               false,
+    st false       false          true        true      true          false          false        false        (.call .engine_cutoff) true]
   first :=
-    st false       false          true        true      false         true           false        false        .engine_cutoff true
+    st false       false          true        true      false         true           false        false        (.call .engine_cutoff) true
   rest := []
 
 theorem function_nonvacuous_found :
@@ -114,16 +114,16 @@ theorem function_nonvacuous_not_filter_cut_needs_reading :
 
 | State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | drivers_result | drivers_rbit | clock_period | software_call | software_cbit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | false | true | true | true | false | false | false | true | .engine_cutoff | true |
-| 1 (loop) | true | false | true | true | true | true | false | true | .engine_cutoff | true |
+| 0 | false | true | true | true | false | false | false | true | (.call .engine_cutoff) | true |
+| 1 (loop) | true | false | true | true | true | true | false | true | (.call .engine_cutoff) | true |
 
 After the last state, the behavior goes back to state 1. -/
 def latch_function_possible : Lasso Architecture.Sig where
-  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call  software_cbit
+  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call          software_cbit
   pre := [
-    st false       true           true        true      false         false          false        true         .engine_cutoff true]
+    st false       true           true        true      false         false          false        true         (.call .engine_cutoff) true]
   first :=
-    st true        false          true        true      true          true           false        true         .engine_cutoff true
+    st true        false          true        true      true          true           false        true         (.call .engine_cutoff) true
   rest := []
 
 theorem latch_function_possible_found :
@@ -137,8 +137,8 @@ theorem latch_function_possible_found :
 | State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | drivers_result | drivers_rbit | clock_period | software_call | software_cbit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0 | true | false | true | false | true | false | true | true | .endPass | false |
-| 1 | true | false | false | true | true | false | false | true | .engine_cutoff | true |
-| 2 (loop) | false | true | false | true | true | true | false | false | .engine_cutoff | true |
+| 1 | true | false | false | true | true | false | false | true | (.call .engine_cutoff) | true |
+| 2 (loop) | false | true | false | true | true | true | false | false | (.call .engine_cutoff) | true |
 
 After the last state, the behavior goes back to state 2.
 
@@ -146,12 +146,12 @@ False in this behavior:
 
 - `latch_cut_needs_reading`: The software calls engine_cutoff only if a call of read_sensor returned true before, in this pass or in an earlier one, and the last call of below_40m returned true. -/
 def latch_function_nonvacuous : Lasso Architecture.Sig where
-  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call  software_cbit
+  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call          software_cbit
   pre := [
-    st true        false          true        false     true          false          true         true         .endPass       false,
-    st true        false          false       true      true          false          false        true         .engine_cutoff true]
+    st true        false          true        false     true          false          true         true         .endPass               false,
+    st true        false          false       true      true          false          false        true         (.call .engine_cutoff) true]
   first :=
-    st false       true           false       true      true          true           false        false        .engine_cutoff true
+    st false       true           false       true      true          true           false        false        (.call .engine_cutoff) true
   rest := []
 
 theorem latch_function_nonvacuous_found :
@@ -170,23 +170,23 @@ theorem latch_function_nonvacuous_not_latch_cut_needs_reading :
 
 | State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | drivers_result | drivers_rbit | clock_period | software_call | software_cbit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | false | false | false | true | true | true | true | true | .engine_cutoff | true |
+| 0 | false | false | false | true | true | true | true | true | (.call .engine_cutoff) | true |
 | 1 (loop) | false | false | false | false | true | true | true | true | .endPass | false |
 | 2 | true | false | true | false | true | false | true | false | .endPass | false |
 | 3 | true | false | false | false | false | true | false | false | .endPass | true |
-| 4 | true | true | true | true | false | true | true | true | .engine_cutoff | true |
+| 4 | true | true | true | true | false | true | true | true | (.call .engine_cutoff) | true |
 
 After the last state, the behavior goes back to state 1. -/
 def timing_possible : Lasso Architecture.Sig where
-  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call  software_cbit
+  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call          software_cbit
   pre := [
-    st false       false          false       true      true          true           true         true         .engine_cutoff true]
+    st false       false          false       true      true          true           true         true         (.call .engine_cutoff) true]
   first :=
-    st false       false          false       false     true          true           true         true         .endPass       false
+    st false       false          false       false     true          true           true         true         .endPass               false
   rest := [
-    st true        false          true        false     true          false          true         false        .endPass       false,
-    st true        false          false       false     false         true           false        false        .endPass       true,
-    st true        true           true        true      false         true           true         true         .engine_cutoff true]
+    st true        false          true        false     true          false          true         false        .endPass               false,
+    st true        false          false       false     false         true           false        false        .endPass               true,
+    st true        true           true        true      false         true           true         true         (.call .engine_cutoff) true]
 
 theorem timing_possible_found :
     (((Alloy.Module.problem LanderSteps.timing
@@ -198,8 +198,8 @@ theorem timing_possible_found :
 
 | State | body_landed | legs_deploying | legs_sensor | radar_low | engine_cutoff | drivers_result | drivers_rbit | clock_period | software_call | software_cbit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | true | true | true | true | false | true | true | true | .engine_cutoff | true |
-| 1 (loop) | false | true | true | true | true | true | true | true | .engine_cutoff | true |
+| 0 | true | true | true | true | false | true | true | true | (.call .engine_cutoff) | true |
+| 1 (loop) | false | true | true | true | true | true | true | true | (.call .engine_cutoff) | true |
 
 After the last state, the behavior goes back to state 1.
 
@@ -207,11 +207,11 @@ False in this behavior:
 
 - `passes_recur`: After each moment, no entry function is open again: each call of an entry function returns. -/
 def timing_nonvacuous : Lasso Architecture.Sig where
-  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call  software_cbit
+  --   body_landed legs_deploying legs_sensor radar_low engine_cutoff drivers_result drivers_rbit clock_period software_call          software_cbit
   pre := [
-    st true        true           true        true      false         true           true         true         .engine_cutoff true]
+    st true        true           true        true      false         true           true         true         (.call .engine_cutoff) true]
   first :=
-    st false       true           true        true      true          true           true         true         .engine_cutoff true
+    st false       true           true        true      true          true           true         true         (.call .engine_cutoff) true
   rest := []
 
 theorem timing_nonvacuous_found :

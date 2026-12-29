@@ -277,17 +277,17 @@ def legalReturner : Ltl Sig TimingHistory :=
 /-- A return of `read_sensor` has the value of `sensor`. -/
 def returnsSensor : Ltl Sig TimingHistory :=
   □ atom% fun g s =>
-    g.driverReturned (s rbit) = true ∧ g.lastAction = SoftwareAction.read_sensor → s result = s sensor
+    g.driverReturned (s rbit) = true ∧ g.lastAction = SoftwareAction.call .read_sensor → s result = s sensor
 
 /-- A return of `below_40m` has the value of `low`. -/
 def returnsLow : Ltl Sig TimingHistory :=
   □ atom% fun g s =>
-    g.driverReturned (s rbit) = true ∧ g.lastAction = SoftwareAction.below_40m → s result = s low
+    g.driverReturned (s rbit) = true ∧ g.lastAction = SoftwareAction.call .below_40m → s result = s low
 
 /-- At a return of `engine_cutoff`, the engines are shut down. -/
 def returnsAfterCutoff : Ltl Sig TimingHistory :=
   □ atom% fun g s =>
-    g.driverReturned (s rbit) = true ∧ g.lastAction = SoftwareAction.engine_cutoff → s cutoff = true
+    g.driverReturned (s rbit) = true ∧ g.lastAction = SoftwareAction.call .engine_cutoff → s cutoff = true
 
 /-- The driver functions. A person who knows the drivers reviews these
 statements. -/
@@ -326,7 +326,7 @@ pending. -/
 def cutoffOnlyOnCall : Ltl Sig (TimingHistory × Bool) :=
   □ atom% fun g s =>
     g.1.hasPrev = true ∧ g.2 = false ∧ s cutoff = true →
-      g.1.pending = true ∧ g.1.lastAction = SoftwareAction.engine_cutoff
+      g.1.pending = true ∧ g.1.lastAction = SoftwareAction.call .engine_cutoff
 
 /-- The engines. A person who knows the propulsion system reviews this
 statement. -/
@@ -442,7 +442,7 @@ def filterStep : GStep FunctionPart.Sig FunctionHistory :=
 /-- A call of `engine_cutoff` needs `sawContact` and `sawLow`. -/
 def prohibition : Ltl FunctionPart.Sig FunctionHistory :=
   □ atom% fun g s =>
-    g.softwareActed (s FunctionPart.cbit) = true ∧ s FunctionPart.call = SoftwareAction.engine_cutoff →
+    g.softwareActed (s FunctionPart.cbit) = true ∧ s FunctionPart.call = SoftwareAction.call .engine_cutoff →
       g.memory.sawContact = true ∧ g.memory.sawLow = true
 
 /-- The return of an entry function needs a complete pass: the two reads,

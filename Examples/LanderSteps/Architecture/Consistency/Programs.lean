@@ -54,18 +54,18 @@ theorem not_pending_of_ticked {n : Nat} (ht : Ticked t n)
 the ghost are true, then the return (`endPass`). The ghost has the design: for the
 latching design it keeps the two values from one pass to the next. -/
 @[expose] public def nextCall (st : SoftwareMemory) : SoftwareAction :=
-  if st.readSensor = false then .read_sensor
-  else if st.readRadar = false then .below_40m
-  else if st.sawContact = true ∧ st.sawLow = true ∧ st.cutThisPass = false then .engine_cutoff
+  if st.readSensor = false then .call .read_sensor
+  else if st.readRadar = false then .call .below_40m
+  else if st.sawContact = true ∧ st.sawLow = true ∧ st.cutThisPass = false then .call .engine_cutoff
   else .endPass
 
-theorem nextCall_sensor {st : SoftwareMemory} (h : nextCall st = SoftwareAction.read_sensor) : st.readSensor = false := by
+theorem nextCall_sensor {st : SoftwareMemory} (h : nextCall st = SoftwareAction.call .read_sensor) : st.readSensor = false := by
   decide +revert +kernel
 
-theorem nextCall_radar {st : SoftwareMemory} (h : nextCall st = SoftwareAction.below_40m) : st.readRadar = false := by
+theorem nextCall_radar {st : SoftwareMemory} (h : nextCall st = SoftwareAction.call .below_40m) : st.readRadar = false := by
   decide +revert +kernel
 
-theorem nextCall_cutoff {st : SoftwareMemory} (h : nextCall st = SoftwareAction.engine_cutoff) :
+theorem nextCall_cutoff {st : SoftwareMemory} (h : nextCall st = SoftwareAction.call .engine_cutoff) :
     st.sawContact = true ∧ st.sawLow = true ∧ st.cutThisPass = false := by
   decide +revert +kernel
 
@@ -100,22 +100,22 @@ theorem SoftwareMemory.step_flags (h : ¬(cd = true ∧ cl = SoftwareAction.endP
     (g.readSensor = true → (SoftwareMemory.step design g cd cl rt fn res).readSensor = true) ∧
       (g.readRadar = true → (SoftwareMemory.step design g cd cl rt fn res).readRadar = true) ∧
         (g.cutThisPass = true → (SoftwareMemory.step design g cd cl rt fn res).cutThisPass = true) := by
-  cases cd <;> cases rt <;> cases cl <;> cases fn <;>
+  cases cd <;> cases rt <;> rcases cl with _ | (_ | _ | _) <;> rcases fn with _ | (_ | _ | _) <;>
     simp_all [SoftwareMemory.step, SoftwareMemory.afterCall, SoftwareMemory.afterReturn]
 
-theorem SoftwareMemory.step_ret_sensor (h₁ : rt = true) (h₂ : fn = SoftwareAction.read_sensor) :
+theorem SoftwareMemory.step_ret_sensor (h₁ : rt = true) (h₂ : fn = SoftwareAction.call .read_sensor) :
     (SoftwareMemory.step design g cd cl rt fn res).readSensor = true := by
-  cases cd <;> cases rt <;> cases cl <;> cases fn <;>
+  cases cd <;> cases rt <;> rcases cl with _ | (_ | _ | _) <;> rcases fn with _ | (_ | _ | _) <;>
     simp_all [SoftwareMemory.step, SoftwareMemory.afterCall, SoftwareMemory.afterReturn]
 
-theorem SoftwareMemory.step_ret_radar (h₁ : rt = true) (h₂ : fn = SoftwareAction.below_40m) :
+theorem SoftwareMemory.step_ret_radar (h₁ : rt = true) (h₂ : fn = SoftwareAction.call .below_40m) :
     (SoftwareMemory.step design g cd cl rt fn res).readRadar = true := by
-  cases cd <;> cases rt <;> cases cl <;> cases fn <;>
+  cases cd <;> cases rt <;> rcases cl with _ | (_ | _ | _) <;> rcases fn with _ | (_ | _ | _) <;>
     simp_all [SoftwareMemory.step, SoftwareMemory.afterCall, SoftwareMemory.afterReturn]
 
-theorem SoftwareMemory.step_call_cut (h₁ : cd = true) (h₂ : cl = SoftwareAction.engine_cutoff) :
+theorem SoftwareMemory.step_call_cut (h₁ : cd = true) (h₂ : cl = SoftwareAction.call .engine_cutoff) :
     (SoftwareMemory.step design g cd cl rt fn res).cutThisPass = true := by
-  cases cd <;> cases rt <;> cases cl <;> cases fn <;>
+  cases cd <;> cases rt <;> rcases cl with _ | (_ | _ | _) <;> rcases fn with _ | (_ | _ | _) <;>
     simp_all [SoftwareMemory.step, SoftwareMemory.afterCall, SoftwareMemory.afterReturn]
 
 end Step
@@ -187,7 +187,7 @@ theorem SoftRun.reach {design : Design} (r : SoftRun design t) (rp : ReplyW t) :
       have := @nextCall_sensor (callsRun design t c).memory
       have := @nextCall_radar (callsRun design t c).memory
       have := @nextCall_cutoff (callsRun design t c).memory
-      cases hn : nextCall (callsRun design t c).memory <;>
+      rcases hn : nextCall (callsRun design t c).memory with _ | (_ | _ | _) <;>
         grind [mu, st_succ, SoftwareMemory.step_ret_sensor, SoftwareMemory.step_ret_radar, SoftwareMemory.step_call_cut, Called, Returned]
     have le : mu (callsRun design t c).memory ≤ mu (callsRun design t m).memory := by grind [mu]
     exact Or.inr ⟨x + 1, by omega, np, by omega⟩
@@ -345,9 +345,9 @@ state. The other arguments are the present values of `sensor`, `low`,
   if h.pending = true then
     match h.lastAction with
     | .endPass => some ⟨ct, rs, rb, !pd⟩
-    | .read_sensor => some ⟨ct, sn, !rb, pd⟩
-    | .below_40m => some ⟨ct, lw, !rb, pd⟩
-    | .engine_cutoff => if ct = true then some ⟨ct, rs, !rb, pd⟩ else some ⟨true, rs, rb, pd⟩
+    | .call .read_sensor => some ⟨ct, sn, !rb, pd⟩
+    | .call .below_40m => some ⟨ct, lw, !rb, pd⟩
+    | .call .engine_cutoff => if ct = true then some ⟨ct, rs, !rb, pd⟩ else some ⟨true, rs, rb, pd⟩
   else none
 
 section
@@ -357,9 +357,9 @@ theorem serveOut_none : serveOut h sn lw ct rs rb pd = none ↔ h.pending = fals
   grind [serveOut]
 
 theorem serveOut_spec (he : serveOut h sn lw ct rs rb pd = some o) :
-    (o.rbit ≠ rb → h.busy = true ∧ (h.lastAction = SoftwareAction.read_sensor → o.result = sn) ∧
-        (h.lastAction = SoftwareAction.below_40m → o.result = lw) ∧ (h.lastAction = SoftwareAction.engine_cutoff → o.cutoff = true)) ∧
-      (ct = false → o.cutoff = true → h.pending = true ∧ h.lastAction = SoftwareAction.engine_cutoff) ∧
+    (o.rbit ≠ rb → h.busy = true ∧ (h.lastAction = SoftwareAction.call .read_sensor → o.result = sn) ∧
+        (h.lastAction = SoftwareAction.call .below_40m → o.result = lw) ∧ (h.lastAction = SoftwareAction.call .engine_cutoff → o.cutoff = true)) ∧
+      (ct = false → o.cutoff = true → h.pending = true ∧ h.lastAction = SoftwareAction.call .engine_cutoff) ∧
       (o.period ≠ pd → h.waiting = true) ∧ (ct = true → o.cutoff = true) := by
   grind [serveOut, TimingHistory.busy, TimingHistory.waiting]
 
@@ -391,14 +391,14 @@ public structure Served (k : Nat) (u : Trace Sig) (own : Nat → Prop) : Prop wh
 /-- `Drivers`, at one instant. -/
 @[expose] public def DriversAt (u : Trace Sig) (n : Nat) : Prop :=
   Returned u n → (histRun u n).busy = true ∧
-    ((histRun u n).lastAction = SoftwareAction.read_sensor → u n result = u n sensor) ∧
-    ((histRun u n).lastAction = SoftwareAction.below_40m → u n result = u n low) ∧
-    ((histRun u n).lastAction = SoftwareAction.engine_cutoff → u n cutoff = true)
+    ((histRun u n).lastAction = SoftwareAction.call .read_sensor → u n result = u n sensor) ∧
+    ((histRun u n).lastAction = SoftwareAction.call .below_40m → u n result = u n low) ∧
+    ((histRun u n).lastAction = SoftwareAction.call .engine_cutoff → u n cutoff = true)
 
 /-- `Engine`, at one instant. -/
 @[expose] public def EngineAt (u : Trace Sig) (n : Nat) : Prop :=
   (histRun u n).hasPrev = true ∧ cutRun u n = false ∧ u n cutoff = true →
-    (histRun u n).pending = true ∧ (histRun u n).lastAction = SoftwareAction.engine_cutoff
+    (histRun u n).pending = true ∧ (histRun u n).lastAction = SoftwareAction.call .engine_cutoff
 
 /-- `Schedule.pass_fits`, at one instant. -/
 @[expose] public def InPassAt (u : Trace Sig) (n : Nat) : Prop :=
