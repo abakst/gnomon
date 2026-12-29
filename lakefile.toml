@@ -56,7 +56,7 @@ roots = ["DarkCorners.Alloy", "DarkCorners.Alloy.Bridge", "DarkCorners.Alloy.Run
 
 [[lean_lib]]
 name = "Examples"
-roots = ["Examples.Entries", "Examples.Entries.Header", "Examples.LanderSteps.Headers", "Examples.HelloWorld", "Examples.HelloWorld.Report", "Examples.HelloWorld.Alloy.Modules", "Examples.HelloWorld.Alloy", "Examples.HelloWorld.AlloyWitnesses",
+roots = ["Examples.Entries", "Examples.Entries.Header", "Examples.Enumeration", "Examples.LanderSteps.Headers", "Examples.HelloWorld", "Examples.HelloWorld.Report", "Examples.HelloWorld.Alloy.Modules", "Examples.HelloWorld.Alloy", "Examples.HelloWorld.AlloyWitnesses",
          "Examples.Join", "Examples.Join.Report",
          "Examples.Game",
          "Examples.LanderSteps.System.Statements", "Examples.LanderSteps.System.Adequacy", "Examples.LanderSteps.System.Consistency", "Examples.LanderSteps.System.NonVacuity",

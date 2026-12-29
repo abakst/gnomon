@@ -34,8 +34,9 @@ The elaborator calculates three fields:
   arguments. The term has the content of each definition that it names, for a
   reader: `(with term (define name (params x y) content) …)`. A report shows
   them below the statement. A definition of Lean or of Mathlib has no content
-  there. For a tool, a `match` on a type whose constructors have no arguments
-  is one value for each constructor.
+  there. For a tool, a `match` on a type with a finite number of values is
+  one value for each of them: each constructor has no argument, or each of
+  its arguments has such a type.
 
 A statement has one ghost. To have more than one value, make the ghost a
 structure: each field is then a ghost with its own name. If the structure
@@ -385,6 +386,13 @@ where
       if !m.logic && isStructure (← getEnv) (ty.getAppFn.constName?.getD .anonymous) then
         throwError "cannot export an equality of structures: {e}"
       if b.isConstOf ``Bool.true then return some (truth (← sub a))
+      -- for a tool: an equality of two constants is true or false. It is
+      -- there after a `match` on a value with an argument (`call f`).
+      if !m.logic && !a.hasFVar && !b.hasFVar && !ty.isConstOf ``Bool then
+        let a' ← whnfCore a
+        let b' ← whnfCore b
+        if (← isConstructorApp? a').isSome && (← isConstructorApp? b').isSome then
+          return some (.lit (if ← isDefEq a' b' then "true" else "false"))
       return none
     | Nat.succ a => return some (.app "+" [← sub a, .lit "1"])
     | _ => return none
@@ -441,11 +449,11 @@ where
         let some ctors ← enumeration? ty | throwError "cannot export the match {e}"
         let value ← toIR m s s' d'
         let cases ← ctors.mapM fun c => do
-          let e ← with' (mkConst c)
+          let e ← with' c
           let t ← match ← branch? e k with
             | some t => pure t
             | none => k e
-          return (IR.app c.getString! [], t)
+          return (← toIR m s s' c, t)
         -- for a tool: a chain of `if`
         match cases.reverse with
         | [] => throwError "cannot export the match {e}"
@@ -453,15 +461,26 @@ where
           return some (before.foldl (fun rest (c, t) => .app "ite" [.app "=" [value, c], t, rest])
             last)
     return none
-  /-- The constructors of the type, if each one has no argument. -/
-  enumeration? (ty : Expr) : MetaM (Option (List Name)) := do
+  /-- The values of the type, if it has a finite number: each constructor has
+  no argument, or each argument has such a type. The type is not recursive. -/
+  enumeration? (ty : Expr) (seen : List Name := []) : MetaM (Option (List Expr)) := do
     let .const T _ := ty | return none
+    if seen.contains T then return none
     let some (.inductInfo info) := (← getEnv).find? T | return none
     unless info.numParams == 0 && info.numIndices == 0 && !info.ctors.isEmpty do return none
+    let mut values : List Expr := []
     for c in info.ctors do
       let some (.ctorInfo cv) := (← getEnv).find? c | return none
-      unless cv.numFields == 0 do return none
-    return some info.ctors
+      -- each choice of the arguments: the type of each one is an enumeration
+      let some choices ← forallTelescope cv.type fun xs _ => do
+          let mut choices : List (List Expr) := [[]]
+          for x in xs do
+            let some vs ← enumeration? (← whnfR (← inferType x)) (T :: seen) | return none
+            choices := choices.flatMap fun a => vs.map fun v => a ++ [v]
+          return some choices
+        | return none
+      values := values ++ choices.map fun args => mkAppN (mkConst c) args.toArray
+    return some values
   /-- A structure with the names of its fields. If some fields keep the value
   that they have in a variable, the term has the other fields only. A pair
   has no names. -/

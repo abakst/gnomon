@@ -65,8 +65,14 @@ private def atomTerm : Ty → String → Except String String
     | _ => throw s!"the character {a} is not in the statements"
   | .enum n cs, a =>
     match cs.find? fun c => enumAtom n c == a with
-    | some c => pure s!".{c}"
-    | none => throw s!"{a} is not a constructor of {n}"
+    | some c =>
+      -- `call read_sensor` is the term `(.call .read_sensor)`
+      let dotted := String.ofList ((c.toList.foldl (fun (acc : List Char × Bool) ch =>
+        let start := (ch.isAlpha || ch == '_') && !acc.2
+        ((if start then '.' :: acc.1 else acc.1) |> (ch :: ·), ch.isAlphanum || ch == '_'))
+        ([], false)).1.reverse)
+      pure (if c.contains ' ' then s!"({dotted})" else dotted)
+    | none => throw s!"{a} is not a value of {n}"
   | _, a => throw s!"the export does not know the value {a}"
 
 /-- The Lean term of the value of a field. -/
@@ -319,15 +325,39 @@ def evalKeyLists (e : Expr) : MetaM Expr :=
     if e.getAppNumArgs != (← getConstInfo c).type.getForallArity then return .continue
     return .done (mkApp e.appFn! (← Meta.reduce e.appArg!)))
 
+/-- The values of an enumeration, as text: the name of a constructor with no
+argument, or a constructor with its arguments (`call read_sensor`). Each
+argument must have a type that is an enumeration. `seen` has the types that
+are open, to refuse a recursive type. -/
+private partial def enumValues (name : Name) (seen : List Name := []) : MetaM (List String) := do
+  if seen.contains name then throwError "{name} is a recursive type: it is not an enumeration"
+  let .inductInfo info ← getConstInfo name | throwError "{name} is not an inductive type"
+  unless info.numParams == 0 && info.numIndices == 0 do
+    throwError "{name} has parameters: it is not an enumeration"
+  let values ← info.ctors.mapM fun c => do
+    let cinfo ← getConstInfo c
+    Meta.forallTelescope cinfo.type fun xs _ => do
+      let args ← xs.toList.mapM fun x => do
+        let ty ← Meta.whnfR (← Meta.inferType x)
+        let .const t _ := ty
+          | throwError "the argument {ty} of {c} does not have a type that is an enumeration"
+        let vs ← enumValues t (name :: seen)
+        return vs.map fun v => if v.contains ' ' then s!"({v})" else v
+      -- each choice of the arguments
+      let choices := args.foldl (fun acc vs => acc.flatMap fun a => vs.map fun v => a ++ [v]) [[]]
+      return choices.map fun choice => " ".intercalate (c.getString! :: choice)
+  return values.flatten
+
 /-- `alloy_enum% E` is the type of the enumeration `E` for the export: its
-name and the names of its constructors. For an instance:
+name and its values. A constructor can have arguments, if the type of each
+one is an enumeration: `call read_sensor` is then one value. For an
+instance:
 
     instance : Alloy.HasTy E := ⟨alloy_enum% E⟩ -/
 elab "alloy_enum% " e:ident : term => do
   let name ← Lean.Elab.realizeGlobalConstNoOverloadWithInfo e
-  let .inductInfo info ← getConstInfo name | throwError "{name} is not an inductive type"
-  let ctors := info.ctors.map fun c => c.getString!
-  return mkApp2 (mkConst ``Alloy.Ty.enum) (toExpr name.getString!) (toExpr ctors)
+  let values ← enumValues name
+  return mkApp2 (mkConst ``Alloy.Ty.enum) (toExpr name.getString!) (toExpr values)
 
 /-- `alloy_check` proves that the behavior of a lasso is an instance of a
 query: a goal `q.FoundAt stmts ⟨i, l.trace⟩`. -/

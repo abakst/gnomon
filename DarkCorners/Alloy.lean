@@ -69,12 +69,19 @@ The export must know the type of each phenomenon: give an instance of
 | `Char` | `one Char`: one atom for each character in the statements, and `C_other` |
 | `Option α` | `lone` of the sort of `α` |
 | `List α` | `seq` of the sort of `α` |
-| an enumeration `E` | `one E`: one atom `E_c` for each constructor `c` |
+| an enumeration `E` | `one E`: one atom for each value: `E_c` for a constructor `c` with no argument, `E_c_a` for `c a` |
 
 `α` in `Option α` and `List α` must be `Bool`, `Nat`, `Char` or an
 enumeration. For an enumeration, give an instance of `Alloy.HasTy` with
 `Ty.enum`: `alloy_enum% E` (`DarkCorners.Alloy.Witness`) writes it. A ghost
 can use an enumeration that is the type of a phenomenon.
+
+An enumeration is a type with a finite number of values: each constructor
+has no argument, or each of its arguments has a type that is an enumeration.
+The type must not be recursive. Each value is one atom. A statement can have
+a constructor with constant arguments (`call read_sensor`), and a `match` on
+a value of the type. A constructor with an argument that is not a constant
+(`call d`) is not in the export.
 
 ## Limits
 
@@ -176,7 +183,9 @@ inductive Ty where
   | char
   | option (t : Ty)
   | list (t : Ty)
-  /-- An enumeration: its name, and the names of its constructors. -/
+  /-- An enumeration: its name, and its values. A value is the name of a
+  constructor with no argument, or a constructor with its arguments, such as
+  `call read_sensor`. -/
   | enum (name : String) (constructors : List String)
 
 /-- A Lean type that the export knows. -/
@@ -274,13 +283,27 @@ def Ty.enums : Ty → List (String × List String)
   | .option t | .list t => t.enums
   | _ => []
 
-/-- The atom of a constructor of an enumeration. -/
-def enumAtom (enum constructor : String) : String :=
-  s!"{enum}_{constructor}"
+/-- The atom of a value of an enumeration. A value is a constructor, or a
+constructor with its arguments, such as `call read_sensor`: each character
+that is not a letter or a digit becomes `_` in the atom. -/
+def enumAtom (enum value : String) : String :=
+  s!"{enum}_" ++ String.ofList (value.toList.map fun c => if c.isAlphanum then c else '_')
 
-/-- The atom of a name, if it is a constructor of an enumeration. -/
+/-- The atom of a name, if it is a value of an enumeration. -/
 def Ctx.constructor? (ctx : Ctx) (c : String) : Option String :=
   (ctx.enums.find? (·.2.contains c)).map fun (n, _) => enumAtom n c
+
+/-- A term that is a constructor with constant arguments, as the text of a
+value of an enumeration: `call read_sensor`, or `outer (call read_sensor)`.
+`alloy_enum%` writes each value of an enumeration in the same form. -/
+partial def valueLabel? : IR → Option String
+  | .app c [] => some c
+  | .app c args => do
+    let parts ← args.mapM fun a => do
+      let l ← valueLabel? a
+      return if l.contains ' ' then s!"({l})" else l
+    return " ".intercalate (c :: parts)
+  | _ => none
 
 /-! ### Ghosts -/
 
@@ -436,6 +459,8 @@ partial def exprWith (cond : IR → Except String String) (ctx : Ctx) :
       | _ => throw "a ghost with no name"
     else
     if let (some atom, true) := (ctx.constructor? op, args.isEmpty) then pure atom else
+    -- a constructor with constant arguments is one value of an enumeration
+    if let some atom := (valueLabel? e).bind ctx.constructor? then pure atom else
     match e.listElems? with
     | some [] => pure "(none -> none)"
     | some xs => do
